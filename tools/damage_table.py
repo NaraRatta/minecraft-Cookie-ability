@@ -1,0 +1,177 @@
+"""
+능력 피해 계산표 데이터 만들기 (Claude, 2026-12-01)
+사용법 : python -I tools/damage_table.py <ability-descriptions.yml> <HANDOFF.md> <출력.json> [출력.html]
+  출력.html 을 주면 tools/damage_calc_template.html 의 /*DATA*/ 자리에 데이터를 넣은 계산기 페이지도 만듦
+
+ability-descriptions.yml 의 설명 줄에서 피해 계수를 뽑음 :
+  - "공격력 N%" · "순수 공격력 N%" · "공격력의 N%" · "발당 N%" · "알당 N%" · "화살당 N%" · "N% 피해" · "피해 N%"  → 공격력 × N%
+  - 바로 뒤 " + 마법 M%"                    → + 마법 × M%
+  - 바로 뒤 " + 마법 A당 B" (단위 없음)       → + (마법 / A) × B
+  - "피해 N + 마법 A당 B" · "마법 A당 B + 공격력 N%" 같은 고정 피해도 처리
+  - 앞에 + · − 가 붙은 % (피해 +50% 같은 증가량), 이동 · 속도 · 체력 · 회복 · 확률 · 감소 문맥은 계수가 아님
+HANDOFF.md 5번 표 (번호 · 이름 · 주요 키 · 쿨타임 칸) 도 같이 넣음.
+"""
+import json
+import re
+import sys
+
+NUM = r"(\d+(?:\.\d+)?)"
+UNIT_AFTER = re.compile(r"^\s*(m|초|칸|개|발|틱|블록|%|마리|번|회|단계|칸|레벨)")
+NOT_DMG = ("받은", "분신", "막은", "이동", "속도", "체력", "회복", "확률", "감소", "흡혈", "방어", "넉백", "공격속도", "쿨타임", "가속", "과열", "탄퍼짐", "차지율", "배고픔", "할인", "환급", "수수료")
+
+
+def load_yml(path):
+    out = {}
+    cur = None
+    for ln in open(path, encoding="utf-8"):
+        m = re.match(r"^(\d+):\s*$", ln)
+        if m:
+            cur = {"id": int(m.group(1)), "name": "", "lines": []}
+            out[cur["id"]] = cur
+            continue
+        if cur is None:
+            continue
+        m = re.match(r"^\s+name:\s*(.+?)\s*$", ln)
+        if m:
+            cur["name"] = m.group(1).strip('"')
+            continue
+        m = re.match(r'^\s+-\s+"(.*)"\s*$', ln)
+        if m:
+            cur["lines"].append(m.group(1).replace('\\"', '"'))
+    return out
+
+
+def load_table(path):
+    rows = {}
+    for ln in open(path, encoding="utf-8"):
+        m = re.match(r"^\|\s*(\d+)\s*\|(.*)\|\s*$", ln)
+        if not m:
+            continue
+        cells = [c.strip() for c in m.group(2).split("|")]
+        if len(cells) >= 3:
+            rows[int(m.group(1))] = {"name": cells[0], "keys": cells[1], "cool": cells[2]}
+    return rows
+
+
+TOKENS = [
+    re.compile(r"(?:순수 )?공격력(?:의)? " + NUM + r"%"),
+    re.compile(r"(?:발당|알당|화살당|발당 피해|알당 피해)(?:량)? " + NUM + r"%"),
+    re.compile(NUM + r"% 피해"),
+    re.compile(r"피해(?:량)? " + NUM + r"%"),
+]
+AP_PCT = re.compile(r"^\s*\+\s*마법 " + NUM + r"%")
+AP_PER = re.compile(r"^\s*\+\s*마법 " + NUM + r"당 " + NUM)
+FLAT = re.compile(r"피해 " + NUM + r" \+ 마법 " + NUM + r"당 " + NUM)
+AP_FIRST = re.compile(r"마법 " + NUM + r"당 " + NUM + r" \+ 공격력 " + NUM + r"%")
+
+
+def context(line, start):
+    """계수 앞쪽 문맥 (기술 이름 쪽) — 앞 30자, 대괄호 키는 살림"""
+    head = line[:start]
+    cut = max(head.rfind(". "), head.rfind(" / "), head.rfind(", "))
+    seg = head[cut + 2:] if cut >= 0 and len(head) - cut > 6 else head
+    return seg.strip(" :,(")[-40:]
+
+
+def parse_line(line):
+    found = []
+    used = []
+
+    def overlaps(a, b):
+        return any(not (b <= u0 or a >= u1) for u0, u1 in used)
+
+    for m in AP_FIRST.finditer(line):
+        a, b, atk = float(m.group(1)), float(m.group(2)), float(m.group(3))
+        found.append({"atk": atk / 100, "apPct": 0, "apPer": [a, b], "flat": 0, "text": m.group(0), "ctx": context(line, m.start())})
+        used.append((m.start(), m.end()))
+    for m in FLAT.finditer(line):
+        if overlaps(m.start(), m.end()):
+            continue
+        found.append({"atk": 0, "apPct": 0, "apPer": [float(m.group(2)), float(m.group(3))], "flat": float(m.group(1)),
+                      "text": m.group(0), "ctx": context(line, m.start())})
+        used.append((m.start(), m.end()))
+    for rx in TOKENS:
+        for m in rx.finditer(line):
+            if overlaps(m.start(), m.end()):
+                continue
+            before = line[max(0, m.start() - 2):m.start()]
+            if "+" in before or "−" in before or "-" in before[-1:]:
+                continue                                   # 피해 +50% 같은 증가량
+            pre = line[max(0, m.start() - 8):m.start()]
+            if any(k in pre for k in NOT_DMG):
+                continue
+            pct = float(m.group(1))
+            if pct <= 0:
+                continue
+            entry = {"atk": pct / 100, "apPct": 0, "apPer": None, "flat": 0, "text": m.group(0), "ctx": context(line, m.start())}
+            rest = line[m.end():]
+            mm = AP_PCT.match(rest)
+            if mm:
+                entry["apPct"] = float(mm.group(1)) / 100
+                entry["text"] += mm.group(0)
+            else:
+                mm = AP_PER.match(rest)
+                if mm and not UNIT_AFTER.match(rest[mm.end():]):
+                    entry["apPer"] = [float(mm.group(1)), float(mm.group(2))]
+                    entry["text"] += mm.group(0)
+            found.append(entry)
+            used.append((m.start(), m.end() + (len(mm.group(0)) if mm else 0)))
+    found.sort(key=lambda e: line.find(e["text"].split(" +")[0]))
+    return found
+
+
+# 문장 모양이 달라 자동으로 못 뽑는 것 (손으로) — add = 더함, replace = 자동 대신. 2026-12-01
+def E(ctx, atk=0.0, apPct=0.0, apPer=None, flat=0.0, note=""):
+    return {"atk": atk, "apPct": apPct, "apPer": apPer, "flat": flat, "text": note or ctx, "ctx": ctx, "line": -1}
+
+
+MANUAL = {
+    9: ("add", [E("손도끼 차징 1초당", 0.15, note="공격력 × 15% × 차징 초 (1초 기준)")]),
+    32: ("add", [E("막기 반격 (막은 피해 부분 제외)", 0.40, note="공격력 40% + 막은 피해 × (10% + 마법 4당 1%)")]),
+    38: ("replace_line", [E("해골 (3개)", 0, 0.5, None, 3, "3 + 마법 50%")]),
+    64: ("add", [E("로노바 (날아간 거리 0m)", 0.50, note="공격력 × (50% + 1m 당 0.5% + 마법 2당 1%) — 거리 0m 기준, 마법은 아래 계산에 포함"),]),
+    70: ("add", [E("2 샷건 알당 (10알)", 0.20, note="알당 20% × 10알")]),
+    71: ("add", [E("만월 (총)", 0.60), E("만월 스킬 표식 추가", 1.00), E("절단 (검)", 0.60), E("절단 보조 특성", 0.25),
+                 E("중력 (총)", 0.80), E("중력 스킬 맞힌 대상", 1.00), E("화염 (총, 관통)", 1.20), E("화염 보조 특성", 0.30),
+                 E("반월 (검, 가까이)", 2.00, note="200% 에서 1m 당 3% 감소")]),
+    72: ("add", [E("2 헤드헌터", 1.10), E("3 역작", 2.20)]),
+    78: ("add", [E("2 아웃로", 1.15)]),
+    80: ("add", [E("통상 (연사 · 확산 우클릭 끝까지)", 1.25), E("관통 좌클릭 0단계", 0.75 * 0.75), E("관통 좌클릭 3단계", (0.75 + 0.3) * 0.75),
+                 E("관통 우클릭 끝까지 당김", 2.00), E("4 중사활", 3.4375), E("강사 산탄 알당 = 그 활 좌클릭 발당", 0, note="연사 40% · 확산 50% · 관통 좌클릭과 같음")]),
+    84: ("add", [E("총", 2.0), E("채찍", 2.0), E("병 + 웅덩이 (각각)", 2.0), E("화염방사기 · 불 장판", 2.0)]),
+}
+
+
+def main():
+    yml, handoff, out = sys.argv[1], sys.argv[2], sys.argv[3]
+    abil = load_yml(yml)
+    table = load_table(handoff)
+    data = []
+    total = 0
+    for i in sorted(abil):
+        a = abil[i]
+        rows = []
+        for li, line in enumerate(a["lines"]):
+            for e in parse_line(line):
+                e["line"] = li
+                rows.append(e)
+        if i in MANUAL:
+            mode, extra = MANUAL[i]
+            if mode == "replace_line":
+                bad = {e["line"] for e in rows if any(k in e["text"] for k in ("50% 피해",))}
+                rows = [e for e in rows if e["line"] not in bad]
+            rows += [x for x in extra if x["atk"] or x["apPct"] or x["apPer"] or x["flat"] or x["text"]]
+        total += len(rows)
+        t = table.get(i, {})
+        data.append({"id": i, "name": a["name"], "keys": t.get("keys", ""), "cool": t.get("cool", ""), "lines": a["lines"], "dmg": rows})
+    json.dump(data, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    if len(sys.argv) > 4:
+        import os
+        tpl = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "damage_calc_template.html"), encoding="utf-8").read()
+        js = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        open(sys.argv[4], "w", encoding="utf-8").write(tpl.replace("/*DATA*/[]", js))
+    print("abilities", len(data), "damage entries", total, "no-damage", sum(1 for d in data if not d["dmg"]))
+
+
+if __name__ == "__main__":
+    main()

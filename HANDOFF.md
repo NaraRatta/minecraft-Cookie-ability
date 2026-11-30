@@ -418,6 +418,14 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-01 (7) — 작성: Claude (Claude Code) — 능력 피해 계산표
+- 대상: tools/damage_table.py · tools/damage_calc_template.html (새), Artifact "쿠키 능력 피해표" (https://claude.ai/artifact/2CqHzowSjJWSY4nPYFAQby, 비공개)
+- 요청: 능력 표 정리 + 공격력을 넣으면 모든 능력 피해를 한 번에 계산
+- 변경: yml 설명 줄에서 "공격력 N%" · "발당/알당 N%" · "N% 피해" · "+ 마법 M%" · "+ 마법 A당 B" · "피해 N + 마법 A당 B" 를 뽑고 (증가량 · 받은 피해 · 이동 등 문맥 제외),
+  문장이 다른 9 · 32 · 38 · 64 · 70 · 71 · 72 · 78 · 80 · 84 는 MANUAL 로 손으로 넣음. HANDOFF 5번 표의 키 · 쿨타임 칸도 같이. 85개 · 피해 130줄
+- 다시 만들기: python -I tools/damage_table.py src/main/resources/ability-descriptions.yml HANDOFF.md <out.json> <out.html> → 같은 artifact 에 다시 publish
+- 한계: 방어 · 치명타 · 오릭 효과 X, 거리 감소 · 단계 · 차징 같은 변수는 대표값 하나, 설명에 없는 수치는 안 나옴
+
 ### 2026-12-01 (6) — 작성: Claude (Claude Code) — 80 관통활 단계 · 강사 탄퍼짐
 - 대상: Ability80_Cowboy.java, ability-descriptions.yml
 - 요청: 관통활도 차지율 대신 단계, 강사 (F) 산탄 수도 관통 단계로, F 탄퍼짐 +10%

@@ -1,0 +1,160 @@
+<title>쿠키 능력 피해표</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* 레이아웃 : 위 고정 입력 띠 (공격력 · 마법) → 능력 카드 목록 (번호 · 이름 · 키 · 피해 줄). 숫자는 오른쪽 정렬 고정폭 */
+:root {
+  --bg: #f3f2ee;
+  --panel: #ffffff;
+  --ink: #23262b;
+  --muted: #6c7078;
+  --line: #dcdad3;
+  --accent: #7a4fd6;      /* 포도 · 마법 보라 */
+  --gold: #b98a1b;        /* 피해 숫자 */
+  --chip: #efeaf9;
+  --display: "Do Hyeon", "IBM Plex Sans KR", system-ui, sans-serif;
+  --body: "IBM Plex Sans KR", system-ui, -apple-system, "Malgun Gothic", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Consolas", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #17181b; --panel: #202226; --ink: #e8e7e3; --muted: #9a9ea6; --line: #33363c;
+    --accent: #a98bf0; --gold: #e2b84a; --chip: #2c2640; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #17181b; --panel: #202226; --ink: #e8e7e3; --muted: #9a9ea6; --line: #33363c;
+  --accent: #a98bf0; --gold: #e2b84a; --chip: #2c2640; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 48px;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.wrap { max-width: 1040px; margin: 0 auto; }
+header { padding-block: 28px 8px; }
+h1 { font-family: var(--display); font-weight: 400; font-size: 34px; margin: 0; letter-spacing: 0.01em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 4px 0 0; max-width: 68ch; }
+.bar {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg);
+  display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; padding-block: 14px; border-bottom: 1px solid var(--line);
+}
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-size: 12px; color: var(--muted); letter-spacing: 0.04em; }
+.field input[type=number], .field input[type=search], .field select {
+  font: 600 16px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 7px 10px; width: 120px;
+}
+.field input[type=search] { font: 500 14px var(--body); width: 220px; }
+.field select { font: 500 14px var(--body); width: auto; }
+input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.check { display: flex; align-items: center; gap: 6px; padding-bottom: 8px; color: var(--muted); }
+.count { margin-left: auto; color: var(--muted); font-size: 13px; padding-bottom: 8px; }
+.list { display: grid; gap: 10px; margin-top: 16px; }
+.ab { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; min-width: 0; }
+.ab-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.ab-id { font: 700 13px var(--mono); color: var(--accent); min-width: 2.5ch; }
+.ab-name { font-family: var(--display); font-size: 21px; }
+.ab-max { margin-left: auto; font: 700 15px var(--mono); color: var(--gold); font-variant-numeric: tabular-nums; }
+.ab-keys { color: var(--muted); font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
+table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+td { padding: 5px 0; border-top: 1px dashed var(--line); vertical-align: top; }
+td.ctx { padding-right: 12px; overflow-wrap: anywhere; }
+td.f { color: var(--muted); font-size: 12.5px; padding-right: 12px; white-space: nowrap; }
+td.v { text-align: right; font: 700 14px var(--mono); color: var(--gold); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 99px; background: var(--chip); color: var(--accent); margin-left: 6px; vertical-align: 1px; }
+.none { color: var(--muted); font-size: 13px; margin-top: 8px; }
+details { margin-top: 8px; }
+summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
+details ul { margin: 6px 0 0; padding-left: 18px; color: var(--ink); }
+details li { margin: 2px 0; overflow-wrap: anywhere; }
+.note { color: var(--muted); font-size: 12.5px; margin-top: 18px; max-width: 80ch; }
+@media (max-width: 560px) {
+  td.f { display: none; }
+  .field input[type=search] { width: 100%; }
+  .field:has(input[type=search]) { flex: 1 1 100%; }
+  .count { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>쿠키 능력 피해표</h1>
+    <p class="sub">공격력과 마법을 넣으면 1~85번 능력의 기술 피해가 한 번에 계산됩니다. 계수는 능력 설명 (ability-descriptions.yml) 에서 뽑았어요.</p>
+  </header>
+
+  <div class="bar" role="group" aria-label="계산 조건">
+    <div class="field"><label for="atk">공격력</label><input id="atk" type="number" min="0" step="0.5" value="10"></div>
+    <div class="field"><label for="ap">마법 (AP)</label><input id="ap" type="number" min="0" step="1" value="0"></div>
+    <div class="field"><label for="q">능력 · 기술 찾기</label><input id="q" type="search" placeholder="예 : 활, 폭발, 80"></div>
+    <div class="field"><label for="sort">정렬</label>
+      <select id="sort"><option value="id">번호순</option><option value="max">최고 피해순</option></select></div>
+    <div class="count" id="count"></div>
+  </div>
+
+  <div class="list" id="list"></div>
+
+  <p class="note">계산 = 공격력 × 계수 + 마법 × 마법 계수 + (마법 ÷ A, 내림) × B + 고정 피해. 방어 · 저항 · 치명타 · 오릭 무기 효과는 넣지 않았어요.
+    "자동 추출" 이 아닌 줄은 설명 문장이 달라 손으로 넣은 값이에요. 피해가 없는 능력 (이동 · 회복 · 버프) 은 설명만 보여 줍니다.</p>
+</div>
+
+<script>
+const DATA = /*DATA*/[];
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+
+function calc(e, atk, ap) {
+  let v = atk * e.atk + ap * e.apPct + e.flat;
+  if (e.apPer) v += Math.floor(ap / e.apPer[0]) * e.apPer[1];
+  return v;
+}
+
+function formula(e) {
+  const parts = [];
+  if (e.atk) parts.push("공격력 " + fmt(e.atk * 100) + "%");
+  if (e.apPct) parts.push("마법 " + fmt(e.apPct * 100) + "%");
+  if (e.apPer) parts.push("마법 " + e.apPer[0] + "당 " + e.apPer[1]);
+  if (e.flat) parts.push("고정 " + e.flat);
+  return parts.join(" + ") || "—";
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function render() {
+  const atk = Math.max(0, parseFloat($("atk").value) || 0);
+  const ap = Math.max(0, parseFloat($("ap").value) || 0);
+  const q = $("q").value.trim().toLowerCase();
+  let rows = DATA.map((a) => {
+    const dmg = a.dmg.map((e) => ({ ...e, v: calc(e, atk, ap) }));
+    const max = dmg.reduce((m, e) => Math.max(m, e.v), 0);
+    return { ...a, dmg, max };
+  });
+  if (q) {
+    rows = rows.filter((a) => String(a.id) === q || (a.name + " " + a.keys + " " + a.lines.join(" ")).toLowerCase().includes(q));
+  }
+  if ($("sort").value === "max") rows.sort((x, y) => y.max - x.max || x.id - y.id);
+  $("count").textContent = rows.length + "개 능력 · 피해 " + rows.reduce((n, a) => n + a.dmg.length, 0) + "줄";
+  $("list").innerHTML = rows.map((a) => {
+    const body = a.dmg.length
+      ? "<table>" + a.dmg.map((e) =>
+          "<tr><td class=\"ctx\">" + esc(e.ctx || e.text) + (e.line < 0 ? "<span class=\"tag\">손으로</span>" : "") +
+          (e.line < 0 && e.text && e.text !== e.ctx ? "<div class=\"sub\" style=\"font-size:12px\">" + esc(e.text) + "</div>" : "") +
+          "</td><td class=\"f\">" + esc(formula(e)) + "</td><td class=\"v\">" + (e.atk || e.apPct || e.apPer || e.flat ? fmt(e.v) : "—") + "</td></tr>").join("") + "</table>"
+      : "<div class=\"none\">피해 계수 없음</div>";
+    return "<article class=\"ab\"><div class=\"ab-head\"><span class=\"ab-id\">" + a.id + "</span><span class=\"ab-name\">" + esc(a.name) +
+      "</span>" + (a.dmg.length ? "<span class=\"ab-max\" title=\"이 능력에서 가장 큰 한 번 피해\">최고 " + fmt(a.max) + "</span>" : "") + "</div>" +
+      (a.keys ? "<div class=\"ab-keys\">" + esc(a.keys) + (a.cool ? " · " + esc(a.cool) : "") + "</div>" : "") +
+      body + "<details><summary>설명 전체</summary><ul>" + a.lines.map((l) => "<li>" + esc(l) + "</li>").join("") + "</ul></details></article>";
+  }).join("");
+}
+
+for (const id of ["atk", "ap", "q", "sort"]) $(id).addEventListener("input", render);
+$("sort").addEventListener("change", render);
+render();
+</script>
