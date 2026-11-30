@@ -418,6 +418,16 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-01 (8) — 작성: Claude (Claude Code) — 80 강사 계수 · 산탄 합계 · 단계
+- 대상: Ability80_Cowboy.java, ability-descriptions.yml, tools/damage_table.py
+- 요청: 우클릭 '사격' 때 단계 +1 (당기기만은 X), 산탄은 맞은 발수 합계로 한 번 + 무기 스택 소모는 유지 (0.1 피해), 강사 3단계 카운트 3 일 때만 −1,
+  강사 알당 연사 25% · 확산 30% (10m, 2m 당 5% 감소, 탄퍼짐 +20%) · 관통 40%
+- 변경: tickBow 당기는 중 lastAttack 갱신 X + 당기는 중에도 2초 단계 초기화, 통상 · 관통 우클릭 발사 = advanceStage.
+  Volley.hits (대상별 맞은 알 수) → finish 에서 합계 한 번 (pending) + (맞은 알 − 1) 번 0.1 피해 (stackTicks, 합계 뒤). 관통 강사 = Volley.dot → 합계 / 3 Dot, 끝나고 0.1 피해들.
+  확산 강사 Arrow.origin · fallPer2m (맞은 지점 거리 / 2 × 5%), 탄퍼짐 0.16 + 0.20 = 0.36. 확산 좌클릭 부채꼴도 같은 합계 + 0.1 규칙
+- 해석: "탄퍼짐 20% 증가" = 16% → 36% (지난번 "10% 더" 와 같은 방식), 0.1 피해 = 남은 알 수만큼
+- 확인 필요: 피해 숫자 (합계 + 0.1 여러 개), 오릭 스택이 알 수만큼 줄어드는지
+
 ### 2026-12-01 (7) — 작성: Claude (Claude Code) — 능력 피해 계산표
 - 대상: tools/damage_table.py · tools/damage_calc_template.html (새), Artifact "쿠키 능력 피해표" (https://claude.ai/artifact/2CqHzowSjJWSY4nPYFAQby, 비공개)
 - 요청: 능력 표 정리 + 공격력을 넣으면 모든 능력 피해를 한 번에 계산

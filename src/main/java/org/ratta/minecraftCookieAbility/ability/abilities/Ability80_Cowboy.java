@@ -75,11 +75,12 @@ import java.util.function.Predicate;
  *
  *   화살 (활 4개 공용) : 최대 60 + 마법 2당 1발. 한 발 쏠 때마다 1개. 5초 동안 안 쓰면 0.1초당 1발씩 충전
  *   (2026-12-01 개편) 차지율 → 단계 0~3 (연사 · 확산 · 관통) : 좌클릭마다 +1, 3단계에선 좌클릭마다 카운트 +1 → 4가 되면 1단계 · 카운트 0.
- *        다른 칸으로 바꾸거나 2초 동안 안 쏘면 0단계.
+ *        우클릭으로 '쏘면' (통상 · 관통 우클릭) 도 +1, 당기기만으로는 단계 유지 X. 다른 칸으로 바꾸거나 2초 동안 안 쏘면 0단계.
  *   우클릭 (당겨서 놓기) : 연사 · 확산 = 끝까지 (1초) 당겼으면 통상 1발 125% (사거리 40m) / 관통 = 100% + 당긴 % (0 부터), 관통, 2초마다 /
  *        중사 = 끝까지 당겼으면 발사. 덜 당기면 (관통 빼고) 취소
  *   강사 = F (연사 · 확산 · 관통) : 같은 활로 좌클릭한 뒤 2초 안에만 (UI X), 쓰면 다시 좌클릭해야 함. 쿨타임 X. 단계 0 · 1 · 2 · 3 → 산탄 3 · 4 · 5 · 6알 (탄퍼짐 16%),
- *        알당 피해 = 그 활 좌클릭 발당 피해. 3단계 카운트가 있으면 −1. 당기던 건 강제 취소, 활을 가로로 눕혀 (리소스팩 *_side) 잠깐 듦. 무장 중 F 로 끝내기 X (9번 칸)
+ *        알당 연사 25% · 확산 30% (탄퍼짐 36%, 2m 당 5% 감소) · 관통 40%. 맞은 알은 대상마다 합계 한 번 (관통은 합계를 0.2초 간격 3번) + 남은 알 수만큼 0.1 피해 (무기 스택 소모).
+ *        3단계 카운트 3 일 때만 −1. 당기던 건 강제 취소, 활을 가로로 눕혀 (리소스팩 *_side) 잠깐 듦. 무장 중 F 로 끝내기 X (9번 칸)
  *   대시 (활 4개) : 당기는 중 방향키 + 점프 = 그 방향 수평 6m (당길 때마다 1번, 당기는 중 점프 X). 최대 6 + 마법 10당 1, 공격 · 대시 · 당기기 · 강사 없이 5초 → 3초마다 1
  *   1 연사활 : 좌클릭 = 단계 0 · 1 · 2 · 3 → 1 · 2 · 3 · 3발 (0.05초 간격, 모여서 날아감). 발당 40%, 0.65초마다, 초속 90m, 사거리 20m. 강사 사거리 10m (다 맞은 뒤 합계)
  *   2 확산활 : 좌클릭 = 연사와 같은 수를 가로로, 발당 50% (연사 +25%), 사거리 10m. 한 번 쏜 화살 · 강사 산탄은 다 끝난 뒤 대상마다 합계 피해 한 번
@@ -119,6 +120,10 @@ public class Ability80_Cowboy extends CombatStance {
     // 강사 (F) : 같은 활로 좌클릭한 뒤 2초 안에만 (쓰면 다시 좌클릭 필요). 쿨타임 X. 알당 피해 = 그 활 좌클릭 발당 피해
     private static final long POWER_WINDOW_MS = 2000;
     private static final double POWER_RANGE = 10, POWER_SPREAD = 0.16;     // 강사 탄퍼짐 6% → 16% (2026-12-01 +10%)
+    // 강사 알당 피해 (2026-12-01 3차) : 연사 25% · 확산 30% (거리 2m 당 5% 감소, 탄퍼짐 +20%) · 관통 40%
+    private static final double POWER_DMG_RAPID = 0.25, POWER_DMG_SPREAD = 0.30, POWER_DMG_PIERCE = 0.40;
+    private static final double SPREAD_POWER_SPREAD = POWER_SPREAD + 0.20, SPREAD_POWER_FALL_PER_2M = 0.05;
+    private static final double STACK_TICK_DMG = 0.1;            // 산탄 합계 한 번 뒤, 남은 알 수만큼 0.1 피해 (무기 스택 소모 유지)
     private static final int SIDE_TICKS = 10;                     // 강사 때 활을 가로로 눕혀 드는 시간 — 임의로 정한 값
     // 1 연사활
     private static final double RAPID_DMG = 0.40, RAPID_RANGE = 20;          // 최대 3발 × 40% = 예전 6발 × 20%
@@ -207,7 +212,9 @@ public class Ability80_Cowboy extends CombatStance {
         final Map<UUID, Double> dealt = new HashMap<>();
         boolean sumAtEnd;                               // 확산 : 다 끝난 뒤 대상마다 합계로 한 번 (피해 숫자 = 총합)
         int alive;
+        boolean dot;                                    // 관통 강사 : 합계를 0.2초 간격 3번에 나눠
         final Map<LivingEntity, Double> sum = new HashMap<>();
+        final Map<LivingEntity, Integer> hits = new HashMap<>();
     }
 
     /** 날아가는 화살 하나 */
@@ -216,8 +223,10 @@ public class Ability80_Cowboy extends CombatStance {
         World world;
         Vector pos, vel;
         double gravity, left, dmg;
-        boolean pierce, dot;         // dot = 관통 강사 (맞으면 0.2초 간격 3번에 나눠)
+        boolean pierce, dot;         // dot = (예전) 관통 강사 한 알씩 나눠 — 지금은 Volley.dot
         long rootMs;
+        Vector origin;               // 쏜 자리 (거리 감소용)
+        double fallPer2m;            // 2m 당 피해 감소 비율
         Volley volley;
         ItemDisplay view;
         Particle.DustOptions trail;
@@ -489,13 +498,12 @@ public class Ability80_Cowboy extends CombatStance {
                 x.drawing = false;                          // 칸을 바꾸는 등으로 끊김
             } else {
                 x.draw = Math.min(100, x.draw + DRAW_PER_TICK);
-                x.lastAttack = now;
-                x.lastActive = now;
+                x.lastActive = now;                            // 대시 회복만 멈춤 (단계는 당기기만으로 유지 X)
                 tickDashInput(p, x, now);
             }
         }
         x.jumpPrev = p.getCurrentInput().isJump();
-        if (!x.drawing && now - x.lastAttack >= STAGE_KEEP_MS) {
+        if (now - x.lastAttack >= STAGE_KEEP_MS) {
             x.stage = 0;
             x.count = 0;
             x.charge = 0;
@@ -604,6 +612,8 @@ public class Ability80_Cowboy extends CombatStance {
             x.lastPierceShot = now;
             x.lastAttack = now;
             x.lastActive = now;
+            x.chargeSlot = slot;
+            advanceStage(x);                                     // 우클릭으로 '쏘면' 단계 +1
             Arrow a = arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(PIERCE_SPEED),
                     PIERCE_RANGE, atk(p) * (PIERCE_POWER + charge / 100.0));
             a.pierce = true;
@@ -629,6 +639,8 @@ public class Ability80_Cowboy extends CombatStance {
         if (d != null) markAction(d);
         x.lastAttack = now;
         x.lastActive = now;
+        x.chargeSlot = slot;
+        advanceStage(x);                                         // 우클릭으로 '쏘면' 단계 +1
         arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(ARROW_SPEED), NORMAL_RANGE,
                 atk(p) * NORMAL_DMG);
         bowSound(p, 1.0f, 1.0f);
@@ -733,7 +745,7 @@ public class Ability80_Cowboy extends CombatStance {
         x.powerUntil = 0;
         x.lastAttack = now;
         x.lastActive = now;
-        if (x.stage == 3 && x.count > 0) x.count--;
+        if (x.stage == 3 && x.count == 3) x.count--;          // 3단계 카운트 3 일 때만 −1
         // 활을 가로로 눕혀 잠깐 들기
         setSide(p, slot, true);
         x.sideSlot = slot;
@@ -741,20 +753,25 @@ public class Ability80_Cowboy extends CombatStance {
         raiseHand(p, x, SIDE_TICKS);
         Location from = muzzleOf(p, slot, BOW_MUZZLE);
         Vector look = p.getEyeLocation().getDirection().normalize();
+        Volley v = new Volley();
+        v.sumAtEnd = true;
         if (slot == S_PIERCE) {
-            double dmg = pierceLeftDmg(p, x);
+            v.dot = true;
+            double dmg = atk(p) * POWER_DMG_PIERCE;
             for (int i = 0; i < got; i++) {
-                Arrow a = arrow(p, from, Hitscan.spread(look, POWER_SPREAD).multiply(PIERCE_SPEED), PIERCE_RANGE, dmg);
+                Arrow a = arrow(p, from, Hitscan.spread(look, POWER_SPREAD).multiply(PIERCE_SPEED), PIERCE_RANGE, dmg).volley(v);
                 a.pierce = true;
-                a.dot = true;
             }
             p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 0.8f, 1.6f);
         } else {
-            Volley v = new Volley();
-            v.sumAtEnd = true;
-            double dmg = atk(p) * (slot == S_RAPID ? RAPID_DMG : SPREAD_DMG);
+            boolean spr = slot == S_SPREAD;
+            double dmg = atk(p) * (spr ? POWER_DMG_SPREAD : POWER_DMG_RAPID);
             for (int i = 0; i < got; i++) {
-                arrow(p, from, Hitscan.spread(look, POWER_SPREAD).multiply(ARROW_SPEED), POWER_RANGE, dmg).volley(v);
+                Arrow a = arrow(p, from, Hitscan.spread(look, spr ? SPREAD_POWER_SPREAD : POWER_SPREAD).multiply(ARROW_SPEED), POWER_RANGE, dmg).volley(v);
+                if (spr) {
+                    a.origin = from.toVector();
+                    a.fallPer2m = SPREAD_POWER_FALL_PER_2M;
+                }
             }
         }
         bowSound(p, 1.0f, 0.7f);
@@ -879,8 +896,38 @@ public class Ability80_Cowboy extends CombatStance {
         if (v == null || !v.sumAtEnd) return;
         if (--v.alive > 0) return;
         Map<LivingEntity, Double> m = pending.computeIfAbsent(a.owner, k -> new HashMap<>());
-        for (Map.Entry<LivingEntity, Double> en : v.sum.entrySet()) m.merge(en.getKey(), en.getValue(), Double::sum);
+        for (Map.Entry<LivingEntity, Integer> en : v.hits.entrySet()) {
+            LivingEntity le = en.getKey();
+            double total = v.sum.getOrDefault(le, 0.0);
+            int extra = en.getValue() - 1;                                         // 남은 알 = 0.1 피해 (무기 스택 소모)
+            if (v.dot) {                                                           // 관통 : 합계를 3번에 나눈 뒤 0.1 피해들
+                Dot dt = new Dot(a.owner, le, total / PIERCE_DOT_HITS);
+                dt.tail = Math.max(0, extra);
+                dots.add(dt);
+                continue;
+            }
+            if (total > 0) m.merge(le, total, Double::sum);                        // 맞은 알 합계를 한 번에
+            if (extra > 0) stackTicks.merge(le, new Object[]{a.owner, extra}, (o, n) -> new Object[]{o[0], (int) o[1] + (int) n[1]});
+        }
         v.sum.clear();
+        v.hits.clear();
+    }
+
+    /** 산탄 합계 피해 뒤에 넣는 0.1 피해들 (대상 → {주인, 횟수}) */
+    private final Map<LivingEntity, Object[]> stackTicks = new HashMap<>();
+
+    private void applyStackTicks() {
+        if (stackTicks.isEmpty()) return;
+        for (Map.Entry<LivingEntity, Object[]> en : stackTicks.entrySet()) {
+            LivingEntity le = en.getKey();
+            Player p = Bukkit.getPlayer((UUID) en.getValue()[0]);
+            if (p == null) continue;
+            for (int i = 0; i < (int) en.getValue()[1] && !le.isDead(); i++) {
+                le.setNoDamageTicks(0);
+                AbilityUtil.abilityDamage(le, STACK_TICK_DMG, p);
+            }
+        }
+        stackTicks.clear();
     }
 
     /** 화살 아이템 그림 (촉 = 오른쪽 위) 을 vel 쪽으로 */
@@ -893,7 +940,7 @@ public class Ability80_Cowboy extends CombatStance {
         final UUID owner;
         final LivingEntity target;
         final double each;
-        int left = PIERCE_DOT_HITS, wait = 0;
+        int left = PIERCE_DOT_HITS, wait = 0, tail;
 
         Dot(UUID owner, LivingEntity target, double each) {
             this.owner = owner;
@@ -917,7 +964,13 @@ public class Ability80_Cowboy extends CombatStance {
             AbilityUtil.abilityDamage(d.target, d.each, p);
             d.target.getWorld().spawnParticle(Particle.CRIT, d.target.getLocation().add(0, d.target.getHeight() * 0.6, 0), 3, 0.2, 0.2, 0.2, 0.05);
             d.wait = PIERCE_DOT_GAP - 1;
-            if (--d.left <= 0) it.remove();
+            if (--d.left <= 0) {
+                for (int i = 0; i < d.tail && !d.target.isDead(); i++) {
+                    d.target.setNoDamageTicks(0);
+                    AbilityUtil.abilityDamage(d.target, STACK_TICK_DMG, p);
+                }
+                it.remove();
+            }
         }
     }
 
@@ -949,6 +1002,11 @@ public class Ability80_Cowboy extends CombatStance {
                 if (eh == null || !(eh.getHitEntity() instanceof LivingEntity le)) break;
                 a.hit.add(le.getUniqueId());
                 double dmg = a.dmg;
+                if (a.fallPer2m > 0 && a.origin != null) {
+                    double dist = eh.getHitPosition().distance(a.origin);
+                    dmg *= Math.max(0, 1 - dist / 2.0 * a.fallPer2m);
+                }
+                if (a.volley != null) a.volley.hits.merge(le, 1, Integer::sum);
                 if (a.volley != null) {
                     double done = a.volley.dealt.getOrDefault(le.getUniqueId(), 0.0);
                     dmg = Math.max(0, Math.min(dmg, a.volley.cap - done));
@@ -1014,6 +1072,7 @@ public class Ability80_Cowboy extends CombatStance {
             Root.apply(en.getKey(), en.getValue());
             Root.disarm(en.getKey(), en.getValue());          // 중사활 : 속박 + 무장해제 (2026-12-01)
         }
+        applyStackTicks();                                     // 합계 피해 (위) 뒤에
         tickDots();
     }
 
