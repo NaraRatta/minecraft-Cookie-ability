@@ -218,17 +218,31 @@ def arrow_axis(model):
     return (math.cos(ang), math.sin(ang), 0)
 
 
-def side_display(model, disp):
-    axis = arrow_axis(model)
+# 강사 자세 = 장전된 석궁 겨누기 (2026-12-01 2차) : 바닐라 crossbow.json display 기준.
+# 석궁 그림은 앞 (발사 쪽) 이 오른쪽 위 (+X +Y), 우리 활은 화살 촉이 왼쪽 위 (−X +Y) → 그림 면 안에서 −90° 돌린 뒤 석궁 display 를 씌움 = 활이 가로로 누움
+CROSSBOW = {
+    "thirdperson_righthand": ([-90, 0, -60], [2, 0.1, -3], 0.9),
+    "thirdperson_lefthand": ([-90, 0, 30], [2, 0.1, -3], 0.9),
+    "firstperson_righthand": ([-90, 0, -55], [1.13, 3.2, 1.13], 0.68),
+    "firstperson_lefthand": ([-90, 0, 35], [1.13, 3.2, 1.13], 0.68),
+}
+CROSSBOW_GRIP = (6.5, 7.5, 8.0)   # 석궁 그림에서 손으로 쥐는 개머리 가운데 (모델 px) — 그림에서 읽은 값
+SIDE_SIZE = 1.6                   # 겨눌 때 크기 (바닐라 석궁 × 1.6 × 활마다 비율) — 임의로 정한 값
+
+
+def side_display(model, disp, ratio=1.0):
     out = dict(disp)
-    for slot in ("thirdperson_righthand", "thirdperson_lefthand", "firstperson_righthand", "firstperson_lefthand"):
-        d = dict(disp[slot])
-        deg = SIDE_DEG if "right" in slot else -SIDE_DEG
-        m = mul(mat_xyz(d["rotation"]), mat_axis(axis, deg))
-        d["rotation"] = euler_xyz(m)
-        chk = mat_xyz(d["rotation"])
-        assert all(abs(chk[i][j] - m[i][j]) < 1e-3 for i in range(3) for j in range(3)), (slot, chk, m)
-        out[slot] = d
+    for slot, (rot, tr, sc) in CROSSBOW.items():
+        m = mul(mat_xyz(rot), mat_axis((0, 0, 1), -90))
+        r = euler_xyz(m)
+        chk = mat_xyz(r)
+        assert all(abs(chk[i][j] - m[i][j]) < 1e-3 for i in range(3) for j in range(3)), slot
+        g = [CROSSBOW_GRIP[i] - 8 for i in range(3)]
+        if "lefthand" in slot:
+            g[0] = -g[0]
+        rg = rot_xyz(rot, [c * sc for c in g])
+        s_ = round(sc * SIDE_SIZE * ratio, 3)
+        out[slot] = {"rotation": r, "translation": [round(tr[i] + rg[i], 3) for i in range(3)], "scale": [s_, s_, s_]}
     return out
 
 
@@ -249,7 +263,7 @@ def main():
                     assert -16 <= v <= 32, (name, e["name"], v)
             json.dump(m, open(os.path.join(dst, name), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
             if st == "pull_3":
-                side = {"parent": f"hunter_bows:item/{bow}_pull_3", "display": side_display(m, m["display"])}
+                side = {"parent": f"hunter_bows:item/{bow}_pull_3", "display": side_display(m, m["display"], ratio)}
                 json.dump(side, open(os.path.join(dst, f"{bow}_side.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         print(bow, "grip", [round(v, 2) for v in grip], "ratio", round(ratio, 3))
 

@@ -235,7 +235,7 @@ public class Ability80_Cowboy extends CombatStance {
         Vector origin;               // 쏜 자리 (거리 감소용)
         double fallPer2m;            // 2m 당 피해 감소 비율
         Volley volley;
-        ItemDisplay view;
+        ArrowView view;
         Particle.DustOptions trail;
         final Set<UUID> hit = new HashSet<>();
 
@@ -904,13 +904,7 @@ public class Ability80_Cowboy extends CombatStance {
         Location at = from.clone();
         at.setYaw(0);
         at.setPitch(0);
-        a.view = a.world.spawn(at, ItemDisplay.class, e -> {
-            e.setItemStack(new org.bukkit.inventory.ItemStack(Material.ARROW));
-            e.setPersistent(false);
-            e.setTeleportDuration(1);
-            e.setViewRange(2f);
-            e.setTransformation(new Transformation(new Vector3f(), arrowRot(vel), new Vector3f(0.7f), new Quaternionf()));
-        });
+        a.view = new ArrowView(at, vel, HEAD[Math.max(0, Math.min(3, p.getInventory().getHeldItemSlot()))]);
         arrows.add(a);
         return a;
     }
@@ -996,9 +990,63 @@ public class Ability80_Cowboy extends CombatStance {
         stackTicks.clear();
     }
 
-    /** 화살 아이템 그림 (촉 = 오른쪽 위) 을 vel 쪽으로 */
-    private static Quaternionf arrowRot(Vector vel) {
-        return CubeModel.lookAlong(vel).rotateY((float) Math.toRadians(-90)).rotateZ((float) Math.toRadians(-45));
+    /** 화살촉 색 (연사 · 확산 · 관통 · 중사) — 임의로 정한 값 */
+    private static final Material[] HEAD = {Material.IRON_BLOCK, Material.GOLD_BLOCK, Material.EMERALD_BLOCK, Material.AMETHYST_BLOCK};
+
+    /**
+     * 날아가는 화살 모습 (2026-12-01) : 블록 디스플레이 2개 = 화살대 (가늘고 긴 막대, 뒤로) + 촉 (작은 정육면체, 앞).
+     * 아이템 화살 그림은 렌더 방향 때문에 위를 보고 날아가서 바꿈. 위치 = 촉, 방향 = 속도 (lookAlong, 줄과 같은 방식)
+     */
+    private static final class ArrowView {
+        static final float LEN = 0.75f, W = 0.06f, HEAD_S = 0.13f;
+        final org.bukkit.entity.BlockDisplay shaft, head;
+
+        ArrowView(Location at, Vector vel, Material headMat) {
+            shaft = spawnPart(at, Material.STRIPPED_SPRUCE_WOOD);
+            head = spawnPart(at, headMat);
+            pose(vel, 0);
+        }
+
+        private static org.bukkit.entity.BlockDisplay spawnPart(Location at, Material m) {
+            return at.getWorld().spawn(at, org.bukkit.entity.BlockDisplay.class, e -> {
+                e.setBlock(m.createBlockData());
+                e.setPersistent(false);
+                e.setTeleportDuration(1);
+                e.setViewRange(2f);
+                e.setBrightness(new org.bukkit.entity.Display.Brightness(15, 15));
+            });
+        }
+
+        void pose(Vector vel, int interp) {
+            Quaternionf q = CubeModel.lookAlong(vel);
+            Vector3f ts = q.transform(new Vector3f(-W / 2, -W / 2, -LEN));
+            Vector3f th = q.transform(new Vector3f(-HEAD_S / 2, -HEAD_S / 2, -HEAD_S / 2));
+            for (org.bukkit.entity.BlockDisplay d : new org.bukkit.entity.BlockDisplay[]{shaft, head}) {
+                if (!d.isValid()) continue;
+                d.setInterpolationDelay(0);
+                d.setInterpolationDuration(interp);
+            }
+            if (shaft.isValid()) shaft.setTransformation(new Transformation(ts, q, new Vector3f(W, W, LEN), new Quaternionf()));
+            if (head.isValid()) head.setTransformation(new Transformation(th, q, new Vector3f(HEAD_S), new Quaternionf()));
+        }
+
+        void moveTo(Location l, Vector vel) {
+            Location at = l.clone();
+            at.setYaw(0);
+            at.setPitch(0);
+            if (shaft.isValid()) shaft.teleport(at);
+            if (head.isValid()) head.teleport(at);
+            pose(vel, 1);
+        }
+
+        boolean isValid() {
+            return shaft.isValid() || head.isValid();
+        }
+
+        void remove() {
+            if (shaft.isValid()) shaft.remove();
+            if (head.isValid()) head.remove();
+        }
     }
 
     /** 관통 강사 지속 피해 한 갈래 (0.2초 간격 3번) */
@@ -1115,13 +1163,7 @@ public class Ability80_Cowboy extends CombatStance {
                 it.remove();
                 continue;
             }
-            if (a.view.isValid()) {
-                Location l = end.toLocation(a.world);
-                a.view.teleport(l);
-                a.view.setInterpolationDelay(0);
-                a.view.setInterpolationDuration(1);
-                a.view.setTransformation(new Transformation(new Vector3f(), arrowRot(a.vel), new Vector3f(0.7f), new Quaternionf()));
-            }
+            if (a.view.isValid()) a.view.moveTo(end.toLocation(a.world), a.vel);
         }
         settleReady(pending);                                  // 더 맞을 알이 없는 대상은 바로
         for (Map.Entry<UUID, Map<LivingEntity, Double>> en : pending.entrySet()) {
