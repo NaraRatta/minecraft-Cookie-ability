@@ -305,7 +305,7 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
-- [ ] 리소스팩 v38 (Downloads/auric_rp_3D_v38.zip = datapack 저장소 auric_rp_3D.zip, SHA-1 900eb42989d341dd03fe91f553f6df3f056bdd40, 가로 활 = 석궁 겨누기 기준, v33 + hunter_bows + 둥근 활 + *_side) — 강사 때 가로로 눕힌 활 방향, — 활 드는 모습 (시위가 몸 쪽 · 활대 앞), 둥근 활대 · 앞뒤 장식, 크기 2배 · 손잡이 위치. 서버 resource-pack-sha1 바꿀 것
+- [ ] 리소스팩 v39 (Downloads/auric_rp_3D_v39.zip = datapack 저장소 auric_rp_3D.zip, SHA-1 a3290b73ec3e995558164e5b74e4183ae0a7c7e3, 가로 활 = 석궁 겨누기 기준 + 180°, v33 + hunter_bows + 둥근 활 + *_side) — 강사 때 가로로 눕힌 활 방향, — 활 드는 모습 (시위가 몸 쪽 · 활대 앞), 둥근 활대 · 앞뒤 장식, 크기 2배 · 손잡이 위치. 서버 resource-pack-sha1 바꿀 것
 - [ ] 80번 김바상 클래식 활 — 활 모양 (item_model hunter_bows:*, 막대기 + consumable 활 자세), 우클릭 당기기 모습 (pull 1~3) · 놓기 = 강사 (PlayerStopUsingItemEvent),
   쏠 때 손 들기 (서버 startUsingItem → 내 화면에도 보이는지), 화살 그림 (ItemDisplay 화살 방향), 연사 모임 · 확산 각도 5° · 관통 · 중사 곡사 · 속박, 화살 충전, 차지율 2초 · 칸 바꾸면 0%,
   운전 중 점프 사격 (관통 X), 채찍 우클릭 그랩, 납치 쿨타임 (던진 뒤부터), 납치된 사람 카메라 자유 (상대 회전 텔레포트)
@@ -417,6 +417,11 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-01 (13) — 작성: Claude (Claude Code) — 가로 활 180° (리소스팩 v39)
+- 요청: v38 강사 가로 활 방향이 안 맞음 (스크린샷 : 시위가 앞, 활대가 몸 쪽)
+- 변경: tools/hunter_bows_fix.py SIDE_SPIN −90 → +90 (그림 면 안에서 180° 더) → 활 촉 방향 = 석궁 앞의 반대였던 것을 바로잡음. v39 SHA-1 a3290b73…
+- 참고: 화살은 초속 90 ~ 180m 라 모습 확인이 어렵다고 함 (궤적 입자로 봄)
 
 ### 2026-12-01 (12) — 작성: Claude (Claude Code) — 80 화살 모습 · 가로 활 각도 (리소스팩 v38)
 - 대상: Ability80_Cowboy.java, tools/hunter_bows_fix.py, 리소스팩 v38

@@ -227,13 +227,14 @@ CROSSBOW = {
     "firstperson_lefthand": ([-90, 0, 35], [1.13, 3.2, 1.13], 0.68),
 }
 CROSSBOW_GRIP = (6.5, 7.5, 8.0)   # 석궁 그림에서 손으로 쥐는 개머리 가운데 (모델 px) — 그림에서 읽은 값
+SIDE_SPIN = 90                    # 그림 면 안 회전 (v38 의 −90 은 시위가 앞으로 가서 반대로, 2026-12-01)
 SIDE_SIZE = 1.6                   # 겨눌 때 크기 (바닐라 석궁 × 1.6 × 활마다 비율) — 임의로 정한 값
 
 
 def side_display(model, disp, ratio=1.0):
     out = dict(disp)
     for slot, (rot, tr, sc) in CROSSBOW.items():
-        m = mul(mat_xyz(rot), mat_axis((0, 0, 1), -90))
+        m = mul(mat_xyz(rot), mat_axis((0, 0, 1), SIDE_SPIN))
         r = euler_xyz(m)
         chk = mat_xyz(r)
         assert all(abs(chk[i][j] - m[i][j]) < 1e-3 for i in range(3) for j in range(3)), slot
