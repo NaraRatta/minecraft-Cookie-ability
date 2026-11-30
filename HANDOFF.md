@@ -305,7 +305,7 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
-- [ ] 리소스팩 v35 (Downloads/auric_rp_3D_v35.zip = datapack 저장소 auric_rp_3D.zip, SHA-1 46648e0c46526e27e2f69a33c74550cf005f0f6f) — 활 드는 모습 (시위가 몸 쪽 · 활대 앞), 두께, 크기 2배 · 손잡이 위치. 서버 resource-pack-sha1 바꿀 것
+- [ ] 리소스팩 v36 (Downloads/auric_rp_3D_v36.zip = datapack 저장소 auric_rp_3D.zip, SHA-1 d9dab6e3b07e86e5a52e26e1e3bbc43cc9f0716f) — 활 드는 모습 (시위가 몸 쪽 · 활대 앞), 둥근 활대 · 앞뒤 장식, 크기 2배 · 손잡이 위치. 서버 resource-pack-sha1 바꿀 것
 - [ ] 80번 김바상 클래식 활 — 활 모양 (item_model hunter_bows:*, 막대기 + consumable 활 자세), 우클릭 당기기 모습 (pull 1~3) · 놓기 = 강사 (PlayerStopUsingItemEvent),
   쏠 때 손 들기 (서버 startUsingItem → 내 화면에도 보이는지), 화살 그림 (ItemDisplay 화살 방향), 연사 모임 · 확산 각도 5° · 관통 · 중사 곡사 · 속박, 화살 충전, 차지율 2초 · 칸 바꾸면 0%,
   운전 중 점프 사격 (관통 X), 채찍 우클릭 그랩, 납치 쿨타임 (던진 뒤부터), 납치된 사람 카메라 자유 (상대 회전 텔레포트)
@@ -417,6 +417,19 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-01 (2) — 작성: Claude (Claude Code) — 80 활 (리소스팩 v36 · 중사 우클릭 · 궤적 · 확산 합계)
+- 대상: Ability80_Cowboy.java, tools/hunter_bows_fix.py, 리소스팩 v36, ability-descriptions.yml
+- 요청: 활이 납작 → 동글동글 / 4번 중사활 = 우클릭 차지해서만 / 궤적 잘 보이게 / 확산 여러 발 = 합계 피해 표시 / 관통 빼고 투사체 속도 ×0.75 / "화살이 없습니다" = UI 맨 오른쪽 / 중사 피해 +25%
+- 변경:
+  - 모델 : 두께 일괄 ×2.2 대신 활대 마디 (core) 폭 ×1.5 + 단면 3겹 (폭 1 × 깊이 0.62 · 0.62 × 1 · 0.87 × 0.87) = 팔각 비슷, 활대 가운데 깊이 8 로, 장식 (bevel · plate · rivet) 은 앞면 + 뒷면에 대칭 복사, 시위 · 화살은 가운데 면
+  - 중사 : allowItemUse · startDraw 에 포함, 놓을 때 draw ≥ 100 이면 fireHeavy (좌클릭은 운전 중 점프 키만). HEAVY_DMG 2.75 × 1.25, HEAVY_SPEED 4 → 3
+  - ARROW_SPEED 6 → 4.5 (연사 · 확산 · 강사). 관통 9 그대로
+  - 궤적 : 틱마다 지나온 길 0.35 블록 간격 DUST (force), 활마다 색
+  - 확산 · 강사 : Volley.sumAtEnd → 맞은 피해를 묶음에 모았다가 마지막 화살이 끝날 때 대상마다 한 번 abilityDamage
+  - takeArrows 의 flashError → noArrowUntil (1.5초), bowBar 맨 오른쪽에 빨간 "화살이 없습니다"
+- 임의로 정한 값: 활대 폭 1.5배 · 나머지 두께 1.8배, 궤적 색 · 간격 0.35, 중사 덜 당기면 취소 (발사 X), 운전 중 중사는 점프 키로 그대로
+- 확인 필요: 활 둥근 정도 · 크기, 중사 당기기 · 놓기, 궤적 밝기 · 렉, 확산 합계 숫자 (hptextbar 등 피해 숫자 표시)
 
 ### 2026-12-01 — 작성: Claude (Claude Code) — 80 활 모델 (리소스팩 v35)
 - 대상: 리소스팩 v35 (hunter_bows 모델 16개), tools/hunter_bows_fix.py (새), datapack 저장소 auric_rp_3D.zip 교체

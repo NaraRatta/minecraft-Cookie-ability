@@ -75,12 +75,14 @@ import java.util.function.Predicate;
  *
  *   화살 (활 4개 공용) : 최대 60 + 마법 2당 1발. 한 발 쏠 때마다 1개. 5초 동안 안 쓰면 0.1초당 1발씩 충전
  *   차지율 (연사 · 확산 · 관통) : 다른 칸으로 바꾸거나 2초 동안 안 쏘면 0%. 우클릭 = 지금 차지율부터 당김 (바닐라 활 속도, 1초에 100%) → 놓으면 강사
- *   1 연사활 : 좌클릭 = 1발 + 차지율 20% 당 1발, 0.05초 간격, 조금씩 다른 곳에서 출발해 가운데로 모임. 발당 20%, 0.65초마다, 초속 120m, 사거리 20m. 쏠 때마다 차지율 +10%
+ *   1 연사활 : 좌클릭 = 1발 + 차지율 20% 당 1발, 0.05초 간격, 조금씩 다른 곳에서 출발해 가운데로 모임. 발당 20%, 0.65초마다, 초속 90m (2026-12-01 ×0.75), 사거리 20m. 쏠 때마다 차지율 +10%
  *        강사 (우클릭 놓기) : 산탄 = 차지율 20% 당 1알 (최소 1), 알당 40%, 한 대상 합계는 공격력의 1.5 × 차지율 % 까지, 사거리 10m, 2초마다. 쏘면 차지율 0%
  *   2 확산활 : 좌클릭 = 가로로 1발 + 차지율 20% 당 좌우 1발씩, 발당 15%, 사거리 10m. 나머지 (간격 · 속도 · 차지 · 강사) 는 연사활과 같음
+ *        한 번 쏜 화살 (강사 산탄도) 이 다 끝난 뒤 대상마다 합계 피해 한 번 (피해 숫자 = 총합)
  *   3 관통활 : 좌클릭 = 75% + 차지율 절반 %, 1초마다, 차지율 +20%. 초속 180m, 사거리 200m. 우클릭 놓기 = 100% + 차지율 %, 2초마다.
  *        강사를 쏜 뒤 5초 안에 다시 당기면 저장된 차지율 X (0% 부터). 좌 · 우 모두 엔티티 관통
- *   4 중사활 : 차지 X. 좌클릭 = 곡사 (보통 활보다 심하게) 275% + 속박 2.5초, 초속 80m, 8초마다
+ *   4 중사활 : 우클릭으로 끝까지 당겨 (1초) 놓으면 발사 (좌클릭 X, 덜 당기면 취소). 곡사 (보통 활보다 심하게) 343.75% (275% +25%) + 속박 2.5초, 초속 60m, 8초마다
+ *   궤적 : 화살마다 지나온 길에 색 입자 (연사 은색 · 확산 갈색 · 관통 초록 · 중사 보라). 화살이 없으면 액션바 맨 오른쪽에 "화살이 없습니다"
  *   5 채찍 : 꺼내고 1초 준비 (준비 중 좌클릭 = 소리만). 준비되면 1초당 1m + 마법 5당 1m 씩 차지 (최대 15m + 마법 4당 1m). 손에서 놓으면 0m 부터
  *        좌클릭 = 납치 채찍 (초속 120m, 사거리 = 차지한 m, 피해 X) : 맞은 대상을 내 뒤로 끌고 다님 (5초 + 마법 10당 1초, 벽이면 옆 · 머리 위). 납치된 대상은 나를 못 때리고 능력도 못 씀.
  *        납치된 대상의 카메라 (보는 방향) 는 건드리지 않음. 납치 중 좌클릭 = 던짐 + 내 최대 체력 5% 회복. 차지한 m 의 50% (반올림) 소모.
@@ -106,7 +108,7 @@ public class Ability80_Cowboy extends CombatStance {
     private static final double DRAW_PER_TICK = 5;                // 바닐라 활 = 20틱에 다 당김 → 틱당 5%
     private static final long POWER_GAP_MS = 2000;                // 강사 2초마다
     private static final long VOLLEY_GAP_MS = 650;                // 공격 속도 0.65초
-    private static final double ARROW_SPEED = 6.0;                // 블록/틱 = 초속 120m
+    private static final double ARROW_SPEED = 4.5;                // 블록/틱 = 초속 90m (2026-12-01 : 120m × 0.75)
     private static final double POWER_RANGE = 10, POWER_DMG = 0.40, POWER_CAP = 0.015, POWER_SPREAD = 0.06;
     private static final double BOW_MUZZLE = 0.5;
     // 1 연사활
@@ -121,7 +123,8 @@ public class Ability80_Cowboy extends CombatStance {
     private static final double PIERCE_SPEED = 9.0, PIERCE_RANGE = 200;
     // 4 중사활
     private static final long HEAVY_GAP_MS = 8000, HEAVY_ROOT_MS = 2500;
-    private static final double HEAVY_DMG = 2.75, HEAVY_SPEED = 4.0, HEAVY_GRAVITY = 0.1, HEAVY_RANGE = 150;   // 중력 · 최대 거리 — 임의로 정한 값
+    private static final double HEAVY_DMG = 2.75 * 1.25, HEAVY_SPEED = 3.0, HEAVY_GRAVITY = 0.1, HEAVY_RANGE = 150;   // 2026-12-01 : 피해 +25%, 속도 ×0.75 (초속 60m). 중력 · 최대 거리 — 임의로 정한 값
+    private static final long NO_ARROW_SHOW_MS = 1500;
 
     // ===== 5 채찍 · 납치 =====
     private static final long WHIP_READY_MS = 1000;
@@ -183,6 +186,9 @@ public class Ability80_Cowboy extends CombatStance {
     private static final class Volley {
         double cap = Double.MAX_VALUE;
         final Map<UUID, Double> dealt = new HashMap<>();
+        boolean sumAtEnd;                               // 확산 : 다 끝난 뒤 대상마다 합계로 한 번 (피해 숫자 = 총합)
+        int alive;
+        final Map<LivingEntity, Double> sum = new HashMap<>();
     }
 
     /** 날아가는 화살 하나 */
@@ -195,7 +201,14 @@ public class Ability80_Cowboy extends CombatStance {
         long rootMs;
         Volley volley;
         ItemDisplay view;
+        Particle.DustOptions trail;
         final Set<UUID> hit = new HashSet<>();
+
+        Arrow volley(Volley v) {
+            volley = v;
+            v.alive++;
+            return this;
+        }
     }
 
     private static final class Car {
@@ -228,6 +241,7 @@ public class Ability80_Cowboy extends CombatStance {
         long nextVolley, nextPierce, nextHeavy, nextPower, lastPierceCharged;
         int volleyLeft, volleyIndex, volleyTotal, raiseLeft;
         boolean raised;             // 쏠 때 손 들기 (우리가 시작한 것)
+        long noArrowUntil;          // "화살이 없습니다" (액션바 맨 오른쪽)
         // 채찍
         boolean holdingWhip;
         long drawnAt;
@@ -316,7 +330,7 @@ public class Ability80_Cowboy extends CombatStance {
     @Override
     protected boolean allowItemUse(Player p, int slot) {
         Extra x = extras.get(p.getUniqueId());
-        return slot <= S_PIERCE && (x == null || !x.driving);
+        return slot <= S_HEAVY && (x == null || !x.driving);
     }
 
     private Extra extra(Player p) {
@@ -381,7 +395,7 @@ public class Ability80_Cowboy extends CombatStance {
         Data d = data.get(player.getUniqueId());
         int slot = player.getInventory().getHeldItemSlot();
         if (x.driving) return true;
-        if (slot <= S_PIERCE) {
+        if (slot <= S_HEAVY) {
             startDraw(player, x, slot);
             return false;                       // 취소하지 않음 = 활을 실제로 당김 (consumable)
         }
@@ -420,7 +434,7 @@ public class Ability80_Cowboy extends CombatStance {
     private int takeArrows(Player p, Extra x, int n) {
         int got = Math.min(n, x.arrows);
         if (got <= 0) {
-            plugin.getAbilityManager().flashError(p, "화살이 없습니다");
+            x.noArrowUntil = System.currentTimeMillis() + NO_ARROW_SHOW_MS;      // 액션바를 바꾸지 않고 맨 오른쪽에
             p.playSound(p.getLocation(), Sound.BLOCK_DISPENSER_FAIL, 0.8f, 1.4f);
             return 0;
         }
@@ -467,7 +481,7 @@ public class Ability80_Cowboy extends CombatStance {
         x.drawing = true;
         x.raised = false;
         x.volleyLeft = 0;
-        x.draw = slot == S_PIERCE && now - x.lastPierceCharged < PIERCE_FRESH_MS ? 0 : x.charge;
+        x.draw = slot == S_HEAVY || (slot == S_PIERCE && now - x.lastPierceCharged < PIERCE_FRESH_MS) ? 0 : x.charge;
         x.lastAttack = now;
         Data d = data.get(p.getUniqueId());
         if (d != null) markAction(d);
@@ -481,9 +495,23 @@ public class Ability80_Cowboy extends CombatStance {
         if (x == null || !x.drawing || !inStance(p)) return;
         x.drawing = false;
         int slot = p.getInventory().getHeldItemSlot();
-        if (slot > S_PIERCE || !isWeaponItem(event.getItem())) return;
+        if (slot > S_HEAVY || !isWeaponItem(event.getItem())) return;
         long now = System.currentTimeMillis();
         AbilityManager m = plugin.getAbilityManager();
+        if (slot == S_HEAVY) {                                // 중사활 = 끝까지 당겨서 놓아야 발사
+            if (x.draw < 100) {
+                p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 0.6f);
+                return;
+            }
+            if (now < x.nextHeavy) {
+                m.coolSound(p);
+                return;
+            }
+            Data hd = data.get(p.getUniqueId());
+            if (hd != null) markAction(hd);
+            fireHeavy(p, x, now);
+            return;
+        }
         if (now < x.nextPower) {
             m.coolSound(p);                                   // 쿨타임 = 소리만 (규칙 14)
             x.charge = x.draw;                                // 당긴 만큼은 남김
@@ -514,11 +542,11 @@ public class Ability80_Cowboy extends CombatStance {
         x.charge = 0;
         Volley v = new Volley();
         v.cap = atk(p) * POWER_CAP * charge;
+        v.sumAtEnd = true;
         Location from = muzzleOf(p, slot, BOW_MUZZLE);
         Vector look = p.getEyeLocation().getDirection().normalize();
         for (int i = 0; i < got; i++) {
-            Arrow a = arrow(p, from, Hitscan.spread(look, POWER_SPREAD).multiply(ARROW_SPEED), POWER_RANGE, atk(p) * POWER_DMG);
-            a.volley = v;
+            arrow(p, from, Hitscan.spread(look, POWER_SPREAD).multiply(ARROW_SPEED), POWER_RANGE, atk(p) * POWER_DMG).volley(v);
         }
         bowSound(p, 1.0f, 0.7f);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WIND_CHARGE_WIND_BURST, 0.6f, 1.4f);
@@ -570,23 +598,27 @@ public class Ability80_Cowboy extends CombatStance {
                 bowSound(p, 0.8f, 1.4f);
             }
             case S_HEAVY -> {
+                if (!x.driving) return;                         // 중사활 = 우클릭으로 당겨서만 (운전 중엔 점프 키로)
                 if (now < x.nextHeavy) {
                     if (notify) plugin.getAbilityManager().coolSound(p);      // 쿨타임 = 소리만 (규칙 14)
                     return;
                 }
-                if (takeArrows(p, x, 1) == 0) return;
                 markAction(d);
-                x.nextHeavy = now + HEAVY_GAP_MS;
-                raiseHand(p, x, RAISE_TICKS);
-                Arrow a = arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(HEAVY_SPEED),
-                        HEAVY_RANGE, atk(p) * HEAVY_DMG);
-                a.gravity = HEAVY_GRAVITY;
-                a.rootMs = HEAVY_ROOT_MS;
-                bowSound(p, 1.2f, 0.6f);
-                p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_SHOOT, 1.0f, 0.5f);
+                fireHeavy(p, x, now);
             }
             default -> { }
         }
+    }
+
+    private void fireHeavy(Player p, Extra x, long now) {
+        if (takeArrows(p, x, 1) == 0) return;
+        x.nextHeavy = now + HEAVY_GAP_MS;
+        Arrow a = arrow(p, muzzleOf(p, S_HEAVY, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(HEAVY_SPEED),
+                HEAVY_RANGE, atk(p) * HEAVY_DMG);
+        a.gravity = HEAVY_GRAVITY;
+        a.rootMs = HEAVY_ROOT_MS;
+        bowSound(p, 1.2f, 0.6f);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_SHOOT, 1.0f, 0.5f);
     }
 
     /** 쏘는 동안 손 (활) 을 들어 올림 — 서버에서 '사용 중' 으로 만들었다가 내림 */
@@ -633,11 +665,13 @@ public class Ability80_Cowboy extends CombatStance {
     private void fan(Player p, int n) {
         Location eye = p.getEyeLocation();
         Location from = muzzleOf(p, S_SPREAD, BOW_MUZZLE);
+        Volley v = new Volley();
+        v.sumAtEnd = true;
         for (int i = 0; i < n; i++) {
             int k = (i + 1) / 2 * (i % 2 == 0 ? 1 : -1);      // 0, -1, +1, -2, +2 ...
             Location l = eye.clone();
             l.setYaw((float) (eye.getYaw() + k * SPREAD_DEG));
-            arrow(p, from, l.getDirection().normalize().multiply(ARROW_SPEED), SPREAD_RANGE, atk(p) * SPREAD_DMG);
+            arrow(p, from, l.getDirection().normalize().multiply(ARROW_SPEED), SPREAD_RANGE, atk(p) * SPREAD_DMG).volley(v);
         }
         bowSound(p, 0.9f, 1.1f);
     }
@@ -654,6 +688,7 @@ public class Ability80_Cowboy extends CombatStance {
         a.vel = vel;
         a.left = range;
         a.dmg = dmg;
+        a.trail = TRAIL[Math.max(0, Math.min(3, p.getInventory().getHeldItemSlot()))];
         Location at = from.clone();
         at.setYaw(0);
         at.setPitch(0);
@@ -666,6 +701,23 @@ public class Ability80_Cowboy extends CombatStance {
         });
         arrows.add(a);
         return a;
+    }
+
+    /** 날아가는 궤적 색 (연사 은색 · 확산 갈색 · 관통 초록 · 중사 보라) — 임의로 정한 값 */
+    private static final Particle.DustOptions[] TRAIL = {
+            new Particle.DustOptions(Color.fromRGB(215, 225, 240), 0.9f), new Particle.DustOptions(Color.fromRGB(240, 200, 130), 0.9f),
+            new Particle.DustOptions(Color.fromRGB(120, 240, 150), 1.0f), new Particle.DustOptions(Color.fromRGB(200, 100, 255), 1.3f)};
+    private static final double TRAIL_STEP = 0.35;
+
+    /** 화살 하나 끝 (맞음 · 사거리 · 주인 없음). 확산 묶음이면 다 끝났을 때 대상마다 합계 피해 */
+    private void finish(Arrow a, Map<UUID, Map<LivingEntity, Double>> pending) {
+        if (a.view.isValid()) a.view.remove();
+        Volley v = a.volley;
+        if (v == null || !v.sumAtEnd) return;
+        if (--v.alive > 0) return;
+        Map<LivingEntity, Double> m = pending.computeIfAbsent(a.owner, k -> new HashMap<>());
+        for (Map.Entry<LivingEntity, Double> en : v.sum.entrySet()) m.merge(en.getKey(), en.getValue(), Double::sum);
+        v.sum.clear();
     }
 
     /** 화살 아이템 그림 (촉 = 오른쪽 위) 을 vel 쪽으로 */
@@ -681,7 +733,7 @@ public class Ability80_Cowboy extends CombatStance {
             Arrow a = it.next();
             Player p = Bukkit.getPlayer(a.owner);
             if (p == null || p.getWorld() != a.world || a.left <= 0) {
-                if (a.view.isValid()) a.view.remove();
+                finish(a, pending);
                 it.remove();
                 continue;
             }
@@ -706,7 +758,10 @@ public class Ability80_Cowboy extends CombatStance {
                     dmg = Math.max(0, Math.min(dmg, a.volley.cap - done));
                     a.volley.dealt.put(le.getUniqueId(), done + dmg);
                 }
-                if (dmg > 0) pending.computeIfAbsent(a.owner, k -> new HashMap<>()).merge(le, dmg, Double::sum);
+                if (dmg > 0) {
+                    if (a.volley != null && a.volley.sumAtEnd) a.volley.sum.merge(le, dmg, Double::sum);   // 확산 · 강사 = 다 맞은 뒤 합계로
+                    else pending.computeIfAbsent(a.owner, k -> new HashMap<>()).merge(le, dmg, Double::sum);
+                }
                 if (a.rootMs > 0) roots.merge(le, a.rootMs, Math::max);
                 Vector hp = eh.getHitPosition();
                 a.world.spawnParticle(Particle.CRIT, hp.getX(), hp.getY(), hp.getZ(), 4, 0.1, 0.1, 0.1, 0.1);
@@ -720,6 +775,11 @@ public class Ability80_Cowboy extends CombatStance {
                 cur = hp.clone().add(dir.clone().multiply(0.05));
             }
             Vector end = a.pos.clone().add(dir.clone().multiply(len));
+            // 궤적 : 지나온 길에 촘촘하게 색 입자 (멀리서도 보이게 force)
+            for (double t = 0; t < len; t += TRAIL_STEP) {
+                Vector pt = a.pos.clone().add(dir.clone().multiply(t));
+                a.world.spawnParticle(Particle.DUST, pt.toLocation(a.world), 1, 0, 0, 0, 0, a.trail, true);
+            }
             a.world.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 1, 0, 0, 0, 0);
             a.pos = end;
             a.left -= len;
@@ -728,7 +788,7 @@ public class Ability80_Cowboy extends CombatStance {
                 a.world.playSound(end.toLocation(a.world), Sound.ENTITY_ARROW_HIT, 0.5f, 1.2f);
             }
             if (stop || a.left <= 1e-6) {
-                if (a.view.isValid()) a.view.remove();
+                finish(a, pending);
                 it.remove();
                 continue;
             }
@@ -1814,20 +1874,24 @@ public class Ability80_Cowboy extends CombatStance {
         return slotPart;
     }
 
-    /** 60 | 연사활 | 차지율: 0% (중사 = 쿨타임, 당기는 중 = 당긴 차지율) */
+    /** 60 | 연사활 | 차지율: 0% (중사 = 쿨타임 · 당기는 중 %, 당기는 중 = 당긴 차지율). 화살이 없으면 맨 오른쪽에 */
     private Component bowBar(Player p, Extra x, int slot, long now) {
         Component sep = Component.text(" | ", NamedTextColor.DARK_GRAY);
-        Component head = Component.text(String.valueOf(x.arrows), x.arrows > 0 ? NamedTextColor.WHITE : NamedTextColor.RED)
+        Component out = Component.text(String.valueOf(x.arrows), x.arrows > 0 ? NamedTextColor.WHITE : NamedTextColor.RED)
                 .append(sep).append(Component.text(BOW_NAME[slot], NamedTextColor.GOLD));
         if (slot == S_HEAVY) {
-            return head.append(sep).append(now < x.nextHeavy ? Component.text(Cool.format((x.nextHeavy - now) / 1000.0) + "s", NamedTextColor.GRAY)
-                    : Component.text("준비", NamedTextColor.GREEN));
+            if (now < x.nextHeavy) out = out.append(sep).append(Component.text(Cool.format((x.nextHeavy - now) / 1000.0) + "s", NamedTextColor.GRAY));
+            else if (x.drawing) out = out.append(sep).append(Component.text("당기기 " + (int) Math.floor(x.draw) + "%",
+                    x.draw >= 100 ? NamedTextColor.GREEN : NamedTextColor.AQUA));
+            else out = out.append(sep).append(Component.text("우클릭 - 당겨서 쏘기", NamedTextColor.GREEN));
+        } else if (x.driving && slot == S_PIERCE) {
+            out = out.append(sep).append(Component.text("탑승 중 사용 불가", NamedTextColor.RED));
+        } else {
+            double c = x.drawing ? x.draw : x.charge;
+            out = out.append(sep).append(Component.text("차지율: " + (int) Math.floor(c) + "%", x.drawing ? NamedTextColor.AQUA : NamedTextColor.YELLOW));
+            if (now < x.nextPower) out = out.append(Component.text("  강사 " + Cool.format((x.nextPower - now) / 1000.0) + "s", NamedTextColor.GRAY));
         }
-        if (x.driving && slot == S_PIERCE) return head.append(sep).append(Component.text("탑승 중 사용 불가", NamedTextColor.RED));
-        double c = x.drawing ? x.draw : x.charge;
-        Component cc = Component.text("차지율: " + (int) Math.floor(c) + "%", x.drawing ? NamedTextColor.AQUA : NamedTextColor.YELLOW);
-        Component out = head.append(sep).append(cc);
-        if (now < x.nextPower) out = out.append(Component.text("  강사 " + Cool.format((x.nextPower - now) / 1000.0) + "s", NamedTextColor.GRAY));
+        if (now < x.noArrowUntil) out = out.append(sep).append(Component.text("화살이 없습니다", NamedTextColor.RED));
         return out;
     }
 
