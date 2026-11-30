@@ -99,6 +99,8 @@ import java.util.function.Predicate;
  *        7m/s 이상으로 부딪힌 생물 = 공격력 100%. 2칸 턱까지 오름, 밤에 운전하면 전조등. 탄 사람이 엔티티에게 받은 피해 25% → 차 체력. 차에 납치된 대상은 탄 사람을 못 때림
  *        운전 중 (점프 키 = 사격, 좌클릭도 같음) : 1 연사 · 2 확산 · 4 중사 = 그 활 좌클릭 (우클릭 강사 X) / 3 관통 = 못 씀 /
  *        5 채찍 = 납치만 (최대 사거리, 맞은 대상을 차 빈자리에 태움, 쿨타임 6초)
+ *        차에 납치 (2026-12-01) : 플레이어 = 5초 동안 못 내림 / 엔티티 = 10초 지나거나 태운 뒤 최대 체력 50% 만큼 맞으면 내려짐.
+ *        채찍 (납치 · 차 납치 모두) 은 차에 타고 있는 대상을 무시하고 지나감
  */
 public class Ability80_Cowboy extends CombatStance {
 
@@ -163,7 +165,9 @@ public class Ability80_Cowboy extends CombatStance {
 
     // ===== 4 클래식 차량 =====
     private static final double CAR_COOLDOWN = 300;
-    private static final double CAR_SHARE = 0.25;                 // 탄 사람이 엔티티에게 받은 피해의 25% → 차 체력
+    private static final double CAR_SHARE = 0.25;
+    private static final long CAR_CAPTIVE_PLAYER_MS = 5000, CAR_CAPTIVE_MOB_MS = 10000;   // 차에 납치 : 플레이어 5초 못 내림 / 엔티티 10초
+    private static final double CAR_CAPTIVE_MOB_HP = 0.5;                                // 엔티티 : 최대 체력 50% 맞으면 내림                 // 탄 사람이 엔티티에게 받은 피해의 25% → 차 체력
     private static final double CAR_HP_MULT = 2;
     private static final double CAR_ACCEL = 2, CAR_MAX = 40, CAR_REV_MAX = 4;
     private static final double CAR_REV_ACCEL = 2, CAR_BRAKE = 8, CAR_COAST = 1.5;   // 후진 가속 · 브레이크 · 그냥 둘 때 감속 (m/s²) — 임의로 정한 값
@@ -257,6 +261,8 @@ public class Ability80_Cowboy extends CombatStance {
         final ItemDisplay[] seats = new ItemDisplay[3];
         final List<Interaction> hitboxes = new ArrayList<>();
         final Set<UUID> captives = new HashSet<>();      // 납치해서 태운 대상
+        final Map<UUID, Long> captiveAt = new HashMap<>();      // 태운 시각
+        final Map<UUID, Double> captiveDmg = new HashMap<>();   // 태운 뒤 받은 피해 (엔티티)
         final Map<UUID, Long> roadkill = new HashMap<>();
         final List<Location> lights = new ArrayList<>();
         double wheelF = Double.NaN, wheelR = Double.NaN;
@@ -1219,7 +1225,8 @@ public class Ability80_Cowboy extends CombatStance {
                 continue;
             }
             double step = Math.min(WHIP_SPEED, wh.range - wh.traveled);
-            RayTraceResult hit = step > 1e-6 ? wh.world.rayTrace(wh.pos.toLocation(wh.world), wh.dir, step, FluidCollisionMode.NEVER, true, 0.25, targets(p)) : null;
+            RayTraceResult hit = step > 1e-6 ? wh.world.rayTrace(wh.pos.toLocation(wh.world), wh.dir, step, FluidCollisionMode.NEVER, true, 0.25,
+                    targets(p).and(e -> !ridesAnyCar(e))) : null;                // 차에 탄 대상은 무시하고 지나감
             Vector end = hit != null ? hit.getHitPosition() : wh.pos.clone().add(wh.dir.clone().multiply(step));
             wh.traveled += end.distance(wh.pos);
             wh.pos = end;
@@ -1363,6 +1370,21 @@ public class Ability80_Cowboy extends CombatStance {
                 return;
             }
         }
+    }
+
+    /** 차에 납치된 엔티티가 받은 피해 누적 (50% 넘으면 내림) */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onCaptiveDamaged(EntityDamageEvent event) {
+        UUID id = event.getEntity().getUniqueId();
+        for (Extra o : extras.values()) {
+            if (o.car != null && o.car.captiveDmg.containsKey(id)) o.car.captiveDmg.merge(id, event.getFinalDamage(), Double::sum);
+        }
+    }
+
+    /** 차에 타고 있는지 (아무 차든) */
+    private boolean ridesAnyCar(Entity e) {
+        for (Extra o : extras.values()) if (o.car != null && ridesCar(o.car, e)) return true;
+        return false;
     }
 
     /** 엔티티가 차에 탄 사람에게 준 피해의 25% 는 차 체력에서도 깎임 (차 주인 · 같은 차에 탄 사람이 준 피해는 X) */
@@ -1562,6 +1584,8 @@ public class Ability80_Cowboy extends CombatStance {
     private boolean seatCaptive(Car c, LivingEntity le) {
         if (!seatIn(c, le, null)) return false;
         c.captives.add(le.getUniqueId());
+        c.captiveAt.put(le.getUniqueId(), System.currentTimeMillis());
+        c.captiveDmg.put(le.getUniqueId(), 0.0);
         c.world.playSound(le.getLocation(), Sound.BLOCK_WOODEN_DOOR_CLOSE, 1.0f, 1.2f);
         if (le instanceof Player v) v.sendActionBar(Component.text("납치당했습니다!", NamedTextColor.RED));
         return true;
@@ -1712,8 +1736,29 @@ public class Ability80_Cowboy extends CombatStance {
             if (e == null || e.isDead() || !ridesCar(c, e)) {
                 AbilityUtil.unsilence(id);
                 it.remove();
+                c.captiveAt.remove(id);
+                c.captiveDmg.remove(id);
             } else if (e instanceof Player v) {
                 AbilityUtil.silence(v.getUniqueId(), now + 500);
+            } else if (e instanceof LivingEntity le) {
+                // 엔티티 : 10초가 지나거나 태운 뒤 자기 최대 체력 50% 만큼 맞으면 내림
+                long at = c.captiveAt.getOrDefault(id, now);
+                AttributeInstance mh = le.getAttribute(Attribute.MAX_HEALTH);
+                double max = mh == null ? 20 : mh.getValue();
+                if (now - at >= CAR_CAPTIVE_MOB_MS || c.captiveDmg.getOrDefault(id, 0.0) >= max * CAR_CAPTIVE_MOB_HP) {
+                    it.remove();
+                    c.captiveAt.remove(id);
+                    c.captiveDmg.remove(id);
+                    Location seat = le.getLocation();
+                    c.ending = true;
+                    le.leaveVehicle();
+                    c.ending = false;
+                    Vector side = local(c, new Vector3f(0, 0, 0)).subtract(seat.toVector()).setY(0);
+                    Location out = seat.clone().add(side.lengthSquared() > 1e-4 ? side.normalize().multiply(-1.6) : new Vector(1.6, 0, 0));
+                    Location ground = AbilityUtil.groundBelow(out.clone().add(0, 2, 0), 6);
+                    le.teleport(ground != null ? ground : out);
+                    c.world.playSound(le.getLocation(), Sound.BLOCK_WOODEN_DOOR_OPEN, 0.8f, 1.2f);
+                }
             }
         }
         // 과열 : 달리는 중 초당 1% ↑, 서 있으면 2초당 1% ↓
@@ -2083,6 +2128,15 @@ public class Ability80_Cowboy extends CombatStance {
             }
             for (int i = 0; i < c.seats.length; i++) {
                 if (event.getDismounted() != c.seats[i]) continue;
+                Long at = c.captiveAt.get(event.getEntity().getUniqueId());
+                if (event.getEntity() instanceof Player && at != null && System.currentTimeMillis() - at < CAR_CAPTIVE_PLAYER_MS) {
+                    event.setCancelled(true);                    // 납치된 플레이어 = 5초 동안 못 내림
+                    return;
+                }
+                if (!(event.getEntity() instanceof Player) && at != null) {
+                    event.setCancelled(true);                    // 납치된 엔티티 = 10초 · 체력 50% 될 때까지 (내릴 땐 c.ending)
+                    return;
+                }
                 if (Math.abs(c.speed) >= CAR_LOCK_SPEED) {
                     event.setCancelled(true);
                     return;

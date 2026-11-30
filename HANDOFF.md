@@ -418,6 +418,14 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-01 (10) — 작성: Claude (Claude Code) — 80 차 납치 시간 · 채찍 통과
+- 대상: Ability80_Cowboy.java, ability-descriptions.yml
+- 요청: 차에 납치한 플레이어 5초 강제 탑승 / 엔티티는 10초 또는 자기 체력 50% 피해면 내려짐 / 채찍 납치는 차에 탄 대상 무시하고 지나감
+- 변경: Car.captiveAt · captiveDmg. onDismount 좌석 : 납치 플레이어 5초 안 = 취소, 납치 엔티티 = 항상 취소 (내릴 땐 c.ending).
+  tickCar : 엔티티 10초 또는 누적 피해 ≥ 최대 체력 50% → leaveVehicle + 차 바깥 1.6m 바닥. onCaptiveDamaged (MONITOR) 로 누적. 채찍 rayTrace 에 !ridesAnyCar
+- 해석: 5초가 지나면 플레이어는 원래 규칙 (6m/s 미만일 때 내릴 수 있음), "공격성 있는 엔티티" = 플레이어가 아닌 모든 엔티티로 처리
+- 확인 필요: 5초 동안 앉기 내리기 막힘, 몹 10초 · 50% 내려짐 위치
+
 ### 2026-12-01 (9) — 작성: Claude (Claude Code) — 80 산탄 합계 즉시 (방법 2)
 - 대상: Ability80_Cowboy.java
 - 요청: 강사 피해가 바로 안 박힘 → 대상 거리까지만 기다리기 (방법 2)
