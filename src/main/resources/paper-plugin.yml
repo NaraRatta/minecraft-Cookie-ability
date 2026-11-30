@@ -1,0 +1,11 @@
+name: minecraft-Cookie-ability
+version: '${version}'
+
+main: org.ratta.minecraftCookieAbility.MinecraftCookieAbility
+api-version: '26.3'
+load: POSTWORLD
+
+permissions:
+  cookieability.admin:
+    description: /ck-ability 로 능력을 부여할 수 있는 권한
+    default: op

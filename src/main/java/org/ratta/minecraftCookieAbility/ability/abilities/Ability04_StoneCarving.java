@@ -1,0 +1,186 @@
+package org.ratta.minecraftCookieAbility.ability.abilities;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Snowball;
+import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.inventory.ItemStack;
+import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.StatBridge;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 4번 - 고유능력 : 돌맹이 깍기
+ *
+ * [Ctrl(앉기) + F]                  10초 동안 던질 준비 (cool_ac). 이 자체에는 쿨타임 없음 (다시 누르면 10초로 갱신)
+ * [준비 중 검·도끼·막대기·낫 + 우클릭] 돌맹이(조약돌 모양 눈덩이)를 바라보는 방향으로 던짐 (1개 소모)
+ *                                    맞은 엔티티에게 공격력의 25% 피해. 던지는 간격 = 공격속도 1회 (기본 0.25초, 느린 무기는 더 김)
+ * 돌맹이는 최대 4개 + 마법 10당 1개, 10초마다 1개씩 충전 (cool_ab = 다음 충전까지 남은 시간)
+ *
+ * 액션바: 10개가 다 차 있지 않거나 준비 중일 때
+ *         "돌맹이 7/10개   [돌맹이를 7.3초동안 던질수 있습니다!]"   (뒤쪽은 준비 중일 때만, 충전 시간은 표시하지 않음)
+ */
+public class Ability04_StoneCarving implements Ability {
+
+    // ===== 수치 설정 =====
+    private static final int BASE_STONES = 4;            // 최대 돌맹이 개수 (기본)
+    private static final double STONES_PER_MAGIC = 10.0; // 마법 10당 +1개
+    private static final double RECHARGE = 10.0;         // 돌맹이 1개 충전 시간 (cool_ab)
+    private static final double READY_TIME = 10.0;       // Ctrl + F 후 던질 수 있는 시간 (cool_ac)
+    private static final double DAMAGE_RATIO = 0.25;     // 피해 = 공격력 × 25%
+    private static final double THROW_SPEED = 1.6;       // 던지는 속도 (눈덩이 기본 ≈ 1.5)
+
+    /** 플레이어별 남은 돌맹이 수 (처음엔 가득 찬 상태) */
+    private final Map<UUID, Integer> stones = new HashMap<>();
+    /** 마지막으로 던진 시각 (간격 계산용) */
+    private final Map<UUID, Long> lastThrow = new HashMap<>();
+
+    @Override
+    public int id() {
+        return 4;
+    }
+
+    @Override
+    public String name() {
+        return "돌맹이 깍기";
+    }
+
+    private static int maxStones(Player player) {
+        return BASE_STONES + (int) Math.floor(StatBridge.getMagic(player) / STONES_PER_MAGIC);
+    }
+
+    private int count(Player player) {
+        int max = maxStones(player);
+        return Math.min(max, stones.getOrDefault(player.getUniqueId(), max));
+    }
+
+    /** 던지는 간격(ms) = 공격속도 1회 (기본 공격속도 4 → 0.25초, 무기가 느리면 더 김) */
+    private static long throwIntervalMs(Player player) {
+        var inst = player.getAttribute(org.bukkit.attribute.Attribute.ATTACK_SPEED);
+        double speed = inst == null ? 4.0 : Math.max(0.1, inst.getValue());
+        return Math.round(1000.0 / speed);
+    }
+
+    private static boolean holdingTool(Player player) {
+        var item = AbilityUtil.mainHand(player);
+        return AbilityUtil.isMeleeWeapon(item) || AbilityUtil.isStick(item); // 검·도끼·낫·막대기
+    }
+
+    // =========================================================================
+    // 입력
+    // =========================================================================
+
+    /** Ctrl(앉기) + F : 10초 동안 던질 준비 */
+    @Override
+    public boolean onSwapHand(Player player, AbilityManager manager) {
+        if (!AbilityUtil.isCtrl(player)) return false; // 그냥 F 는 원래대로
+
+        manager.set(player, Cool.AC, READY_TIME);
+        player.playSound(player.getLocation(), Sound.BLOCK_GRINDSTONE_USE, 0.6f, 1.4f);
+        return true;
+    }
+
+    /** 준비 중 우클릭 : 돌맹이 던지기 (꾹 누르고 있어도 한 번만) */
+    @Override
+    public boolean onRightClick(Player player, AbilityManager manager) {
+        if (manager.isReady(player, Cool.AC) || !holdingTool(player)) return false; // 준비 중이 아니면 원래대로
+        long now = System.currentTimeMillis();
+        Long last = lastThrow.get(player.getUniqueId());
+        if (last != null && now - last < throwIntervalMs(player)) return true;   // 꾹 누르면 간격마다 연속으로
+
+        int count = count(player);
+        if (count <= 0) {
+            player.playSound(player.getLocation(), Sound.BLOCK_STONE_HIT, 0.6f, 1.6f); // 돌맹이 없음
+            return true;
+        }
+
+        if (count >= maxStones(player)) manager.setCooldown(player, Cool.AB, RECHARGE); // 가득 차 있었으면 지금부터 충전 시작
+        stones.put(player.getUniqueId(), count - 1);
+        lastThrow.put(player.getUniqueId(), now);
+
+        Snowball stone = player.launchProjectile(Snowball.class);
+        stone.setItem(new ItemStack(Material.COBBLESTONE)); // 조약돌 모양
+        stone.setVelocity(player.getLocation().getDirection().multiply(THROW_SPEED));
+        manager.tagProjectile(stone, this);
+
+        player.playSound(player.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.6f);
+        return true;
+    }
+
+    /** 돌맹이가 맞았을 때 */
+    @Override
+    public void onProjectileHit(Player shooter, ProjectileHitEvent event, AbilityManager manager) {
+        Location at = event.getEntity().getLocation();
+        at.getWorld().spawnParticle(Particle.BLOCK, at, 12, 0.15, 0.15, 0.15, Material.COBBLESTONE.createBlockData());
+
+        Entity hit = event.getHitEntity();
+        if (!(hit instanceof LivingEntity target) || hit == shooter) return;
+
+        AbilityUtil.abilityDamage(target, StatBridge.getAttackDamage(shooter) * DAMAGE_RATIO, shooter);
+        at.getWorld().playSound(at, Sound.BLOCK_STONE_BREAK, 0.8f, 1.2f);
+    }
+
+    // =========================================================================
+    // 충전 (0.1초마다)
+    // =========================================================================
+
+    @Override
+    public boolean ticksPassively() {
+        return true;
+    }
+
+    @Override
+    public void onTick(Player player, AbilityManager manager) {
+        int count = count(player);
+        int max = maxStones(player);
+        if (count >= max) return;
+        if (!manager.isReady(player, Cool.AB)) return;
+
+        count++;
+        stones.put(player.getUniqueId(), count);
+        if (count < max) manager.setCooldown(player, Cool.AB, RECHARGE); // 아직 덜 찼으면 다음 충전
+    }
+
+    // =========================================================================
+    // 액션바
+    // =========================================================================
+
+    @Override
+    public Component actionBar(Player player, AbilityManager manager) {
+        int count = count(player);
+        int max = maxStones(player);
+        double ready = manager.get(player, Cool.AC);
+        if (count >= max && ready <= 0) return null; // 다 차 있고 준비 중도 아니면 띄우지 않음
+
+        Component bar = Component.text("돌맹이 " + count + "/" + max + "개", NamedTextColor.GRAY);
+        if (ready > 0) {
+            bar = bar.append(Component.text("   [돌맹이를 " + Cool.format(ready) + "초동안 던질수 있습니다!]", NamedTextColor.YELLOW));
+        }
+        return bar;
+    }
+
+    @Override
+    public void clear(UUID uuid) {
+        stones.remove(uuid);
+        lastThrow.remove(uuid);
+    }
+
+    /** 나갈 때 : 돌맹이 개수는 그대로 (충전은 쿨타임 칸이라 나가 있는 동안 멈춤) */
+    @Override
+    public void onQuit(UUID uuid) {
+        lastThrow.remove(uuid);
+    }
+}

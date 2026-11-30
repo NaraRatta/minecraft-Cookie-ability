@@ -1,0 +1,617 @@
+package org.ratta.minecraftCookieAbility.ability.abilities;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.block.BlockFace;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.util.BoundingBox;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
+import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.CubeModel;
+import org.ratta.minecraftCookieAbility.ability.HotbarStash;
+import org.ratta.minecraftCookieAbility.ability.StatBridge;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 85번 - 포도봉봉 (Claude, 2026-11-30)
+ *   사용자 모델 : Black_Bomb_Vanilla_BlockDisplay (블록 디스플레이 데이터팩) → tools/display_to_cubes.py center → models/grape_bomb.txt, 0.4배 (약 1칸)
+ *
+ *   [우클릭 + F] 십자폭탄 : 네모난 폭탄을 곡사로 던짐. 땅에 닿고 나서 카운트 시작 (폭탄 위에 남은 초 : 10초 미만 빨강, 그 이상 노랑).
+ *        카운트가 끝나면 주위 5m 안의 (내) 폭탄과 함께 터짐 (연쇄로 이어짐). 십자 모양 (동서남북) : 가운데 3×3 + 폭 3m · 길이 8m (한쪽) 팔 4개, 높이 3칸.
+ *        공격력 50% — 여러 폭탄 범위에 겹쳐 맞아도 한 번만. 나는 피해 X, 넉백만 (내 폭발 규칙 14m + 마법 1당 1m)
+ *        토큰 최대 6, 8초마다 1개 충전
+ *   [앉기 + F] 카운트 조정 : 핫바가 2 · 5 · 10 · 15 · 20 · 25 · 30 · 35 · 40초로 바뀜 → 칸을 골라 좌클릭 = 확정, 우클릭 · F = 취소.
+ *        처음 카운트 2초. 다음에 던지는 폭탄부터 적용
+ */
+public class Ability85_GrapeBongbong implements Ability, Listener {
+
+    // ===== 수치 =====
+    private static final int MAX_TOKENS = 6;
+    private static final long TOKEN_MS = 8000;
+    private static final int[] COUNTS = {2, 5, 10, 15, 20, 25, 30, 35, 40};
+    private static final int DEFAULT_COUNT = 2;
+    private static final double CHAIN_RADIUS = 5;
+    private static final double CENTER_HALF = 1.5, ARM_LEN = 8, ARM_HALF = 1.5;     // 가운데 3×3, 팔 폭 3m · 길이 8m
+    private static final double BLAST_DOWN = 0.5, BLAST_UP = 2.5;                    // 높이 3칸 — 임의로 정한 값
+    private static final double DAMAGE = 0.5;
+    private static final double SELF_BLAST_BASE = 14.0, SELF_BLAST_PER_AP = 1.0;
+    // 던지기 — 임의로 정한 값
+    private static final double THROW_SPEED = 0.9, THROW_LIFT = 0.25, GRAVITY = 0.06;
+    private static final int MAX_FLIGHT_TICKS = 200;
+    private static final long MENU_TIMEOUT_MS = 20000;
+    // 모델
+    private static final float BOMB_SCALE = 0.4f;
+    private static final double LABEL_Y = 1.25;
+
+    private static final class Bomb {
+        UUID owner;
+        World world;
+        Vector pos, vel;
+        boolean landed;
+        int flight;
+        long countMs, explodeAt;
+        double atk;
+        CubeModel.Instance model;
+        TextDisplay label;
+        float spin;
+    }
+
+    private static final class State {
+        int tokens = MAX_TOKENS;
+        long nextToken;
+        int count = DEFAULT_COUNT;
+        // 카운트 메뉴
+        boolean menu;
+        ItemStack[] saved;
+        int savedHeld;
+        long menuAt;
+        boolean restoreOnRespawn;
+    }
+
+    private final MinecraftCookieAbility plugin;
+    private final CubeModel bombModel;
+    private final NamespacedKey menuKey;
+    private final HotbarStash hotbar;
+    private final Map<UUID, State> states = new HashMap<>();
+    private final List<Bomb> bombs = new ArrayList<>();
+
+    public Ability85_GrapeBongbong(MinecraftCookieAbility plugin) {
+        this.plugin = plugin;
+        this.bombModel = CubeModel.load(plugin, "models/grape_bomb.txt");
+        this.menuKey = new NamespacedKey(plugin, "grape_menu");
+        this.hotbar = new HotbarStash(plugin, "grape_saved", "grape_held", this::isMenuItem);
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        new BukkitRunnable() {
+            @Override
+            public void run() {
+                tickAll();
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    @Override
+    public int id() {
+        return 85;
+    }
+
+    @Override
+    public String name() {
+        return "포도봉봉";
+    }
+
+    private State state(Player p) {
+        return states.computeIfAbsent(p.getUniqueId(), k -> new State());
+    }
+
+    // =========================================================================
+    // 입력
+    // =========================================================================
+
+    @Override
+    public boolean onSwapHand(Player player, AbilityManager manager) {
+        State s = state(player);
+        if (s.menu) {                                   // 메뉴 중 F = 취소
+            closeMenu(player, s, false);
+            return true;
+        }
+        if (AbilityUtil.isAttackCombo(manager, player)) {
+            throwBomb(player, s, manager);
+            return true;
+        }
+        if (AbilityUtil.isUtilCombo(player)) {
+            openMenu(player, s);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean onLeftClick(Player player, AbilityManager manager) {
+        State s = states.get(player.getUniqueId());
+        if (s == null || !s.menu) return false;
+        closeMenu(player, s, true);
+        return true;
+    }
+
+    @Override
+    public boolean onRightClick(Player player, AbilityManager manager) {
+        State s = states.get(player.getUniqueId());
+        if (s == null || !s.menu) return false;
+        if (manager.isFreshRightClick(player)) closeMenu(player, s, false);
+        return true;
+    }
+
+    // =========================================================================
+    // 토큰 · 던지기
+    // =========================================================================
+
+    private void refillTokens(State s, long now) {
+        if (s.tokens >= MAX_TOKENS) {
+            s.nextToken = 0;
+            return;
+        }
+        if (s.nextToken == 0) s.nextToken = now + TOKEN_MS;
+        while (s.tokens < MAX_TOKENS && now >= s.nextToken) {
+            s.tokens++;
+            s.nextToken = s.tokens < MAX_TOKENS ? s.nextToken + TOKEN_MS : 0;
+        }
+    }
+
+    private void throwBomb(Player p, State s, AbilityManager m) {
+        long now = System.currentTimeMillis();
+        refillTokens(s, now);
+        if (s.tokens <= 0) {
+            m.coolSound(p);                                 // 쿨타임 = 소리만 (규칙 14)
+            return;
+        }
+        if (bombModel.isEmpty()) {
+            m.flashError(p, "폭탄 모델을 불러오지 못했습니다");
+            return;
+        }
+        s.tokens--;
+        if (s.nextToken == 0) s.nextToken = now + TOKEN_MS;
+        Bomb b = new Bomb();
+        b.owner = p.getUniqueId();
+        b.world = p.getWorld();
+        Location eye = p.getEyeLocation();
+        b.pos = eye.toVector().add(eye.getDirection().multiply(0.6)).add(new Vector(0, -0.4, 0));
+        b.vel = eye.getDirection().normalize().multiply(THROW_SPEED).add(new Vector(0, THROW_LIFT, 0));
+        b.countMs = s.count * 1000L;
+        b.atk = StatBridge.getAttackDamage(p);
+        b.model = bombModel.spawn(b.pos.toLocation(b.world), new Quaternionf(), BOMB_SCALE, new Vector3f(), 2f);
+        bombs.add(b);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.6f);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_TNT_PRIMED, 0.5f, 1.6f);
+        m.showActionBar(p);
+    }
+
+    // =========================================================================
+    // 폭탄 매 틱
+    // =========================================================================
+
+    private void tickBombs(long now) {
+        List<Bomb> due = new ArrayList<>();
+        for (Iterator<Bomb> it = bombs.iterator(); it.hasNext(); ) {
+            Bomb b = it.next();
+            Player owner = Bukkit.getPlayer(b.owner);
+            if (owner == null || !b.model.isValid()) {
+                removeBomb(b);
+                it.remove();
+                continue;
+            }
+            if (!b.landed) {
+                fly(b);
+            } else if (now >= b.explodeAt) {
+                due.add(b);
+                continue;
+            } else {
+                updateLabel(b, now);
+                if ((b.explodeAt - now) < 3000 && now % 250 < 50) {
+                    b.world.spawnParticle(Particle.SMOKE, b.pos.toLocation(b.world).add(0, 1.0, 0), 2, 0.05, 0.05, 0.05, 0.01);
+                    b.world.playSound(b.pos.toLocation(b.world), Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, 1.8f);
+                }
+            }
+            // 심지 불꽃
+            if (now % 200 < 50) b.world.spawnParticle(Particle.SMALL_FLAME, b.pos.toLocation(b.world).add(0, 1.0, 0), 1, 0.02, 0.02, 0.02, 0.005);
+        }
+        for (Bomb b : due) {
+            if (bombs.contains(b)) detonate(b);
+        }
+    }
+
+    /** 곡사 : 윗면에 닿으면 착지 (카운트 시작), 옆 · 아랫면이면 가로 속도를 잃고 떨어짐 */
+    private void fly(Bomb b) {
+        b.flight++;
+        b.vel.setY(b.vel.getY() - GRAVITY);
+        double len = b.vel.length();
+        Location from = b.pos.toLocation(b.world);
+        RayTraceResult hit = len > 1e-6 ? b.world.rayTraceBlocks(from, b.vel.clone().normalize(), len, FluidCollisionMode.NEVER, true) : null;
+        if (hit != null && hit.getHitBlock() != null) {
+            Vector hp = hit.getHitPosition();
+            if (hit.getHitBlockFace() == BlockFace.UP) {
+                b.pos = hp.clone().add(new Vector(0, 0.01, 0));
+                land(b);
+                return;
+            }
+            Vector n = hit.getHitBlockFace() == null ? new Vector() : hit.getHitBlockFace().getDirection();
+            b.pos = hp.clone().add(n.multiply(0.3));
+            b.vel.setX(0).setZ(0);
+            if (b.vel.getY() > 0) b.vel.setY(0);
+            b.world.playSound(b.pos.toLocation(b.world), Sound.BLOCK_STONE_HIT, 0.6f, 1.2f);
+        } else {
+            b.pos.add(b.vel);
+        }
+        if (b.flight >= MAX_FLIGHT_TICKS || b.pos.getY() < b.world.getMinHeight()) {
+            land(b);
+            return;
+        }
+        b.spin += 18;
+        b.model.moveTo(b.pos.toLocation(b.world));
+        b.model.pose(new Quaternionf().rotateY((float) Math.toRadians(b.spin)).rotateX((float) Math.toRadians(b.spin * 0.6)), BOMB_SCALE, 1);
+    }
+
+    private void land(Bomb b) {
+        b.landed = true;
+        b.explodeAt = System.currentTimeMillis() + b.countMs;
+        b.model.moveTo(b.pos.toLocation(b.world));
+        b.model.pose(new Quaternionf().rotateY((float) Math.toRadians(b.spin)), BOMB_SCALE, 2);
+        b.world.playSound(b.pos.toLocation(b.world), Sound.BLOCK_ANVIL_PLACE, 0.4f, 1.6f);
+        b.world.spawnParticle(Particle.BLOCK, b.pos.toLocation(b.world), 6, 0.2, 0.05, 0.2, 0,
+                b.pos.toLocation(b.world).add(0, -0.2, 0).getBlock().getBlockData());
+        Location at = b.pos.toLocation(b.world).add(0, LABEL_Y, 0);
+        b.label = b.world.spawn(at, TextDisplay.class, t -> {
+            t.setPersistent(false);
+            t.setBillboard(Display.Billboard.CENTER);
+            t.setShadowed(true);
+            t.setSeeThrough(false);
+            t.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+            t.setViewRange(1.5f);
+        });
+        updateLabel(b, System.currentTimeMillis());
+    }
+
+    /** 남은 초 : 10초 미만 빨강, 그 이상 노랑 */
+    private void updateLabel(Bomb b, long now) {
+        if (b.label == null || !b.label.isValid()) return;
+        double left = Math.max(0, (b.explodeAt - now) / 1000.0);
+        int shown = (int) Math.ceil(left);
+        b.label.text(Component.text(String.valueOf(shown), left < 10 ? NamedTextColor.RED : NamedTextColor.YELLOW, TextDecoration.BOLD));
+    }
+
+    private void removeBomb(Bomb b) {
+        if (b.model != null) b.model.remove();
+        if (b.label != null && b.label.isValid()) b.label.remove();
+    }
+
+    // =========================================================================
+    // 폭발 (연쇄)
+    // =========================================================================
+
+    private void detonate(Bomb first) {
+        // 5m 안의 내 폭탄 (착지한 것) 을 연쇄로 모음
+        List<Bomb> group = new ArrayList<>();
+        group.add(first);
+        for (int i = 0; i < group.size(); i++) {
+            Bomb g = group.get(i);
+            for (Bomb o : bombs) {
+                if (group.contains(o) || !o.landed || !o.owner.equals(first.owner) || o.world != g.world) continue;
+                if (o.pos.distance(g.pos) <= CHAIN_RADIUS) group.add(o);
+            }
+        }
+        bombs.removeAll(group);
+        Player owner = Bukkit.getPlayer(first.owner);
+        World w = first.world;
+        Set<UUID> done = new HashSet<>();
+        boolean selfHit = false;
+        double atk = 0;
+        for (Bomb b : group) atk = Math.max(atk, b.atk);
+        if (owner != null) atk = Math.max(atk, StatBridge.getAttackDamage(owner));
+        Vector selfFrom = null;
+        for (Bomb b : group) {
+            removeBomb(b);
+            crossEffect(b);
+            if (owner == null) continue;
+            double r = CENTER_HALF + ARM_LEN + 2;
+            for (Entity e : w.getNearbyEntities(b.pos.toLocation(w).add(0, 1, 0), r, 3, r)) {
+                if (!(e instanceof LivingEntity le) || le.isDead() || e instanceof ArmorStand) continue;
+                if (!inCross(b.pos, le.getBoundingBox())) continue;
+                if (le == owner) {
+                    if (!selfHit) selfFrom = b.pos.clone();
+                    selfHit = true;
+                    continue;
+                }
+                if (le instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) continue;
+                if (!done.add(le.getUniqueId())) continue;            // 여러 폭탄에 겹쳐도 한 번만
+                le.setNoDamageTicks(0);
+                AbilityUtil.abilityDamage(le, atk * DAMAGE, owner);
+            }
+        }
+        if (owner != null && selfHit && selfFrom != null) selfBlast(owner, selfFrom);
+        Location at = first.pos.toLocation(w);
+        w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, (float) Math.min(4, 1.5 + group.size() * 0.3), 0.85f);
+        w.playSound(at, Sound.ENTITY_DRAGON_FIREBALL_EXPLODE, 0.8f, 1.2f);
+    }
+
+    /** 십자 (월드 동서남북) : |dx| ≤ 1.5 이고 |dz| ≤ 9.5, 또는 그 반대. 높이 = 폭탄 바닥 -0.5 ~ +2.5 */
+    private static boolean inCross(Vector c, BoundingBox box) {
+        if (box.getMaxY() < c.getY() - BLAST_DOWN || box.getMinY() > c.getY() + BLAST_UP) return false;
+        double far = CENTER_HALF + ARM_LEN;
+        return overlaps(box, c, ARM_HALF, far) || overlaps(box, c, far, ARM_HALF);
+    }
+
+    private static boolean overlaps(BoundingBox box, Vector c, double hx, double hz) {
+        return box.getMaxX() >= c.getX() - hx && box.getMinX() <= c.getX() + hx
+                && box.getMaxZ() >= c.getZ() - hz && box.getMinZ() <= c.getZ() + hz;
+    }
+
+    private static void crossEffect(Bomb b) {
+        World w = b.world;
+        Location c = b.pos.toLocation(w).add(0, 0.8, 0);
+        w.spawnParticle(Particle.EXPLOSION, c, 2, 0.4, 0.3, 0.4, 0);
+        w.spawnParticle(Particle.FLAME, c, 20, 0.8, 0.4, 0.8, 0.05);
+        double far = CENTER_HALF + ARM_LEN;
+        double[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (double[] d : dirs) {
+            for (double t = 2; t <= far; t += 1.5) {
+                Location l = c.clone().add(d[0] * t, 0, d[1] * t);
+                w.spawnParticle(Particle.EXPLOSION, l, 1, 0.3, 0.2, 0.3, 0);
+                w.spawnParticle(Particle.FLAME, l, 4, 0.6, 0.3, 0.6, 0.02);
+                w.spawnParticle(Particle.DUST, l, 3, 0.6, 0.4, 0.6, 0, new Particle.DustOptions(Color.fromRGB(150, 60, 200), 1.6f));
+            }
+        }
+    }
+
+    /** 내 폭발에 내가 있으면 : 피해 X, 14m + 마법 1당 1m 넉백 (CombatStance 와 같은 규칙) */
+    private static void selfBlast(Player owner, Vector center) {
+        double dist = SELF_BLAST_BASE + StatBridge.getMagic(owner) * SELF_BLAST_PER_AP;
+        Vector dir = owner.getLocation().add(0, owner.getHeight() / 2, 0).toVector().subtract(center);
+        if (dir.lengthSquared() < 1e-4) dir = new Vector(0, 1, 0);
+        dir.normalize();
+        Vector v = dir.multiply(dist / 8.0);
+        v.setY(Math.max(v.getY(), 0.5));
+        owner.setVelocity(v);
+        owner.setFallDistance(0);
+    }
+
+    // =========================================================================
+    // 앉기 + F : 카운트 메뉴 (핫바)
+    // =========================================================================
+
+    private boolean isMenuItem(ItemStack it) {
+        return it != null && it.hasItemMeta() && it.getItemMeta().getPersistentDataContainer().has(menuKey, PersistentDataType.INTEGER);
+    }
+
+    private ItemStack menuItem(int idx, boolean current) {
+        int sec = COUNTS[idx];
+        ItemStack it = new ItemStack(sec < 10 ? Material.RED_DYE : Material.YELLOW_DYE, Math.min(64, sec));
+        ItemMeta meta = it.getItemMeta();
+        meta.customName(Component.text("카운트 " + sec + "초" + (current ? " (지금)" : ""), sec < 10 ? NamedTextColor.RED : NamedTextColor.YELLOW)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.lore(List.of(Component.text("좌클릭 = 확정 · 우클릭 / F = 취소", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
+        meta.getPersistentDataContainer().set(menuKey, PersistentDataType.INTEGER, sec);
+        if (current) meta.setEnchantmentGlintOverride(true);
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    private void openMenu(Player p, State s) {
+        s.saved = hotbar.save(p);
+        s.savedHeld = p.getInventory().getHeldItemSlot();
+        int cur = 0;
+        for (int i = 0; i < COUNTS.length; i++) {
+            if (COUNTS[i] == s.count) cur = i;
+            p.getInventory().setItem(i, menuItem(i, COUNTS[i] == s.count));
+        }
+        p.getInventory().setHeldItemSlot(cur);
+        s.menu = true;
+        s.menuAt = System.currentTimeMillis();
+        p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    private void closeMenu(Player p, State s, boolean confirm) {
+        if (!s.menu) return;
+        if (confirm) {
+            ItemStack held = p.getInventory().getItemInMainHand();
+            if (isMenuItem(held)) {
+                Integer sec = held.getItemMeta().getPersistentDataContainer().get(menuKey, PersistentDataType.INTEGER);
+                if (sec != null) s.count = sec;
+            }
+            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.4f);
+        } else {
+            p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 0.8f);
+        }
+        s.menu = false;
+        hotbar.restore(p, s.saved, s.savedHeld);
+        s.saved = null;
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onMenuClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player p)) return;
+        State s = states.get(p.getUniqueId());
+        if (isMenuItem(event.getCurrentItem()) || isMenuItem(event.getCursor())) event.setCancelled(true);
+        if (event.getHotbarButton() >= 0 && isMenuItem(p.getInventory().getItem(event.getHotbarButton()))) event.setCancelled(true);
+        if (s != null && s.menu && event.getSlotType() == org.bukkit.event.inventory.InventoryType.SlotType.QUICKBAR) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onMenuDrop(PlayerDropItemEvent event) {
+        if (isMenuItem(event.getItemDrop().getItemStack())) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onMenuPickup(EntityPickupItemEvent event) {
+        if (!(event.getEntity() instanceof Player p)) return;
+        State s = states.get(p.getUniqueId());
+        if (s != null && s.menu) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onMenuInteract(PlayerInteractEvent event) {
+        if (isMenuItem(event.getItem())) event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onMenuDeath(PlayerDeathEvent event) {
+        Player p = event.getEntity();
+        event.getDrops().removeIf(this::isMenuItem);
+        State s = states.get(p.getUniqueId());
+        if (s == null || !s.menu) return;
+        s.menu = false;
+        if (event.getKeepInventory()) {
+            s.restoreOnRespawn = true;
+        } else {
+            if (s.saved != null) for (ItemStack it : s.saved) if (it != null && !it.getType().isAir()) event.getDrops().add(it);
+            for (int i = 0; i < 9; i++) if (isMenuItem(p.getInventory().getItem(i))) p.getInventory().setItem(i, null);
+            s.saved = null;
+            hotbar.clearPdc(p);
+        }
+    }
+
+    @EventHandler
+    public void onMenuRespawn(PlayerRespawnEvent event) {
+        Player p = event.getPlayer();
+        State s = states.get(p.getUniqueId());
+        if (s == null || !s.restoreOnRespawn) return;
+        s.restoreOnRespawn = false;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            hotbar.restore(p, s.saved, s.savedHeld);
+            s.saved = null;
+        });
+    }
+
+    @EventHandler
+    public void onMenuJoin(PlayerJoinEvent event) {
+        hotbar.restoreOnJoin(event.getPlayer());
+    }
+
+    // =========================================================================
+    // 매 틱 · 액션바
+    // =========================================================================
+
+    private void tickAll() {
+        long now = System.currentTimeMillis();
+        for (Map.Entry<UUID, State> en : states.entrySet()) {
+            State s = en.getValue();
+            refillTokens(s, now);
+            if (!s.menu) continue;
+            Player p = Bukkit.getPlayer(en.getKey());
+            if (p == null) continue;
+            if (now - s.menuAt >= MENU_TIMEOUT_MS || p.isDead()) closeMenu(p, s, false);
+        }
+        tickBombs(now);
+    }
+
+    @Override
+    public Component actionBar(Player player, AbilityManager manager) {
+        State s = states.get(player.getUniqueId());
+        if (s == null) return null;
+        Component sep = Component.text(" | ", NamedTextColor.DARK_GRAY);
+        if (s.menu) {
+            return Component.text("카운트 선택", NamedTextColor.GOLD).append(sep)
+                    .append(Component.text("좌클릭 - 확정 · 우클릭 / F - 취소", NamedTextColor.WHITE));
+        }
+        long now = System.currentTimeMillis();
+        int mine = 0;
+        for (Bomb b : bombs) if (b.owner.equals(player.getUniqueId())) mine++;
+        if (s.tokens >= MAX_TOKENS && mine == 0 && s.count == DEFAULT_COUNT) return null;
+        Component c = Component.text("폭탄 " + s.tokens + "/" + MAX_TOKENS, s.tokens > 0 ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.GRAY);
+        if (s.tokens < MAX_TOKENS && s.nextToken > 0) c = c.append(Component.text(" (" + Cool.format(Math.max(0, (s.nextToken - now) / 1000.0)) + "s)", NamedTextColor.GRAY));
+        c = c.append(sep).append(Component.text("카운트 " + s.count + "초", s.count < 10 ? NamedTextColor.RED : NamedTextColor.YELLOW));
+        if (mine > 0) c = c.append(sep).append(Component.text("설치 " + mine, NamedTextColor.WHITE));
+        return c;
+    }
+
+    @Override
+    public boolean ticksPassively() {
+        return true;
+    }
+
+    // =========================================================================
+    // 정리
+    // =========================================================================
+
+    private void removeBombsOf(UUID id) {
+        for (Iterator<Bomb> it = bombs.iterator(); it.hasNext(); ) {
+            Bomb b = it.next();
+            if (!b.owner.equals(id)) continue;
+            removeBomb(b);
+            it.remove();
+        }
+    }
+
+    @Override
+    public void clear(UUID uuid) {
+        State s = states.remove(uuid);
+        Player p = Bukkit.getPlayer(uuid);
+        if (s != null && s.menu && p != null) closeMenu(p, s, false);
+        removeBombsOf(uuid);
+    }
+
+    @Override
+    public void onQuit(UUID uuid) {
+        State s = states.get(uuid);
+        Player p = Bukkit.getPlayer(uuid);
+        if (s != null && s.menu && p != null) closeMenu(p, s, false);
+        removeBombsOf(uuid);
+    }
+
+    @EventHandler
+    public void onDisable(PluginDisableEvent event) {
+        if (event.getPlugin() != plugin) return;
+        for (Map.Entry<UUID, State> en : states.entrySet()) {
+            Player p = Bukkit.getPlayer(en.getKey());
+            if (p != null && en.getValue().menu) closeMenu(p, en.getValue(), false);
+        }
+        for (Bomb b : bombs) removeBomb(b);
+        bombs.clear();
+    }
+}

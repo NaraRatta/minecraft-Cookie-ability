@@ -1,0 +1,157 @@
+package org.ratta.minecraftCookieAbility.test;
+
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.tree.LiteralCommandNode;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.command.brigadier.Commands;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.title.Title;
+import org.bukkit.Bukkit;
+import org.bukkit.Input;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.scheduler.BukkitTask;
+import org.ratta.minecraftCookieAbility.AbilityCommand;
+
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * [테스트] /move-test <초>
+ *
+ * 지정한 시간(최대 60초) 동안 자신이 누르고 있는 이동 키를 화면 가운데 자막(서브타이틀)으로 보여줍니다.
+ *   W A S D  |  Space  Shift  Ctrl
+ * 누르고 있는 키는 초록색, 안 누른 키는 회색으로 표시됩니다.
+ * /move-test 0 을 입력하면 즉시 끕니다.
+ *
+ * 키 입력은 Paper 의 player.getCurrentInput() 으로 읽습니다.
+ * (서버는 "키보드 자판"이 아니라 "앞으로/뒤로/왼쪽/오른쪽/점프/웅크리기/달리기" 입력을 받습니다.
+ *  키 설정을 바꿨다면 바꾼 키 기준으로 동작합니다.)
+ */
+public class MoveTest {
+
+    public static final int MAX_SECONDS = 60;
+
+    /** 매 틱(0.05초)마다 갱신 — 테스트 중인 사람이 있을 때만 타이머가 돕니다. */
+    private static final long UPDATE_INTERVAL = 1L;
+
+    /** 자막이 잔상 없이 바로 바뀌고, 끝나면 금방 사라지도록 설정 */
+    private static final Title.Times TIMES = Title.Times.times(Duration.ZERO, Duration.ofMillis(300), Duration.ZERO);
+
+    private final Plugin plugin;
+    /** 테스트 중인 플레이어 → 남은 틱 */
+    private final Map<UUID, Integer> remainingTicks = new HashMap<>();
+    private BukkitTask task;
+
+    public MoveTest(Plugin plugin) {
+        this.plugin = plugin;
+    }
+
+    // =========================================================================
+    // 명령어
+    // =========================================================================
+
+    /** /move-test 만 입력했을 때 사용할 기본 시간 */
+    public static final int DEFAULT_SECONDS = 10;
+
+    public LiteralCommandNode<CommandSourceStack> build() {
+        return Commands.literal("move-test")
+                .requires(source -> source.getSender() instanceof Player
+                        && source.getSender().hasPermission(AbilityCommand.PERMISSION))
+                // /move-test        → 기본 10초
+                .executes(ctx -> start((Player) ctx.getSource().getSender(), DEFAULT_SECONDS))
+                // /move-test <초>   → 0~60초 (0 = 종료)
+                .then(Commands.argument("초", IntegerArgumentType.integer(0, MAX_SECONDS))
+                        .executes(this::execute))
+                .build();
+    }
+
+    private int execute(CommandContext<CommandSourceStack> ctx) {
+        return start((Player) ctx.getSource().getSender(), IntegerArgumentType.getInteger(ctx, "초"));
+    }
+
+    private int start(Player player, int seconds) {
+        if (seconds == 0) {
+            stop(player);
+            player.sendMessage(Component.text("이동 입력 테스트를 종료했습니다.", NamedTextColor.GRAY));
+            return Command.SINGLE_SUCCESS;
+        }
+
+        remainingTicks.put(player.getUniqueId(), seconds * 20);
+        ensureRunning();
+        player.sendMessage(Component.text(seconds + "초 동안 이동 입력을 표시합니다. (/move-test 0 으로 종료)", NamedTextColor.YELLOW));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    // =========================================================================
+    // 표시
+    // =========================================================================
+
+    private void ensureRunning() {
+        if (task == null || task.isCancelled()) {
+            task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 0L, UPDATE_INTERVAL);
+        }
+    }
+
+    private void tick() {
+        Iterator<Map.Entry<UUID, Integer>> it = remainingTicks.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<UUID, Integer> entry = it.next();
+            Player player = Bukkit.getPlayer(entry.getKey());
+            if (player == null) {
+                it.remove();
+                continue;
+            }
+
+            int left = entry.getValue() - (int) UPDATE_INTERVAL;
+            if (left <= 0) {
+                it.remove();
+                player.clearTitle();
+                player.sendMessage(Component.text("이동 입력 테스트가 끝났습니다.", NamedTextColor.GRAY));
+                continue;
+            }
+            entry.setValue(left);
+
+            player.showTitle(Title.title(Component.empty(), render(player.getCurrentInput()), TIMES));
+        }
+
+        // 테스트 중인 사람이 없으면 타이머도 멈춤
+        if (remainingTicks.isEmpty() && task != null) {
+            task.cancel();
+            task = null;
+        }
+    }
+
+    /** 예: W A S D  |  Space Shift Ctrl  (누른 키만 초록색) */
+    private Component render(Input input) {
+        TextComponent.Builder line = Component.text();
+        line.append(key("W", input.isForward())).append(Component.space());
+        line.append(key("A", input.isLeft())).append(Component.space());
+        line.append(key("S", input.isBackward())).append(Component.space());
+        line.append(key("D", input.isRight()));
+        line.append(Component.text("   |   ", NamedTextColor.DARK_GRAY));
+        line.append(key("Space", input.isJump())).append(Component.space());
+        line.append(key("Shift", input.isSneak())).append(Component.space());
+        line.append(key("Ctrl", input.isSprint()));
+        return line.build();
+    }
+
+    private Component key(String label, boolean pressed) {
+        Component text = Component.text(label, pressed ? NamedTextColor.GREEN : NamedTextColor.DARK_GRAY);
+        return pressed ? text.decorate(TextDecoration.BOLD) : text;
+    }
+
+    private void stop(Player player) {
+        if (remainingTicks.remove(player.getUniqueId()) != null) {
+            player.clearTitle();
+        }
+    }
+}

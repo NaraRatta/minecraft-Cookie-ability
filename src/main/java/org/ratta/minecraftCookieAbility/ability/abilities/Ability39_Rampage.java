@@ -1,0 +1,942 @@
+package org.ratta.minecraftCookieAbility.ability.abilities;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Color;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Particle;
+import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDismountEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCreativeEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
+import org.joml.Matrix3f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
+import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.StatBridge;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 39번 - 살육
+ *   [도끼·검·낫·삽을 들고 Q] 살육 (버리기 취소) : 내 모습의 마네킹 분신 주위로 도끼 3개가 빠르게 회전.
+ *       0.75초 선딜 동안은 마우스로 방향을 바꿀 수 있고, 그 뒤 그 방향으로 쭉 돌진 (기본 약 29m + 마법 5당 1m, 속도 1.6블록/틱).
+ *       지나간 길 좌우 2m·위 2m (폭 총 5m) 안의 적에게 위더. 길에는 파란 전기가 잠깐 남음.
+ *       그동안 나는 투명 + 분신 뒤에서 따라가는 카메라(3인칭). 끝나면 분신 자리로 돌아옴. 쿨타임 cool_ac 80초
+ *   [도끼를 들고 우클릭 + F] 휘두르기 : 도끼가 내 뒤에 0.7초 있다가 화면 기준 오른쪽으로 270도 빠르게 휘둘러짐 (시선 위아래·좌우를 따라감).
+ *       반경 4m 안의 적에게 공격력 130% 피해. 쿨타임 cool_ab 13초, 맞힌 적 하나당 2초 감소
+ *   [검을 들고 우클릭 + F] 검 던지기 : 60% 작아진 검을 곡선으로 던짐. 맞은 적에게 공격력 60% 피해 + 그 적에게 꽂힘.
+ *       던진 뒤 우클릭하면 회수. 15m(+마법 10당 1m) 를 날아가도 아무 데도 안 꽂히면 회수. 속도 1.3 + 마법 10당 0.05 (최대 3). 최대 4초 뒤 회수. 돌아오는 길에 공격력 10% 피해. 꽂힌 적은 회수할 때 살짝 떠오른 뒤 내 쪽으로 6m 끌려옴 (넉백). 쿨타임 cool_ps 10초
+ *   패시브 : 모든 기술 피해(살육은 범위)에 위더 5초. 내가 건 위더가 있는 동안 0.5초마다 2 + 마법 20당 1 피해 (방어력 적용).
+ *            이 패시브 피해로 실제 깎은 체력만큼 내 체력 회복.
+ */
+public class Ability39_Rampage implements Ability, Listener {
+
+    // ===== 수치 설정 =====
+    private static final int WINDUP_TICKS = 15;             // 선딜 0.75초 (방향 바꾸기 가능)
+    private static final int DASH_TICKS = 18;               // 기본 돌진 0.9초
+    private static final double DASH_SPEED = 1.6;           // 블록/틱 (기본 거리 = 0.9초 × 1.6 = 28.8m)
+    private static final int DASH_PER_AP = 5;               // 마법 5당 돌진 거리 +1m
+    private static final double DASH_HALF_WIDTH = 2.5;      // 좌우 2m + 몸 → 폭 총 5m
+    private static final double DASH_UP = 2.0 + 1.8;        // 몸 위로 2m
+    private static final int TRAIL_TICKS = 20;              // 지나간 길 전기 이펙트 유지 시간
+    private static final double COOLDOWN = 80.0;            // 살육 (cool_ac)
+    // 휘두르기
+    private static final int SWING_HOLD_TICKS = 14;         // 뒤에서 0.7초
+    private static final int SWING_TICKS = 7;               // 270도 휘두르는 시간 0.35초
+    private static final double SWING_RANGE = 4.0;
+    private static final double SWING_RATIO = 1.3;
+    private static final double SWING_COOLDOWN = 13.0;      // cool_ab
+    private static final double SWING_REDUCE_PER_HIT = 2.0;
+    private static final float SWING_RADIUS = 2.6f;         // 몸 중심 → 도끼 날 중심
+    private static final float SWING_SCALE = 1.8f;
+    private static final double SWING_HEIGHT = 1.3;         // 발 기준 회전 중심 높이 (어깨쯤)
+    private static final double SWING_DEGREES = 270.0;
+    // 검 던지기
+    private static final double THROW_SPEED = 1.3;           // 기본 속도 (블록/틱)
+    private static final double THROW_SPEED_PER_10AP = 0.05; // 마법 10당 속도 +0.05
+    private static final double THROW_MAX_SPEED = 3.0;       // 속도 상한
+    private static final double THROW_GRAVITY = 0.05;
+    private static final double THROW_DRAG = 0.99;
+    private static final double THROW_MAX_TRAVEL = 15.0;     // 기본 사거리 (m)
+    private static final int THROW_RANGE_PER_AP = 10;        // 마법 10당 사거리 +1m
+    private static final long THROW_LIFE_MS = 4000;
+    private static final double THROW_RATIO = 0.6;
+    private static final double RETURN_RATIO = 0.1;
+    private static final double RETURN_SPEED = 1.6;
+    private static final double RETURN_HIT_RADIUS = 0.8;
+    private static final double THROW_COOLDOWN = 10.0;      // cool_ps
+    private static final double PULL_DISTANCE = 6.0;       // 꽂힌 적을 회수할 때 끌어오는 거리
+    private static final double PULL_LIFT = 0.45;          // 끌어오기 전 살짝 띄우는 힘
+    private static final long PULL_DELAY_TICKS = 3;         // 띄운 뒤 끌어오기까지 0.15초
+    private static final long RECALL_LOCK_MS = 300;         // 던진 직후 우클릭 회수가 안 되는 시간
+    private static final float SWORD_SCALE = 0.4f;          // 60% 작게
+    private static final float SWORD_SPIN = 0.7f;           // 라디안/틱
+    // 위더
+    private static final int WITHER_TICKS = 100;            // 5초
+    private static final int WITHER_BONUS_PER_AP = 20;      // 마법 20당 피해 +1
+    private static final long WITHER_BONUS_INTERVAL = 10;   // 패시브 피해 간격 0.5초 (틱)
+    private static final double WITHER_BASE_DAMAGE = 2.0;   // 0.5초마다 기본 피해
+    private static final long GUI_DROP_WINDOW_MS = 100;
+    // 회전 도끼
+    private static final float SPIN_DEG_PER_TICK = 50f;
+    private static final float AXE_RADIUS = 1.9f;           // 중심 → 도끼 날 중심
+    private static final float AXE_SCALE = 1.3f;
+    private static final float STICK_THICK = 0.09f;
+    private static final int ARM_BLEND_TICKS = 4;           // 돌진 시작 때 회전 중심이 앞으로 옮겨가는 시간
+    /**
+     * 회전 중심 방향 = 회전축 (분신 기준: 왼쪽, 위, 앞). 어깨에서 이 방향으로 ARM_LEN_* 만큼 떨어진 곳이 회전 중심.
+     *   선딜 : 위 + 약간 뒤 + 약간 왼쪽 / 돌진 : 앞쪽인데 위로 기울어짐 (회전면이 하늘 쪽으로 누움)
+     */
+    private static final Vector ARM_WINDUP = new Vector(0.35, 0.87, -0.35).normalize();
+    private static final Vector ARM_DASH = new Vector(0.15, 0.55, 0.82).normalize();
+    private static final double ARM_LEN_WINDUP = 0.9, ARM_LEN_DASH = 1.6;   // 몸에서 회전 중심까지 거리
+    /** 왼쪽 어깨 위치 (발 기준, 블록) */
+    private static final double SHOULDER_LEFT = 0.33, SHOULDER_UP = 1.38;
+    private static final Particle.DustOptions BOLT = new Particle.DustOptions(Color.fromRGB(0x5BC8FF), 0.7f);
+    private static final Particle.DustOptions BOLT_CORE = new Particle.DustOptions(Color.fromRGB(0xDDF6FF), 0.5f);
+    private static final float MODEL_FIX_DEG = -135f;       // 칼/도끼 그림 보정 (20번과 같음)
+    private static final Material[] AXES = {Material.NETHERITE_AXE, Material.DIAMOND_AXE, Material.IRON_AXE};
+    // 카메라
+    private static final double CAM_DIST = 8.5;
+    private static final double CAM_PIVOT_Y = 1.5;
+
+    private static final class Run {
+        Mannequin body;
+        ItemDisplay camera;
+        final ItemDisplay[] heads = new ItemDisplay[3];
+        final BlockDisplay[] sticks = new BlockDisplay[3];
+        BukkitRunnable task;
+        Vector dashDir;
+        float angle;
+        double eyeOffset = 1.6;
+        int dashTicks = DASH_TICKS;
+        double dashSpeed = DASH_SPEED;
+        Vector arm = ARM_WINDUP.clone();
+        double armLen = ARM_LEN_WINDUP;
+        final List<Vector> path = new ArrayList<>();
+        final List<Integer> pathTick = new ArrayList<>();
+        final Set<UUID> withered = new HashSet<>();
+        PotionEffect prevInvis;
+    }
+
+    private final MinecraftCookieAbility plugin;
+    private final Map<UUID, Run> runs = new HashMap<>();
+    private final Map<UUID, Long> lastInventoryClick = new HashMap<>();
+    private final Set<UUID> swinging = new HashSet<>();
+    private final Map<UUID, Thrown> swords = new HashMap<>();
+    /** 내가 건 위더 : 대상 → (주인, 끝나는 시각) */
+    private final Map<UUID, WitherMark> withers = new HashMap<>();
+
+    private record WitherMark(UUID owner, long until) {}
+
+    private static final class Thrown {
+        ItemDisplay display;
+        World world;
+        Vector pos;
+        Vector vel;
+        float yaw;
+        float angle;
+        double travelled;
+        double maxTravel;
+        long thrownAt;
+        boolean stuck;
+        LivingEntity stuckEntity;
+        Vector stuckOffset;
+        boolean returning;
+        long recallLockUntil;
+        final Set<UUID> returnHits = new HashSet<>();
+        BukkitRunnable task;
+    }
+
+    public Ability39_Rampage(MinecraftCookieAbility plugin) {
+        this.plugin = plugin;
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::witherBonusTick, WITHER_BONUS_INTERVAL, WITHER_BONUS_INTERVAL);
+    }
+
+    @Override
+    public int id() {
+        return 39;
+    }
+
+    @Override
+    public String name() {
+        return "살육";
+    }
+
+    private boolean owns(Player p) {
+        return plugin.getAbilityManager().getAbility(p) == this;
+    }
+
+    // =========================================================================
+    // Q 감지 (인벤토리 창에서 버린 것은 제외)
+    // =========================================================================
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInvClick(InventoryClickEvent event) {
+        lastInventoryClick.put(event.getWhoClicked().getUniqueId(), System.currentTimeMillis());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInvDrag(InventoryDragEvent event) {
+        lastInventoryClick.put(event.getWhoClicked().getUniqueId(), System.currentTimeMillis());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onCreative(InventoryCreativeEvent event) {
+        lastInventoryClick.put(event.getWhoClicked().getUniqueId(), System.currentTimeMillis());
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onDrop(PlayerDropItemEvent event) {
+        Player p = event.getPlayer();
+        if (!owns(p)) return;
+        if (runs.containsKey(p.getUniqueId())) {
+            event.setCancelled(true);
+            return;
+        }
+        ItemStack item = event.getItemDrop().getItemStack();
+        if (!isWeapon(item)) return;
+        if (System.currentTimeMillis() - lastInventoryClick.getOrDefault(p.getUniqueId(), 0L) <= GUI_DROP_WINDOW_MS) return;
+        event.setCancelled(true);
+        AbilityManager manager = plugin.getAbilityManager();
+        if (swinging.contains(p.getUniqueId()) || !manager.isReady(p, Cool.AC)) return;
+        manager.setCooldown(p, Cool.AC, COOLDOWN);
+        start(p, item.clone());
+    }
+
+    /** 도끼·검·낫·삽 */
+    private static boolean isWeapon(ItemStack item) {
+        return AbilityUtil.isAxe(item) || AbilityUtil.isSword(item) || AbilityUtil.isHoe(item)
+                || (item != null && item.getType().name().endsWith("_SHOVEL"));
+    }
+
+    // =========================================================================
+    // 시작
+    // =========================================================================
+
+    private void start(Player p, ItemStack weapon) {
+        World world = p.getWorld();
+        Location loc = p.getLocation();
+        loc.setPitch(0);
+        Run r = new Run();
+        UUID uuid = p.getUniqueId();
+        runs.put(uuid, r);
+
+        // 분신 (마네킹) — 오른손에 무기, 왼손은 비움
+        weapon.setAmount(1);
+        r.body = AbilityUtil.spawnClone(p);
+        r.body.setImmovable(false);
+        r.body.setRotation(loc.getYaw(), 0);
+        r.body.setBodyYaw(loc.getYaw());
+        EntityEquipment eq = r.body.getEquipment();
+        eq.setItemInMainHand(weapon);
+        eq.setItemInOffHand(null);
+        AttributeInstance step = r.body.getAttribute(Attribute.STEP_HEIGHT);
+        if (step != null) step.setBaseValue(1.0);
+
+        // 회전 도끼 3개 (분신에 태워서 같이 움직임)
+        Location spinLoc = loc.clone();
+        spinLoc.setYaw(0);
+        spinLoc.setPitch(0);
+        for (int i = 0; i < 3; i++) {
+            Material axe = AXES[i];
+            r.heads[i] = world.spawn(spinLoc, ItemDisplay.class, d -> {
+                d.setItemStack(new ItemStack(axe));
+                d.setPersistent(false);
+            });
+            r.sticks[i] = world.spawn(spinLoc, BlockDisplay.class, d -> {
+                d.setBlock(Material.STRIPPED_DARK_OAK_WOOD.createBlockData());
+                d.setPersistent(false);
+            });
+            r.body.addPassenger(r.heads[i]);
+            r.body.addPassenger(r.sticks[i]);
+        }
+        updateSpin(r, false);
+
+        // 카메라 (보이지 않는 디스플레이에 태움)
+        r.camera = world.spawn(p.getEyeLocation().subtract(0, r.eyeOffset, 0), ItemDisplay.class, d -> {
+            d.setPersistent(false);
+            d.setTeleportDuration(1);
+        });
+        r.camera.addPassenger(p);
+
+        // 내 몸 숨기기
+        r.prevInvis = p.getPotionEffect(PotionEffectType.INVISIBILITY);
+        // 돌진 거리 = 기본 + 마법 5당 1m → 속도는 그대로 두고 시간을 늘림
+        double distance = DASH_TICKS * DASH_SPEED + Math.floor(StatBridge.getMagic(p) / DASH_PER_AP);
+        r.dashTicks = (int) Math.ceil(distance / DASH_SPEED);
+        r.dashSpeed = distance / r.dashTicks;
+        p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, WINDUP_TICKS + r.dashTicks + 20, 0, false, false, false));
+        hideEquipment(p);
+
+        r.task = new BukkitRunnable() {
+            private int t = 0;
+
+            @Override
+            public void run() {
+                Player q = plugin.getServer().getPlayer(uuid);
+                if (q == null || q.isDead() || !r.body.isValid() || !r.camera.isValid()) {
+                    finish(uuid);
+                    return;
+                }
+                t++;
+                if (q.getVehicle() != r.camera) r.camera.addPassenger(q);
+
+                r.angle += SPIN_DEG_PER_TICK;
+                updateSpin(r, true);
+
+                if (t <= WINDUP_TICKS) {
+                    // 선딜: 바라보는 방향으로 몸을 돌림
+                    float yaw = q.getLocation().getYaw();
+                    r.body.setRotation(yaw, 0);
+                    r.body.setBodyYaw(yaw);
+                    if (t == WINDUP_TICKS) {
+                        double rad = Math.toRadians(yaw);
+                        r.dashDir = new Vector(-Math.sin(rad), 0, Math.cos(rad));
+                    }
+                } else {
+                    // 돌진: 회전 중심이 몸 앞쪽(위로 기울어짐)으로 옮겨감
+                    double k = Math.min(1.0, (t - WINDUP_TICKS) / (double) ARM_BLEND_TICKS);
+                    r.arm = ARM_WINDUP.clone().multiply(1 - k).add(ARM_DASH.clone().multiply(k)).normalize();
+                    r.armLen = ARM_LEN_WINDUP + (ARM_LEN_DASH - ARM_LEN_WINDUP) * k;
+                    // 방향 고정, 위아래는 중력·지형 그대로
+                    Vector v = r.dashDir.clone().multiply(r.dashSpeed);
+                    v.setY(r.body.getVelocity().getY());
+                    r.body.setVelocity(v);
+                    r.path.add(r.body.getLocation().toVector().add(new Vector(0, 0.9, 0)));
+                    r.pathTick.add(t);
+                    dashWither(q, r);
+                }
+                trail(r, t);
+
+                updateCamera(q, r);
+                if (t % 5 == 0) hideEquipment(q);
+                if (t >= WINDUP_TICKS + r.dashTicks) {
+                    finish(uuid);
+                    afterTrail(r, t);
+                }
+            }
+        };
+        r.task.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    // =========================================================================
+    // 지나간 길 : 파란 전기
+    // =========================================================================
+
+    /** 지나간 지점들 중 TRAIL_TICKS 이내인 곳에 전기가 튐 */
+    private static void trail(Run r, int now) {
+        if (r.body == null || r.path.isEmpty()) return;
+        World w = r.body.getWorld();
+        for (int i = 0; i < r.path.size(); i++) {
+            if (now - r.pathTick.get(i) > TRAIL_TICKS) continue;
+            Vector c = r.path.get(i);
+            w.spawnParticle(Particle.ELECTRIC_SPARK, c.getX(), c.getY(), c.getZ(), 4, 1.6, 0.8, 1.6, 0.05);
+            if (Math.random() < 0.5) bolt(w, c);
+        }
+    }
+
+    /** 짧은 지그재그 번개 */
+    private static void bolt(World w, Vector center) {
+        Vector p = center.clone().add(new Vector(Math.random() * 4.4 - 2.2, Math.random() * 2.6 - 0.8, Math.random() * 4.4 - 2.2));
+        Vector dir = new Vector(Math.random() - 0.5, Math.random() * 0.6 - 0.1, Math.random() - 0.5).normalize();
+        for (int seg = 0; seg < 4; seg++) {
+            Vector next = p.clone().add(dir.clone().multiply(0.35))
+                    .add(new Vector(Math.random() * 0.3 - 0.15, Math.random() * 0.3 - 0.15, Math.random() * 0.3 - 0.15));
+            Vector d = next.clone().subtract(p);
+            for (double s = 0; s <= 1.0; s += 0.25) {
+                Vector q = p.clone().add(d.clone().multiply(s));
+                w.spawnParticle(Particle.DUST, q.getX(), q.getY(), q.getZ(), 1, 0, 0, 0, 0, BOLT);
+                w.spawnParticle(Particle.DUST, q.getX(), q.getY(), q.getZ(), 1, 0, 0, 0, 0, BOLT_CORE);
+            }
+            p = next;
+        }
+    }
+
+    /** 돌진이 끝난 뒤에도 길에 남은 전기를 잠깐 더 보여줌 */
+    private void afterTrail(Run r, int endTick) {
+        if (r.path.isEmpty() || r.body == null) return;
+        new BukkitRunnable() {
+            private int t = endTick;
+
+            @Override
+            public void run() {
+                if (++t > endTick + TRAIL_TICKS) {
+                    cancel();
+                    return;
+                }
+                trail(r, t);
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    /** 돌진 경로 폭 5m · 위 2m 안의 적에게 위더 (한 번씩) */
+    private void dashWither(Player owner, Run r) {
+        Location at = r.body.getLocation();
+        for (LivingEntity e : at.getWorld().getNearbyLivingEntities(at, DASH_HALF_WIDTH + 1, DASH_UP + 1, DASH_HALF_WIDTH + 1)) {
+            if (!isTarget(owner, e) || e == r.body || r.withered.contains(e.getUniqueId())) continue;
+            double dx = e.getLocation().getX() - at.getX(), dz = e.getLocation().getZ() - at.getZ();
+            if (Math.sqrt(dx * dx + dz * dz) > DASH_HALF_WIDTH + e.getWidth() / 2) continue;
+            double dy = e.getLocation().getY() - at.getY();
+            if (dy > DASH_UP || dy + e.getHeight() < -0.5) continue;
+            r.withered.add(e.getUniqueId());
+            applyWither(owner, e);
+        }
+    }
+
+    // =========================================================================
+    // 우클릭 + F : 도끼 휘두르기 / 검 던지기
+    // =========================================================================
+
+    @Override
+    public boolean onSwapHand(Player player, AbilityManager manager) {
+        if (!AbilityUtil.isAttackCombo(manager, player)) return false;
+        ItemStack hand = AbilityUtil.mainHand(player);
+        UUID uuid = player.getUniqueId();
+        if (AbilityUtil.isAxe(hand)) {
+            if (runs.containsKey(uuid) || swinging.contains(uuid) || !manager.isReady(player, Cool.AB)) return true;
+            manager.setCooldown(player, Cool.AB, SWING_COOLDOWN);
+            swing(player, hand.clone());
+            return true;
+        }
+        if (AbilityUtil.isSword(hand)) {
+            if (runs.containsKey(uuid) || swords.containsKey(uuid) || !manager.isReady(player, Cool.PS)) return true;
+            manager.setCooldown(player, Cool.PS, THROW_COOLDOWN);
+            throwSword(player, hand.clone());
+            return true;
+        }
+        return false;
+    }
+
+    // ----- 도끼 휘두르기 -----
+
+    private void swing(Player p, ItemStack axe) {
+        UUID uuid = p.getUniqueId();
+        swinging.add(uuid);
+        World world = p.getWorld();
+        axe.setAmount(1);
+        Location spawn = p.getLocation();
+        spawn.setYaw(0);
+        spawn.setPitch(0);
+        ItemDisplay head = world.spawn(spawn, ItemDisplay.class, d -> {
+            d.setItemStack(axe);
+            d.setPersistent(false);
+        });
+        BlockDisplay stick = world.spawn(spawn, BlockDisplay.class, d -> {
+            d.setBlock(Material.STRIPPED_DARK_OAK_WOOD.createBlockData());
+            d.setPersistent(false);
+        });
+        p.addPassenger(head);
+        p.addPassenger(stick);
+        placeSwing(p, head, stick, 0, false);
+
+        new BukkitRunnable() {
+            private int t = 0;
+
+            @Override
+            public void run() {
+                Player q = plugin.getServer().getPlayer(uuid);
+                if (q == null || q.isDead() || !head.isValid() || !stick.isValid()) {
+                    end();
+                    return;
+                }
+                t++;
+                if (t <= SWING_HOLD_TICKS) {
+                    placeSwing(q, head, stick, 0, true);                  // 뒤에서 대기
+                    return;
+                }
+                int k = t - SWING_HOLD_TICKS;
+                if (k <= SWING_TICKS) {
+                    placeSwing(q, head, stick, SWING_DEGREES * k / SWING_TICKS, true); // 오른쪽으로 270도
+                    if (k == SWING_TICKS) swingHit(q);
+                    return;
+                }
+                if (k >= SWING_TICKS + 4) end();
+            }
+
+            private void end() {
+                cancel();
+                swinging.remove(uuid);
+                if (head.isValid()) head.remove();
+                if (stick.isValid()) stick.remove();
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    /**
+     * sweepDeg 0 = 내 뒤, 90 = 오른쪽, 180 = 앞, 270 = 왼쪽.
+     * 화면 기준 — 시선(좌우·위아래)을 돌리면 휘두르는 면도 같이 돌아감. 날은 휘두르는 면에 납작하게.
+     */
+    private static void placeSwing(Player p, ItemDisplay head, BlockDisplay stick, double sweepDeg, boolean interpolate) {
+        Location pl = p.getLocation();
+        Vector fwd = p.getEyeLocation().getDirection().normalize();
+        Vector right = fwd.clone().crossProduct(new Vector(0, 1, 0));
+        if (right.lengthSquared() < 1e-6) {                 // 바로 위·아래를 볼 때
+            double yaw = Math.toRadians(pl.getYaw());
+            right = new Vector(-Math.cos(yaw), 0, -Math.sin(yaw));
+        }
+        right.normalize();
+        Vector camUp = right.clone().crossProduct(fwd).normalize();
+        double a = Math.toRadians(sweepDeg);
+        Vector rad = fwd.clone().multiply(-Math.cos(a)).add(right.clone().multiply(Math.sin(a)));
+        Vector ride = head.getLocation().toVector().subtract(pl.toVector());
+        Vector center = new Vector(0, SWING_HEIGHT, 0).subtract(ride);
+        placeBlade(head, stick, center, camUp, rad, SWING_RADIUS, SWING_SCALE, interpolate);
+    }
+
+    private void swingHit(Player p) {
+        double damage = StatBridge.getAttackDamage(p) * SWING_RATIO;
+        Location c = p.getLocation();
+        int hits = 0;
+        for (LivingEntity e : p.getWorld().getNearbyLivingEntities(c, SWING_RANGE + 1, 2.5, SWING_RANGE + 1)) {
+            if (!isTarget(p, e)) continue;
+            double dx = e.getLocation().getX() - c.getX(), dz = e.getLocation().getZ() - c.getZ();
+            if (Math.sqrt(dx * dx + dz * dz) > SWING_RANGE + e.getWidth() / 2) continue;
+            e.setNoDamageTicks(0);
+            AbilityUtil.abilityDamage(e, damage, p);
+            applyWither(p, e);
+            hits++;
+        }
+        p.getWorld().spawnParticle(Particle.SWEEP_ATTACK, c.clone().add(0, SWING_HEIGHT, 0), 6, 2, 0.2, 2, 0);
+        if (hits > 0) {
+            AbilityManager m = plugin.getAbilityManager();
+            m.set(p, Cool.AB, Math.max(0, m.get(p, Cool.AB) - SWING_REDUCE_PER_HIT * hits));
+        }
+    }
+
+    // ----- 검 던지기 -----
+
+    /** 던진 검이 있을 때 우클릭 → 회수 */
+    @Override
+    public boolean onRightClick(Player player, AbilityManager manager) {
+        Thrown t = swords.get(player.getUniqueId());
+        if (t == null) return false;
+        if (!t.returning && System.currentTimeMillis() >= t.recallLockUntil && manager.isFreshRightClick(player)) startReturn(player, t);
+        return true;
+    }
+
+    private void throwSword(Player p, ItemStack sword) {
+        sword.setAmount(1);
+        Location eye = p.getEyeLocation();
+        Thrown t = new Thrown();
+        t.world = eye.getWorld();
+        t.pos = eye.toVector();
+        double ap = StatBridge.getMagic(p);
+        double speed = Math.min(THROW_MAX_SPEED, THROW_SPEED + Math.floor(ap / 10) * THROW_SPEED_PER_10AP);
+        t.vel = eye.getDirection().multiply(speed);
+        t.maxTravel = THROW_MAX_TRAVEL + Math.floor(ap / THROW_RANGE_PER_AP);
+        t.yaw = p.getLocation().getYaw() - 90f;
+        t.thrownAt = System.currentTimeMillis();
+        t.recallLockUntil = t.thrownAt + RECALL_LOCK_MS;
+        t.display = t.world.spawn(eye, ItemDisplay.class, d -> {
+            d.setItemStack(sword);
+            d.setPersistent(false);
+            d.setTeleportDuration(1);
+            d.setRotation(t.yaw, 0);
+        });
+        UUID uuid = p.getUniqueId();
+        swords.put(uuid, t);
+        t.task = new BukkitRunnable() {
+            @Override
+            public void run() {
+                tickSword(uuid, t);
+            }
+        };
+        t.task.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    private void tickSword(UUID uuid, Thrown t) {
+        Player owner = plugin.getServer().getPlayer(uuid);
+        if (owner == null || !t.display.isValid()) {
+            discardSword(uuid, t);
+            return;
+        }
+        long now = System.currentTimeMillis();
+
+        // ----- 돌아오는 중 -----
+        if (t.returning) {
+            Vector to = owner.getEyeLocation().toVector().subtract(new Vector(0, 0.4, 0)).subtract(t.pos);
+            double dist = to.length();
+            if (dist < 1.2 || !owner.getWorld().equals(t.world)) {
+                discardSword(uuid, t);
+                return;
+            }
+            Vector from = t.pos.clone();
+            t.pos.add(to.normalize().multiply(Math.min(RETURN_SPEED, dist)));
+            returnHits(owner, t, from, t.pos);
+            renderSword(t, true);
+            return;
+        }
+
+        if (now - t.thrownAt >= THROW_LIFE_MS) {   // 최대 4초
+            startReturn(owner, t);
+            return;
+        }
+
+        // ----- 꽂혀 있는 중 -----
+        if (t.stuck) {
+            if (t.stuckEntity != null) {
+                if (t.stuckEntity.isValid() && !t.stuckEntity.isDead()) {
+                    t.pos = t.stuckEntity.getLocation().toVector().add(t.stuckOffset);
+                } else {
+                    t.stuckEntity = null;
+                }
+            }
+            renderSword(t, false);
+            return;
+        }
+
+        // ----- 날아가는 중 -----
+        double len = t.vel.length();
+        Vector dir = t.vel.clone().normalize();
+        RayTraceResult hit = t.world.rayTrace(t.pos.toLocation(t.world), dir, len, FluidCollisionMode.NEVER, true, 0.3,
+                e -> e instanceof LivingEntity le && isTarget(owner, le));
+        if (hit != null) {
+            Vector at = hit.getHitPosition();
+            if (hit.getHitEntity() instanceof LivingEntity victim) {
+                victim.setNoDamageTicks(0);
+                AbilityUtil.abilityDamage(victim, StatBridge.getAttackDamage(owner) * THROW_RATIO, owner);
+                applyWither(owner, victim);
+                t.stuckEntity = victim;
+                t.stuckOffset = at.clone().subtract(victim.getLocation().toVector());
+                t.pos = at;
+            } else {
+                t.pos = at.subtract(dir.multiply(0.1));
+            }
+            t.stuck = true;
+            renderSword(t, false);
+            return;
+        }
+        t.pos.add(t.vel);
+        t.travelled += len;
+        t.vel.multiply(THROW_DRAG).setY(t.vel.getY() - THROW_GRAVITY);
+        t.world.spawnParticle(Particle.CRIT, t.pos.toLocation(t.world), 1, 0, 0, 0, 0);
+        if (t.travelled >= t.maxTravel) {           // 사거리만큼 날아가도 안 꽂힘 → 회수
+            startReturn(owner, t);
+            return;
+        }
+        renderSword(t, true);
+    }
+
+    /** 회수 시작. 검이 적에게 꽂혀 있었다면 그 적을 살짝 띄운 뒤 내 쪽으로 끌어옴 */
+    private void startReturn(Player owner, Thrown t) {
+        LivingEntity victim = t.stuckEntity;
+        t.returning = true;
+        t.stuck = false;
+        t.stuckEntity = null;
+        t.returnHits.clear();
+        if (victim == null || !victim.isValid() || victim.isDead() || !victim.getWorld().equals(owner.getWorld())) return;
+        victim.setVelocity(new Vector(0, PULL_LIFT, 0));                    // 1) 살짝 위로
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {      // 2) 내 쪽으로
+            if (!victim.isValid() || victim.isDead() || !owner.isOnline() || !victim.getWorld().equals(owner.getWorld())) return;
+            Vector toMe = owner.getLocation().toVector().subtract(victim.getLocation().toVector());
+            double dist = Math.min(PULL_DISTANCE, Math.max(0, toMe.clone().setY(0).length() - 1.5)); // 내 앞을 지나치지 않게
+            victim.setVelocity(AbilityUtil.knockback(toMe, dist, 0.25));
+        }, PULL_DELAY_TICKS);
+    }
+
+    private void returnHits(Player owner, Thrown t, Vector from, Vector to) {
+        double damage = StatBridge.getAttackDamage(owner) * RETURN_RATIO;
+        Vector mid = from.clone().add(to).multiply(0.5);
+        for (LivingEntity e : t.world.getNearbyLivingEntities(mid.toLocation(t.world), from.distance(to) / 2 + RETURN_HIT_RADIUS + 1)) {
+            if (!isTarget(owner, e)) continue;
+            if (AbilityUtil.distanceToSegment(from, to, e) > RETURN_HIT_RADIUS) continue;
+            if (!t.returnHits.add(e.getUniqueId())) continue;
+            e.setNoDamageTicks(0);
+            AbilityUtil.abilityDamage(e, damage, owner);
+            applyWither(owner, e);
+        }
+    }
+
+    private static void renderSword(Thrown t, boolean spin) {
+        if (spin) t.angle += SWORD_SPIN;
+        Quaternionf rot = new Quaternionf().rotateZ((float) Math.toRadians(45) + t.angle);
+        t.display.setInterpolationDelay(0);
+        t.display.setInterpolationDuration(1);
+        t.display.setTransformation(new Transformation(new Vector3f(), rot, new Vector3f(SWORD_SCALE), new Quaternionf()));
+        Location loc = t.pos.toLocation(t.world);
+        loc.setYaw(t.yaw);
+        loc.setPitch(0);
+        t.display.teleport(loc);
+    }
+
+    private void discardSword(UUID uuid, Thrown t) {
+        if (t.task != null) t.task.cancel();
+        if (t.display != null && t.display.isValid()) t.display.remove();
+        if (swords.get(uuid) == t) swords.remove(uuid);
+    }
+
+    // =========================================================================
+    // 위더 · 패시브 회복
+    // =========================================================================
+
+    private static boolean isTarget(Player owner, LivingEntity e) {
+        return e != owner && !e.isDead() && !(e instanceof Mannequin);
+    }
+
+    private void applyWither(Player owner, LivingEntity e) {
+        e.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, WITHER_TICKS, 0));
+        withers.put(e.getUniqueId(), new WitherMark(owner.getUniqueId(), System.currentTimeMillis() + WITHER_TICKS * 50L));
+    }
+
+    /**
+     * 패시브 : 내가 건 위더가 있는 동안 0.5초마다 2 + 마법 20당 1 피해 (일반 피해라 방어력 적용, 밀려나지 않음).
+     * 이 피해로 실제 깎은 체력(흡수 포함)만큼 내 체력 회복. 우유 등으로 위더가 풀리면 멈춤.
+     */
+    private void witherBonusTick() {
+        if (withers.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        var it = withers.entrySet().iterator();
+        while (it.hasNext()) {
+            var en = it.next();
+            WitherMark m = en.getValue();
+            if (now > m.until()
+                    || !(plugin.getServer().getEntity(en.getKey()) instanceof LivingEntity victim)
+                    || !victim.isValid() || victim.isDead() || !victim.hasPotionEffect(PotionEffectType.WITHER)) {
+                it.remove();
+                continue;
+            }
+            Player owner = plugin.getServer().getPlayer(m.owner());
+            if (owner == null || owner.isDead() || !owns(owner)) continue;
+            double damage = WITHER_BASE_DAMAGE + Math.floor(StatBridge.getMagic(owner) / WITHER_BONUS_PER_AP);
+            double before = victim.getHealth() + victim.getAbsorptionAmount();
+            Vector vel = victim.getVelocity();
+            victim.setNoDamageTicks(0);
+            AbilityUtil.abilityDamage(victim, damage, owner);
+            victim.setVelocity(vel);                         // 밀려나지 않게
+            double after = victim.isDead() ? 0 : victim.getHealth() + victim.getAbsorptionAmount();
+            double dealt = Math.max(0, before - after);
+            if (dealt > 0) {
+                AttributeInstance max = owner.getAttribute(Attribute.MAX_HEALTH);
+                double maxHp = max == null ? 20 : max.getValue();
+                owner.setHealth(Math.min(maxHp, owner.getHealth() + dealt));
+            }
+        }
+    }
+
+    // =========================================================================
+    // 회전 도끼
+    // =========================================================================
+
+    /**
+     * 왼쪽 어깨에서 뻗은 지점을 중심으로 도끼 3개가 돎. 회전축 = 그 방향, 자루는 중심에서 바깥쪽으로 뻗음.
+     * 디스플레이는 분신에 타 있으므로, 디스플레이 위치 기준으로 손 위치를 계산해서 옮겨 그림.
+     */
+    private static void updateSpin(Run r, boolean interpolate) {
+        if (r.body == null || r.heads[0] == null) return;
+        Location bl = r.body.getLocation();
+        double yaw = Math.toRadians(bl.getYaw());
+        Vector fwd = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
+        Vector left = new Vector(Math.cos(yaw), 0, Math.sin(yaw));
+        Vector up = new Vector(0, 1, 0);
+
+        Vector axis = toWorld(r.arm, fwd, left, up).normalize();
+        Vector shoulder = left.clone().multiply(SHOULDER_LEFT).add(new Vector(0, SHOULDER_UP, 0));
+        Vector hand = shoulder.add(axis.clone().multiply(r.armLen));             // 발 기준 회전 중심
+        Vector ride = r.heads[0].getLocation().toVector().subtract(bl.toVector()); // 발 → 디스플레이(탑승 지점)
+        Vector handRel = hand.subtract(ride);                                      // 디스플레이 기준 손 위치
+
+        // 회전면의 기준 방향 두 개
+        Vector ref = Math.abs(axis.getY()) < 0.9 ? up : fwd;
+        Vector e1 = ref.clone().subtract(axis.clone().multiply(axis.dot(ref))).normalize();
+        Vector e2 = axis.clone().crossProduct(e1);
+
+        for (int i = 0; i < 3; i++) {
+            double th = Math.toRadians(r.angle + 120.0 * i);
+            Vector rad = e1.clone().multiply(Math.cos(th)).add(e2.clone().multiply(Math.sin(th)));
+            placeBlade(r.heads[i], r.sticks[i], handRel, axis, rad, AXE_RADIUS, AXE_SCALE, interpolate);
+        }
+    }
+
+    /**
+     * 도끼(날) + 긴 자루 배치. center = 디스플레이 위치 기준 회전 중심, axis = 회전축(날 면의 수직 방향),
+     * rad = 중심 → 바깥 방향, radius = 중심 → 도끼 그림 중심 거리
+     */
+    private static void placeBlade(ItemDisplay head, BlockDisplay stick, Vector center, Vector axis, Vector rad,
+                                   float radius, float scale, boolean interpolate) {
+        Vector3f a = new Vector3f((float) axis.getX(), (float) axis.getY(), (float) axis.getZ()).normalize();
+        Vector3f h = new Vector3f((float) center.getX(), (float) center.getY(), (float) center.getZ());
+        Vector3f rd = new Vector3f((float) rad.getX(), (float) rad.getY(), (float) rad.getZ()).normalize();
+        Vector3f side = new Vector3f(rd).cross(a);                    // 회전 방향
+        // X → 회전축, Y → 회전 방향, Z → 바깥쪽
+        Quaternionf frame = new Quaternionf().setFromNormalized(new Matrix3f(a, side, rd));
+        Quaternionf modelFix = new Quaternionf()
+                .rotateY((float) Math.toRadians(-90))
+                .rotateZ((float) Math.toRadians(MODEL_FIX_DEG));   // 도끼 날 끝 → +Z, 그림 면 → X
+
+        Vector3f headPos = new Vector3f(rd).mul(radius).add(h);
+        apply(head, new Transformation(headPos, new Quaternionf(frame).mul(modelFix), new Vector3f(scale), new Quaternionf()), interpolate);
+
+        float len = radius - 0.35f * scale;
+        Vector3f stickPos = new Vector3f(h)
+                .sub(new Vector3f(a).mul(STICK_THICK / 2))
+                .sub(new Vector3f(side).mul(STICK_THICK / 2));
+        apply(stick, new Transformation(stickPos, new Quaternionf(frame),
+                new Vector3f(STICK_THICK, STICK_THICK, len), new Quaternionf()), interpolate);
+    }
+
+    /** 분신 기준 (왼쪽, 위, 앞) → 월드 방향 */
+    private static Vector toWorld(Vector local, Vector fwd, Vector left, Vector up) {
+        return left.clone().multiply(local.getX()).add(up.clone().multiply(local.getY())).add(fwd.clone().multiply(local.getZ()));
+    }
+
+    private static void apply(org.bukkit.entity.Display d, Transformation tf, boolean interpolate) {
+        if (d == null || !d.isValid()) return;
+        d.setInterpolationDelay(0);
+        d.setInterpolationDuration(interpolate ? 1 : 0);
+        d.setTransformation(tf);
+    }
+
+    // =========================================================================
+    // 3인칭 카메라 (분신 뒤에서 내 시선 방향으로 따라감)
+    // =========================================================================
+
+    private static void updateCamera(Player q, Run r) {
+        World world = r.body.getWorld();
+        Location pivot = r.body.getLocation().add(0, CAM_PIVOT_Y, 0);
+        Vector back = q.getEyeLocation().getDirection().multiply(-1);
+        double dist = CAM_DIST;
+        RayTraceResult hit = world.rayTraceBlocks(pivot, back, CAM_DIST, FluidCollisionMode.NEVER, true);
+        if (hit != null) dist = Math.max(0.6, hit.getHitPosition().distance(pivot.toVector()) - 0.3);
+        Vector eye = pivot.toVector().add(back.multiply(dist));
+
+        // 탑승 시 눈 높이 차이 측정
+        double off = q.getEyeLocation().getY() - r.camera.getLocation().getY();
+        if (off > 0.1 && off < 3) r.eyeOffset = off;
+
+        Location camLoc = eye.toLocation(world).subtract(0, r.eyeOffset, 0);
+        camLoc.setYaw(0);
+        camLoc.setPitch(0);
+        r.camera.teleport(camLoc);   // 지금 버전은 탄 사람을 태운 채로 이동함 (예전 RETAIN_PASSENGERS 불필요)
+    }
+
+    // =========================================================================
+    // 장비 숨기기 · 복구
+    // =========================================================================
+
+    private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
+            EquipmentSlot.FEET, EquipmentSlot.HAND, EquipmentSlot.OFF_HAND};
+
+    private void hideEquipment(Player p) {
+        Map<EquipmentSlot, ItemStack> air = new EnumMap<>(EquipmentSlot.class);
+        for (EquipmentSlot s : SLOTS) air.put(s, new ItemStack(Material.AIR));
+        for (Player viewer : p.getWorld().getPlayers()) {
+            if (viewer != p) viewer.sendEquipmentChange(p, air);
+        }
+        // 1인칭 손에 든 아이템도 안 보이게 (끝나면 updateInventory 로 복구)
+        p.sendEquipmentChange(p, EquipmentSlot.HAND, new ItemStack(Material.AIR));
+    }
+
+    private void showEquipment(Player p) {
+        Map<EquipmentSlot, ItemStack> real = new EnumMap<>(EquipmentSlot.class);
+        EntityEquipment eq = p.getEquipment();
+        for (EquipmentSlot s : SLOTS) {
+            ItemStack it = eq.getItem(s);
+            real.put(s, it == null ? new ItemStack(Material.AIR) : it);
+        }
+        for (Player viewer : p.getWorld().getPlayers()) {
+            if (viewer != p) viewer.sendEquipmentChange(p, real);
+        }
+        p.updateInventory();
+    }
+
+    // =========================================================================
+    // 끝
+    // =========================================================================
+
+    private void finish(UUID uuid) {
+        Run r = runs.remove(uuid); // 먼저 지워야 내리기 취소에 안 걸림
+        if (r == null) return;
+        if (r.task != null) r.task.cancel();
+        Location end = r.body != null && r.body.isValid() ? r.body.getLocation() : null;
+        Player p = plugin.getServer().getPlayer(uuid);
+        if (p != null) {
+            p.leaveVehicle();
+            if (end != null) {
+                end.setYaw(p.getLocation().getYaw());
+                end.setPitch(p.getLocation().getPitch());
+                p.teleport(end);
+            }
+            p.setFallDistance(0);
+            p.removePotionEffect(PotionEffectType.INVISIBILITY);
+            if (r.prevInvis != null) p.addPotionEffect(r.prevInvis);
+            showEquipment(p);
+        }
+        for (int i = 0; i < 3; i++) {
+            if (r.heads[i] != null && r.heads[i].isValid()) r.heads[i].remove();
+            if (r.sticks[i] != null && r.sticks[i].isValid()) r.sticks[i].remove();
+        }
+        if (r.body != null && r.body.isValid()) r.body.remove();
+        if (r.camera != null && r.camera.isValid()) r.camera.remove();
+    }
+
+    /** 돌진 중에는 카메라에서 내릴 수 없음 */
+    @EventHandler(ignoreCancelled = true)
+    public void onDismount(EntityDismountEvent event) {
+        if (event.getEntity() instanceof Player p && runs.containsKey(p.getUniqueId())) event.setCancelled(true);
+    }
+
+    /** 돌진 중에는 본체(투명한 나)가 피해를 받지 않음 */
+    @EventHandler(ignoreCancelled = true)
+    public void onDamage(EntityDamageEvent event) {
+        if (event.getEntity() instanceof Player p && runs.containsKey(p.getUniqueId())) event.setCancelled(true);
+    }
+
+    // =========================================================================
+
+    @Override
+    public Component actionBar(Player player, AbilityManager manager) {
+        double ab = manager.get(player, Cool.AB), ps = manager.get(player, Cool.PS), ac = manager.get(player, Cool.AC);
+        if (ab <= 0 && ps <= 0 && ac <= 0) return null;
+        StringBuilder text = new StringBuilder();
+        if (ab > 0) text.append("휘두르기 ").append(Cool.format(ab)).append("s");
+        if (ps > 0) text.append(text.isEmpty() ? "" : "  |  ").append("검 던지기 ").append(Cool.format(ps)).append("s");
+        if (ac > 0) text.append(text.isEmpty() ? "" : "  |  ").append("살육 ").append(Cool.format(ac)).append("s");
+        return Component.text(text.toString(), NamedTextColor.GRAY);
+    }
+
+    @Override
+    public void clear(UUID uuid) {
+        finish(uuid);
+        Thrown t = swords.get(uuid);
+        if (t != null) discardSword(uuid, t);
+        lastInventoryClick.remove(uuid);
+    }
+}

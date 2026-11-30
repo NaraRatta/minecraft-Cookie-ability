@@ -1,0 +1,3196 @@
+package org.ratta.minecraftCookieAbility.ability.abilities;
+
+import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Bukkit;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.Container;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
+import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.HotbarStash;
+import org.ratta.minecraftCookieAbility.ability.HotbarWheel;
+import org.ratta.minecraftCookieAbility.ability.StatBridge;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 57번 - 빌더
+ *
+ * [앉기 + F] 선택모드 : 핫바 아이템을 기억해 두고 핫바를 버튼으로 바꿈 (끝나면 원래대로). 선택모드 중에는 떨어진 아이템을 못 주움.
+ *   0~4 : 마네킹 1~5 (각자 따로 일함. 누가 죽이면 그 칸은 20분 사용 불가)
+ *         작업 안 하는 중 → 좌클릭 = 선택 / 작업 중 → 좌클릭 = 작업 취소
+ *   5   : 마네킹 인벤토리 (9칸, 도구·무기만) — 마네킹들이 같이 씀. 플레이어 데이터에 저장되어 서버가 꺼져도 남음
+ *   6·7 : 재료 창고 1·2 (54칸씩, 무엇이든 보관). 안의 블록도 건축 재료로 계산·소모
+ *   8   : 현재 선택 취소 (선택모드 끝)
+ *   마네킹 선택 후 : 0 = 공격모드, 1 = 파괴모드, 2 = 건축모드, 8 = 취소
+ *
+ * 공격모드 : 좌클릭으로 엔티티 지정 (대상 이름 표시) → 좌클릭 한 번 더 = 출발. F = 지정 취소, 지정이 없을 때 F = 모드 완전 취소.
+ *   사슬갑옷 마네킹이 걸어가서(순간이동 X) 때림 (피해 = 내 공격력, 5번 인벤토리의 검·창 + 내구도 소비).
+ *   적대 몹은 맞으면 마네킹을 노려 반격. 대상이 죽거나 1분이 지나면 끝.
+ *
+ * 지점선택 (파괴·건축 공통) : 핫바는 원래대로. 내 자리에 나와 똑같은 마네킹, 나는 완전 투명 (다른 플레이어에게 안 보임, 몹도 못 노림),
+ *   다른 플레이어도 나에게 안 보임. 항상 나는 상태, 기준점(내 자리)에서 50m + 마법 1당 4m 밖으로 못 나감. 때리기·설치·부수기 불가. 최대 60초.
+ *   그동안 마네킹이 받은 피해의 25% 를 기록 → 끝나서 원래 자리로 돌아올 때 받음.
+ *
+ * 파괴모드 : 좌클릭 = 1번 지점, 우클릭 = 2번 지점 (레이캐스트로 맞춘 블록), F = 지점 삭제.
+ *   두 지점이 정해지면 영역을 흰 유리(한 칸씩, 나에게만, 충돌 X)로 표시 + 액션바에 "진짜로 파괴를 시작할까요?" → Q = 시작, F = 취소.
+ *   (내구도가 모자란 블록이 있으면 "도구 내구도가 부족합니다. 이러한 블록을 제외하고 작업할까요?")
+ *   지점선택 중 핫바 9칸 = 파괴 방식 (들고 있는 칸으로 Q) :
+ *     나무 = 잡티 제거 (충돌 없는 블록만, 도구 X) / 돌 = 광물 제외 / 구리 = 아래서부터 / 철 = 위에서부터 /
+ *     금 = 내구도 50% 빨리 닳고 채굴속도 2배 / 다이아 = 목록에서 고른 블록만 (처음엔 미선택) / 네더라이트 = 목록에서 뺀 블록 빼고 (처음엔 전부 선택) /
+ *     물 양동이 = 영역 안 불 끄기 / 빈 양동이 = 영역 안 액체 즉시 제거 (마네킹 안 감, 1칸당 그 마네킹 30초 사용 불가)
+ *   사슬갑옷 마네킹이 가장 가까운 블록부터 캠 (순간이동 X). 도구는 5번 인벤토리 왼쪽 칸부터 보며
+ *   ① 아이템이 나오는 것 중 ② 가장 빨리 캐는 것 (같으면 왼쪽). 어떤 것으로도 안 나오면 미뤘다가 마지막에 다시 보고 그래도 안 되면 건너뜀.
+ *   유리·색유리·유리판은 섬세한 손길이 없어도 그대로 회수.
+ *   물·용암은 하나씩 제거. 실제 캐는 속도 + 금 가는 모션. 얻은 아이템은 나에게 (가방이 꽉 차면 발밑). 도구 내구도 소모.
+ *   최대 영역 = 지금 내구도로 버틸 수 있는 만큼 (넘으면 빨간 유리 + 시작 불가). 상자 같은 보관 블록은 건너뜀. 다 끝나면 1초 뒤 마네킹 사라짐.
+ *
+ * 건축모드 : 모양 선택 창 (돌 = 꽉 찬 사각형, 셜커상자 = 속 빈 사각형, 비계 = 테두리만, 화염구 = 꽉 찬 구, 눈덩이 = 속 빈 구,
+ *   레드스톤 = 꽉 찬 삼각형(피라미드), 발광가루 = 속 빈 삼각형, 보강된 심층암 = 꽉 찬 원기둥, 심층암 타일 담장 = 속 빈 원기둥)
+ *   → 지점선택. 좌클릭 = 첫 지점. 첫 지점을 꼭짓점으로 내 쪽 사분면을 감싸는 판 3개 (바닥 + 벽 2) 중 바라보는 판으로 둘째 지점.
+ *   (원기둥·구·삼각형도 이 판이 밑면) 판은 첫 지점에서 내가 있는 쪽 사분면으로만 늘어남 (다른 사분면 침범 X).
+ *   우클릭 = 둘째 지점, 그대로 꾹 누른 채 마우스를 움직이면 남은 한 축 (판에서 내 쪽 방향) 길이 조절, 떼면 확정.
+ *   미리보기 = 실제로 놓을 칸만 한 칸씩 유리 (이미 블록이 있는 칸은 빼고 계산).
+ *   재료 = 그때 손에 든 블록, 가방 → 재료 창고 1 → 2 순서로 소모. 모자라면 빨간 유리 + 불가. 액션바에 필요한 수 표시.
+ *   원기둥은 확정 후 마우스 휠로 각진 정도 (Q 확정). 시작 확인도 Q. 꽉 찬 모양이 아니면 채팅에 벽 두께 숫자 입력 → 작업 시작.
+ *   마네킹이 아래에서부터 한 칸씩 쌓음 (초당 5칸). 이미 블록이 있는 칸은 건너뜀.
+ *   받침이 필요한 블록(꽃·씨앗 등)은 놓을 수 있는 칸에만, 뼛가루는 다 자라지 않은 농작물에만, 물·용암 X.
+ *   모양 선택 창 아래 줄 : 흙 길 = 블록 윗면에만, 뾰족한 점적석 = 천장에만 (둘 같이 가능) / 잔디 블록 = 교체 (위 둘과 같이 못 씀)
+ *     교체 : 구역을 정하면 구역 안 블록 목록 (많은 순) → 고른 블록만 손에 든 블록으로 바꾸고 원래 블록은 돌려줌. 모드는 선택모드가 끝나면 꺼짐.
+ *   피스톤 = 방향지정모드 (다른 모드와 같이 가능) : 확인 단계에서 우클릭 = 놓는 방향 바꾸기, 나에게 가장 가까운 칸에 예시 블록 1개.
+ *     계단·다락문 = 아래 기준 동서남북 → 위 기준 동서남북, 반블록 = 아래·위, 통나무 = 축, 그 밖 = 동서남북(+위·아래)
+ */
+public class Ability57_Builder implements Ability, Listener {
+
+    // ===== 수치 설정 =====
+    private static final int WORKERS = 5;
+    private static final long WORKER_DEATH_LOCK_MS = 20 * 60 * 1000;
+    private static final int ATTACK_MAX_TICKS = 20 * 60;    // 1분
+    private static final double ATTACK_REACH = 2.5;
+    private static final double TARGET_RANGE = 64;
+    private static final double MOVE_SPEED = 0.35;          // 블록/틱 (초당 7m)
+    private static final double TELEPORT_DIST = 24;
+    private static final double WORK_REACH = 4.5;
+    private static final int SEL_MAX_TICKS = 20 * 60;       // 지점선택 60초
+    private static final double SEL_RANGE_BASE = 50;        // 본체에서 멀어질 수 있는 거리 50m + 마법 1당 4m
+    private static final double SEL_RANGE_PER_MAGIC = 4;
+    private static final double DECOY_SHARE = 0.25;
+    private static final double PICK_RANGE = 120;
+    private static final int DESTROY_MAX_VOLUME = 32768;
+    private static final int BUILD_MAX_VOLUME = 128 * 128 * 16;
+    private static final int BUILD_INTERVAL = 4;            // 4틱마다 한 칸 (초당 5칸)
+    private static final int MAX_EXTENT = 64;
+    private static final int[] SIDES = {3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64};
+    private static final int PREVIEW_CAP = 1500;            // 미리보기 유리 최대 개수 (겉면만)
+    private static final int STUCK_TELEPORT_TICKS = 100;    // 파괴·건축 : 5초 동안 1칸도 못 움직이면 목적지로 순간이동
+    private static final double LAYER_WEIGHT = 6.0;         // 다음 칸 고를 때 층 하나 차이 = 거리² 6 만큼 (가까운 칸 우선)
+    private static final int STUCK_PHASE_TICKS = 60;        // 3초 동안 못 움직이면 블록을 통과해서라도 감
+    private static final int STORE_SIZE = 54;
+    // 파괴 방식 = 지점선택 중 핫바 칸
+    private static final int DM_CLEAN = 0, DM_NO_ORE = 1, DM_BOTTOM = 2, DM_TOP = 3, DM_GOLD = 4,
+            DM_PICK = 5, DM_EXCLUDE = 6, DM_FIRE = 7, DM_LIQUID = 8;
+    private static final Material[] DM_ICON = {Material.WOODEN_PICKAXE, Material.STONE_PICKAXE, Material.COPPER_PICKAXE,
+            Material.IRON_PICKAXE, Material.GOLDEN_PICKAXE, Material.DIAMOND_PICKAXE, Material.NETHERITE_PICKAXE,
+            Material.WATER_BUCKET, Material.BUCKET};
+    private static final String[] DM_NAME = {"잡티 제거하기 (충돌 없는 블록 제거)", "광물을 제외하고 채굴하기", "표준: 아래서부터 채굴하기",
+            "표준: 위에서부터 채굴하기", "내구도를 50% 빨리 소모하지만, 채굴속도 100% 증가", "특정 블록만 부수기 (선택방식)",
+            "특정 블록만 부수기 (제외방식)", "영역 내 불 끄기", "영역 내 모든 액체를 제거하기"};
+    private static final long LIQUID_LOCK_MS_PER_BLOCK = 30_000;     // 액체 1칸당 그 마네킹 30초 사용 불가
+    private static final int DIG_LIST_MAX = 45;                      // 목록 창 위 5줄 (아래 줄은 버튼)
+    private static final int DIG_START_SLOT = 52, DIG_CANCEL_SLOT = 53;
+    private static final int DEFAULT_SIDES_INDEX = 10;      // 32각형
+
+    private enum Menu { NONE, MAIN, SUB, ATTACK, POINT_DESTROY, SHAPE_PICK, POINT_BUILD }
+
+    private enum Shape {
+        BOX_FULL(Material.STONE, "꽉 찬 사각형", false),
+        BOX_HOLLOW(Material.SHULKER_BOX, "속이 빈 사각형", true),
+        BOX_FRAME(Material.SCAFFOLDING, "테두리만 있는 사각형", true),
+        SPHERE_FULL(Material.FIRE_CHARGE, "꽉 찬 구", false),
+        SPHERE_HOLLOW(Material.SNOWBALL, "속이 빈 구", true),
+        PYRAMID_FULL(Material.REDSTONE, "꽉 찬 삼각형 (피라미드)", false),
+        PYRAMID_HOLLOW(Material.GLOWSTONE_DUST, "속이 빈 삼각형 (피라미드)", true),
+        CYLINDER_FULL(Material.REINFORCED_DEEPSLATE, "꽉 찬 원기둥", false),
+        CYLINDER_HOLLOW(Material.DEEPSLATE_TILE_WALL, "속이 빈 원기둥", true);
+
+        final Material icon;
+        final String label;
+        final boolean needsThickness;
+
+        Shape(Material icon, String label, boolean needsThickness) {
+            this.icon = icon;
+            this.label = label;
+            this.needsThickness = needsThickness;
+        }
+
+        boolean cylinder() {
+            return this == CYLINDER_FULL || this == CYLINDER_HOLLOW;
+        }
+    }
+
+    private enum Kind { ATTACK, DESTROY, BUILD }
+
+    private enum BuildPhase { FIRST, SECOND, HOLD, SIDES, THICKNESS, PICK_TARGET, CONFIRM }
+
+    /** 파괴 계획 한 칸 */
+    private record DigStep(int x, int y, int z, int tool, boolean liquid) {}
+
+    private static final class Worker {
+        Kind kind;
+        Mannequin body;
+        BukkitRunnable task;
+        LivingEntity target;
+        int ticks;
+        int cooldown;
+        // 파괴
+        List<DigStep> dig;
+        List<DigStep> deferred;
+        DigStep cur;
+        int curTool;
+        int stuck;
+        double speedMul = 1.0;      // 주인 이동속도 / 기본 이동속도 (본체 스펙 따라감)
+        Vector moveAnchor;          // 이동 확인 기준점 (여기서 1칸 못 벗어나면 카운트)
+        int noMoveTicks;            // 기준점에서 1칸 못 벗어난 채 이동하려고 한 틱 수
+        int digMode;
+        boolean goldExtra;          // 금 곡괭이 : 두 블록에 한 번 내구도 1 더 (= 50% 빨리 닳음)
+        // 건축
+        List<int[]> build;
+        Material material;          // 가방에서 빼는 아이템 (씨앗·뼛가루 포함)
+        org.bukkit.block.data.BlockData placeData;   // 실제로 놓을 블록 (뼛가루면 null)
+        Material replaceTarget;     // 교체 모드 : 이 블록만 바꿈
+        int reserved;               // 가방에서 미리 빼 둔 재료 중 아직 안 쓴 수
+        int index;
+        int progress;
+        int needed;
+        boolean finishing;
+    }
+
+    /** 지점선택 상태 */
+    private static final class Sel {
+        int worker;
+        boolean build;
+        Mannequin decoy;
+        Location anchor;
+        int ticks;
+        double recorded;
+        boolean prevAllowFlight, prevFlying;
+        PotionEffect prevInvis;
+        final List<BlockDisplay> cells = new ArrayList<>();
+        String previewKey;
+        BlockDisplay cursor;        // 파괴 : 지금 바라보는 블록 표시
+        // 파괴
+        int[] a, b;
+        List<DigStep> plan;
+        String planError;
+        int excluded;               // 내구도가 모자라 빼는 블록 수
+        boolean confirm;
+        int digMode = -1;           // 확인한 파괴 방식 (핫바 칸 번호)
+        java.util.Set<Material> digSelect = new java.util.HashSet<>();
+        int liquidCount;
+        // 건축
+        Shape shape;
+        BuildPhase phase = BuildPhase.FIRST;
+        int[] c;                    // 둘째 지점 (판 끝)
+        int fixedAxis = 1;          // 판에서 고정된 축 = 홀드로 늘리는 축 (0=x 1=y 2=z)
+        int normalSign = 1;         // 첫 지점을 누른 면 방향 (홀드는 이쪽으로만)
+        boolean onTop, onCeiling, replaceMode;   // 흙 길(블록 윗면만) · 점적석(천장만) · 잔디(교체) 모드
+        Material replaceTarget;
+        org.bukkit.block.data.BlockData placeData;
+        boolean dirMode;            // 피스톤 방향지정모드 : 확인 단계에서 우클릭 = 놓는 방향 바꾸기
+        List<org.bukkit.block.data.BlockData> dirVariants;   // 놓을 수 있는 방향들 (순서대로 돎)
+        int dirIndex;
+        BlockDisplay dirDisplay;    // 가장 가까운 칸에 예시 블록 (나에게만)
+        boolean blocked;            // 확인 단계인데 지을 수 없음 (F 로 다시 지정)
+        int extent;                 // 홀드로 늘린 칸 수 (+/-)
+        float pitch0, yaw0;
+        Vector right0;
+        int holdMisses;
+        int sidesIndex = DEFAULT_SIDES_INDEX;
+        int thickness = 1;
+        Material material;
+        int needed;
+        String cellsKey;
+    }
+
+    private static final class State {
+        Menu menu = Menu.NONE;
+        int picked = -1;
+        ItemStack[] saved;
+        int savedHeld;
+        boolean buttonsOn;
+        Inventory tools;
+        final Inventory[] stores = new Inventory[2];
+        LivingEntity designated;
+        boolean optTop, optCeiling, optReplace;    // 모양 선택 창의 모드 (선택모드가 끝나면 꺼짐)
+        boolean optDirection;                      // 피스톤 = 방향지정모드
+        final Worker[] workers = new Worker[WORKERS];
+        final long[] lockUntil = new long[WORKERS];
+        Sel sel;
+        boolean restoreOnRespawn;
+    }
+
+    /** 마네킹 인벤토리 / 모양 선택 창 구분용 */
+    private static final class Holder implements InventoryHolder {
+        final UUID owner;
+        final boolean shapes;
+        final int store;            // -1 = 마네킹 인벤토리, 0·1 = 재료 창고, -2 = 교체할 블록 목록, -3 = 부술 블록 목록
+        Inventory inv;
+        final List<Material> targets = new ArrayList<>();
+        final List<Integer> counts = new ArrayList<>();
+
+        Holder(UUID owner, boolean shapes, int store) {
+            this.owner = owner;
+            this.shapes = shapes;
+            this.store = store;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inv;
+        }
+    }
+
+    private final MinecraftCookieAbility plugin;
+    private final Map<UUID, State> states = new HashMap<>();
+    private boolean workerAction = false;                   // 마네킹이 주인 이름으로 보내는 설치·부수기 이벤트 중
+    private final NamespacedKey buttonKey, workerKey;
+    private HotbarStash hotbar;                             // 핫바 보관 (공용)
+    private final NamespacedKey[] toolKeys = new NamespacedKey[9];
+    private final NamespacedKey[][] storeKeys = new NamespacedKey[2][STORE_SIZE];
+
+    public Ability57_Builder(MinecraftCookieAbility plugin) {
+        this.plugin = plugin;
+        this.buttonKey = new NamespacedKey(plugin, "builder_button");
+        this.hotbar = new HotbarStash(plugin, "builder_saved_", "builder_saved_held", this::isButton);
+        this.workerKey = new NamespacedKey(plugin, "builder_worker");
+        for (int i = 0; i < 9; i++) {
+            toolKeys[i] = new NamespacedKey(plugin, "builder_tool_" + i);
+        }
+        for (int st = 0; st < 2; st++) {
+            for (int i = 0; i < STORE_SIZE; i++) storeKeys[st][i] = new NamespacedKey(plugin, "builder_store" + (st + 1) + "_" + i);
+        }
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        new BukkitRunnable() {
+            @Override
+            public void run() {
+                tickAll();
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    @Override
+    public int id() {
+        return 57;
+    }
+
+    @Override
+    public String name() {
+        return "빌더";
+    }
+
+    private boolean owns(Player p) {
+        return plugin.getAbilityManager().getAbility(p) == this;
+    }
+
+    private State state(Player p) {
+        return states.computeIfAbsent(p.getUniqueId(), id -> new State());
+    }
+
+    // =========================================================================
+    // 입력
+    // =========================================================================
+
+    @Override
+    public boolean onSwapHand(Player p, AbilityManager manager) {
+        State s = state(p);
+        switch (s.menu) {
+            case NONE -> {
+                if (!AbilityUtil.isUtilCombo(p)) return false;
+                enterMenu(p, s);
+                return true;
+            }
+            case ATTACK -> {
+                if (s.designated != null) {                         // 대상 지정 취소
+                    s.designated = null;
+                    manager.flash(p, Component.text("대상 지정 취소", NamedTextColor.GRAY), 1.0);
+                } else {
+                    exitMenu(p, s);                                 // 지정이 없으면 모드 완전 취소
+                }
+                return true;
+            }
+            case POINT_DESTROY -> {
+                Sel sel = s.sel;
+                if (sel.a == null && sel.b == null) {               // 지점이 없을 때 F = 능력 취소
+                    exitMenu(p, s);
+                    manager.flash(p, Component.text("취소", NamedTextColor.GRAY), 1.0);
+                    return true;
+                }
+                sel.a = null;
+                sel.b = null;
+                sel.plan = null;
+                sel.planError = null;
+                sel.confirm = false;
+                p.clearTitle();
+                updatePreview(p, sel);
+                manager.flash(p, Component.text("지점 삭제", NamedTextColor.GRAY), 1.0);
+                return true;
+            }
+            case POINT_BUILD -> {
+                Sel sel = s.sel;
+                if (sel.phase != BuildPhase.FIRST) {
+                    p.clearTitle();
+                    sel.blocked = false;
+                    sel.replaceTarget = null;
+                    sel.phase = BuildPhase.FIRST;
+                    sel.a = null;
+                    sel.c = null;
+                    sel.extent = 0;
+                    updatePreview(p, sel);
+                    manager.flash(p, Component.text("지점 삭제", NamedTextColor.GRAY), 1.0);
+                } else {
+                    endSelection(p, s, true);                      // 지점이 없을 때 F = 취소
+                    exitMenu(p, s);
+                }
+                return true;
+            }
+            default -> {
+                return true;                                        // 메뉴 중 F 는 손 바꾸기 막음
+            }
+        }
+    }
+
+    @Override
+    public boolean onLeftClick(Player p, AbilityManager manager) {
+        State s = states.get(p.getUniqueId());
+        if (s == null || s.menu == Menu.NONE) return false;
+        int slot = p.getInventory().getHeldItemSlot();
+        switch (s.menu) {
+            case MAIN -> clickMain(p, s, slot);
+            case SUB -> clickSub(p, s, slot);
+            case ATTACK -> {
+                if (s.designated == null) designateTarget(p, s);
+                else goAttack(p, s);                                // 좌클릭 한 번 더 = 출발
+            }
+            case POINT_DESTROY -> {
+                int[] hit = pickBlock(p, false);                    // (확인은 Q)
+                if (hit != null) {
+                    s.sel.a = hit;
+                    p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 1.4f);
+                    destroyPointsChanged(p, s);
+                }
+            }
+            case POINT_BUILD -> clickBuild(p, s);
+            default -> {
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean onRightClick(Player p, AbilityManager manager) {
+        State s = states.get(p.getUniqueId());
+        if (s == null || s.menu == Menu.NONE) return false;
+        if (s.menu == Menu.POINT_DESTROY) {
+            if (!manager.isFreshRightClick(p)) return true;
+            int[] hit = pickBlock(p, false);
+            if (hit != null) {
+                s.sel.b = hit;
+                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 1.1f);
+                destroyPointsChanged(p, s);
+            }
+        } else if (s.menu == Menu.POINT_BUILD) {
+            Sel sel = s.sel;
+            if (sel.phase == BuildPhase.CONFIRM && sel.dirMode) {                   // 방향지정 : 놓는 방향 바꾸기
+                if (manager.isFreshRightClick(p)) cycleDirection(p, sel);
+                return true;
+            }
+            if (sel.phase == BuildPhase.SECOND && manager.isFreshRightClick(p)) {   // 둘째 지점 + 홀드 시작
+                sel.c = currentSecond(p, sel);
+                sel.phase = BuildPhase.HOLD;
+                sel.extent = 0;
+                sel.pitch0 = p.getLocation().getPitch();
+                sel.yaw0 = p.getLocation().getYaw();
+                sel.right0 = AbilityUtil.horizontalRight(p);
+                sel.holdMisses = 0;
+                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 1.1f);
+            }
+        }
+        return true;
+    }
+
+    // =========================================================================
+    // 선택모드 (핫바 버튼)
+    // =========================================================================
+
+    private void enterMenu(Player p, State s) {
+        if (s.buttonsOn) return;
+        saveHotbar(p, s);
+        s.menu = Menu.MAIN;
+        s.picked = -1;
+        setMainButtons(p, s);
+        p.getInventory().setHeldItemSlot(8);
+        p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    /** 선택모드 완전히 끝 (핫바 원래대로) */
+    private void exitMenu(Player p, State s) {
+        if (s.sel != null) endSelection(p, s, true);
+        restoreHotbar(p, s);
+        s.optTop = s.optCeiling = s.optReplace = false;         // 다음에 다시 고르면 모드는 꺼진 상태
+        s.optDirection = false;
+        s.menu = Menu.NONE;
+        s.picked = -1;
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    private void clickMain(Player p, State s, int slot) {
+        long now = System.currentTimeMillis();
+        if (slot >= 0 && slot < WORKERS) {
+            if (s.lockUntil[slot] > now) {
+                plugin.getAbilityManager().flashError(p, "마네킹 " + (slot + 1) + " : " + mmss(s.lockUntil[slot] - now) + " 뒤에 사용할 수 있습니다");
+                return;
+            }
+            if (s.workers[slot] != null) {                          // 작업 취소
+                finishWorker(p, s, slot, false);
+                setMainButtons(p, s);
+                p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 0.8f);
+                return;
+            }
+            s.picked = slot;
+            s.menu = Menu.SUB;
+            setSubButtons(p);
+            p.getInventory().setHeldItemSlot(7);
+            p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.4f);
+        } else if (slot == 5) {
+            openTools(p, s);
+        } else if (slot == 6 || slot == 7) {
+            p.openInventory(store(p, s, slot - 6));
+            p.playSound(p.getLocation(), Sound.BLOCK_BARREL_OPEN, 0.6f, 1.1f);
+        } else if (slot == 8) {
+            exitMenu(p, s);
+        }
+    }
+
+    private void clickSub(Player p, State s, int slot) {
+        switch (slot) {
+            case 0 -> {
+                s.menu = Menu.ATTACK;
+                p.playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 0.8f, 1.2f);
+            }
+            case 1 -> startSelection(p, s, false, null);
+            case 2 -> openShapes(p, s);
+            case 8 -> {
+                s.menu = Menu.MAIN;
+                s.picked = -1;
+                setMainButtons(p, s);
+                p.getInventory().setHeldItemSlot(8);
+            }
+            default -> {
+            }
+        }
+    }
+
+    private ItemStack button(Material m, String name, NamedTextColor color, String id) {
+        ItemStack it = new ItemStack(m);
+        ItemMeta meta = it.getItemMeta();
+        meta.customName(Component.text(name, color).decoration(TextDecoration.ITALIC, false));
+        meta.getPersistentDataContainer().set(buttonKey, PersistentDataType.STRING, id);
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    private boolean isButton(ItemStack it) {
+        return it != null && it.hasItemMeta() && it.getItemMeta().getPersistentDataContainer().has(buttonKey, PersistentDataType.STRING);
+    }
+
+    private void setMainButtons(Player p, State s) {
+        PlayerInventory inv = p.getInventory();
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < WORKERS; i++) {
+            Worker w = s.workers[i];
+            ItemStack b;
+            if (s.lockUntil[i] > now) b = button(Material.BARRIER, "마네킹 " + (i + 1) + " (사용 불가)", NamedTextColor.RED, "w" + i);
+            else if (w != null) b = button(Material.LIME_DYE, "마네킹 " + (i + 1) + " - " + kindName(w.kind) + " 작업중", NamedTextColor.GREEN, "w" + i);
+            else b = button(Material.ARMOR_STAND, "마네킹 " + (i + 1), NamedTextColor.WHITE, "w" + i);
+            inv.setItem(i, b);
+        }
+        inv.setItem(5, button(Material.CHEST, "마네킹 인벤토리", NamedTextColor.GOLD, "tools"));
+        inv.setItem(6, button(Material.BARREL, "재료 창고 1", NamedTextColor.YELLOW, "store1"));
+        inv.setItem(7, button(Material.BARREL, "재료 창고 2", NamedTextColor.YELLOW, "store2"));
+        inv.setItem(8, button(Material.BARRIER, "선택 취소", NamedTextColor.GRAY, "cancel"));
+        s.buttonsOn = true;
+    }
+
+    private void setSubButtons(Player p) {
+        PlayerInventory inv = p.getInventory();
+        inv.setItem(0, button(Material.IRON_SWORD, "공격모드", NamedTextColor.RED, "attack"));
+        inv.setItem(1, button(Material.IRON_PICKAXE, "파괴모드", NamedTextColor.GOLD, "destroy"));
+        inv.setItem(2, button(Material.MACE, "건축모드", NamedTextColor.AQUA, "build"));
+        for (int i = 3; i < 8; i++) inv.setItem(i, null);
+        inv.setItem(8, button(Material.BARRIER, "취소", NamedTextColor.GRAY, "cancel"));
+    }
+
+    // ----- 핫바 저장·복구 (플레이어 데이터에도 저장 → 서버가 꺼져도 다음 접속 때 복구) -----
+
+    private void saveHotbar(Player p, State s) {
+        s.saved = hotbar.save(p);                          // 공용 HotbarStash (PDC 에도 저장)
+        s.savedHeld = p.getInventory().getHeldItemSlot();
+    }
+
+    private void restoreHotbar(Player p, State s) {
+        if (!s.buttonsOn && s.saved == null) return;
+        hotbar.restore(p, s.saved, s.savedHeld);          // 공용 HotbarStash
+        s.saved = null;
+        s.buttonsOn = false;
+    }
+
+    private void clearSavedPdc(Player p) {
+        hotbar.clearPdc(p);
+    }
+
+    /** 접속 시 : 버튼이 남아 있으면 (서버가 꺼졌던 경우) 저장해 둔 핫바로 복구 */
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Player p = event.getPlayer();
+        PersistentDataContainer pdc = p.getPersistentDataContainer();
+        if (!hotbar.restoreOnJoin(p)) return;            // 공용 HotbarStash
+        // 숨겨 둔 상태가 남지 않게
+        for (Player o : Bukkit.getOnlinePlayers()) {
+            o.showPlayer(plugin, p);
+            p.showPlayer(plugin, o);
+        }
+        // 지점선택 중인 다른 사람은 새로 들어온 사람에게도 안 보이게
+        for (Map.Entry<UUID, State> en : states.entrySet()) {
+            if (en.getValue().sel == null) continue;
+            Player hidden = Bukkit.getPlayer(en.getKey());
+            if (hidden != null && hidden != p) {
+                p.hidePlayer(plugin, hidden);
+                hidden.hidePlayer(plugin, p);
+            }
+        }
+    }
+
+    // ----- 버튼 보호 -----
+
+    private boolean inButtonMenu(Player p) {
+        State s = states.get(p.getUniqueId());
+        return s != null && s.buttonsOn;
+    }
+
+    private boolean inAnyMode(Player p) {
+        State s = states.get(p.getUniqueId());
+        return s != null && s.menu != Menu.NONE;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDrop(PlayerDropItemEvent event) {
+        Player p = event.getPlayer();
+        State s = states.get(p.getUniqueId());
+        if (s != null && s.sel != null && (s.menu == Menu.POINT_DESTROY || s.menu == Menu.POINT_BUILD)) {
+            event.setCancelled(true);                           // 지점선택 중 Q = 확인 (아이템은 안 버림)
+            Bukkit.getScheduler().runTask(plugin, () -> pressQ(p, s));
+            return;
+        }
+        if (isButton(event.getItemDrop().getItemStack())) event.setCancelled(true);
+    }
+
+    /** Q : 파괴 시작 / 각진 정도 확정 / 건축 시작 */
+    private void pressQ(Player p, State s) {
+        Sel sel = s.sel;
+        if (sel == null) return;
+        AbilityManager m = plugin.getAbilityManager();
+        if (s.menu == Menu.POINT_DESTROY) {
+            if (sel.a == null || sel.b == null) {
+                m.flashError(p, "좌클릭·우클릭으로 두 지점을 먼저 정해주세요");
+                return;
+            }
+            int mode = p.getInventory().getHeldItemSlot();          // 들고 있는 칸 = 파괴 방식
+            if (sel.confirm && sel.digMode == mode) {               // 두 번째 Q = 시작
+                if (mode == DM_LIQUID) doLiquidClear(p, s);
+                else startDestroy(p, s);
+                return;
+            }
+            if (mode == DM_PICK || mode == DM_EXCLUDE) {
+                openDigList(p, s, mode);
+                return;
+            }
+            if (mode == DM_LIQUID) {
+                int[] lo = min(sel.a, sel.b), hi = max(sel.a, sel.b);
+                sel.liquidCount = countLiquids(p.getWorld(), lo, hi, false);
+                if (sel.liquidCount == 0) {
+                    m.flashError(p, "영역 안에 액체가 없습니다");
+                    return;
+                }
+                sel.digMode = mode;
+                sel.confirm = true;
+                return;
+            }
+            sel.plan = planDig(p, s, sel.a, sel.b, mode, null);
+            if (sel.planError != null) {
+                m.flashError(p, sel.planError);
+                updatePreview(p, sel);
+                return;
+            }
+            sel.digMode = mode;
+            sel.confirm = true;
+            updatePreview(p, sel);
+            return;
+        }
+        switch (sel.phase) {
+            case SIDES -> {
+                p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
+                HotbarWheel.restore(p);
+                afterShapeConfirmed(p, s);
+            }
+            case CONFIRM -> {
+                if (sel.blocked) {
+                    m.flashError(p, "F키를 눌러 다시 지정해주세요");
+                    return;
+                }
+                tryStartBuild(p, s);
+            }
+            case PICK_TARGET -> openTargets(p, s);
+            default -> m.flashError(p, "아직 확인할 단계가 아닙니다");
+        }
+    }
+
+    /** 파괴 지점선택 중 핫바 : Q 를 누를 수 있게 모든 칸에 같은 표시 아이템 */
+    private void setDestroyButtons(Player p, State s) {
+        NamedTextColor[] colors = {NamedTextColor.YELLOW, NamedTextColor.GRAY, NamedTextColor.GOLD, NamedTextColor.WHITE,
+                NamedTextColor.YELLOW, NamedTextColor.AQUA, NamedTextColor.DARK_PURPLE, NamedTextColor.BLUE, NamedTextColor.WHITE};
+        for (int i = 0; i < 9; i++) {
+            p.getInventory().setItem(i, button(DM_ICON[i], DM_NAME[i] + " (Q - 확정)", colors[i], "dm" + i));
+        }
+        s.buttonsOn = true;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPickup(EntityPickupItemEvent event) {
+        if (event.getEntity() instanceof Player p && inAnyMode(p)) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onHeldButton(PlayerItemHeldEvent event) {
+        Player p = event.getPlayer();
+        State s = states.get(p.getUniqueId());
+        if (s == null) return;
+        if (s.menu == Menu.POINT_DESTROY && s.sel != null && s.sel.confirm) {     // 방식을 바꾸면 확인 다시
+            s.sel.confirm = false;
+            s.sel.planError = null;
+        }
+        if (s.buttonsOn || s.menu == Menu.POINT_DESTROY || s.menu == Menu.POINT_BUILD) plugin.getAbilityManager().showActionBar(p);
+        // 원기둥 각진 정도 : 휠
+        if (s.menu == Menu.POINT_BUILD && s.sel != null && s.sel.phase == BuildPhase.SIDES) {
+            int steps = HotbarWheel.steps(event);
+            s.sel.sidesIndex = Math.max(0, Math.min(SIDES.length - 1, s.sel.sidesIndex + steps));
+            p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.6f);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onInvClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player p)) return;
+        Inventory top = event.getView().getTopInventory();
+        // 부술 블록 목록 (다이아·네더라이트)
+        if (top.getHolder() instanceof Holder hd && hd.store == -3) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != top) return;
+            int slot = event.getRawSlot();
+            State s = state(p);
+            Sel sel = s.sel;
+            if (sel == null || sel.build) return;
+            if (slot >= 0 && slot < hd.targets.size()) {             // 채굴 선택 ↔ 미선택
+                Material t = hd.targets.get(slot);
+                if (!sel.digSelect.remove(t)) sel.digSelect.add(t);
+                renderDigList(top, hd, sel);
+                p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, sel.digSelect.contains(t) ? 1.6f : 1.0f);
+            } else if (slot == DIG_CANCEL_SLOT) {
+                Bukkit.getScheduler().runTask(plugin, () -> p.closeInventory());
+            } else if (slot == DIG_START_SLOT) {
+                if (sel.digSelect.isEmpty()) {
+                    plugin.getAbilityManager().flashError(p, "부술 블록을 하나 이상 선택해주세요");
+                    return;
+                }
+                sel.plan = planDig(p, s, sel.a, sel.b, sel.digMode, sel.digSelect);
+                if (sel.planError != null) {
+                    plugin.getAbilityManager().flashError(p, sel.planError);
+                    return;
+                }
+                if (sel.excluded > 0) p.sendMessage(Component.text("[빌더] 도구 내구도가 부족한 블록 " + sel.excluded + "개는 제외하고 작업해요.", NamedTextColor.GOLD));
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    p.closeInventory();
+                    startDestroy(p, s);
+                });
+            }
+            return;
+        }
+        // 교체할 블록 목록
+        if (top.getHolder() instanceof Holder ht && ht.store == -2) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != top) return;
+            int slot = event.getRawSlot();
+            State s = state(p);
+            if (slot >= 0 && slot < ht.targets.size() && s.sel != null && s.sel.phase == BuildPhase.PICK_TARGET) {
+                s.sel.replaceTarget = ht.targets.get(slot);
+                s.sel.cellsKey = null;
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    p.closeInventory();
+                    askConfirm(p, s);
+                });
+            }
+            return;
+        }
+        // 모양 선택 창
+        if (top.getHolder() instanceof Holder h && h.shapes) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != top) return;
+            int slot = event.getRawSlot();
+            if (slot == OPT_TOP || slot == OPT_CEIL || slot == OPT_REPLACE || slot == OPT_DIR) {    // 모드 켜기·끄기
+                State s = state(p);
+                if (slot == OPT_DIR) {
+                    s.optDirection = !s.optDirection;                       // 다른 모드와 같이 쓸 수 있음
+                } else if (slot == OPT_REPLACE) {
+                    s.optReplace = !s.optReplace;
+                    if (s.optReplace) s.optTop = s.optCeiling = false;          // 잔디를 켜면 위 두 개는 꺼짐
+                } else {
+                    if (slot == OPT_TOP) s.optTop = !s.optTop;
+                    else s.optCeiling = !s.optCeiling;
+                    if (s.optTop || s.optCeiling) s.optReplace = false;         // 둘 중 하나를 켜면 잔디는 꺼짐
+                }
+                renderOptions(top, s);
+                p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.4f);
+                return;
+            }
+            Shape[] shapes = Shape.values();
+            if (slot >= 0 && slot < shapes.length) {
+                State s = state(p);
+                Shape picked = shapes[slot];
+                s.menu = Menu.SUB;                                  // 닫힐 때 SUB 로 돌아가지 않게 먼저 표시
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    p.closeInventory();
+                    startSelection(p, s, true, picked);
+                });
+            }
+            return;
+        }
+        // 버튼은 못 움직임
+        if (isButton(event.getCurrentItem()) || isButton(event.getCursor())) {
+            event.setCancelled(true);
+            return;
+        }
+        if (event.getHotbarButton() >= 0 && isButton(p.getInventory().getItem(event.getHotbarButton()))) {
+            event.setCancelled(true);
+            return;
+        }
+        // 마네킹 인벤토리 : 도구·무기만 (재료 창고는 무엇이든)
+        if (top.getHolder() instanceof Holder h && !h.shapes && h.store < 0) {
+            ItemStack incoming = null;
+            if (event.getClickedInventory() == top) {
+                InventoryAction a = event.getAction();
+                if (a == InventoryAction.HOTBAR_SWAP) {
+                    incoming = event.getHotbarButton() >= 0 ? p.getInventory().getItem(event.getHotbarButton()) : p.getInventory().getItemInOffHand();
+                } else if (a.name().startsWith("PLACE") || a == InventoryAction.SWAP_WITH_CURSOR) {
+                    incoming = event.getCursor();
+                }
+            } else if (event.getAction() == InventoryAction.MOVE_TO_OTHER_INVENTORY) {
+                incoming = event.getCurrentItem();
+            }
+            if (incoming != null && !incoming.getType().isAir() && !isTool(incoming)) {
+                event.setCancelled(true);
+                plugin.getAbilityManager().flashError(p, "도구·무기만 넣을 수 있습니다");
+            }
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onInvDrag(InventoryDragEvent event) {
+        Inventory top = event.getView().getTopInventory();
+        if (!(top.getHolder() instanceof Holder h)) return;
+        if (h.shapes || h.store == -2 || h.store == -3) {
+            event.setCancelled(true);
+            return;
+        }
+        if (h.store >= 0) return;
+        boolean intoTop = event.getRawSlots().stream().anyMatch(i -> i < top.getSize());
+        if (intoTop && !isTool(event.getOldCursor())) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onInvClose(InventoryCloseEvent event) {
+        if (!(event.getPlayer() instanceof Player p)) return;
+        if (!(event.getInventory().getHolder() instanceof Holder h)) return;
+        State s = states.get(p.getUniqueId());
+        if (h.shapes) {
+            // 모양을 고르지 않고 닫으면 마네킹 선택 화면 그대로
+            return;
+        }
+        if (s == null || h.store == -2 || h.store == -3) return;
+        if (h.store >= 0) saveStore(p, s, h.store);
+        else saveTools(p, s);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onDeath(PlayerDeathEvent event) {
+        Player p = event.getEntity();
+        State s = states.get(p.getUniqueId());
+        if (s == null || s.menu == Menu.NONE) return;
+        if (s.sel != null) endSelection(p, s, false);
+        if (s.buttonsOn) {
+            event.getDrops().removeIf(this::isButton);
+            if (event.getKeepInventory()) {
+                s.restoreOnRespawn = true;                          // 부활하면 핫바 복구
+            } else {
+                if (s.saved != null) for (ItemStack it : s.saved) if (it != null && !it.getType().isAir()) event.getDrops().add(it);
+                for (int i = 0; i < 9; i++) if (isButton(p.getInventory().getItem(i))) p.getInventory().setItem(i, null);
+                s.saved = null;
+                s.buttonsOn = false;
+                clearSavedPdc(p);
+            }
+        }
+        if (!s.restoreOnRespawn) s.menu = Menu.NONE;
+    }
+
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent event) {
+        Player p = event.getPlayer();
+        State s = states.get(p.getUniqueId());
+        if (s == null || !s.restoreOnRespawn) return;
+        s.restoreOnRespawn = false;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            restoreHotbar(p, s);
+            s.menu = Menu.NONE;
+        });
+    }
+
+    // =========================================================================
+    // 마네킹 인벤토리 (도구) — 플레이어 데이터에 저장
+    // =========================================================================
+
+    private static boolean isTool(ItemStack it) {
+        if (it == null) return false;
+        String n = it.getType().name();
+        return n.endsWith("_PICKAXE") || n.endsWith("_AXE") || n.endsWith("_SHOVEL") || n.endsWith("_HOE")
+                || n.endsWith("_SWORD") || n.endsWith("_SPEAR") || it.getType() == Material.SHEARS
+                || it.getType() == Material.MACE || it.getType() == Material.TRIDENT;
+    }
+
+    private Inventory tools(Player p, State s) {
+        if (s.tools != null) return s.tools;
+        Holder h = new Holder(p.getUniqueId(), false, -1);
+        Inventory inv = Bukkit.createInventory(h, 9, Component.text("마네킹 인벤토리 (도구·무기만)"));
+        h.inv = inv;
+        PersistentDataContainer pdc = p.getPersistentDataContainer();
+        for (int i = 0; i < 9; i++) {
+            byte[] bytes = pdc.get(toolKeys[i], PersistentDataType.BYTE_ARRAY);
+            if (bytes != null) inv.setItem(i, ItemStack.deserializeBytes(bytes));
+        }
+        s.tools = inv;
+        return inv;
+    }
+
+    private void saveTools(Player p, State s) {
+        if (s.tools == null) return;
+        PersistentDataContainer pdc = p.getPersistentDataContainer();
+        for (int i = 0; i < 9; i++) {
+            ItemStack it = s.tools.getItem(i);
+            if (it != null && !it.getType().isAir()) pdc.set(toolKeys[i], PersistentDataType.BYTE_ARRAY, it.serializeAsBytes());
+            else pdc.remove(toolKeys[i]);
+        }
+    }
+
+    private Inventory store(Player p, State s, int idx) {
+        if (s.stores[idx] != null) return s.stores[idx];
+        Holder h = new Holder(p.getUniqueId(), false, idx);
+        Inventory inv = Bukkit.createInventory(h, STORE_SIZE, Component.text("재료 창고 " + (idx + 1) + " (블록은 건축 재료로 계산)"));
+        h.inv = inv;
+        PersistentDataContainer pdc = p.getPersistentDataContainer();
+        for (int i = 0; i < STORE_SIZE; i++) {
+            byte[] bytes = pdc.get(storeKeys[idx][i], PersistentDataType.BYTE_ARRAY);
+            if (bytes != null) inv.setItem(i, ItemStack.deserializeBytes(bytes));
+        }
+        s.stores[idx] = inv;
+        return inv;
+    }
+
+    private void saveStore(Player p, State s, int idx) {
+        if (s.stores[idx] == null || p == null) return;
+        PersistentDataContainer pdc = p.getPersistentDataContainer();
+        for (int i = 0; i < STORE_SIZE; i++) {
+            ItemStack it = s.stores[idx].getItem(i);
+            if (it != null && !it.getType().isAir()) pdc.set(storeKeys[idx][i], PersistentDataType.BYTE_ARRAY, it.serializeAsBytes());
+            else pdc.remove(storeKeys[idx][i]);
+        }
+    }
+
+    private void openTools(Player p, State s) {
+        p.openInventory(tools(p, s));
+        p.playSound(p.getLocation(), Sound.BLOCK_CHEST_OPEN, 0.6f, 1.2f);
+    }
+
+    private void openShapes(Player p, State s) {
+        Holder h = new Holder(p.getUniqueId(), true, -1);
+        Inventory inv = Bukkit.createInventory(h, 54, Component.text("건축 모양 선택"));
+        h.inv = inv;
+        Shape[] shapes = Shape.values();
+        for (int i = 0; i < shapes.length; i++) {
+            ItemStack it = new ItemStack(shapes[i].icon);
+            ItemMeta meta = it.getItemMeta();
+            meta.customName(Component.text(shapes[i].label, NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false));
+            meta.lore(List.of(Component.text(shapes[i].needsThickness ? "확정 후 채팅에 벽 두께 입력" : "속까지 꽉 채움", NamedTextColor.GRAY)
+                    .decoration(TextDecoration.ITALIC, false)));
+            it.setItemMeta(meta);
+            inv.setItem(i, it);
+        }
+        renderOptions(inv, s);
+        s.menu = Menu.SHAPE_PICK;
+        p.openInventory(inv);
+        // 고르지 않고 닫으면 다시 마네킹 선택 화면으로
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            if (!p.isOnline() || s.menu != Menu.SHAPE_PICK) {
+                task.cancel();
+                return;
+            }
+            if (!(p.getOpenInventory().getTopInventory().getHolder() instanceof Holder hh && hh.shapes)) {
+                s.menu = Menu.SUB;
+                task.cancel();
+            }
+        }, 2L, 2L);
+    }
+
+    private static final int OPT_TOP = 45, OPT_CEIL = 46, OPT_REPLACE = 47, OPT_DIR = 48;
+
+    /** 모양 선택 창 아래 줄 : 흙 길 / 뾰족한 점적석 / 잔디 블록 (켜짐·꺼짐) */
+    private void renderOptions(Inventory inv, State s) {
+        inv.setItem(OPT_TOP, option(Material.DIRT_PATH, "흙 길 - 구역 안 블록 윗면에만 설치", s.optTop));
+        inv.setItem(OPT_CEIL, option(Material.POINTED_DRIPSTONE, "뾰족한 점적석 - 구역 안 천장에만 설치", s.optCeiling));
+        inv.setItem(OPT_REPLACE, option(Material.GRASS_BLOCK, "잔디 블록 - 구역 안 블록 교체", s.optReplace));
+        inv.setItem(OPT_DIR, option(Material.PISTON, "피스톤 - 방향지정 (확인 단계에서 우클릭 = 놓는 방향 바꾸기)", s.optDirection));
+    }
+
+    private static ItemStack option(Material m, String name, boolean on) {
+        ItemStack it = new ItemStack(m);
+        ItemMeta meta = it.getItemMeta();
+        meta.customName(Component.text(name, on ? NamedTextColor.GREEN : NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
+        meta.lore(List.of(
+                Component.text(on ? "(활성화)" : "(비활성화)", on ? NamedTextColor.GREEN : NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false),
+                Component.text("누르고 나서 위 첫 줄에서 모양을 고르세요", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
+        meta.setEnchantmentGlintOverride(on);
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    /** 교체 모드 : 구역 안에서 찾은 블록 목록 (많은 순, 같으면 찾은 순, 54칸 넘으면 생략) */
+    private void openTargets(Player p, State s) {
+        Sel sel = s.sel;
+        java.util.LinkedHashMap<Material, Integer> found = new java.util.LinkedHashMap<>();
+        for (int[] c : shapeCells(sel)) {
+            Material t = sel.anchor.getWorld().getBlockAt(c[0], c[1], c[2]).getType();
+            if (!t.isAir()) found.merge(t, 1, Integer::sum);
+        }
+        if (found.isEmpty()) {
+            plugin.getAbilityManager().flashError(p, "구역 안에 바꿀 블록이 없습니다");
+            p.sendMessage(Component.text("[빌더] 구역 안에 바꿀 블록이 없습니다. F키를 눌러 다시 지정해주세요.", NamedTextColor.RED));
+            sel.phase = BuildPhase.CONFIRM;
+            sel.blocked = true;
+            return;
+        }
+        List<Map.Entry<Material, Integer>> list = new ArrayList<>(found.entrySet());
+        list.sort((x, y) -> Integer.compare(y.getValue(), x.getValue()));   // 안정 정렬 → 같은 수면 찾은 순서
+        Holder h = new Holder(p.getUniqueId(), false, -2);
+        Inventory inv = Bukkit.createInventory(h, 54, Component.text("바꿀 블록 선택"));
+        h.inv = inv;
+        for (int i = 0; i < list.size() && i < 54; i++) {
+            Material t = list.get(i).getKey();
+            ItemStack it = new ItemStack(t.isItem() ? t : Material.BARRIER);
+            ItemMeta meta = it.getItemMeta();
+            meta.customName(Component.text(t.name().toLowerCase(), NamedTextColor.WHITE).decoration(TextDecoration.ITALIC, false));
+            meta.lore(List.of(Component.text(list.get(i).getValue() + "개", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false),
+                    Component.text("누르면 이 블록을 손에 든 블록으로 바꿉니다", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
+            it.setItemMeta(meta);
+            inv.setItem(i, it);
+            h.targets.add(t);
+        }
+        sel.phase = BuildPhase.PICK_TARGET;
+        p.openInventory(inv);
+    }
+
+    /** 도구 내구도 1 소모. 부서지면 칸을 비움. @return 아직 남아 있으면 true */
+    private boolean wearTool(Player owner, State s, int slot) {
+        if (s.tools == null) return false;
+        ItemStack it = s.tools.getItem(slot);
+        if (it == null || it.getType().isAir()) return false;
+        if (!(it.getItemMeta() instanceof Damageable dmg) || it.getType().getMaxDurability() <= 0 || dmg.isUnbreakable()) return true;
+        int max = it.getType().getMaxDurability();
+        dmg.setDamage(dmg.getDamage() + 1);
+        if (dmg.getDamage() >= max) {
+            s.tools.setItem(slot, null);
+            if (owner != null) owner.playSound(owner.getLocation(), Sound.ENTITY_ITEM_BREAK, 0.8f, 1f);
+            saveToolsIfOnline(owner, s);
+            return false;
+        }
+        it.setItemMeta(dmg);
+        s.tools.setItem(slot, it);
+        saveToolsIfOnline(owner, s);
+        return true;
+    }
+
+    private void saveToolsIfOnline(Player owner, State s) {
+        if (owner != null && owner.isOnline()) saveTools(owner, s);
+    }
+
+    private static int remainingDurability(ItemStack it) {
+        if (it == null || it.getType().isAir()) return 0;
+        int max = it.getType().getMaxDurability();
+        if (max <= 0) return Integer.MAX_VALUE;
+        if (it.getItemMeta() instanceof Damageable d) {
+            if (d.isUnbreakable()) return Integer.MAX_VALUE;
+            return Math.max(0, max - d.getDamage());
+        }
+        return max;
+    }
+
+    // =========================================================================
+    // 공격모드
+    // =========================================================================
+
+    private void designateTarget(Player p, State s) {
+        Location eye = p.getEyeLocation();
+        RayTraceResult r = p.getWorld().rayTrace(eye, eye.getDirection(), TARGET_RANGE, FluidCollisionMode.NEVER, true, 0.3,
+                e -> e instanceof LivingEntity le && e != p && !le.isDead() && !isWorker(e)
+                        && !(e instanceof Player pl && pl.getGameMode() == GameMode.SPECTATOR));
+        if (r == null || !(r.getHitEntity() instanceof LivingEntity target)) {
+            plugin.getAbilityManager().flashError(p, "대상이 없습니다");
+            return;
+        }
+        s.designated = target;
+        p.playSound(p.getLocation(), Sound.ENTITY_EVOKER_PREPARE_ATTACK, 0.7f, 1.4f);
+    }
+
+    /** 지정한 대상에게 출발 */
+    private void goAttack(Player p, State s) {
+        LivingEntity target = s.designated;
+        if (target == null || !target.isValid() || target.isDead()) {
+            s.designated = null;
+            plugin.getAbilityManager().flashError(p, "대상이 사라졌습니다");
+            return;
+        }
+        int slot = s.picked;
+        if (s.workers[slot] != null) finishWorker(p, s, slot, false);
+        Worker w = new Worker();
+        w.kind = Kind.ATTACK;
+        w.target = target;
+        w.body = spawnWorker(p, slot, p.getLocation().add(AbilityUtil.horizontalRight(p).multiply(1.2)));
+        s.workers[slot] = w;
+        startWorkerTask(p, s, slot, w);
+        s.designated = null;
+        p.sendMessage(Component.text("[빌더] 마네킹 " + (slot + 1) + " → " + displayName(target) + " 공격 시작", NamedTextColor.RED));
+        exitMenu(p, s);
+    }
+
+    private static String displayName(Entity e) {
+        return e instanceof Player pl ? pl.getName() : e.getName();
+    }
+
+    /** 공격 : 무기 = 5번 인벤토리의 검·창 (없으면 맨손). @return 칸 번호 또는 -1 */
+    private int attackWeapon(Player owner, State s) {
+        Inventory inv = tools(owner, s);
+        for (int i = 0; i < 9; i++) if (AbilityUtil.isSword(inv.getItem(i))) return i;
+        for (int i = 0; i < 9; i++) {
+            ItemStack it = inv.getItem(i);
+            if (it != null && it.getType().name().endsWith("_SPEAR")) return i;
+        }
+        return -1;
+    }
+
+    // ----- 공격 수치 : 주인 스펙(손에 든 무기 제외) + 마네킹이 든 무기 -----
+
+    private static final org.bukkit.NamespacedKey OWNER_WEAPON_DMG = org.bukkit.NamespacedKey.minecraft("base_attack_damage");
+    private static final org.bukkit.NamespacedKey OWNER_WEAPON_SPD = org.bukkit.NamespacedKey.minecraft("base_attack_speed");
+
+    /** 주인 속성값에서 주인이 손에 든 무기 보정만 뺀 값 */
+    private static double ownerPure(Player owner, Attribute attr, org.bukkit.NamespacedKey weaponKey, double fallback) {
+        org.bukkit.attribute.AttributeInstance ai = owner.getAttribute(attr);
+        if (ai == null) return fallback;
+        double base = ai.getBaseValue(), add = 0, multBase = 0, multTotal = 1;
+        for (org.bukkit.attribute.AttributeModifier mod : ai.getModifiers()) {
+            if (mod.getKey().equals(weaponKey)) continue;
+            switch (mod.getOperation()) {
+                case ADD_NUMBER -> add += mod.getAmount();
+                case ADD_SCALAR -> multBase += mod.getAmount();
+                case MULTIPLY_SCALAR_1 -> multTotal *= 1 + mod.getAmount();
+            }
+        }
+        return (base + add) * (1 + multBase) * multTotal;
+    }
+
+    /** 마네킹 무기가 주손에서 더해 주는 값 (더하기 보정만, 무기 없으면 0) */
+    private static double weaponBonus(ItemStack weapon, Attribute attr) {
+        if (weapon == null || weapon.getType().isAir()) return 0;
+        io.papermc.paper.datacomponent.item.ItemAttributeModifiers mods =
+                weapon.getData(io.papermc.paper.datacomponent.DataComponentTypes.ATTRIBUTE_MODIFIERS);
+        if (mods == null) return 0;
+        double sum = 0;
+        for (var e : mods.modifiers()) {
+            if (!e.attribute().equals(attr)) continue;
+            org.bukkit.attribute.AttributeModifier mod = e.modifier();
+            if (mod.getOperation() != org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER) continue;
+            if (!mod.getSlotGroup().test(EquipmentSlot.HAND)) continue;
+            sum += mod.getAmount();
+        }
+        return sum;
+    }
+
+    /** 피해 = 내 순수 공격력 (맨손 + 아티팩트 등) + 마네킹 무기 공격력 + 날카로움 */
+    private static double workerDamage(Player owner, ItemStack weapon) {
+        double dmg = ownerPure(owner, Attribute.ATTACK_DAMAGE, OWNER_WEAPON_DMG, 1.0) + weaponBonus(weapon, Attribute.ATTACK_DAMAGE);
+        if (weapon != null) {
+            int sharp = weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.SHARPNESS);
+            if (sharp > 0) dmg += 0.5 * sharp + 0.5;
+        }
+        return Math.max(0.5, dmg);
+    }
+
+    /** 공격 간격 (틱) = 20 / (내 순수 공격속도 + 마네킹 무기 공격속도) */
+    private static int attackInterval(Player owner, ItemStack weapon) {
+        double speed = ownerPure(owner, Attribute.ATTACK_SPEED, OWNER_WEAPON_SPD, 4.0) + weaponBonus(weapon, Attribute.ATTACK_SPEED);
+        return (int) Math.max(1, Math.round(20.0 / Math.max(0.25, speed)));
+    }
+
+    /**
+     * 마네킹 스펙 = 주인 스펙 (최대 체력·방어·방어 강도·밀치기 저항·이동속도). 1초마다 다시 맞춤.
+     * 마네킹 사슬 갑옷이 주는 값은 기본값에서 빼서, 최종값이 주인과 똑같아지게 함.
+     */
+    private static final Attribute[] MIRROR = {Attribute.MAX_HEALTH, Attribute.ARMOR, Attribute.ARMOR_TOUGHNESS, Attribute.KNOCKBACK_RESISTANCE};
+
+    private static void mirrorOwner(Player owner, Mannequin m, Worker w) {
+        for (Attribute a : MIRROR) {
+            org.bukkit.attribute.AttributeInstance from = owner.getAttribute(a);
+            if (from == null) continue;
+            org.bukkit.attribute.AttributeInstance to = m.getAttribute(a);
+            if (to == null) {
+                m.registerAttribute(a);
+                to = m.getAttribute(a);
+                if (to == null) continue;
+            }
+            double want = from.getValue();
+            double extra = to.getValue() - to.getBaseValue();        // 사슬 갑옷 등 마네킹 자체 보정
+            double newBase = want - extra;
+            if (Math.abs(to.getBaseValue() - newBase) < 1e-6) continue;
+            if (a == Attribute.MAX_HEALTH) {
+                double ratio = to.getValue() > 0 ? m.getHealth() / to.getValue() : 1;
+                to.setBaseValue(Math.max(1, newBase));
+                m.setHealth(Math.max(0.5, Math.min(to.getValue(), to.getValue() * ratio)));
+            } else {
+                to.setBaseValue(newBase);
+            }
+        }
+        double ownerSpeed = ownerPure(owner, Attribute.MOVEMENT_SPEED, org.bukkit.NamespacedKey.minecraft("sprinting"), 0.1);
+        w.speedMul = Math.max(0.2, Math.min(5.0, ownerSpeed / 0.1));   // 달리기 보정은 빼고
+    }
+
+    private void tickAttack(Player owner, State s, int slot, Worker w) {
+        if (w.ticks > ATTACK_MAX_TICKS || w.target == null || !w.target.isValid() || w.target.isDead()) {
+            finishWorker(owner, s, slot, true);
+            return;
+        }
+        Mannequin m = w.body;
+        int weapon = attackWeapon(owner, s);
+        ItemStack hand = weapon >= 0 ? s.tools.getItem(weapon) : null;
+        holdItem(m, hand);
+        Vector eye = m.getLocation().toVector().add(new Vector(0, 1.5, 0));
+        double dist = AbilityUtil.distanceToBody(eye, w.target);
+        Vector targetPos = w.target.getLocation().toVector();
+        face(m, w.target.getEyeLocation().toVector());
+        if (dist > ATTACK_REACH) {
+            moveSmart(m, w, targetPos);                         // 걸어감 (대상이 순간이동해도 따라 순간이동 X)
+            return;
+        }
+        if (w.cooldown > 0) {
+            w.cooldown--;
+            return;
+        }
+        w.cooldown = attackInterval(owner, hand);                // 공격속도 = 내 순수 공격속도 + 마네킹 무기
+        m.swingMainHand();
+        w.target.setNoDamageTicks(0);
+        AbilityUtil.abilityDamage(w.target, workerDamage(owner, hand), owner);   // 피해 = 내 순수 공격력 + 마네킹 무기 공격력
+        m.getWorld().playSound(m.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 1f);
+        if (w.target instanceof org.bukkit.entity.Mob mob && w.target instanceof org.bukkit.entity.Enemy) mob.setTarget(m);   // 적대 몹은 마네킹에게 반격
+        if (weapon >= 0) wearTool(owner, s, weapon);
+    }
+
+    // =========================================================================
+    // 지점선택 (파괴·건축 공통)
+    // =========================================================================
+
+    private void startSelection(Player p, State s, boolean build, Shape shape) {
+        if (build) restoreHotbar(p, s);                          // 건축 : 핫바는 원래대로 (재료를 손에 듦)
+        else setDestroyButtons(p, s);                            // 파괴 : Q 를 누를 아이템이 필요해서 표시 아이템
+        Sel sel = new Sel();
+        sel.worker = s.picked;
+        sel.build = build;
+        sel.shape = shape;
+        sel.onTop = s.optTop;
+        sel.onCeiling = s.optCeiling;
+        sel.replaceMode = s.optReplace;
+        sel.dirMode = s.optDirection;
+        sel.anchor = p.getLocation();
+        sel.decoy = AbilityUtil.spawnClone(p);
+        sel.decoy.setInvulnerable(false);                        // 맞아야 피해를 기록 (실제 피해는 취소)
+        sel.prevAllowFlight = p.getAllowFlight();
+        sel.prevFlying = p.isFlying();
+        sel.prevInvis = p.getPotionEffect(PotionEffectType.INVISIBILITY);
+        p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, PotionEffect.INFINITE_DURATION, 0, false, false, false));
+        for (Player o : Bukkit.getOnlinePlayers()) {
+            if (o == p) continue;
+            o.hidePlayer(plugin, p);                             // 다른 사람에게 안 보임
+            p.hidePlayer(plugin, o);                             // 다른 사람 위치도 안 보임
+        }
+        p.setAllowFlight(true);
+        p.setFlying(true);
+        s.sel = sel;
+        s.menu = build ? Menu.POINT_BUILD : Menu.POINT_DESTROY;
+        p.playSound(p.getLocation(), Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 0.8f, 1.2f);
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    /** 지점선택 끝 → 원래 자리로 (cancelled 여부와 상관없이 기록된 피해 25% 적용) */
+    // ----- 피스톤 방향지정모드 -----
+
+    private static final org.bukkit.block.BlockFace[] DIR_ORDER = {
+            org.bukkit.block.BlockFace.EAST, org.bukkit.block.BlockFace.WEST, org.bukkit.block.BlockFace.SOUTH,
+            org.bukkit.block.BlockFace.NORTH, org.bukkit.block.BlockFace.UP, org.bukkit.block.BlockFace.DOWN};
+
+    /**
+     * 놓을 수 있는 방향 목록 (돌아가는 순서).
+     * 계단·다락문처럼 위아래가 뒤집히는 블록 = 아래 기준 동서남북 → 위 기준 동서남북 → (다시 아래)
+     * 반블록 = 아래 → 위 / 통나무 등 = x · y · z 축 / 그 밖의 방향 블록 = 동서남북 (+ 위·아래가 되면 위·아래)
+     */
+    private static List<org.bukkit.block.data.BlockData> directionVariants(org.bukkit.block.data.BlockData base) {
+        List<org.bukkit.block.data.BlockData> out = new ArrayList<>();
+        if (base == null) return out;
+        if (base instanceof org.bukkit.block.data.type.Slab slab) {
+            if (slab.getType() == org.bukkit.block.data.type.Slab.Type.DOUBLE) return out;
+            for (org.bukkit.block.data.type.Slab.Type t : new org.bukkit.block.data.type.Slab.Type[]{
+                    org.bukkit.block.data.type.Slab.Type.BOTTOM, org.bukkit.block.data.type.Slab.Type.TOP}) {
+                org.bukkit.block.data.type.Slab v = (org.bukkit.block.data.type.Slab) base.clone();
+                v.setType(t);
+                out.add(v);
+            }
+            return out;
+        }
+        if (base instanceof org.bukkit.block.data.Orientable ori) {
+            for (org.bukkit.Axis axis : new org.bukkit.Axis[]{org.bukkit.Axis.X, org.bukkit.Axis.Y, org.bukkit.Axis.Z}) {
+                if (!ori.getAxes().contains(axis)) continue;
+                org.bukkit.block.data.Orientable v = (org.bukkit.block.data.Orientable) base.clone();
+                v.setAxis(axis);
+                out.add(v);
+            }
+            return out;
+        }
+        boolean flips = base instanceof org.bukkit.block.data.type.Stairs || base instanceof org.bukkit.block.data.type.TrapDoor;
+        org.bukkit.block.data.Bisected.Half[] halves = flips
+                ? new org.bukkit.block.data.Bisected.Half[]{org.bukkit.block.data.Bisected.Half.BOTTOM, org.bukkit.block.data.Bisected.Half.TOP}
+                : new org.bukkit.block.data.Bisected.Half[]{null};
+        for (org.bukkit.block.data.Bisected.Half half : halves) {
+            if (base instanceof org.bukkit.block.data.Directional dir) {
+                for (org.bukkit.block.BlockFace face : DIR_ORDER) {
+                    if (!dir.getFaces().contains(face)) continue;
+                    if (flips && (face == org.bukkit.block.BlockFace.UP || face == org.bukkit.block.BlockFace.DOWN)) continue;
+                    org.bukkit.block.data.BlockData v = base.clone();
+                    ((org.bukkit.block.data.Directional) v).setFacing(face);
+                    if (half != null) ((org.bukkit.block.data.Bisected) v).setHalf(half);
+                    out.add(v);
+                }
+            } else if (base instanceof org.bukkit.block.data.Rotatable) {
+                for (int i = 0; i < 4; i++) {
+                    org.bukkit.block.data.BlockData v = base.clone();
+                    ((org.bukkit.block.data.Rotatable) v).setRotation(DIR_ORDER[i]);
+                    out.add(v);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String directionName(org.bukkit.block.data.BlockData d) {
+        String name = "";
+        if (d instanceof org.bukkit.block.data.type.Slab slab) return slab.getType() == org.bukkit.block.data.type.Slab.Type.TOP ? "위쪽" : "아래쪽";
+        if (d instanceof org.bukkit.block.data.Orientable ori) return ori.getAxis().name() + "축";
+        org.bukkit.block.BlockFace face = d instanceof org.bukkit.block.data.Directional dir ? dir.getFacing()
+                : d instanceof org.bukkit.block.data.Rotatable rot ? rot.getRotation() : null;
+        if (face != null) {
+            name = switch (face) {
+                case EAST -> "동";
+                case WEST -> "서";
+                case SOUTH -> "남";
+                case NORTH -> "북";
+                case UP -> "위";
+                case DOWN -> "아래";
+                default -> face.name();
+            };
+        }
+        if ((d instanceof org.bukkit.block.data.type.Stairs || d instanceof org.bukkit.block.data.type.TrapDoor)
+                && ((org.bukkit.block.data.Bisected) d).getHalf() == org.bukkit.block.data.Bisected.Half.TOP) name += " (위 기준)";
+        return name;
+    }
+
+    private void cycleDirection(Player p, Sel sel) {
+        if (sel.dirVariants == null) sel.dirVariants = directionVariants(sel.placeData);
+        if (sel.dirVariants.size() <= 1) {
+            plugin.getAbilityManager().flashError(p, "이 블록은 방향을 바꿀 수 없습니다");
+            return;
+        }
+        sel.dirIndex = (sel.dirIndex + 1) % sel.dirVariants.size();
+        sel.placeData = sel.dirVariants.get(sel.dirIndex).clone();
+        if (sel.dirDisplay != null && sel.dirDisplay.isValid()) sel.dirDisplay.setBlock(sel.placeData);
+        plugin.getAbilityManager().flash(p, Component.text("방향 : " + directionName(sel.placeData), NamedTextColor.AQUA), 1.2);
+        p.playSound(p.getLocation(), Sound.BLOCK_PISTON_EXTEND, 0.5f, 1.6f);
+    }
+
+    /** 확인 단계 + 방향지정모드 : 나에게 가장 가까운 칸에 예시 블록 하나 */
+    private void tickDirDisplay(Player p, Sel sel) {
+        boolean show = sel.dirMode && sel.phase == BuildPhase.CONFIRM && !sel.blocked && sel.placeData != null;
+        if (!show) {
+            removeDirDisplay(sel);
+            return;
+        }
+        if (sel.dirVariants == null) {
+            sel.dirVariants = directionVariants(sel.placeData);
+            for (int i = 0; i < sel.dirVariants.size(); i++) {
+                if (sel.dirVariants.get(i).matches(sel.placeData)) sel.dirIndex = i;
+            }
+        }
+        if (sel.dirVariants.size() <= 1) return;
+        if (sel.dirDisplay != null && sel.dirDisplay.isValid() && sel.ticks % 10 != 0) return;
+        List<int[]> cells = shapeCells(sel);
+        if (cells.isEmpty()) return;
+        Vector eye = p.getEyeLocation().toVector();
+        int[] best = null;
+        double bd = Double.MAX_VALUE;
+        for (int[] c : cells) {
+            double d = eye.distanceSquared(new Vector(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5));
+            if (d < bd) {
+                bd = d;
+                best = c;
+            }
+        }
+        Location at = new Location(p.getWorld(), best[0], best[1], best[2]);
+        if (sel.dirDisplay != null && sel.dirDisplay.isValid()) {
+            if (sel.dirDisplay.getLocation().getBlockX() != best[0] || sel.dirDisplay.getLocation().getBlockY() != best[1]
+                    || sel.dirDisplay.getLocation().getBlockZ() != best[2]) sel.dirDisplay.teleport(at);
+            sel.dirDisplay.setBlock(sel.placeData);
+            return;
+        }
+        org.bukkit.block.data.BlockData data = sel.placeData.clone();
+        sel.dirDisplay = p.getWorld().spawn(at, BlockDisplay.class, e -> {
+            e.setBlock(data);
+            e.setPersistent(false);
+            e.setVisibleByDefault(false);
+            e.setGlowing(true);
+            e.setGlowColorOverride(org.bukkit.Color.AQUA);
+            e.setBrightness(new Display.Brightness(15, 15));
+        });
+        p.showEntity(plugin, sel.dirDisplay);
+    }
+
+    private static void removeDirDisplay(Sel sel) {
+        if (sel.dirDisplay != null && sel.dirDisplay.isValid()) sel.dirDisplay.remove();
+        sel.dirDisplay = null;
+    }
+
+    private void endSelection(Player p, State s, boolean teleportBack) {
+        Sel sel = s.sel;
+        if (sel == null) return;
+        s.sel = null;
+        hideCells(sel);
+        removeDirDisplay(sel);
+        p.clearTitle();
+        Location back = sel.decoy != null && sel.decoy.isValid() ? sel.decoy.getLocation() : sel.anchor;
+        if (sel.decoy != null && sel.decoy.isValid()) sel.decoy.remove();
+        p.removePotionEffect(PotionEffectType.INVISIBILITY);
+        if (sel.prevInvis != null) p.addPotionEffect(sel.prevInvis);
+        for (Player o : Bukkit.getOnlinePlayers()) {
+            if (o == p) continue;
+            o.showPlayer(plugin, p);
+            p.showPlayer(plugin, o);
+        }
+        p.setFlying(sel.prevFlying && sel.prevAllowFlight);
+        p.setAllowFlight(sel.prevAllowFlight || p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR);
+        HotbarWheel.restore(p);
+        if (teleportBack && !p.isDead()) {
+            back.setYaw(p.getLocation().getYaw());
+            back.setPitch(p.getLocation().getPitch());
+            p.teleport(back);
+            p.setFallDistance(0);
+        }
+        if (sel.recorded > 0 && !p.isDead()) {
+            double dmg = sel.recorded;
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (p.isOnline() && !p.isDead()) {
+                    p.setNoDamageTicks(0);
+                    p.damage(dmg);
+                }
+            });
+        }
+    }
+
+    private void tickSelection(Player p, State s) {
+        Sel sel = s.sel;
+        sel.ticks++;
+        if (sel.ticks >= SEL_MAX_TICKS || !p.getWorld().equals(sel.anchor.getWorld())) {
+            plugin.getAbilityManager().flashError(p, "지점선택 시간이 끝났습니다");
+            exitMenu(p, s);
+            return;
+        }
+        // 기준점(본체)에서 50m + 마법 1당 4m 밖으로 못 나감
+        double range = SEL_RANGE_BASE + Math.floor(StatBridge.getMagic(p)) * SEL_RANGE_PER_MAGIC;
+        Location loc = p.getLocation();
+        if (loc.distance(sel.anchor) > range) {
+            Vector back = loc.toVector().subtract(sel.anchor.toVector()).normalize().multiply(range - 0.5);
+            Location to = sel.anchor.clone().add(back);
+            to.setYaw(loc.getYaw());
+            to.setPitch(loc.getPitch());
+            p.teleport(to);
+            p.setVelocity(new Vector());
+        }
+        if (!p.getAllowFlight()) p.setAllowFlight(true);
+        if (!p.isFlying()) p.setFlying(true);                    // 지점선택 중에는 항상 나는 상태
+        if (sel.build) {
+            tickBuildSelection(p, s, sel);
+            if (s.sel == sel) tickCursor(p, sel, sel.phase == BuildPhase.FIRST, !sel.replaceMode);   // 건축 : 첫 지점 고를 때 놓일 칸
+            if (s.sel == sel) tickDirDisplay(p, sel);
+        } else {
+            tickCursor(p, sel, !sel.confirm, false);                // 파괴 : 조준한 블록
+        }
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    /** 레이캐스트로 맞춘 블록 (place = true 면 그 면 바깥 칸) */
+    private static int[] pickBlock(Player p, boolean place) {
+        Location eye = p.getEyeLocation();
+        RayTraceResult r = p.getWorld().rayTraceBlocks(eye, eye.getDirection(), PICK_RANGE, FluidCollisionMode.NEVER, true);
+        if (r == null || r.getHitBlock() == null) return null;
+        Block b = r.getHitBlock();
+        if (place && r.getHitBlockFace() != null) b = b.getRelative(r.getHitBlockFace());
+        return new int[]{b.getX(), b.getY(), b.getZ()};
+    }
+
+    // ----- 미리보기 : 한 칸씩 유리 (나에게만, 충돌 X). 많으면 겉면만 -----
+
+    private void showCells(Player p, Sel sel, List<int[]> cells, boolean red, String key) {
+        String full = key + (red ? "|R" : "|W");
+        if (full.equals(sel.previewKey)) return;
+        sel.previewKey = full;
+        List<int[]> show = surface(cells);
+        if (show.size() > PREVIEW_CAP) show = edges(cells);        // 너무 크면 겉면 대신 테두리만
+        World w = p.getWorld();
+        org.bukkit.block.data.BlockData data = (red ? Material.RED_STAINED_GLASS : Material.WHITE_STAINED_GLASS).createBlockData();
+        int n = Math.min(show.size(), PREVIEW_CAP);
+        for (int i = 0; i < n; i++) {
+            int[] c = show.get(i);
+            Location at = new Location(w, c[0], c[1], c[2]);
+            if (i < sel.cells.size() && sel.cells.get(i).isValid()) {
+                BlockDisplay d = sel.cells.get(i);
+                d.teleport(at);
+                d.setBlock(data);
+            } else {
+                BlockDisplay d = w.spawn(at, BlockDisplay.class, e -> {
+                    e.setBlock(data);
+                    e.setPersistent(false);
+                    e.setVisibleByDefault(false);
+                    e.setBrightness(new Display.Brightness(15, 15));
+                    e.setTransformation(new Transformation(new Vector3f(0.02f, 0.02f, 0.02f), new Quaternionf(),
+                            new Vector3f(0.96f, 0.96f, 0.96f), new Quaternionf()));
+                });
+                p.showEntity(plugin, d);
+                if (i < sel.cells.size()) sel.cells.set(i, d);
+                else sel.cells.add(d);
+            }
+        }
+        while (sel.cells.size() > n) {
+            BlockDisplay d = sel.cells.remove(sel.cells.size() - 1);
+            if (d.isValid()) d.remove();
+        }
+    }
+
+    /** 이웃 6칸이 모두 들어 있는 칸(안쪽)은 빼고 겉면만 */
+    private static List<int[]> surface(List<int[]> cells) {
+        if (cells.size() <= PREVIEW_CAP) return cells;
+        java.util.Set<Long> set = new java.util.HashSet<>();
+        for (int[] c : cells) set.add(pack(c[0], c[1], c[2]));
+        List<int[]> out = new ArrayList<>();
+        for (int[] c : cells) {
+            if (!set.contains(pack(c[0] + 1, c[1], c[2])) || !set.contains(pack(c[0] - 1, c[1], c[2]))
+                    || !set.contains(pack(c[0], c[1] + 1, c[2])) || !set.contains(pack(c[0], c[1] - 1, c[2]))
+                    || !set.contains(pack(c[0], c[1], c[2] + 1)) || !set.contains(pack(c[0], c[1], c[2] - 1))) out.add(c);
+        }
+        return out;
+    }
+
+    /** 칸들을 감싸는 상자의 테두리 (모서리 12개). 그래도 많으면 띄엄띄엄 */
+    private static List<int[]> edges(List<int[]> cells) {
+        if (cells.isEmpty()) return cells;
+        int[] lo = cells.get(0).clone(), hi = cells.get(0).clone();
+        for (int[] c : cells) {
+            for (int i = 0; i < 3; i++) {
+                lo[i] = Math.min(lo[i], c[i]);
+                hi[i] = Math.max(hi[i], c[i]);
+            }
+        }
+        return boxEdges(lo, hi);
+    }
+
+    private static List<int[]> boxEdges(int[] lo, int[] hi) {
+        long total = 4L * ((hi[0] - lo[0] + 1) + (hi[1] - lo[1] + 1) + (hi[2] - lo[2] + 1));
+        int stride = (int) Math.max(1, (total + PREVIEW_CAP - 1) / PREVIEW_CAP);
+        java.util.LinkedHashMap<Long, int[]> out = new java.util.LinkedHashMap<>();
+        int[][] ends = {{lo[0], hi[0]}, {lo[1], hi[1]}, {lo[2], hi[2]}};
+        for (int axis = 0; axis < 3; axis++) {
+            int o1 = (axis + 1) % 3, o2 = (axis + 2) % 3;
+            for (int e1 : ends[o1]) {
+                for (int e2 : ends[o2]) {
+                    for (int v = lo[axis]; v <= hi[axis]; v++) {
+                        boolean corner = v == lo[axis] || v == hi[axis];
+                        if (!corner && (v - lo[axis]) % stride != 0) continue;
+                        int[] c = new int[3];
+                        c[axis] = v;
+                        c[o1] = e1;
+                        c[o2] = e2;
+                        out.putIfAbsent(pack(c[0], c[1], c[2]), c);
+                    }
+                }
+            }
+        }
+        return new ArrayList<>(out.values());
+    }
+
+    private static long pack(int x, int y, int z) {
+        return ((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | (y & 0xFFF);
+    }
+
+    /** 지금 조준한 칸에 하늘색 유리 한 칸 (나에게만). 파괴 = 조준한 블록, 건축 첫 지점 = 그 면 바깥 놓일 칸 */
+    private void tickCursor(Player p, Sel sel, boolean show, boolean place) {
+        int[] hit = show ? pickBlock(p, place) : null;
+        if (hit == null) {
+            if (sel.cursor != null && sel.cursor.isValid()) sel.cursor.remove();
+            sel.cursor = null;
+            return;
+        }
+        Location at = new Location(p.getWorld(), hit[0], hit[1], hit[2]);
+        if (sel.cursor == null || !sel.cursor.isValid()) {
+            sel.cursor = p.getWorld().spawn(at, BlockDisplay.class, e -> {
+                e.setBlock(Material.LIGHT_BLUE_STAINED_GLASS.createBlockData());
+                e.setPersistent(false);
+                e.setVisibleByDefault(false);
+                e.setBrightness(new Display.Brightness(15, 15));
+                e.setGlowing(true);
+                e.setGlowColorOverride(org.bukkit.Color.AQUA);
+                e.setTransformation(new Transformation(new Vector3f(-0.03f, -0.03f, -0.03f), new Quaternionf(),
+                        new Vector3f(1.06f, 1.06f, 1.06f), new Quaternionf()));
+            });
+            p.showEntity(plugin, sel.cursor);
+        } else if (sel.cursor.getLocation().getBlockX() != hit[0] || sel.cursor.getLocation().getBlockY() != hit[1]
+                || sel.cursor.getLocation().getBlockZ() != hit[2]) {
+            sel.cursor.teleport(at);
+        }
+    }
+
+    private static void hideCells(Sel sel) {
+        if (sel.cursor != null && sel.cursor.isValid()) sel.cursor.remove();
+        sel.cursor = null;
+        for (BlockDisplay d : sel.cells) if (d.isValid()) d.remove();
+        sel.cells.clear();
+        sel.previewKey = null;
+    }
+
+    private void updatePreview(Player p, Sel sel) {
+        if (!sel.build) {
+            if (sel.a == null && sel.b == null) {
+                hideCells(sel);
+                return;
+            }
+            int[] a = sel.a != null ? sel.a : sel.b, b = sel.b != null ? sel.b : sel.a;
+            int[] lo = min(a, b), hi = max(a, b);
+            String key = java.util.Arrays.toString(lo) + java.util.Arrays.toString(hi);
+            if (sel.previewKey != null && sel.previewKey.startsWith(key + "|")
+                    && sel.previewKey.endsWith(sel.planError != null ? "|R" : "|W")) return;
+            long vol = (long) (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1);
+            showCells(p, sel, vol > PREVIEW_CAP ? boxEdges(lo, hi) : boxShell(lo, hi), sel.planError != null, key);
+            return;
+        }
+        if (sel.a == null || sel.c == null) {
+            hideCells(sel);
+            return;
+        }
+        boolean options = sel.onTop || sel.onCeiling || sel.replaceMode;
+        boolean selecting = sel.phase != BuildPhase.CONFIRM;          // 확인 단계에서만 실제 칸으로
+        List<int[]> real = shapeCells(sel);                         // 실제로 놓을 칸
+        sel.needed = real.size();
+        List<int[]> cells = options && selecting ? shapeCells(sel, false) : real;   // 옵션 켜짐 + 고르는 중 = 모양 그대로
+        int[][] box = buildBox(sel);
+        long vol = box == null ? 0 : (long) (box[1][0] - box[0][0] + 1) * (box[1][1] - box[0][1] + 1) * (box[1][2] - box[0][2] + 1);
+        if (box != null && vol > BUILD_MAX_VOLUME) {               // 너무 커서 계산 안 함 → 빨간 테두리만 (사라지지 않게)
+            showCells(p, sel, boxEdges(box[0], box[1]), true, (sel.cellsKey == null ? "" : sel.cellsKey) + "|big");
+            return;
+        }
+        boolean red = sel.material != null && sel.needed > count(p, s(p), sel.material);
+        showCells(p, sel, cells, red, sel.cellsKey == null ? "" : sel.cellsKey);
+    }
+
+    /** 상자의 겉면 칸들 (파괴 미리보기용) */
+    private static List<int[]> boxShell(int[] lo, int[] hi) {
+        List<int[]> out = new ArrayList<>();
+        for (int x = lo[0]; x <= hi[0]; x++) {
+            for (int y = lo[1]; y <= hi[1]; y++) {
+                for (int z = lo[2]; z <= hi[2]; z++) {
+                    if (x == lo[0] || x == hi[0] || y == lo[1] || y == hi[1] || z == lo[2] || z == hi[2]) out.add(new int[]{x, y, z});
+                    else z = hi[2] - 1;                         // 안쪽은 건너뜀
+                    if (out.size() > PREVIEW_CAP * 4) return out;
+                }
+            }
+        }
+        return out;
+    }
+
+    private State s(Player p) {
+        return state(p);
+    }
+
+    private static int[] min(int[] a, int[] b) {
+        return new int[]{Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])};
+    }
+
+    private static int[] max(int[] a, int[] b) {
+        return new int[]{Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])};
+    }
+
+    // =========================================================================
+    // 파괴모드
+    // =========================================================================
+
+    private void destroyPointsChanged(Player p, State s) {
+        Sel sel = s.sel;
+        sel.plan = null;
+        sel.planError = null;
+        sel.confirm = false;
+        sel.digMode = -1;
+        p.clearTitle();
+        updatePreview(p, sel);
+    }
+
+    /** 위에서부터 캐는 순서 + 블록마다 쓸 도구. 내구도가 모자라면 planError */
+    private List<DigStep> planDig(Player p, State s, int[] a, int[] b, int mode, java.util.Set<Material> filter) {
+        Sel sel = s.sel;
+        int[] lo = min(a, b), hi = max(a, b);
+        long volume = (long) (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1);
+        if (volume > DESTROY_MAX_VOLUME) {
+            sel.planError = "영역이 너무 큽니다 (최대 " + DESTROY_MAX_VOLUME + "칸)";
+            return null;
+        }
+        Inventory inv = tools(p, s);
+        int[] budget = new int[9];                                  // 반 단위 (금 곡괭이 = 1.5)
+        for (int i = 0; i < 9; i++) {
+            int r = remainingDurability(inv.getItem(i));
+            budget[i] = r == Integer.MAX_VALUE ? Integer.MAX_VALUE : r * 2;
+        }
+        int cost = mode == DM_GOLD ? 3 : 2;
+        sel.excluded = 0;
+        sel.planError = null;
+        World w = p.getWorld();
+        List<DigStep> plan = new ArrayList<>();
+        Map<Material, Integer> cache = new HashMap<>();             // 같은 종류 블록은 한 번만 계산
+        int[] full = new int[9];   // 내구도 무시하고 고른 결과를 먼저 씀
+        for (int i = 0; i < 9; i++) full[i] = Integer.MAX_VALUE;
+        for (int y = hi[1]; y >= lo[1]; y--) {
+            boolean flip = ((hi[1] - y) & 1) == 1;
+            for (int xi = 0; xi <= hi[0] - lo[0]; xi++) {
+                int x = flip ? hi[0] - xi : lo[0] + xi;
+                for (int zi = 0; zi <= hi[2] - lo[2]; zi++) {
+                    int z = ((xi & 1) == 1) ? hi[2] - zi : lo[2] + zi;
+                    Block blk = w.getBlockAt(x, y, z);
+                    Material type = blk.getType();
+                    if (type.isAir()) continue;
+                    boolean liquid = type == Material.WATER || type == Material.LAVA || type == Material.BUBBLE_COLUMN;
+                    if (mode == DM_FIRE) {                            // 불 끄기 : 불만
+                        if (type == Material.FIRE || type == Material.SOUL_FIRE) plan.add(new DigStep(x, y, z, -5, true));
+                        continue;
+                    }
+                    if ((mode == DM_PICK || mode == DM_EXCLUDE) && (filter == null || !filter.contains(type))) continue;
+                    if (liquid) {
+                        if (mode != DM_CLEAN) plan.add(new DigStep(x, y, z, -1, true));
+                        continue;
+                    }
+                    if (type.getHardness() < 0) continue;            // 기반암 등
+                    if (mode == DM_CLEAN) {                           // 잡티 : 충돌 없는 블록만, 도구 없이 걷어냄
+                        if (blk.isPassable() && type != Material.FIRE && type != Material.SOUL_FIRE) plan.add(new DigStep(x, y, z, -4, false));
+                        continue;
+                    }
+                    if (mode == DM_NO_ORE && isOre(type)) continue;   // 광물 제외
+                    if (blk.getState(false) instanceof Container) continue;    // 상자 같은 보관 블록은 건너뜀
+                    Integer cached = cache.get(type);
+                    if (cached == null) {
+                        cached = chooseTool(blk, inv, full);
+                        cache.put(type, cached);
+                    }
+                    int tool = cached;
+                    if (tool >= 0 && budget[tool] < cost) tool = chooseTool(blk, inv, budgetFor(budget, cost));   // 그 도구 내구도를 다 쓰면 다른 도구
+                    if (tool == -2) {                                // 어떤 도구로도 아이템이 안 나옴 → 미룸 (마지막에 다시 봄)
+                        plan.add(new DigStep(x, y, z, -2, false));
+                        continue;
+                    }
+                    if (tool == -3) {                                // 내구도 부족 → 빼고 셈 (확인할 때 물어봄)
+                        sel.excluded++;
+                        continue;
+                    }
+                    if (tool >= 0 && budget[tool] != Integer.MAX_VALUE) budget[tool] -= cost;
+                    plan.add(new DigStep(x, y, z, tool, false));
+                }
+            }
+        }
+        if (plan.stream().noneMatch(d -> d.tool() != -2)) sel.planError = mode == DM_FIRE ? "영역 안에 불이 없습니다" : "캘 수 있는 블록이 없습니다";
+        return plan;
+    }
+
+    /** chooseTool 은 "남은 값 > 0" 으로 보므로, 한 번 쓸 만큼 안 남은 칸은 0 으로 */
+    private static int[] budgetFor(int[] budget, int cost) {
+        int[] b = budget.clone();
+        for (int i = 0; i < b.length; i++) if (b[i] != Integer.MAX_VALUE && b[i] < cost) b[i] = 0;
+        return b;
+    }
+
+    private static boolean isOre(Material m) {
+        String n = m.name();
+        return n.endsWith("_ORE") || m == Material.ANCIENT_DEBRIS;
+    }
+
+    // ----- 다이아·네더라이트 : 구역 안 블록 목록 (선택방식 / 제외방식) -----
+
+    private void openDigList(Player p, State s, int mode) {
+        Sel sel = s.sel;
+        int[] lo = min(sel.a, sel.b), hi = max(sel.a, sel.b);
+        long volume = (long) (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1);
+        if (volume > DESTROY_MAX_VOLUME) {
+            plugin.getAbilityManager().flashError(p, "영역이 너무 큽니다 (최대 " + DESTROY_MAX_VOLUME + "칸)");
+            return;
+        }
+        World w = p.getWorld();
+        java.util.LinkedHashMap<Material, Integer> found = new java.util.LinkedHashMap<>();
+        for (int y = hi[1]; y >= lo[1]; y--)
+            for (int x = lo[0]; x <= hi[0]; x++)
+                for (int z = lo[2]; z <= hi[2]; z++) {
+                    Block blk = w.getBlockAt(x, y, z);
+                    Material t = blk.getType();
+                    if (t.isAir() || t.getHardness() < 0) continue;
+                    found.merge(t, 1, Integer::sum);
+                }
+        if (found.isEmpty()) {
+            plugin.getAbilityManager().flashError(p, "영역 안에 블록이 없습니다");
+            return;
+        }
+        List<Map.Entry<Material, Integer>> list = new ArrayList<>(found.entrySet());
+        list.sort((x, y) -> Integer.compare(y.getValue(), x.getValue()));   // 많은 순 (같으면 찾은 순)
+        Holder h = new Holder(p.getUniqueId(), false, -3);
+        Inventory inv = Bukkit.createInventory(h, 54, Component.text(mode == DM_PICK ? "부술 블록 선택 (선택방식)" : "부술 블록 선택 (제외방식)"));
+        h.inv = inv;
+        sel.digSelect = new java.util.HashSet<>();
+        sel.digMode = mode;
+        for (int i = 0; i < list.size() && i < DIG_LIST_MAX; i++) {
+            h.targets.add(list.get(i).getKey());
+            h.counts.add(list.get(i).getValue());
+            if (mode == DM_EXCLUDE) sel.digSelect.add(list.get(i).getKey());   // 제외방식 = 처음엔 전부 선택
+        }
+        renderDigList(inv, h, sel);
+        sel.confirm = false;
+        p.openInventory(inv);
+    }
+
+    private void renderDigList(Inventory inv, Holder h, Sel sel) {
+        for (int i = 0; i < h.targets.size(); i++) {
+            Material t = h.targets.get(i);
+            boolean on = sel.digSelect.contains(t);
+            ItemStack it = new ItemStack(t.isItem() ? t : Material.BARRIER);
+            ItemMeta meta = it.getItemMeta();
+            meta.customName(Component.text(t.name().toLowerCase(), on ? NamedTextColor.GREEN : NamedTextColor.RED).decoration(TextDecoration.ITALIC, false));
+            meta.lore(List.of(
+                    Component.text(h.counts.get(i) + "개", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false),
+                    Component.text(on ? "채굴 선택" : "채굴 미선택", on ? NamedTextColor.GREEN : NamedTextColor.RED).decoration(TextDecoration.ITALIC, false)));
+            meta.setEnchantmentGlintOverride(on);
+            it.setItemMeta(meta);
+            inv.setItem(i, it);
+        }
+        ItemStack start = new ItemStack(Material.IRON_PICKAXE);
+        ItemMeta sm = start.getItemMeta();
+        sm.customName(Component.text("채굴 시작", NamedTextColor.GREEN).decoration(TextDecoration.ITALIC, false));
+        sm.lore(List.of(Component.text("선택된 블록 " + sel.digSelect.size() + "종류", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
+        start.setItemMeta(sm);
+        inv.setItem(DIG_START_SLOT, start);
+        ItemStack cancel = new ItemStack(Material.BARRIER);
+        ItemMeta cm = cancel.getItemMeta();
+        cm.customName(Component.text("취소", NamedTextColor.RED).decoration(TextDecoration.ITALIC, false));
+        cancel.setItemMeta(cm);
+        inv.setItem(DIG_CANCEL_SLOT, cancel);
+    }
+
+    // ----- 빈 양동이 : 영역 안 모든 액체 즉시 제거 (1칸당 그 마네킹 30초 사용 불가) -----
+
+    private int countLiquids(World w, int[] lo, int[] hi, boolean remove) {
+        int n = 0;
+        for (int x = lo[0]; x <= hi[0]; x++)
+            for (int y = lo[1]; y <= hi[1]; y++)
+                for (int z = lo[2]; z <= hi[2]; z++) {
+                    Block blk = w.getBlockAt(x, y, z);
+                    Material t = blk.getType();
+                    if (t == Material.WATER || t == Material.LAVA || t == Material.BUBBLE_COLUMN) {
+                        n++;
+                        if (remove) blk.setType(Material.AIR, false);
+                    } else if (blk.getBlockData() instanceof org.bukkit.block.data.Waterlogged wl && wl.isWaterlogged()) {
+                        n++;
+                        if (remove) {
+                            wl.setWaterlogged(false);
+                            blk.setBlockData(wl, false);
+                        }
+                    }
+                }
+        return n;
+    }
+
+    private void doLiquidClear(Player p, State s) {
+        Sel sel = s.sel;
+        int[] lo = min(sel.a, sel.b), hi = max(sel.a, sel.b);
+        int slot = sel.worker;
+        int n = countLiquids(p.getWorld(), lo, hi, true);
+        exitMenu(p, s);
+        long lock = n * LIQUID_LOCK_MS_PER_BLOCK;
+        s.lockUntil[slot] = Math.max(s.lockUntil[slot], System.currentTimeMillis() + lock);
+        p.playSound(p.getLocation(), Sound.ITEM_BUCKET_FILL, 1f, 1f);
+        p.sendMessage(Component.text("[빌더] 액체 " + n + "칸을 제거했어요. " + (slot + 1) + "번 마네킹은 " + mmss(lock) + " 동안 쉬어요.", NamedTextColor.AQUA));
+    }
+
+    /**
+     * 블록에 쓸 도구 칸 (5번 인벤토리 왼쪽부터) : ① 아이템이 나오는 것 중 ② 가장 빨리 캐는 것, 같으면 왼쪽.
+     * -2 = 어떤 것으로도 아이템이 안 나옴 (미룸), -3 = 나오는 도구는 있는데 내구도 부족.
+     */
+    private static int chooseTool(Block blk, Inventory inv, int[] budget) {
+        int best = -1;
+        float bestSpeed = -1;
+        boolean dropButNoBudget = false;
+        for (int i = 0; i < 9; i++) {
+            ItemStack it = inv.getItem(i);
+            if (it == null || it.getType().isAir()) continue;
+            if (!isGlass(blk.getType()) && blk.getDrops(it).isEmpty()) continue;   // ① 아이템이 나오는가 (유리는 항상 회수)
+            if (budget[i] <= 0) {
+                dropButNoBudget = true;
+                continue;
+            }
+            float speed = blk.getDestroySpeed(it, true);          // ② 가장 빠른가 (같으면 왼쪽 그대로)
+            if (speed > bestSpeed) {
+                bestSpeed = speed;
+                best = i;
+            }
+        }
+        if (best >= 0) return best;
+        return dropButNoBudget ? -3 : -2;
+    }
+
+    private void startDestroy(Player p, State s) {
+        Sel sel = s.sel;
+        if (sel == null || sel.build || sel.plan == null || sel.planError != null || !p.isOnline()) return;
+        int slot = sel.worker;
+        int digMode = sel.digMode;
+        List<DigStep> plan = new ArrayList<>(), deferred = new ArrayList<>();
+        for (DigStep d : sel.plan) (d.tool() == -2 ? deferred : plan).add(d);
+        p.clearTitle();
+        Location spawnAt = sel.decoy != null && sel.decoy.isValid() ? sel.decoy.getLocation() : sel.anchor;
+        exitMenu(p, s);                                          // 나는 원래 자리로
+        Worker w = new Worker();
+        w.kind = Kind.DESTROY;
+        w.dig = plan;
+        w.deferred = deferred;
+        w.digMode = sel.digMode;
+        w.body = spawnWorker(p, slot, spawnAt);
+        s.workers[slot] = w;
+        startWorkerTask(p, s, slot, w);
+        p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.6f, 1.5f);
+    }
+
+    private void tickDestroy(Player owner, State s, int slot, Worker w) {
+        Mannequin m = w.body;
+        World world = m.getWorld();
+        Inventory inv = tools(owner, s);
+        for (int guard = 0; guard < 64; guard++) {
+            if (w.cur == null) {
+                w.cur = takeNext(m, w.dig.isEmpty() ? w.deferred : w.dig, w.digMode);   // 방식에 맞는 순서 (미룬 건 마지막)
+                if (w.cur == null) {
+                    owner.sendMessage(Component.text((slot + 1) + "번 마네킹이 파괴를 완료했어요.", NamedTextColor.GREEN));
+                    finishWorker(owner, s, slot, true);
+                    return;
+                }
+                w.progress = 0;
+                w.curTool = Integer.MIN_VALUE;
+            }
+            DigStep st = w.cur;
+            Block blk = world.getBlockAt(st.x(), st.y(), st.z());
+            Material type = blk.getType();
+            if (type.isAir()) {                                  // 이미 비어 있음
+                w.cur = null;
+                continue;
+            }
+            boolean liquid = type == Material.WATER || type == Material.LAVA || type == Material.BUBBLE_COLUMN
+                    || type == Material.FIRE || type == Material.SOUL_FIRE;
+            boolean clean = st.tool() == -4;                     // 잡티 : 도구 없이 걷어냄
+            if (st.tool() == -5 && !(type == Material.FIRE || type == Material.SOUL_FIRE)) {   // 불이 이미 꺼짐
+                w.cur = null;
+                continue;
+            }
+            if (!liquid && !clean && w.curTool == Integer.MIN_VALUE) {     // 이 블록에 쓸 도구 (지금 인벤토리 기준)
+                int[] budget = new int[9];
+                for (int i = 0; i < 9; i++) budget[i] = remainingDurability(inv.getItem(i));
+                w.curTool = type.getHardness() < 0 ? -2 : chooseTool(blk, inv, budget);
+                if (w.curTool < 0) {                             // 아이템이 안 나오거나 내구도 부족 → 건너뜀
+                    w.cur = null;
+                    continue;
+                }
+            }
+            Vector center = new Vector(st.x() + 0.5, st.y() + 0.5, st.z() + 0.5);
+            Vector eye = m.getLocation().toVector().add(new Vector(0, 1.5, 0));
+            if (eye.distance(center) > WORK_REACH) {
+                moveSmart(m, w, standSpot(world, st));
+                return;
+            }
+            w.stuck = 0;
+            face(m, center);
+            if (liquid) {
+                holdItem(m, null);
+                if (++w.progress < 2) return;
+                boolean fire = type == Material.FIRE || type == Material.SOUL_FIRE;
+                blk.setType(Material.AIR);
+                world.playSound(blk.getLocation(), fire ? Sound.BLOCK_FIRE_EXTINGUISH : Sound.ITEM_BUCKET_FILL, 0.4f, 1.2f);
+                w.cur = null;
+                return;
+            }
+            if (clean) {                                         // 잡티 : 짧게 걷어내고 맨손 드롭만
+                holdItem(m, null);
+                if (++w.progress < 3) return;
+                if (w.progress == 3) m.swingMainHand();
+                BlockBreakEvent cev = new BlockBreakEvent(blk, owner);
+                cev.setDropItems(false);
+                cev.setExpToDrop(0);
+                workerAction = true;
+                try {
+                    Bukkit.getPluginManager().callEvent(cev);
+                } finally {
+                    workerAction = false;
+                }
+                if (!cev.isCancelled()) {
+                    List<ItemStack> drops = new ArrayList<>(blk.getDrops(new ItemStack(Material.AIR), owner));
+                    world.spawnParticle(Particle.BLOCK, blk.getLocation().add(0.5, 0.5, 0.5), 10, 0.25, 0.25, 0.25, 0, blk.getBlockData());
+                    world.playSound(blk.getLocation(), blk.getBlockData().getSoundGroup().getBreakSound(), 0.8f, 1f);
+                    blk.setType(Material.AIR);
+                    for (ItemStack d : drops) giveOrDrop(owner, d);
+                }
+                w.cur = null;
+                return;
+            }
+            ItemStack toolItem = inv.getItem(w.curTool);
+            if (toolItem == null || toolItem.getType().isAir()) {    // 도구가 부서졌음 → 다시 고름
+                w.curTool = Integer.MIN_VALUE;
+                continue;
+            }
+            holdItem(m, toolItem);
+            if (w.progress == 0) {
+                w.needed = breakTicks(blk, toolItem);
+                if (w.digMode == DM_GOLD) w.needed = Math.max(1, w.needed / 2);   // 금 곡괭이 : 채굴속도 100% 증가
+            }
+            w.progress++;
+            if (w.progress % 5 == 1) m.swingMainHand();
+            float stage = Math.min(0.99f, w.progress / (float) Math.max(1, w.needed));
+            for (Player viewer : world.getPlayers()) {
+                if (viewer.getLocation().distanceSquared(blk.getLocation()) < 48 * 48) viewer.sendBlockDamage(blk.getLocation(), stage, m);
+            }
+            if (w.progress % 4 == 0) world.playSound(blk.getLocation(), blk.getBlockData().getSoundGroup().getHitSound(), 0.4f, 0.6f);
+            if (w.progress < w.needed) return;
+
+            // 부수기 (땅 보호 플러그인 존중 : 주인 이름으로 부수기 이벤트)
+            BlockBreakEvent ev = new BlockBreakEvent(blk, owner);
+            ev.setDropItems(false);
+            ev.setExpToDrop(0);
+            workerAction = true;
+            try {
+                Bukkit.getPluginManager().callEvent(ev);
+            } finally {
+                workerAction = false;
+            }
+            if (!ev.isCancelled()) {
+                List<ItemStack> drops = new ArrayList<>(blk.getDrops(toolItem, owner));
+                if (drops.isEmpty() && isGlass(type)) drops.add(new ItemStack(type));   // 유리는 그대로 회수
+                // 깨지는 조각 + 소리 (Effect.STEP_SOUND 는 없어질 예정이라 직접)
+                world.spawnParticle(Particle.BLOCK, blk.getLocation().add(0.5, 0.5, 0.5), 24, 0.25, 0.25, 0.25, 0, blk.getBlockData());
+                world.playSound(blk.getLocation(), blk.getBlockData().getSoundGroup().getBreakSound(), 1f, 0.8f);
+                blk.setType(Material.AIR);
+                for (ItemStack d : drops) giveOrDrop(owner, d);
+                boolean left = wearTool(owner, s, w.curTool);
+                if (w.digMode == DM_GOLD) {                      // 금 곡괭이 : 내구도 50% 빨리 소모
+                    if (w.goldExtra && left) wearTool(owner, s, w.curTool);
+                    w.goldExtra = !w.goldExtra;
+                }
+            }
+            w.cur = null;
+            return;
+        }
+    }
+
+    /**
+     * 방식에 맞는 다음 칸 : 잡티·불 = 그냥 가장 가까운 것.
+     * 구리(아래부터)·나머지(위부터) = 거리² + 층 차이 × LAYER_WEIGHT 가 가장 작은 것
+     * → 기본은 층 순서지만, 바로 옆 칸이 있으면 멀리 있는 같은 층보다 먼저 캠 (자꾸 막히는 것 방지)
+     */
+    private static DigStep takeNext(Mannequin m, List<DigStep> list, int mode) {
+        if (list.isEmpty()) return null;
+        if (mode == DM_CLEAN || mode == DM_FIRE) return takeNearest(m, list);
+        boolean bottom = mode == DM_BOTTOM;
+        int y = bottom ? Integer.MAX_VALUE : Integer.MIN_VALUE;
+        for (DigStep d : list) y = bottom ? Math.min(y, d.y()) : Math.max(y, d.y());
+        Vector at = m.getLocation().toVector().add(new Vector(0, 1, 0));
+        int best = 0;
+        double bestScore = Double.MAX_VALUE;
+        for (int i = 0; i < list.size(); i++) {
+            DigStep d = list.get(i);
+            double dx = d.x() + 0.5 - at.getX(), dy = d.y() + 0.5 - at.getY(), dz = d.z() + 0.5 - at.getZ();
+            double score = dx * dx + dy * dy + dz * dz + Math.abs(d.y() - y) * LAYER_WEIGHT;
+            if (score < bestScore) {
+                bestScore = score;
+                best = i;
+            }
+        }
+        DigStep pick = list.get(best);
+        list.set(best, list.get(list.size() - 1));
+        list.remove(list.size() - 1);
+        return pick;
+    }
+
+    /** 남은 목록에서 마네킹과 가장 가까운 칸을 꺼냄 */
+    private static DigStep takeNearest(Mannequin m, List<DigStep> list) {
+        if (list.isEmpty()) return null;
+        Vector at = m.getLocation().toVector().add(new Vector(0, 1, 0));
+        int best = 0;
+        double bestD = Double.MAX_VALUE;
+        for (int i = 0; i < list.size(); i++) {
+            DigStep d = list.get(i);
+            double dx = d.x() + 0.5 - at.getX(), dy = d.y() + 0.5 - at.getY(), dz = d.z() + 0.5 - at.getZ();
+            double dist = dx * dx + dy * dy + dz * dz;
+            if (dist < bestD) {
+                bestD = dist;
+                best = i;
+            }
+        }
+        DigStep pick = list.get(best);
+        list.set(best, list.get(list.size() - 1));
+        list.remove(list.size() - 1);
+        return pick;
+    }
+
+    /** 블록 옆 빈칸 중 서 있을 곳 (위 → 옆 순서). 없으면 블록 위 */
+    private static Vector standSpot(World w, DigStep d) {
+        int[][] offs = {{0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, -2, 0}};
+        for (int[] o : offs) {
+            Block b = w.getBlockAt(d.x() + o[0], d.y() + o[1], d.z() + o[2]);
+            Block head = b.getRelative(0, 1, 0);
+            if (b.isPassable() && head.isPassable()) return new Vector(b.getX() + 0.5, b.getY(), b.getZ() + 0.5);
+        }
+        return new Vector(d.x() + 0.5, d.y() + 1, d.z() + 0.5);
+    }
+
+    /** 유리·색유리·유리판 (원래는 섬세한 손길 없이는 안 나오지만 빌더는 그대로 회수) */
+    private static boolean isGlass(Material m) {
+        return m.name().contains("GLASS") && m.isItem();
+    }
+
+    /** 실제 캐는 시간 (틱) */
+    private static int breakTicks(Block blk, ItemStack tool) {
+        float hardness = blk.getType().getHardness();
+        if (hardness <= 0) return 1;
+        ItemStack t = tool == null ? new ItemStack(Material.AIR) : tool;
+        float speed = Math.max(0.1f, blk.getDestroySpeed(t, true));
+        boolean harvest = isGlass(blk.getType()) || !blk.getDrops(t).isEmpty();
+        double perTick = speed / hardness / (harvest ? 30.0 : 100.0);
+        return (int) Math.max(1, Math.min(600, Math.ceil(1.0 / perTick)));
+    }
+
+    // =========================================================================
+    // 건축모드
+    // =========================================================================
+
+    private void clickBuild(Player p, State s) {
+        Sel sel = s.sel;
+        switch (sel.phase) {
+            case FIRST, SECOND -> {
+                Location eye = p.getEyeLocation();
+                RayTraceResult r = p.getWorld().rayTraceBlocks(eye, eye.getDirection(), PICK_RANGE, FluidCollisionMode.NEVER, true);
+                if (r == null || r.getHitBlock() == null || r.getHitBlockFace() == null) return;
+                org.bukkit.block.BlockFace face = r.getHitBlockFace();
+                Block b = sel.replaceMode ? r.getHitBlock() : r.getHitBlock().getRelative(face);   // 교체 = 그 블록 자체
+                sel.a = new int[]{b.getX(), b.getY(), b.getZ()};    // (다시 누르면 첫 지점 다시 지정)
+                // 윗면·아랫면 = 바닥 판 (y 고정), 옆면 = 벽 판 (그 면 방향 축 고정)
+                if (face.getModY() != 0) {
+                    sel.fixedAxis = 1;
+                    sel.normalSign = face.getModY();
+                } else if (face.getModX() != 0) {
+                    sel.fixedAxis = 0;
+                    sel.normalSign = face.getModX();
+                } else {
+                    sel.fixedAxis = 2;
+                    sel.normalSign = face.getModZ();
+                }
+                sel.c = sel.a.clone();
+                sel.extent = 0;
+                sel.phase = BuildPhase.SECOND;
+                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 1.4f);
+            }
+            default -> {                                            // 각진 정도 확정·시작 확인은 Q
+            }
+        }
+    }
+
+    /**
+     * 둘째 지점 : 첫 지점을 꼭짓점으로, 내가 있는 쪽 사분면을 감싸는 판 3개 (바닥 1 + 벽 2) 중
+     * 시선이 먼저 닿는 판 위의 점. → 바닥·벽 어느 쪽이든 바라보는 판으로 지정 가능.
+     * 판은 첫 지점에서 내가 있는 쪽 사분면으로만 늘어남 (다른 사분면 침범 X). 홀드 길이는 나머지 축의 내 쪽으로.
+     */ 
+    private int[] currentSecond(Player p, Sel sel) {
+        Location eye = p.getEyeLocation();
+        Vector o = eye.toVector(), d = eye.getDirection();
+        double[] ov = {o.getX(), o.getY(), o.getZ()}, dv = {d.getX(), d.getY(), d.getZ()};
+        double[] center = {sel.a[0] + 0.5, sel.a[1] + 0.5, sel.a[2] + 0.5};
+        int[] side = new int[3];
+        for (int i = 0; i < 3; i++) side[i] = ov[i] - center[i] >= 0 ? 1 : -1;     // 내가 있는 쪽
+
+        int bestAxis = -1;
+        double bestT = Double.MAX_VALUE;
+        double[] bestQ = null;
+        for (int ax = 0; ax < 3; ax++) {
+            if (Math.abs(dv[ax]) < 1e-4) continue;
+            double t = (center[ax] - ov[ax]) / dv[ax];
+            if (t <= 0 || t > PICK_RANGE) continue;
+            double[] q = {ov[0] + dv[0] * t, ov[1] + dv[1] * t, ov[2] + dv[2] * t};
+            boolean inside = true;                                   // 나머지 두 축이 내 쪽 사분면 안인지
+            for (int i = 0; i < 3; i++) {
+                if (i != ax && (q[i] - center[i]) * side[i] < -0.5) inside = false;
+            }
+            if (inside && t < bestT) {
+                bestT = t;
+                bestAxis = ax;
+                bestQ = q;
+            }
+        }
+        if (bestAxis < 0) return sel.c != null ? sel.c.clone() : sel.a.clone();   // 어느 판도 안 보이면 그대로
+        sel.fixedAxis = bestAxis;
+        sel.normalSign = side[bestAxis];
+        int[] c = new int[3];
+        for (int i = 0; i < 3; i++) c[i] = (int) Math.floor(bestQ[i]);
+        c[bestAxis] = sel.a[bestAxis];
+        for (int i = 0; i < 3; i++) {
+            if (i != bestAxis && (c[i] - sel.a[i]) * side[i] < 0) c[i] = sel.a[i];
+        }
+        return c;
+    }
+
+    /** 지금 미리보기 상자 [min, max] */
+    private int[][] buildBox(Sel sel) {
+        if (sel.a == null) return null;
+        int[] c = sel.c;
+        if (c == null) return null;
+        int[] far = c.clone();
+        far[sel.fixedAxis] = sel.a[sel.fixedAxis] + sel.extent;
+        return new int[][]{min(sel.a, far), max(sel.a, far)};
+    }
+
+    private void tickBuildSelection(Player p, State s, Sel sel) {
+        AbilityManager m = plugin.getAbilityManager();
+        if (sel.phase == BuildPhase.SECOND) {
+            sel.c = currentSecond(p, sel);
+        } else if (sel.phase == BuildPhase.HOLD) {
+            if (m.isHoldingRightClick(p)) {
+                sel.holdMisses = 0;
+                Integer e = aimedExtent(p, sel);
+                if (e != null) sel.extent = clampExtent(e);
+                if (sel.extent * sel.normalSign < 0) sel.extent = 0;   // 누른 면 쪽(내 쪽)으로만
+            } else if (++sel.holdMisses >= 2) {                      // 뗌 → 확정
+                sel.material = heldBlock(p);
+                sel.placeData = placeDataOf(sel.material);
+                sel.dirVariants = null;
+                sel.dirIndex = 0;
+                if (sel.material == null) {
+                    m.flashError(p, "재료로 쓸 블록을 손에 들어주세요 (물·용암 X)");
+                    sel.phase = BuildPhase.SECOND;
+                    return;
+                }
+                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.4f);
+                if (sel.shape.cylinder()) {
+                    sel.phase = BuildPhase.SIDES;
+                } else {
+                    afterShapeConfirmed(p, s);                      // (단계가 바뀌므로 다시 불리지 않음)
+                    return;
+                }
+            }
+        }
+        if (sel.phase == BuildPhase.SECOND || sel.phase == BuildPhase.HOLD) {
+            Material mat = heldBlock(p);
+            if (mat != null && mat != sel.material) {
+                sel.material = mat;
+                sel.placeData = placeDataOf(mat);
+                sel.dirVariants = null;
+                sel.dirIndex = 0;
+            }
+        }
+        if (sel.phase == BuildPhase.SIDES) HotbarWheel.restoreIfIdle(p);
+        if (sel.c != null) {
+            String key = sel.shape + "|" + java.util.Arrays.toString(sel.a) + java.util.Arrays.toString(sel.c) + "|" + sel.fixedAxis
+                    + "|" + sel.extent + "|" + sel.thickness + "|" + sel.sidesIndex + "|" + sel.material + "|" + (sel.ticks / 20);
+            if (!key.equals(sel.cellsKey)) {
+                sel.cellsKey = key;
+                updatePreview(p, sel);                              // 실제로 놓을 칸만 한 칸씩
+            }
+        }
+    }
+
+    /**
+     * 홀드 중 길이 : 둘째 지점에서 고정 축 방향으로 뻗은 선 위에서, 내 시선과 가장 가까운 곳.
+     * (마우스를 움직인 각도로 세면 멀리 있을 때 조금만 움직여도 확 길어졌음)
+     */
+    private static Integer aimedExtent(Player p, Sel sel) {
+        int ax = sel.fixedAxis;
+        Vector u = new Vector(ax == 0 ? 1 : 0, ax == 1 ? 1 : 0, ax == 2 ? 1 : 0);
+        Vector p0 = new Vector(sel.c[0] + 0.5, sel.c[1] + 0.5, sel.c[2] + 0.5);
+        Location eye = p.getEyeLocation();
+        Vector o = eye.toVector(), d = eye.getDirection().normalize();
+        Vector w0 = p0.clone().subtract(o);
+        double b = u.dot(d), dd = u.dot(w0), e = d.dot(w0);
+        double denom = 1 - b * b;
+        if (denom < 1e-3) return null;                          // 축을 정면으로 보고 있음 → 그대로
+        double sParam = (b * e - dd) / denom;
+        return (int) Math.round(sParam);
+    }
+
+    private static int clampExtent(int e) {
+        return Math.max(-MAX_EXTENT, Math.min(MAX_EXTENT, e));
+    }
+
+    /** 원기둥 각 확정 / 사각형·구 확정 뒤 : 두께가 필요하면 채팅으로, 아니면 바로 시작 */
+    private void afterShapeConfirmed(Player p, State s) {
+        Sel sel = s.sel;
+        if (sel.shape.needsThickness) {
+            sel.phase = BuildPhase.THICKNESS;
+            p.sendMessage(Component.text("[빌더] 벽 두께를 숫자로 채팅에 입력하세요. (F = 지점 다시 지정)", NamedTextColor.AQUA));
+            return;
+        }
+        proceed(p, s);
+    }
+
+    /** 모양·두께가 정해진 뒤 : 교체 모드면 바꿀 블록 목록, 아니면 시작 확인 */
+    private void proceed(Player p, State s) {
+        Sel sel = s.sel;
+        if (sel.replaceMode && sel.placeData != null && sel.replaceTarget == null) {
+            openTargets(p, s);
+            return;
+        }
+        askConfirm(p, s);
+    }
+
+    /** 재료·크기 확인 → 괜찮으면 "건축을 시작할까요?" (좌클릭 = 시작, F = 다시 지정). 안 되면 한 번만 알림 */
+    private void askConfirm(Player p, State s) {
+        Sel sel = s.sel;
+        String problem = buildProblem(p, s);
+        if (problem != null) {
+            plugin.getAbilityManager().flashError(p, problem);
+            if (sel.phase == BuildPhase.THICKNESS) {
+                p.sendMessage(Component.text("[빌더] " + problem + " 숫자를 다시 입력하거나, F키를 눌러 다시 지정해주세요.", NamedTextColor.RED));
+            } else {
+                p.sendMessage(Component.text("[빌더] " + problem + " F키를 눌러 다시 지정해주세요.", NamedTextColor.RED));
+                sel.phase = BuildPhase.CONFIRM;
+                sel.blocked = true;
+            }
+            return;
+        }
+        sel.phase = BuildPhase.CONFIRM;
+        sel.blocked = false;
+    }
+
+    /** 지을 수 없는 이유 (없으면 null) */
+    private String buildProblem(Player p, State s) {
+        Sel sel = s.sel;
+        int[][] box = buildBox(sel);
+        if (box == null) return "지점이 없습니다.";
+        long volume = (long) (box[1][0] - box[0][0] + 1) * (box[1][1] - box[0][1] + 1) * (box[1][2] - box[0][2] + 1);
+        if (volume > BUILD_MAX_VOLUME) return "영역이 너무 큽니다.";
+        List<int[]> cells = shapeCells(sel);
+        sel.needed = cells.size();
+        if (cells.isEmpty()) return "지을 칸이 없습니다.";
+        int have = count(p, s, sel.material);
+        if (cells.size() > have) return "재료가 부족합니다 (" + cells.size() + " 필요 / " + have + " 보유).";
+        return null;
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onChat(AsyncChatEvent event) {
+        Player p = event.getPlayer();
+        State s = states.get(p.getUniqueId());
+        if (s == null || s.sel == null || !s.sel.build || s.sel.phase != BuildPhase.THICKNESS) return;
+        event.setCancelled(true);
+        String text = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (s.sel == null || s.sel.phase != BuildPhase.THICKNESS) return;
+            int t;
+            try {
+                t = Integer.parseInt(text);
+            } catch (NumberFormatException e) {
+                p.sendMessage(Component.text("[빌더] 숫자만 입력해주세요.", NamedTextColor.RED));
+                return;
+            }
+            if (t < 1 || t > 32) {
+                p.sendMessage(Component.text("[빌더] 두께는 1 ~ 32 로 입력해주세요.", NamedTextColor.RED));
+                return;
+            }
+            s.sel.thickness = t;
+            s.sel.cellsKey = null;
+            proceed(p, s);
+        });
+    }
+
+    private void tryStartBuild(Player p, State s) {
+        Sel sel = s.sel;
+        String problem = buildProblem(p, s);
+        if (problem != null) {
+            plugin.getAbilityManager().flashError(p, problem);
+            return;
+        }
+        List<int[]> cells = shapeCells(sel);
+        cells.sort(Comparator.<int[]>comparingInt(c -> c[1]).thenComparingInt(c -> c[0]).thenComparingInt(c -> c[2]));
+        Material mat = sel.material;
+        int slot = sel.worker;
+        Location spawnAt = sel.decoy != null && sel.decoy.isValid() ? sel.decoy.getLocation() : sel.anchor;
+        exitMenu(p, s);                                          // 나는 원래 자리로
+        // 💡 재료는 미리 빼지 않고 실제로 한 칸 놓을 때마다 1개씩 뺌 (못 놓은 칸 재료가 사라지는 일 없음)
+        Worker w = new Worker();
+        w.kind = Kind.BUILD;
+        w.build = cells;
+        w.material = mat;
+        w.placeData = sel.placeData;
+        w.replaceTarget = sel.replaceMode ? sel.replaceTarget : null;
+        w.reserved = 0;
+        w.body = spawnWorker(p, slot, spawnAt);
+        s.workers[slot] = w;
+        startWorkerTask(p, s, slot, w);
+        p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.6f, 1.5f);
+    }
+
+    /** 모양에 들어가는 칸들 */
+    private List<int[]> shapeCells(Sel sel) {
+        return shapeCells(sel, true);
+    }
+
+    /** filter = false 면 모양 그대로 (지점 고르는 중 미리보기용 : 흙 길·점적석·교체 조건 때문에 칸이 사라지지 않게) */
+    private List<int[]> shapeCells(Sel sel, boolean filter) {
+        List<int[]> out = new ArrayList<>();
+        int[][] box = buildBox(sel);
+        if (box == null) return out;
+        int[] lo = box[0], hi = box[1];
+        int third = sel.fixedAxis;
+        int ax1 = third == 0 ? 1 : 0, ax2 = third == 2 ? 1 : 2;      // 판의 두 축
+        int n1 = hi[ax1] - lo[ax1] + 1, n2 = hi[ax2] - lo[ax2] + 1, n3 = hi[third] - lo[third] + 1;
+        if ((long) n1 * n2 * n3 > BUILD_MAX_VOLUME) return out;
+        boolean thirdUp = sel.extent >= 0;                           // 피라미드 꼭대기 방향
+        World world = sel.anchor.getWorld();
+        int t = sel.shape.needsThickness ? sel.thickness : 0;
+        int sides = SIDES[sel.sidesIndex];
+        int[] pos = new int[3];
+        for (int i = 0; i < n1; i++) {
+            for (int j = 0; j < n2; j++) {
+                for (int k = 0; k < n3; k++) {
+                    int kk = thirdUp ? k : n3 - 1 - k;                // 0 = 첫 판 쪽
+                    if (!inShape(sel.shape, i, j, kk, n1, n2, n3, t, sides)) continue;
+                    pos[ax1] = lo[ax1] + i;
+                    pos[ax2] = lo[ax2] + j;
+                    pos[third] = lo[third] + k;
+                    Block at = world.getBlockAt(pos[0], pos[1], pos[2]);
+                    if (filter && !cellOk(at, sel.material == Material.BONE_MEAL, sel.replaceMode && sel.material != Material.BONE_MEAL,
+                            sel.replaceTarget, sel.onTop, sel.onCeiling, sel.placeData)) continue;
+                    out.add(pos.clone());
+                }
+            }
+        }
+        return out;
+    }
+
+    /** (i, j) = 판 안 위치, k = 판에서 떨어진 정도 (0 = 첫 판). n = 각 크기, t = 두께 */
+    private static boolean inShape(Shape shape, int i, int j, int k, int n1, int n2, int n3, int t, int sides) {
+        switch (shape) {
+            case BOX_FULL -> {
+                return true;
+            }
+            case BOX_HOLLOW -> {
+                return Math.min(Math.min(Math.min(i, n1 - 1 - i), Math.min(j, n2 - 1 - j)), Math.min(k, n3 - 1 - k)) < t;
+            }
+            case BOX_FRAME -> {
+                int edges = (i < t || i > n1 - 1 - t ? 1 : 0) + (j < t || j > n2 - 1 - t ? 1 : 0) + (k < t || k > n3 - 1 - t ? 1 : 0);
+                return edges >= 2;
+            }
+            case SPHERE_FULL, SPHERE_HOLLOW -> {
+                double r1 = n1 / 2.0, r2 = n2 / 2.0, r3 = n3 / 2.0;
+                double x = (i + 0.5 - r1), y = (j + 0.5 - r2), z = (k + 0.5 - r3);
+                boolean outer = sq(x / r1) + sq(y / r2) + sq(z / r3) <= 1.0;
+                if (!outer || shape == Shape.SPHERE_FULL) return outer;
+                double q1 = r1 - t, q2 = r2 - t, q3 = r3 - t;
+                if (q1 <= 0 || q2 <= 0 || q3 <= 0) return true;
+                return sq(x / q1) + sq(y / q2) + sq(z / q3) > 1.0;
+            }
+            case PYRAMID_FULL, PYRAMID_HOLLOW -> {
+                double f = 1.0 - (k + 0.5) / n3;                     // 첫 판 = 바닥, 멀어질수록 좁아짐
+                double h1 = n1 / 2.0 * f, h2 = n2 / 2.0 * f;
+                double x = Math.abs(i + 0.5 - n1 / 2.0), y = Math.abs(j + 0.5 - n2 / 2.0);
+                boolean outer = x <= h1 + 0.5 && y <= h2 + 0.5;
+                if (!outer || shape == Shape.PYRAMID_FULL) return outer;
+                if (k < t) return true;                              // 바닥
+                return !(x <= h1 + 0.5 - t && y <= h2 + 0.5 - t);
+            }
+            case CYLINDER_FULL, CYLINDER_HOLLOW -> {
+                double r1 = n1 / 2.0, r2 = n2 / 2.0;
+                double x = i + 0.5 - r1, y = j + 0.5 - r2;
+                boolean outer = inPolygon(x / r1, y / r2, sides);
+                if (!outer || shape == Shape.CYLINDER_FULL) return outer;
+                double q1 = r1 - t, q2 = r2 - t;
+                if (q1 <= 0 || q2 <= 0) return true;
+                return !inPolygon(x / q1, y / q2, sides);
+            }
+        }
+        return false;
+    }
+
+    /** 단위원 안에 내접한 정 N각형 안인지 */
+    private static boolean inPolygon(double x, double y, int n) {
+        double r = Math.sqrt(x * x + y * y);
+        if (r < 1e-9) return true;
+        double seg = Math.PI * 2 / n;
+        double a = Math.atan2(y, x);
+        if (a < 0) a += Math.PI * 2;
+        double local = (a % seg) - seg / 2;
+        double edge = Math.cos(seg / 2) / Math.cos(local);
+        return r <= edge + 1e-9;
+    }
+
+    private static double sq(double v) {
+        return v * v;
+    }
+
+    private void tickBuild(Player owner, State s, int slot, Worker w) {
+        Mannequin m = w.body;
+        World world = m.getWorld();
+        if (w.index >= w.build.size()) {
+            owner.sendMessage(Component.text((slot + 1) + "번 마네킹이 건축을 완료했어요.", NamedTextColor.GREEN));
+            finishWorker(owner, s, slot, true);
+            return;
+        }
+        int[] c = w.build.get(w.index);
+        Block blk = world.getBlockAt(c[0], c[1], c[2]);
+        Vector center = new Vector(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5);
+        Vector eye = m.getLocation().toVector().add(new Vector(0, 1.5, 0));
+        if (eye.distance(center) > WORK_REACH) {
+            moveSmart(m, w, new Vector(c[0] + 0.5, c[1] + 1, c[2] + 0.5));
+            return;
+        }
+        w.stuck = 0;
+        face(m, center);
+        holdItem(m, new ItemStack(w.material));
+        if (++w.progress < BUILD_INTERVAL) return;
+        w.progress = 0;
+        w.index++;
+        boolean boneMeal = w.material == Material.BONE_MEAL;
+        if (!cellOk(blk, boneMeal, w.replaceTarget != null, w.replaceTarget, false, false, w.placeData)) return;   // 그새 바뀐 칸은 건너뜀
+        if (count(owner, s, w.material) <= 0) {                  // 재료가 떨어짐 → 멈춤
+            owner.sendMessage(Component.text("[빌더] 재료가 떨어져서 마네킹 " + (slot + 1) + " 이(가) 건축을 멈춥니다.", NamedTextColor.RED));
+            finishWorker(owner, s, slot, true);
+            return;
+        }
+        if (boneMeal) {                                          // 뼛가루 : 농작물에만
+            if (blk.applyBoneMeal(org.bukkit.block.BlockFace.UP)) {
+                take(owner, s, w.material, 1);
+                m.swingMainHand();
+            }
+            return;
+        }
+        if (w.placeData == null) return;
+        Material old = blk.getType();
+        BlockState replaced = blk.getState();
+        blk.setBlockData(w.placeData.clone(), true);
+        BlockPlaceEvent ev = new BlockPlaceEvent(blk, replaced, blk.getRelative(0, -1, 0), new ItemStack(w.material), owner, true, EquipmentSlot.HAND);
+        workerAction = true;
+        try {
+            Bukkit.getPluginManager().callEvent(ev);
+        } finally {
+            workerAction = false;
+        }
+        if (ev.isCancelled()) {                                  // 땅 보호 등으로 막힘 → 되돌리고 재료도 안 씀
+            replaced.update(true, false);
+            return;
+        }
+        take(owner, s, w.material, 1);
+        if (w.replaceTarget != null && old.isItem() && !old.isAir()) giveOrDrop(owner, new ItemStack(old));   // 교체 : 원래 블록은 돌려줌
+        m.swingMainHand();
+        world.playSound(blk.getLocation(), blk.getBlockData().getSoundGroup().getPlaceSound(), 0.6f, 1f);
+    }
+
+    /** 손에 든 재료 아이템 (블록·씨앗·뼛가루). 물·용암·양동이는 X */
+    private static Material heldBlock(Player p) {
+        Material m = p.getInventory().getItemInMainHand().getType();
+        if (m.isAir() || m == Material.WATER || m == Material.LAVA || m.name().endsWith("_BUCKET")) return null;
+        if (m == Material.BONE_MEAL || ITEM_TO_BLOCK.containsKey(m)) return m;
+        if (!m.isBlock()) return null;
+        return m;
+    }
+
+    /** 씨앗처럼 아이템과 놓이는 블록 이름이 다른 것들 */
+    private static final Map<Material, Material> ITEM_TO_BLOCK = new HashMap<>();
+    static {
+        ITEM_TO_BLOCK.put(Material.WHEAT_SEEDS, Material.WHEAT);
+        ITEM_TO_BLOCK.put(Material.BEETROOT_SEEDS, Material.BEETROOTS);
+        ITEM_TO_BLOCK.put(Material.CARROT, Material.CARROTS);
+        ITEM_TO_BLOCK.put(Material.POTATO, Material.POTATOES);
+        ITEM_TO_BLOCK.put(Material.MELON_SEEDS, Material.MELON_STEM);
+        ITEM_TO_BLOCK.put(Material.PUMPKIN_SEEDS, Material.PUMPKIN_STEM);
+        ITEM_TO_BLOCK.put(Material.TORCHFLOWER_SEEDS, Material.TORCHFLOWER_CROP);
+        ITEM_TO_BLOCK.put(Material.PITCHER_POD, Material.PITCHER_CROP);
+        ITEM_TO_BLOCK.put(Material.SWEET_BERRIES, Material.SWEET_BERRY_BUSH);
+        ITEM_TO_BLOCK.put(Material.GLOW_BERRIES, Material.CAVE_VINES);
+        ITEM_TO_BLOCK.put(Material.COCOA_BEANS, Material.COCOA);
+        ITEM_TO_BLOCK.put(Material.REDSTONE, Material.REDSTONE_WIRE);
+        ITEM_TO_BLOCK.put(Material.STRING, Material.TRIPWIRE);
+    }
+
+    /** 재료 아이템 → 실제로 놓을 블록 (뼛가루면 null) */
+    private static org.bukkit.block.data.BlockData placeDataOf(Material item) {
+        if (item == null || item == Material.BONE_MEAL) return null;
+        Material b = ITEM_TO_BLOCK.getOrDefault(item, item);
+        try {
+            return b.createBlockData();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 이 칸에 놓을 수 있는가 (모드·받침).
+     * 뼛가루 = 다 자라지 않은 농작물 칸 / 교체 = 고른 블록 칸 / 그 외 = 빈칸 + 받침이 필요한 블록은 받침이 있을 때만
+     * + 흙 길(블록 윗면) · 점적석(천장) 모드
+     */
+    private static boolean cellOk(Block at, boolean boneMeal, boolean replaceMode, Material replaceTarget,
+                                  boolean onTop, boolean onCeiling, org.bukkit.block.data.BlockData data) {
+        if (boneMeal) return at.getBlockData() instanceof org.bukkit.block.data.Ageable ag && ag.getAge() < ag.getMaximumAge();
+        if (replaceMode) return replaceTarget == null ? !at.getType().isAir() : at.getType() == replaceTarget;
+        if (!(at.getType().isAir() || at.isLiquid() || at.isReplaceable())) return false;   // 이미 블록이 있는 칸은 빼고
+        if (onTop || onCeiling) {
+            boolean top = onTop && at.getRelative(0, -1, 0).getType().isSolid();
+            boolean ceil = onCeiling && at.getRelative(0, 1, 0).getType().isSolid();
+            if (!top && !ceil) return false;
+        }
+        if (data != null && !data.getMaterial().isSolid() && !data.isSupported(at)) return false;   // 잔디에만·밭에만 같은 조건
+        return true;
+    }
+
+    /**
+     * 재료 수 = 가방 + (선택모드라 잠시 빠져 있는) 원래 핫바 + 재료 창고 1·2.
+     * 버튼 아이템은 이름표(메타)가 있어서 저절로 빠짐.
+     */
+    private int count(Player p, State s, Material m) {
+        int n = countIn(p.getInventory().getStorageContents(), m);
+        if (s.buttonsOn && s.saved != null) n += countIn(s.saved, m);
+        for (int i = 0; i < 2; i++) n += countIn(store(p, s, i).getContents(), m);
+        return n;
+    }
+
+    private static int countIn(ItemStack[] items, Material m) {
+        int n = 0;
+        for (ItemStack it : items) if (it != null && it.getType() == m && !it.hasItemMeta()) n += it.getAmount();
+        return n;
+    }
+
+    private void take(Player p, State s, Material m, int amount) {
+        ItemStack[] contents = p.getInventory().getStorageContents();
+        amount = takeFrom(contents, m, amount);
+        p.getInventory().setStorageContents(contents);
+        if (amount > 0 && s.buttonsOn && s.saved != null) {          // 잠시 빠져 있는 원래 핫바에서도 (저장본도 같이 고침)
+            amount = takeFrom(s.saved, m, amount);
+            hotbar.updateSaved(p, s.saved);
+        }
+        for (int i = 0; i < 2 && amount > 0; i++) {
+            Inventory st = store(p, s, i);
+            ItemStack[] sc = st.getContents();
+            amount = takeFrom(sc, m, amount);
+            st.setContents(sc);
+            saveStore(p, s, i);
+        }
+    }
+
+    private static int takeFrom(ItemStack[] contents, Material m, int amount) {
+        for (int i = 0; i < contents.length && amount > 0; i++) {
+            ItemStack it = contents[i];
+            if (it == null || it.getType() != m || it.hasItemMeta()) continue;
+            int use = Math.min(amount, it.getAmount());
+            it.setAmount(it.getAmount() - use);
+            amount -= use;
+            contents[i] = it.getAmount() <= 0 ? null : it;
+        }
+        return amount;
+    }
+
+    // =========================================================================
+    // 일하는 마네킹 공통
+    // =========================================================================
+
+    private Mannequin spawnWorker(Player owner, int slot, Location at) {
+        World w = at.getWorld();
+        Mannequin m = w.spawn(at, Mannequin.class, e -> {
+            e.setProfile(io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile(owner.getPlayerProfile()));
+            e.setDescription(Component.text("마네킹 " + (slot + 1), NamedTextColor.GRAY));
+            e.setPersistent(false);
+            e.setImmovable(true);
+            e.setGravity(false);
+            e.getPersistentDataContainer().set(workerKey, PersistentDataType.STRING, owner.getUniqueId() + ":" + slot);
+            EntityEquipment eq = e.getEquipment();
+            if (eq != null) {
+                eq.setHelmet(new ItemStack(Material.CHAINMAIL_HELMET));
+                eq.setChestplate(new ItemStack(Material.CHAINMAIL_CHESTPLATE));
+                eq.setLeggings(new ItemStack(Material.CHAINMAIL_LEGGINGS));
+                eq.setBoots(new ItemStack(Material.CHAINMAIL_BOOTS));
+                for (EquipmentSlot es : EquipmentSlot.values()) {
+                    try {
+                        eq.setDropChance(es, 0f);
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                }
+            }
+        });
+        w.spawnParticle(Particle.CLOUD, at.clone().add(0, 1, 0), 10, 0.3, 0.5, 0.3, 0.02);
+        w.playSound(at, Sound.ITEM_ARMOR_EQUIP_CHAIN, 1f, 1f);
+        return m;
+    }
+
+    private boolean isWorker(Entity e) {
+        return e instanceof Mannequin m && m.getPersistentDataContainer().has(workerKey, PersistentDataType.STRING);
+    }
+
+    private void startWorkerTask(Player owner, State s, int slot, Worker w) {
+        UUID ownerId = owner.getUniqueId();
+        w.task = new BukkitRunnable() {
+            @Override
+            public void run() {
+                if (s.workers[slot] != w || w.finishing) {
+                    cancel();
+                    return;
+                }
+                if (w.body == null || !w.body.isValid()) {
+                    cancel();
+                    return;
+                }
+                w.ticks++;
+                Player o = Bukkit.getPlayer(ownerId);
+                if (o == null) {                                  // 주인이 나가면 작업 중단
+                    finishWorker(null, s, slot, false);
+                    cancel();
+                    return;
+                }
+                if (w.ticks == 1 || w.ticks % 20 == 0) {
+                    boolean first = w.ticks == 1;
+                    mirrorOwner(o, w.body, w);                    // 본체 스펙 따라감
+                    if (first) {
+                        var mh = w.body.getAttribute(Attribute.MAX_HEALTH);
+                        if (mh != null) w.body.setHealth(mh.getValue());   // 처음엔 꽉 찬 체력
+                    }
+                }
+                switch (w.kind) {
+                    case ATTACK -> tickAttack(o, s, slot, w);
+                    case DESTROY -> tickDestroy(o, s, slot, w);
+                    case BUILD -> tickBuild(o, s, slot, w);
+                }
+            }
+        };
+        w.task.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    /** 일 끝 (done = 다 끝남 → 1초 뒤 사라짐 / 아니면 바로 사라짐). 건축은 못 쓴 재료를 돌려줌 */
+    private void finishWorker(Player owner, State s, int slot, boolean done) {
+        Worker w = s.workers[slot];
+        if (w == null) return;
+        s.workers[slot] = null;
+        w.finishing = true;
+        if (w.task != null) w.task.cancel();
+        if (w.kind == Kind.BUILD && w.reserved > 0 && w.material != null) {
+            ItemStack back = new ItemStack(w.material, w.reserved);
+            if (owner != null && owner.isOnline()) giveOrDrop(owner, back);
+            else if (w.body != null && w.body.isValid()) w.body.getWorld().dropItemNaturally(w.body.getLocation(), back);
+            w.reserved = 0;
+        }
+        Mannequin body = w.body;
+        if (body != null && body.isValid()) {
+            Runnable vanish = () -> {
+                if (!body.isValid()) return;
+                body.getWorld().spawnParticle(Particle.CLOUD, body.getLocation().add(0, 1, 0), 12, 0.3, 0.5, 0.3, 0.02);
+                body.getWorld().playSound(body.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 0.8f, 0.7f);
+                body.remove();
+            };
+            if (done) Bukkit.getScheduler().runTaskLater(plugin, vanish, 20L);
+            else vanish.run();
+        }
+        if (owner != null && s.buttonsOn && s.menu == Menu.MAIN) setMainButtons(owner, s);
+    }
+
+    /** 누군가 마네킹을 죽이면 그 칸 20분 사용 불가 */
+    @EventHandler
+    public void onWorkerDeath(EntityDeathEvent event) {
+        if (!isWorker(event.getEntity())) return;
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+        String tag = event.getEntity().getPersistentDataContainer().get(workerKey, PersistentDataType.STRING);
+        if (tag == null) return;
+        String[] parts = tag.split(":");
+        UUID owner = UUID.fromString(parts[0]);
+        int slot = Integer.parseInt(parts[1]);
+        State s = states.get(owner);
+        if (s == null) return;
+        Worker w = s.workers[slot];
+        if (w == null || w.body != event.getEntity()) return;
+        Player o = Bukkit.getPlayer(owner);
+        w.body = null;
+        finishWorker(o, s, slot, false);
+        s.lockUntil[slot] = System.currentTimeMillis() + WORKER_DEATH_LOCK_MS;
+        if (o != null) {
+            o.sendMessage(Component.text("[빌더] 마네킹 " + (slot + 1) + " 이(가) 쓰러졌습니다. 20분 동안 사용할 수 없습니다.", NamedTextColor.RED));
+            if (s.buttonsOn && s.menu == Menu.MAIN) setMainButtons(o, s);
+        }
+    }
+
+    private static void holdItem(Mannequin m, ItemStack item) {
+        EntityEquipment eq = m.getEquipment();
+        if (eq == null) return;
+        ItemStack cur = eq.getItemInMainHand();
+        if (item == null || item.getType().isAir()) {
+            if (!cur.getType().isAir()) eq.setItemInMainHand(null);
+        } else if (cur.getType() != item.getType()) {
+            eq.setItemInMainHand(new ItemStack(item.getType()));
+        }
+    }
+
+    private static void face(Mannequin m, Vector target) {
+        Vector d = target.clone().subtract(m.getLocation().toVector().add(new Vector(0, 1.5, 0)));
+        if (d.lengthSquared() < 1e-6) return;
+        float yaw = (float) Math.toDegrees(Math.atan2(-d.getX(), d.getZ()));
+        float pitch = (float) Math.toDegrees(-Math.atan2(d.getY(), Math.sqrt(d.getX() * d.getX() + d.getZ() * d.getZ())));
+        m.setRotation(yaw, pitch);
+    }
+
+    /**
+     * 순간이동 없이 걸어가기/날아가기 : 바로 갈 수 있으면 직진, 막히면 위로 넘어가거나 옆으로 비켜 감.
+     * 3초 넘게 전혀 못 움직이면 그때만 블록을 통과해서 감.
+     */
+    private static void moveSmart(Mannequin m, Worker w, Vector dest) {
+        Location cur = m.getLocation();
+        Vector from = cur.toVector();
+        Vector delta = dest.clone().subtract(from);
+        double dist = delta.length();
+        if (dist < 0.05) {
+            w.moveAnchor = null;
+            w.noMoveTicks = 0;
+            return;
+        }
+        World world = cur.getWorld();
+        float faceYaw = (float) Math.toDegrees(Math.atan2(-delta.getX(), delta.getZ()));
+        if (w.kind != Kind.ATTACK) {                            // 공격모드는 순간이동 X
+            if (w.moveAnchor == null || w.moveAnchor.distanceSquared(from) >= 1.0) {
+                w.moveAnchor = from.clone();
+                w.noMoveTicks = 0;
+            } else if (++w.noMoveTicks >= STUCK_TELEPORT_TICKS) {   // 5초 동안 1칸도 못 감 → 그냥 순간이동
+                w.moveAnchor = null;
+                w.noMoveTicks = 0;
+                w.stuck = 0;
+                Location to = dest.toLocation(world);
+                to.setYaw(faceYaw);
+                to.setPitch(0);
+                world.spawnParticle(Particle.PORTAL, cur.clone().add(0, 1, 0), 20, 0.3, 0.6, 0.3, 0.2);
+                m.teleport(to);
+                world.playSound(to, Sound.ENTITY_ENDERMAN_TELEPORT, 0.4f, 1.4f);
+                return;
+            }
+        }
+        org.bukkit.util.BoundingBox box = m.getBoundingBox();
+        double speed = MOVE_SPEED * w.speedMul;
+        Vector step = delta.clone().normalize().multiply(Math.min(speed, dist));
+        Vector[] tries = {
+                step,
+                step.clone().setY(Math.max(step.getY(), 0) + speed),         // 위로 넘어가기
+                new Vector(step.getX(), 0, 0), new Vector(0, 0, step.getZ()),  // 한 축씩
+                new Vector(0, speed, 0)                                       // 그냥 위로
+        };
+        Vector chosen = null;
+        for (Vector t : tries) {
+            if (t.lengthSquared() < 1e-6) continue;
+            if (AbilityUtil.canFit(world, box, t)) {
+                chosen = t;
+                break;
+            }
+        }
+        if (chosen == null) {
+            if (++w.stuck < STUCK_PHASE_TICKS) return;
+            chosen = step;                                      // 오래 막혀 있으면 통과
+        } else {
+            w.stuck = 0;
+        }
+        Location to = from.clone().add(chosen).toLocation(world);
+        float yaw = (float) Math.toDegrees(Math.atan2(-delta.getX(), delta.getZ()));
+        to.setYaw(yaw);
+        to.setPitch(0);
+        m.teleport(to);
+    }
+
+    private static void giveOrDrop(Player p, ItemStack it) {
+        HotbarStash.giveOrDrop(p, it);
+    }
+
+    // =========================================================================
+    // 지점선택 중 제한 : 못 때림 · 설치 X · 부수기 X · 안 맞음 · 몹이 못 노림 / 분신 피해 25% 기록
+    // =========================================================================
+
+    private boolean selecting(Entity e) {
+        if (!(e instanceof Player p)) return false;
+        State s = states.get(p.getUniqueId());
+        return s != null && s.sel != null;
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onDamage(EntityDamageEvent event) {
+        Entity victim = event.getEntity();
+        if (selecting(victim)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (event instanceof EntityDamageByEntityEvent by) {
+            Entity d = by.getDamager();
+            if (d instanceof Projectile proj && proj.getShooter() instanceof Entity shooter) d = shooter;
+            if (selecting(d)) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+        if (!(victim instanceof Mannequin m)) return;
+        if (isWorker(m) && (event.getCause() == EntityDamageEvent.DamageCause.SUFFOCATION
+                || event.getCause() == EntityDamageEvent.DamageCause.FALL)) {
+            event.setCancelled(true);                          // 일하다 블록에 끼거나 떨어져서 죽지 않게
+            return;
+        }
+        for (State s : states.values()) {
+            Sel sel = s.sel;
+            if (sel == null || sel.decoy != m) continue;
+            event.setCancelled(true);
+            if (event.getCause() == EntityDamageEvent.DamageCause.FALL
+                    || event.getCause() == EntityDamageEvent.DamageCause.SUFFOCATION) return;
+            sel.recorded += event.getDamage() * DECOY_SHARE;
+            m.playHurtAnimation(0);
+            return;
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onInteract(PlayerInteractEvent event) {
+        Player p = event.getPlayer();
+        State s = states.get(p.getUniqueId());
+        if (s == null || s.menu == Menu.NONE) return;
+        event.setUseInteractedBlock(Event.Result.DENY);
+        event.setUseItemInHand(Event.Result.DENY);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPlace(BlockPlaceEvent event) {
+        if (!workerAction && inAnyModeStrict(event.getPlayer())) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBreak(BlockBreakEvent event) {
+        if (!workerAction && inAnyModeStrict(event.getPlayer())) event.setCancelled(true);
+    }
+
+    /** 실제 플레이어 행동만 (마네킹이 내 이름으로 보낸 이벤트는 내가 메뉴 밖일 때만 생기므로 영향 없음) */
+    private boolean inAnyModeStrict(Player p) {
+        State s = states.get(p.getUniqueId());
+        return s != null && s.menu != Menu.NONE;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBucketEmpty(org.bukkit.event.player.PlayerBucketEmptyEvent event) {
+        if (inAnyModeStrict(event.getPlayer())) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBucketFill(org.bukkit.event.player.PlayerBucketFillEvent event) {
+        if (inAnyModeStrict(event.getPlayer())) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onToggleFlight(org.bukkit.event.player.PlayerToggleFlightEvent event) {
+        if (!event.isFlying() && selecting(event.getPlayer())) event.setCancelled(true);   // 지점선택 중 비행 끄기 막음
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onTarget(EntityTargetLivingEntityEvent event) {
+        if (selecting(event.getTarget())) event.setCancelled(true);
+    }
+
+    // =========================================================================
+    // 매 틱
+    // =========================================================================
+
+    private void tickAll() {
+        for (Map.Entry<UUID, State> en : states.entrySet()) {
+            State s = en.getValue();
+            Player p = Bukkit.getPlayer(en.getKey());
+            if (p == null) continue;
+            if (s.sel != null) {
+                if (p.isDead()) continue;
+                tickSelection(p, s);
+            } else if (s.buttonsOn && p.getTicksLived() % 20 == 0 && s.menu == Menu.MAIN) {
+                setMainButtons(p, s);                             // 작업 끝·잠금 풀림 반영
+            }
+            if (s.menu == Menu.ATTACK && s.designated != null && p.getTicksLived() % 4 == 0) {
+                LivingEntity t = s.designated;
+                if (!t.isValid() || t.isDead()) s.designated = null;
+                else p.spawnParticle(Particle.DUST, t.getLocation().add(0, t.getHeight() + 0.4, 0), 4, 0.15, 0.1, 0.15, 0,
+                        new Particle.DustOptions(org.bukkit.Color.RED, 1.2f));
+            }
+            if (s.menu != Menu.NONE) plugin.getAbilityManager().showActionBar(p);
+        }
+    }
+
+    // =========================================================================
+    // 액션바
+    // =========================================================================
+
+    private static String kindName(Kind k) {
+        return switch (k) {
+            case ATTACK -> "공격";
+            case DESTROY -> "파괴";
+            case BUILD -> "건축";
+        };
+    }
+
+    private static String mmss(long ms) {
+        long sec = Math.max(0, ms / 1000);
+        return String.format("%d:%02d", sec / 60, sec % 60);
+    }
+
+    @Override
+    public Component actionBar(Player p, AbilityManager manager) {
+        State s = states.get(p.getUniqueId());
+        if (s == null || s.menu == Menu.NONE) return null;
+        int slot = p.getInventory().getHeldItemSlot();
+        long now = System.currentTimeMillis();
+        Component sep = Component.text(" | ", NamedTextColor.DARK_GRAY);
+        switch (s.menu) {
+            case MAIN -> {
+                if (slot < WORKERS) {
+                    if (s.lockUntil[slot] > now) return Component.text("사용 불가 " + mmss(s.lockUntil[slot] - now), NamedTextColor.RED);
+                    Worker w = s.workers[slot];
+                    if (w == null) return Component.text("현재 작업중이지 않음. 좌클릭으로 선택.", NamedTextColor.WHITE);
+                    return Component.text("현재: " + kindName(w.kind) + " 작업중. 작업을 취소할까요?", NamedTextColor.YELLOW);
+                }
+                if (slot == 5) return Component.text("좌클릭을 눌러 인벤토리를 수정합니다", NamedTextColor.GOLD);
+                if (slot == 6 || slot == 7) return Component.text("좌클릭을 눌러 재료 창고 " + (slot - 5) + " 를 엽니다 (블록은 건축 재료로 계산)", NamedTextColor.YELLOW);
+                if (slot == 8) return Component.text("좌클릭을 눌러 현재 선택을 취소합니다", NamedTextColor.GRAY);
+                return Component.text("슬롯번호를 선택해주세요.", NamedTextColor.WHITE);
+            }
+            case SUB -> {
+                return switch (slot) {
+                    case 0 -> Component.text("공격모드. 좌클릭으로 선택", NamedTextColor.RED);
+                    case 1 -> Component.text("파괴모드. 좌클릭으로 선택", NamedTextColor.GOLD);
+                    case 2 -> Component.text("건축모드. 좌클릭으로 선택", NamedTextColor.AQUA);
+                    case 8 -> Component.text("좌클릭을 눌러 현재 선택을 취소합니다", NamedTextColor.GRAY);
+                    default -> Component.text("1 공격", NamedTextColor.RED).append(sep)
+                            .append(Component.text("2 파괴", NamedTextColor.GOLD)).append(sep)
+                            .append(Component.text("3 건축", NamedTextColor.AQUA));
+                };
+            }
+            case ATTACK -> {
+                if (s.designated != null) {
+                    return Component.text("대상: " + displayName(s.designated), NamedTextColor.RED).append(sep)
+                            .append(Component.text("좌클릭 - 출발", NamedTextColor.WHITE, TextDecoration.BOLD)).append(sep)
+                            .append(Component.text("F - 지정 취소", NamedTextColor.GRAY));
+                }
+                return Component.text("좌클릭으로 공격할 대상을 지정", NamedTextColor.RED).append(sep)
+                        .append(Component.text("F - 모드 취소", NamedTextColor.GRAY));
+            }
+            case POINT_DESTROY -> {
+                Sel sel = s.sel;
+                Component time = Component.text("지점선택 " + String.format("%.0f", (SEL_MAX_TICKS - sel.ticks) / 20.0) + "s", NamedTextColor.GOLD);
+                int mode = p.getInventory().getHeldItemSlot();
+                Component modeText = Component.text("[" + DM_NAME[mode] + "] ", NamedTextColor.YELLOW);
+                Component info;
+                if (sel.planError != null) info = Component.text(sel.planError, NamedTextColor.RED);
+                else if (sel.confirm && sel.digMode == DM_LIQUID) info = Component.text("액체 " + sel.liquidCount + "칸을 바로 제거할까요? ("
+                                + (sel.worker + 1) + "번 마네킹 " + mmss(sel.liquidCount * LIQUID_LOCK_MS_PER_BLOCK) + " 사용 불가) ", NamedTextColor.GOLD)
+                        .append(Component.text("Q - 시작", NamedTextColor.WHITE, TextDecoration.BOLD)).append(sep)
+                        .append(Component.text("F - 취소", NamedTextColor.GRAY));
+                else if (sel.confirm && sel.excluded > 0) info = Component.text("도구 내구도가 부족합니다. 이러한 블록(" + sel.excluded
+                                + "개)을 제외하고 작업할까요? ", NamedTextColor.GOLD)
+                        .append(Component.text("Q - 시작", NamedTextColor.WHITE, TextDecoration.BOLD)).append(sep)
+                        .append(Component.text("F - 취소", NamedTextColor.GRAY));
+                else if (sel.confirm) info = Component.text("진짜로 파괴를 시작할까요? ", NamedTextColor.GOLD)
+                        .append(Component.text("Q - 시작", NamedTextColor.WHITE, TextDecoration.BOLD)).append(sep)
+                        .append(Component.text("F - 취소", NamedTextColor.GRAY));
+                else if (sel.a != null && sel.b != null) info = Component.text("휠로 방식 선택", NamedTextColor.WHITE).append(sep)
+                        .append(Component.text("Q - 확정", NamedTextColor.WHITE, TextDecoration.BOLD)).append(sep)
+                        .append(Component.text("F - 지점 삭제", NamedTextColor.GRAY));
+                else info = Component.text("좌클릭 - 1번 지점" + (sel.a != null ? " ✔" : ""), NamedTextColor.WHITE).append(sep)
+                        .append(Component.text("우클릭 - 2번 지점" + (sel.b != null ? " ✔" : ""), NamedTextColor.WHITE)).append(sep)
+                        .append(Component.text("F - 지점 삭제", NamedTextColor.GRAY));
+                return time.append(sep).append(modeText).append(info);
+            }
+            case POINT_BUILD -> {
+                Sel sel = s.sel;
+                Component time = Component.text(sel.shape.label + " " + String.format("%.0f", (SEL_MAX_TICKS - sel.ticks) / 20.0) + "s", NamedTextColor.AQUA);
+                Component info = switch (sel.phase) {
+                    case FIRST -> Component.text("좌클릭 - 첫 지점", NamedTextColor.WHITE).append(sep)
+                            .append(Component.text("F - 취소", NamedTextColor.GRAY));
+                    case SECOND -> Component.text("우클릭 꾹 - 둘째 지점 + 길이 조절", NamedTextColor.WHITE).append(sep)
+                            .append(Component.text("F - 다시 지정", NamedTextColor.GRAY));
+                    case HOLD -> Component.text("마우스를 움직여 길이 조절 → 떼면 확정", NamedTextColor.WHITE);
+                    case SIDES -> Component.text("휠 - 각진 정도 " + SIDES[sel.sidesIndex] + "각형", NamedTextColor.WHITE).append(sep)
+                            .append(Component.text("Q - 확정", NamedTextColor.WHITE, TextDecoration.BOLD));
+                    case THICKNESS -> Component.text("채팅에 벽 두께(숫자)를 입력하세요", NamedTextColor.YELLOW);
+                    case PICK_TARGET -> Component.text("바꿀 블록을 고르세요", NamedTextColor.YELLOW).append(sep)
+                            .append(Component.text("Q - 목록 다시 열기", NamedTextColor.WHITE)).append(sep)
+                            .append(Component.text("F - 다시 지정", NamedTextColor.GRAY));
+                    case CONFIRM -> sel.blocked
+                            ? Component.text("지을 수 없습니다 - F키를 눌러 다시 지정해주세요", NamedTextColor.RED)
+                            : Component.text("건축을 시작할까요? (" + sel.needed + "개 사용) ", NamedTextColor.AQUA)
+                                    .append(Component.text("Q - 시작", NamedTextColor.WHITE, TextDecoration.BOLD)).append(sep)
+                                    .append(sel.dirMode && sel.placeData != null
+                                            ? Component.text("우클릭 - 방향 (" + directionName(sel.placeData) + ")", NamedTextColor.AQUA).append(sep)
+                                            : Component.empty())
+                                    .append(Component.text("F - 다시 지정", NamedTextColor.GRAY));
+                };
+                Component mat = Component.empty();
+                if (sel.material != null && sel.c != null) {
+                    int have = count(p, s, sel.material);
+                    mat = sep.append(Component.text(sel.needed + " / " + have + "개",
+                            sel.needed > have ? NamedTextColor.RED : NamedTextColor.GREEN));
+                }
+                return time.append(sep).append(info).append(mat);
+            }
+            default -> {
+                return null;
+            }
+        }
+    }
+
+    @Override
+    public void clear(UUID uuid) {
+        State s = states.get(uuid);
+        if (s == null) return;
+        Player p = Bukkit.getPlayer(uuid);
+        if (p != null) {
+            if (s.sel != null) endSelection(p, s, true);
+            restoreHotbar(p, s);
+            saveTools(p, s);
+            saveStore(p, s, 0);
+            saveStore(p, s, 1);
+        }
+        for (int i = 0; i < WORKERS; i++) finishWorker(p, s, i, false);
+        states.remove(uuid);
+    }
+
+    /** 나갈 때 : clear 와 같지만 마네킹 칸 잠금 (죽은 마네킹 20분 등) 은 남김 */
+    @Override
+    public void onQuit(UUID uuid) {
+        State old = states.get(uuid);
+        clear(uuid);
+        if (old == null) return;
+        long now = System.currentTimeMillis();
+        boolean any = false;
+        for (long l : old.lockUntil) any |= l > now;
+        if (!any) return;
+        State keep = new State();
+        System.arraycopy(old.lockUntil, 0, keep.lockUntil, 0, WORKERS);
+        states.put(uuid, keep);
+    }
+
+    /** 다시 들어오면 나가 있던 시간만큼 잠금을 미룸 */
+    @Override
+    public void onRejoin(Player player, long offlineMs) {
+        State s = states.get(player.getUniqueId());
+        if (s == null) return;
+        long quit = System.currentTimeMillis() - offlineMs;
+        for (int i = 0; i < WORKERS; i++) if (s.lockUntil[i] > quit) s.lockUntil[i] += offlineMs;
+    }
+}

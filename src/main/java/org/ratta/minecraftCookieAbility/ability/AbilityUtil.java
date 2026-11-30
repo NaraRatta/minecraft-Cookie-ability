@@ -1,0 +1,358 @@
+package org.ratta.minecraftCookieAbility.ability;
+
+import org.bukkit.Material;
+import org.bukkit.Tag;
+import org.bukkit.World;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.BoundingBox;
+import org.bukkit.util.Vector;
+
+/** 여러 능력에서 같이 쓰는 도구 모음 */
+public final class AbilityUtil {
+
+    private AbilityUtil() {}
+
+    // =========================================================================
+    // 손에 든 아이템
+    // =========================================================================
+
+    public static ItemStack mainHand(Player player) {
+        return player.getInventory().getItemInMainHand();
+    }
+
+    /** 모든 종류의 검 */
+    public static boolean isSword(ItemStack item) {
+        return item != null && Tag.ITEMS_SWORDS.isTagged(item.getType());
+    }
+
+    /** 모든 종류의 도끼 */
+    public static boolean isAxe(ItemStack item) {
+        return item != null && Tag.ITEMS_AXES.isTagged(item.getType());
+    }
+
+    /** 모든 종류의 낫(괭이) */
+    public static boolean isHoe(ItemStack item) {
+        return item != null && Tag.ITEMS_HOES.isTagged(item.getType());
+    }
+
+    /** 막대기 */
+    public static boolean isStick(ItemStack item) {
+        return item != null && item.getType() == Material.STICK;
+    }
+
+    /** 근접 무기: 검·도끼·낫 */
+    public static boolean isMeleeWeapon(ItemStack item) {
+        return isSword(item) || isAxe(item) || isHoe(item);
+    }
+
+    // =========================================================================
+    // 키 입력
+    // =========================================================================
+
+    /**
+     * 능력 설명의 "Ctrl" 키.
+     * 💡 이 서버의 키 설정은 Ctrl = 앉기, Shift = 달리기 이므로 "앉아 있는지"로 판정합니다.
+     */
+    public static boolean isCtrl(Player player) {
+        return player.isSneaking();
+    }
+
+    // =========================================================================
+    // 방향
+    // =========================================================================
+
+    /** 바라보는 방향의 수평 성분 (길이 1) */
+    public static Vector horizontalForward(Player player) {
+        double yaw = Math.toRadians(player.getLocation().getYaw());
+        return new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
+    }
+
+    /** 바라보는 방향 기준 오른쪽 (수평, 길이 1) */
+    public static Vector horizontalRight(Player player) {
+        double yaw = Math.toRadians(player.getLocation().getYaw());
+        return new Vector(-Math.cos(yaw), 0, -Math.sin(yaw));
+    }
+
+    // =========================================================================
+    // 넉백 (m 단위 → 속도 변환, 근사치)
+    // =========================================================================
+
+    /**
+     * 살짝 띄워서 밀 때 수평으로 "대략 distance m" 밀려나도록 하는 속도.
+     * 마인크래프트는 매 틱 공기저항·마찰로 속도가 줄어들어서, 경험상 초기 속도 × 약 8 ≈ 이동 거리입니다.
+     * 실제 거리는 지형·블록 마찰에 따라 조금 달라질 수 있습니다.
+     */
+    public static Vector knockback(Vector direction, double distance, double lift) {
+        Vector horizontal = direction.clone().setY(0);
+        if (horizontal.lengthSquared() < 1e-6 || distance <= 0) return new Vector(0, lift, 0);
+        return horizontal.normalize().multiply(distance / 8.0).setY(lift);
+    }
+
+    /** 대략 height m 높이까지 뜨게 하는 위쪽 속도 (점프 0.42 ≈ 1.25m 기준으로 환산) */
+    public static double upwardSpeedForHeight(double height) {
+        if (height <= 0) return 0;
+        return 0.42 * Math.sqrt(height / 1.25);
+    }
+
+    // =========================================================================
+    // 충돌·거리
+    // =========================================================================
+
+    /** 몸 충돌 상자를 offset 만큼 옮겼을 때 단단한 블록에 끼지 않는지 (풀·꽃·물 같은 통과 블록은 통과 가능) */
+    public static boolean canFit(World world, BoundingBox body, Vector offset) {
+        BoundingBox moved = body.clone().shift(offset).expand(-0.01);
+        return !world.hasCollisionsIn(moved);
+    }
+
+    /** 점과 엔티티 몸통 사이의 가장 가까운 거리 (큰 몹도 공평하게 판정) */
+    public static double distanceToBody(Vector point, LivingEntity entity) {
+        BoundingBox box = entity.getBoundingBox();
+        double dx = Math.max(box.getMinX() - point.getX(), Math.max(0, point.getX() - box.getMaxX()));
+        double dy = Math.max(box.getMinY() - point.getY(), Math.max(0, point.getY() - box.getMaxY()));
+        double dz = Math.max(box.getMinZ() - point.getZ(), Math.max(0, point.getZ() - box.getMaxZ()));
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** 선분 a→b 와 엔티티 몸통 사이의 가장 가까운 거리 */
+    public static double distanceToSegment(Vector a, Vector b, LivingEntity entity) {
+        Vector center = entity.getBoundingBox().getCenter();
+        Vector ab = b.clone().subtract(a);
+        double lenSq = ab.lengthSquared();
+        double t = lenSq < 1e-9 ? 0 : Math.max(0, Math.min(1, center.clone().subtract(a).dot(ab) / lenSq));
+        Vector closest = a.clone().add(ab.multiply(t));
+        return distanceToBody(closest, entity);
+    }
+
+    // =========================================================================
+    // 키 조합 (10번부터 공통 규칙)
+    // =========================================================================
+
+    /** 유틸 기술: 앉기 + F */
+    public static boolean isUtilCombo(Player player) {
+        return player.isSneaking();
+    }
+
+    /** 공격 기술: 우클릭 + F (우클릭을 누른 채 F, 또는 우클릭 직후 0.3초 안에 F) */
+    public static boolean isAttackCombo(AbilityManager manager, Player player) {
+        return manager.rightClickedWithin(player, 300);
+    }
+
+    // =========================================================================
+    // 지점 찾기
+    // =========================================================================
+
+    /**
+     * 조준점 방향으로 레이캐스트해서 "바닥"만 찾습니다. 벽·천장에 부딪히면 무시하고 계속 나아가고,
+     * 위에서 아래로 블록 윗면에 닿은 지점 중 내가 설 수 있는 첫 지점을 돌려줍니다. 없으면 null.
+     */
+    public static org.bukkit.Location findFloor(Player player, double range) {
+        org.bukkit.Location eye = player.getEyeLocation();
+        Vector dir = eye.getDirection();
+        World world = eye.getWorld();
+        BoundingBox body = player.getBoundingBox();
+        Vector feet = player.getLocation().toVector();
+
+        Vector prev = eye.toVector();
+        for (double d = 0.05; d <= range; d += 0.05) {
+            Vector p = eye.toVector().add(dir.clone().multiply(d));
+            org.bukkit.block.Block block = world.getBlockAt(p.getBlockX(), p.getBlockY(), p.getBlockZ());
+            if (!block.isPassable()) {
+                double top = block.getBoundingBox().getMaxY();
+                boolean enteredFromTop = dir.getY() < 0 && prev.getY() >= top - 1e-3 && p.getY() <= top;
+                if (enteredFromTop) {
+                    Vector target = new Vector(p.getX(), top, p.getZ());
+                    if (canFit(world, body, target.clone().subtract(feet))) {
+                        org.bukkit.Location loc = target.toLocation(world);
+                        loc.setYaw(eye.getYaw());
+                        loc.setPitch(eye.getPitch());
+                        return loc;
+                    }
+                }
+            }
+            prev = p;
+        }
+        return null;
+    }
+
+    /** 아래로 내려가며 처음 만나는 바닥 윗면 (최대 maxDepth m). 없으면 null */
+    public static org.bukkit.Location groundBelow(org.bukkit.Location from, double maxDepth) {
+        var hit = from.getWorld().rayTraceBlocks(from.clone().add(0, 0.1, 0), new Vector(0, -1, 0), maxDepth,
+                org.bukkit.FluidCollisionMode.NEVER, true);
+        if (hit == null) return null;
+        org.bukkit.Location loc = from.clone();
+        loc.setY(hit.getHitPosition().getY());
+        return loc;
+    }
+
+    // =========================================================================
+    // 이펙트
+    // =========================================================================
+
+    /** 바닥에 원 모양 파티클 */
+    public static void ring(org.bukkit.Location center, double radius, org.bukkit.Particle.DustOptions dust, int points) {
+        World world = center.getWorld();
+        for (int i = 0; i < points; i++) {
+            double a = Math.PI * 2 * i / points;
+            world.spawnParticle(org.bukkit.Particle.DUST, center.getX() + Math.cos(a) * radius, center.getY() + 0.1,
+                    center.getZ() + Math.sin(a) * radius, 1, 0, 0, 0, 0, dust);
+        }
+    }
+
+    /** 블록 하나를 네모난 테두리 파티클로 감싸기 */
+    public static void outlineBlock(org.bukkit.block.Block block, org.bukkit.Particle.DustOptions dust) {
+        World world = block.getWorld();
+        double x = block.getX(), y = block.getY(), z = block.getZ();
+        for (double t = 0; t <= 1.0001; t += 0.25) {
+            double[][] edges = {
+                    {x + t, y, z}, {x + t, y + 1, z}, {x + t, y, z + 1}, {x + t, y + 1, z + 1},
+                    {x, y + t, z}, {x + 1, y + t, z}, {x, y + t, z + 1}, {x + 1, y + t, z + 1},
+                    {x, y, z + t}, {x + 1, y, z + t}, {x, y + 1, z + t}, {x + 1, y + 1, z + t}};
+            for (double[] e : edges) world.spawnParticle(org.bukkit.Particle.DUST, e[0], e[1], e[2], 1, 0, 0, 0, 0, dust);
+        }
+    }
+
+    // =========================================================================
+    // 분신 (마네킹)
+    // =========================================================================
+
+    /** 내 모습·장비를 그대로 한 분신(마네킹)을 내 자리에 만듦. 서버가 꺼지면 남지 않음 */
+    public static org.bukkit.entity.Mannequin spawnClone(Player player) {
+        org.bukkit.Location loc = player.getLocation();
+        return player.getWorld().spawn(loc, org.bukkit.entity.Mannequin.class, m -> {
+            m.setProfile(io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile(player.getPlayerProfile()));
+            m.setDescription(null);      // 이름 아래 "NPC" 표시 없앰
+            m.setImmovable(true);
+            m.setInvulnerable(true);
+            m.setPersistent(false);
+            m.setRotation(loc.getYaw(), loc.getPitch());
+            var from = player.getEquipment();
+            var to = m.getEquipment();
+            if (to != null) {
+                to.setHelmet(cloneOrNull(from.getHelmet()));
+                to.setChestplate(cloneOrNull(from.getChestplate()));
+                to.setLeggings(cloneOrNull(from.getLeggings()));
+                to.setBoots(cloneOrNull(from.getBoots()));
+                to.setItemInMainHand(cloneOrNull(from.getItemInMainHand()));
+                to.setItemInOffHand(cloneOrNull(from.getItemInOffHand()));
+            }
+        });
+    }
+
+    private static ItemStack cloneOrNull(ItemStack item) {
+        return item == null ? null : item.clone();
+    }
+
+    // =========================================================================
+    // 능력 피해
+    // =========================================================================
+
+    private static boolean dealingAbilityDamage = false;
+
+    /** 능력 피해를 줄 때 사용 — 이 피해가 "좌클릭 공격"으로 잘못 처리되지 않도록 표시해 둡니다. */
+    public static void abilityDamage(LivingEntity target, double amount, Player source) {
+        dealingAbilityDamage = true;
+        try {
+            if (source == null) {
+                target.damage(amount);
+            } else {
+                // 피해 원인을 '플레이어 공격' (때린 사람 = 직접 원인 = 시전자) 으로 확실히 → 무기 효과 · 피해 표시 등이 시전자의 공격으로 봄 (2026-11-25)
+                target.damage(amount, org.bukkit.damage.DamageSource.builder(org.bukkit.damage.DamageType.PLAYER_ATTACK)
+                        .withCausingEntity(source).withDirectEntity(source).build());
+            }
+        } finally {
+            dealingAbilityDamage = false;
+        }
+    }
+
+    public static boolean isDealingAbilityDamage() {
+        return dealingAbilityDamage;
+    }
+
+    // ===== 무장 중 무기 (2026-11-25) =====
+    // 무장형 능력 (CombatStance) 은 핫바를 능력 아이템으로 바꿔서 주 손에 진짜 무기가 없음.
+    // → 무장 직전 무기를 여기 적어 두고, 무기 효과 (auric/AuricGear) 가 주 손 대신 이걸 봄
+    private static final java.util.Map<java.util.UUID, ItemStack> stanceWeapons = new java.util.HashMap<>();
+
+    public static void setStanceWeapon(java.util.UUID id, ItemStack weapon) {
+        if (weapon == null || weapon.getType().isAir()) stanceWeapons.remove(id);
+        else stanceWeapons.put(id, weapon);
+    }
+
+    /** 무장 중이면 무장 직전 무기 (없으면 null) */
+    public static ItemStack stanceWeapon(Player p) {
+        return stanceWeapons.get(p.getUniqueId());
+    }
+
+    // ===== 침묵 (능력 사용 불가) — 80번 납치 (2026-11-25) =====
+    private static final java.util.Map<java.util.UUID, Long> silenced = new java.util.HashMap<>();
+
+    /** untilMs (System.currentTimeMillis 기준) 까지 F · 좌클릭 · 우클릭 능력 입력을 막음 (AbilityListener 가 확인) */
+    public static void silence(java.util.UUID id, long untilMs) {
+        silenced.merge(id, untilMs, Math::max);
+    }
+
+    public static void unsilence(java.util.UUID id) {
+        silenced.remove(id);
+    }
+
+    public static boolean isSilenced(Player p) {
+        Long until = silenced.get(p.getUniqueId());
+        if (until == null) return false;
+        if (System.currentTimeMillis() >= until) {
+            silenced.remove(p.getUniqueId());
+            return false;
+        }
+        return true;
+    }
+
+    // =========================================================================
+    // 설치(조준) 모드 공용 (47·65·66번)
+    // =========================================================================
+
+    /**
+     * 바라보는 수평 방향으로 dist m 떨어진 칸의 바닥 (내 발 높이에 가장 가까운 것).
+     * up · down = 내 발에서 위·아래로 찾는 칸 수, headroom = 바닥 위로 비어 있어야 하는 칸 수 (1 = 블록 1칸, 2 = 사람이 설 수 있음). 없으면 null
+     */
+    public static org.bukkit.Location floorAhead(Player p, double dist, int up, int down, int headroom) {
+        World w = p.getWorld();
+        Vector fwd = horizontalForward(p);
+        org.bukkit.Location feet = p.getLocation();
+        double x = feet.getX() + fwd.getX() * dist, z = feet.getZ() + fwd.getZ() * dist;
+        int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+        int top = Math.min(w.getMaxHeight() - 1 - headroom, (int) Math.floor(feet.getY()) + up);
+        int bottom = Math.max(w.getMinHeight(), (int) Math.floor(feet.getY()) - down);
+        Double best = null;
+        double bestGap = Double.MAX_VALUE;
+        for (int y = top; y >= bottom; y--) {
+            org.bukkit.block.Block b = w.getBlockAt(bx, y, bz);
+            if (b.isPassable()) continue;
+            boolean free = true;
+            for (int h = 1; h <= headroom; h++) {
+                if (!w.getBlockAt(bx, y + h, bz).isPassable()) {
+                    free = false;
+                    break;
+                }
+            }
+            if (!free) continue;
+            double surface = b.getBoundingBox().getVolume() > 0 ? b.getBoundingBox().getMaxY() : y + 1;
+            double gap = Math.abs(surface - feet.getY());
+            if (gap < bestGap) {
+                bestGap = gap;
+                best = surface;
+            }
+        }
+        return best == null ? null : new org.bukkit.Location(w, x, best, z);
+    }
+
+    /** 나에게만 보이는 바닥 원 (조준 표시). perMeter = 둘레 1m 당 점 수 */
+    public static void selfRing(Player p, org.bukkit.Location c, double r, org.bukkit.Color color, float size, double perMeter) {
+        org.bukkit.Particle.DustOptions dust = new org.bukkit.Particle.DustOptions(color, size);
+        int n = Math.max(10, (int) (r * perMeter));
+        for (int i = 0; i < n; i++) {
+            double a = Math.PI * 2 * i / n;
+            p.spawnParticle(org.bukkit.Particle.DUST, c.getX() + Math.cos(a) * r, c.getY() + 0.12, c.getZ() + Math.sin(a) * r, 1, 0, 0, 0, 0, dust);
+        }
+    }
+}

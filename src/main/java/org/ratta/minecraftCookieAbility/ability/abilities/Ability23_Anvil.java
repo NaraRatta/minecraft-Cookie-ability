@@ -1,0 +1,214 @@
+package org.ratta.minecraftCookieAbility.ability.abilities;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
+import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.StatBridge;
+
+import java.util.UUID;
+
+/**
+ * 23번 - 고유능력 : 대장장이의 모루   [공격: 우클릭 + F]
+ *   바라보는 방향으로 모루를 던짐 → 목표 지점 위로 날아가서 그대로 떨어짐.
+ *   - 거리 = 기본 8m + 순수 공격력 1당 1m (아티팩트로 오른 공격력은 포함, 무기 공격력은 제외), 최대 40m
+ *     (2026-11-28 : 기본 거리가 없어서 맨손 공격력 1 = 1m → 자기 앞에만 떨어지던 버그. 8m · 40m 는 임의로 정한 값)
+ *   - 피해 = 공격력(무기 포함) 80% + 떨어진 높이 1m당 2, 착지 지점 반경 1.5m
+ *   - 쿨타임 cool_ab 9초
+ *
+ * 보조능력 : 대장장이의 TNT 대포!   [유틸: 앉기 + F]
+ *   나와 주변 1.5m 안의 엔티티를 바라보는 방향으로 한꺼번에 날려 보냄 (넉백).
+ *   - 거리 = 10m + 마법 1당 1m
+ *   - 땅에 서 있을 때만 사용 가능. 처음 발사할 때만 TNT 폭발 이펙트
+ *   - 쿨타임 cool_ac 180초
+ */
+public class Ability23_Anvil implements Ability {
+
+    // ===== 수치 설정 =====
+    private static final double BASE_DISTANCE = 8.0;        // 기본 거리 (임의로 정한 값)
+    private static final double MAX_DISTANCE = 40.0;        // 최대 거리 (임의로 정한 값)
+    private static final double ATTACK_RATIO = 0.8;         // 공격력 80%
+    private static final double DAMAGE_PER_METER = 2.0;     // 떨어진 높이 1m당 +2
+    private static final double RADIUS = 1.5;               // 착지 범위
+    private static final double ARC_EXTRA = 2.0;            // 목표 지점보다 이만큼 + 거리×0.25 높이까지 올라감
+    private static final double FALL_GRAVITY = 0.08;        // 떨어지는 가속 (블록/틱²)
+    private static final double COOLDOWN = 9.0;             // 모루 쿨타임 (cool_ab)
+    private static final double CANNON_BASE = 10.0;         // TNT 대포 거리
+    private static final double CANNON_PER_AP = 1.0;        // 마법 1당 +1m
+    private static final double CANNON_RADIUS = 1.5;        // 함께 날아가는 엔티티 범위
+    private static final double CANNON_COOLDOWN = 180.0;    // TNT 대포 쿨타임 (cool_ac)
+
+    private final MinecraftCookieAbility plugin;
+
+    public Ability23_Anvil(MinecraftCookieAbility plugin) {
+        this.plugin = plugin;
+    }
+
+    @Override
+    public int id() {
+        return 23;
+    }
+
+    @Override
+    public String name() {
+        return "대장장이의 모루";
+    }
+
+    @Override
+    public boolean onSwapHand(Player player, AbilityManager manager) {
+        if (AbilityUtil.isUtilCombo(player)) {
+            cannon(player, manager);
+            return true;
+        }
+        if (!AbilityUtil.isAttackCombo(manager, player)) return false;
+        if (!manager.isReady(player, Cool.AB)) return true;
+        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        throwAnvil(player);
+        return true;
+    }
+
+    // =========================================================================
+    // 고유: 모루
+    // =========================================================================
+
+    private void throwAnvil(Player owner) {
+        double distance = Math.min(MAX_DISTANCE, BASE_DISTANCE + StatBridge.getPureAttack(owner));
+        World world = owner.getWorld();
+        Location start = owner.getEyeLocation();
+        Vector forward = AbilityUtil.horizontalForward(owner);
+
+        // 목표 지점의 바닥 (위에서 아래로 찾음)
+        Location above = owner.getLocation().add(forward.clone().multiply(distance));
+        above.setY(Math.max(start.getY(), above.getY()) + 30);
+        Location ground = AbilityUtil.groundBelow(above, 120);
+        double groundY = ground != null ? ground.getY() : owner.getLocation().getY();
+        double apexY = Math.max(start.getY(), groundY) + ARC_EXTRA + distance * 0.25;
+        Vector apex = new Vector(above.getX(), apexY, above.getZ());
+        int arcTicks = (int) Math.max(6, Math.min(30, 6 + distance * 0.6));
+
+        BlockDisplay anvil = world.spawn(start, BlockDisplay.class, d -> {
+            d.setBlock(Material.ANVIL.createBlockData());
+            d.setPersistent(false);
+            d.setTeleportDuration(1);
+            d.setTransformation(new Transformation(new Vector3f(-0.5f, 0f, -0.5f), new Quaternionf(),
+                    new Vector3f(1f, 1f, 1f), new Quaternionf()));
+        });
+        world.playSound(start, Sound.ENTITY_WITCH_THROW, 1.0f, 0.6f);
+
+        Vector from = start.toVector();
+        new BukkitRunnable() {
+            private int t = 0;
+            private double y = apexY;
+            private double fallSpeed = 0;
+
+            @Override
+            public void run() {
+                if (!anvil.isValid()) {
+                    cancel();
+                    return;
+                }
+                t++;
+                if (t <= arcTicks) {
+                    // 포물선으로 목표 지점 위까지
+                    double k = t / (double) arcTicks;
+                    double x = from.getX() + (apex.getX() - from.getX()) * k;
+                    double z = from.getZ() + (apex.getZ() - from.getZ()) * k;
+                    double yy = from.getY() + (apexY - from.getY()) * (1 - (1 - k) * (1 - k));
+                    anvil.teleport(new Location(world, x, yy, z));
+                    return;
+                }
+                // 수직 낙하
+                fallSpeed += FALL_GRAVITY;
+                y -= fallSpeed;
+                if (y <= groundY) {
+                    land(owner, new Location(world, apex.getX(), groundY, apex.getZ()), apexY - groundY);
+                    anvil.remove();
+                    cancel();
+                    return;
+                }
+                anvil.teleport(new Location(world, apex.getX(), y, apex.getZ()));
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    private void land(Player owner, Location at, double fallHeight) {
+        World world = at.getWorld();
+        double damage = StatBridge.getAttackDamage(owner) * ATTACK_RATIO + Math.max(0, fallHeight) * DAMAGE_PER_METER;
+        if (owner.isOnline()) {
+            for (LivingEntity e : world.getNearbyLivingEntities(at.clone().add(0, 1, 0), RADIUS + 1, 1.5, RADIUS + 1)) {
+                if (e == owner || e instanceof Mannequin || e.isDead()) continue;
+                if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.5, 0)), e) > RADIUS) continue;
+                AbilityUtil.abilityDamage(e, damage, owner);
+            }
+        }
+        world.playSound(at, Sound.BLOCK_ANVIL_LAND, 1.2f, 0.8f);
+        world.spawnParticle(Particle.BLOCK, at.clone().add(0, 0.2, 0), 40, 0.8, 0.1, 0.8,
+                Material.ANVIL.createBlockData());
+        world.spawnParticle(Particle.CRIT, at.clone().add(0, 0.5, 0), 20, 0.8, 0.3, 0.8, 0.2);
+    }
+
+    // =========================================================================
+    // 보조: TNT 대포
+    // =========================================================================
+
+    private void cannon(Player player, AbilityManager manager) {
+        if (!manager.isReady(player, Cool.AC)) return;
+        if (!player.isOnGround()) {
+            manager.flashError(player, "땅에 서 있을 때만 사용할 수 있습니다");
+            return;
+        }
+        manager.setCooldown(player, Cool.AC, CANNON_COOLDOWN);
+
+        double distance = CANNON_BASE + StatBridge.getMagic(player) * CANNON_PER_AP;
+        Vector look = player.getEyeLocation().getDirection();
+        double lift = Math.max(0.35, Math.min(2.0, look.getY() * distance / 8.0 + 0.35));
+        Vector velocity = AbilityUtil.knockback(look, distance, lift);
+
+        Location at = player.getLocation();
+        World world = player.getWorld();
+        // TNT 이펙트는 발사할 때 한 번만
+        world.spawnParticle(Particle.EXPLOSION_EMITTER, at, 1);
+        world.playSound(at, Sound.ENTITY_TNT_PRIMED, 1.0f, 1.2f);
+        world.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f);
+
+        for (LivingEntity e : world.getNearbyLivingEntities(at, CANNON_RADIUS + 1)) {
+            if (e == player || e instanceof Mannequin) continue;
+            if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 1, 0)), e) > CANNON_RADIUS) continue;
+            e.setVelocity(velocity);
+        }
+        player.setVelocity(velocity);
+        UUID uuid = player.getUniqueId();
+        // 착지할 때 낙하 피해 줄이기 (대포로 날아간 거리만큼 죽지 않게)
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            Player p = plugin.getServer().getPlayer(uuid);
+            if (p != null) p.setFallDistance(0);
+        }, 10L);
+    }
+
+    @Override
+    public Component actionBar(Player player, AbilityManager manager) {
+        double ab = manager.get(player, Cool.AB), ac = manager.get(player, Cool.AC);
+        if (ab <= 0 && ac <= 0) return null;
+        StringBuilder text = new StringBuilder();
+        if (ab > 0) text.append("모루 ").append(Cool.format(ab)).append("s");
+        if (ac > 0) text.append(ab > 0 ? "  |  " : "").append("TNT 대포 ").append(Cool.format(ac)).append("s");
+        return Component.text(text.toString(), NamedTextColor.GRAY);
+    }
+}

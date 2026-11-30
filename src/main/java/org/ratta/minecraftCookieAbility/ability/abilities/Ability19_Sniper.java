@@ -1,0 +1,206 @@
+package org.ratta.minecraftCookieAbility.ability.abilities;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Color;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.entity.AbstractArrow;
+import org.bukkit.entity.Arrow;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
+import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
+import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.StatBridge;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 19번 - 고유능력 : 저격   [활을 들고 좌클릭]
+ *   즉시 맞는(히트스캔) 화살 한 발. 조준선 위 첫 엔티티에게 공격력 70% 피해.
+ *   - 쿨타임 cool_ab 5초
+ *
+ * 보조능력 : 뒤뜰대기   [유틸: 앉기 + F]
+ *   바라보는 방향의 반대쪽으로 물러나면서 지나간 길에 화살비를 내림 (길 양옆 2m).
+ *   - 화살비 피해: 공격력 50% + 구속 II, 엔티티마다 딱 한 번만 맞음
+ *   - 화살은 주울 수 없고 4초 뒤 사라짐
+ *   - 쿨타임 cool_ac 12초
+ */
+public class Ability19_Sniper implements Ability, Listener {
+
+    // ===== 수치 설정 =====
+    private static final double SHOT_RANGE = 60.0;          // 저격 사거리
+    private static final double SHOT_RATIO = 0.7;           // 공격력 70%
+    private static final double COOLDOWN = 5.0;             // 저격 쿨타임 (cool_ab)
+    private static final double RETREAT_DISTANCE = 8.0;     // 뒤로 물러나는 거리 (대략)
+    private static final double RETREAT_LIFT = 0.35;        // 물러날 때 살짝 뜨는 정도
+    private static final int RAIN_TICKS = 14;               // 화살비를 내리는 시간 (물러나는 동안)
+    private static final int ARROWS_PER_TICK = 3;           // 틱당 화살 수
+    private static final double RAIN_HALF_WIDTH = 2.0;      // 길 양옆 2m
+    private static final double RAIN_HEIGHT = 7.0;          // 화살이 떨어지기 시작하는 높이
+    private static final double RAIN_RATIO = 0.5;           // 공격력 50%
+    private static final int SLOW_TICKS = 3 * 20;           // 구속 II 3초
+    private static final int ARROW_LIFETIME = 4 * 20;       // 화살 4초 뒤 제거
+    private static final double RETREAT_COOLDOWN = 12.0;    // 뒤뜰대기 쿨타임 (cool_ac)
+
+    private final MinecraftCookieAbility plugin;
+    private final NamespacedKey rainKey;   // 값 = 화살비 번호
+    private int nextVolley = 0;
+    /** 화살비 번호 → 이미 맞은 엔티티 */
+    private final Map<Integer, Set<UUID>> volleyHits = new HashMap<>();
+
+    public Ability19_Sniper(MinecraftCookieAbility plugin) {
+        this.plugin = plugin;
+        this.rainKey = new NamespacedKey(plugin, "ability19_rain");
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
+
+    @Override
+    public int id() {
+        return 19;
+    }
+
+    @Override
+    public String name() {
+        return "저격";
+    }
+
+    // =========================================================================
+    // 고유: 저격
+    // =========================================================================
+
+    @Override
+    public boolean onLeftClick(Player player, AbilityManager manager) {
+        Material hand = AbilityUtil.mainHand(player).getType();
+        if (hand != Material.BOW && hand != Material.CROSSBOW) return false;
+        if (!manager.isReady(player, Cool.AB)) return true;
+        manager.setCooldown(player, Cool.AB, COOLDOWN);
+
+        Location eye = player.getEyeLocation();
+        Vector dir = eye.getDirection();
+        World world = player.getWorld();
+        RayTraceResult hit = world.rayTrace(eye, dir, SHOT_RANGE, FluidCollisionMode.NEVER, true, 0.2,
+                e -> e != player && e instanceof LivingEntity && !(e instanceof org.bukkit.entity.Mannequin)
+                        && !e.isDead());
+        Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(SHOT_RANGE));
+
+        // 탄도 이펙트
+        double length = end.distance(eye.toVector());
+        Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(0xFFF2B0), 0.7f);
+        for (double d = 1.0; d < length; d += 0.4) {
+            Vector p = eye.toVector().add(dir.clone().multiply(d));
+            world.spawnParticle(Particle.DUST, p.getX(), p.getY(), p.getZ(), 1, 0, 0, 0, 0, dust);
+        }
+        world.spawnParticle(Particle.CRIT, end.toLocation(world), 12, 0.15, 0.15, 0.15, 0.2);
+        world.playSound(eye, Sound.ENTITY_ARROW_SHOOT, 1.0f, 0.6f);
+        world.playSound(eye, Sound.ITEM_CROSSBOW_SHOOT, 1.0f, 1.4f);
+
+        if (hit != null && hit.getHitEntity() instanceof LivingEntity target) {
+            AbilityUtil.abilityDamage(target, StatBridge.getAttackDamage(player) * SHOT_RATIO, player);
+            player.playSound(player.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.8f, 1.0f);
+        }
+        return true;
+    }
+
+    // =========================================================================
+    // 보조: 뒤뜰대기
+    // =========================================================================
+
+    @Override
+    public boolean onSwapHand(Player player, AbilityManager manager) {
+        if (!AbilityUtil.isUtilCombo(player)) return false;
+        if (!manager.isReady(player, Cool.AC)) return true;
+        manager.setCooldown(player, Cool.AC, RETREAT_COOLDOWN);
+
+        Vector back = AbilityUtil.horizontalForward(player).multiply(-1);
+        player.setVelocity(AbilityUtil.knockback(back, RETREAT_DISTANCE, RETREAT_LIFT));
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ARROW_SHOOT, 1.0f, 0.5f);
+
+        int volley = nextVolley++;
+        volleyHits.put(volley, new HashSet<>());
+        Vector side = AbilityUtil.horizontalRight(player);
+        UUID uuid = player.getUniqueId();
+
+        new BukkitRunnable() {
+            private int t = 0;
+
+            @Override
+            public void run() {
+                Player p = plugin.getServer().getPlayer(uuid);
+                if (p == null || t++ >= RAIN_TICKS) {
+                    cancel();
+                    plugin.getServer().getScheduler().runTaskLater(plugin, () -> volleyHits.remove(volley), ARROW_LIFETIME + 20L);
+                    return;
+                }
+                Location at = p.getLocation();
+                for (int i = 0; i < ARROWS_PER_TICK; i++) {
+                    double offset = (Math.random() * 2 - 1) * RAIN_HALF_WIDTH;
+                    Location from = at.clone().add(side.clone().multiply(offset)).add(
+                            (Math.random() - 0.5) * 0.8, RAIN_HEIGHT, (Math.random() - 0.5) * 0.8);
+                    Arrow arrow = p.getWorld().spawnArrow(from, new Vector(0, -1, 0), 1.6f, 4f);
+                    arrow.setShooter(p);
+                    arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
+                    arrow.getPersistentDataContainer().set(rainKey, PersistentDataType.INTEGER, volley);
+                    arrow.setPersistent(false);
+                    plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                        if (arrow.isValid()) arrow.remove();
+                    }, ARROW_LIFETIME);
+                }
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+        return true;
+    }
+
+    /** 화살비: 엔티티마다 한 번만, 공격력 50% + 구속 II */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onRainHit(EntityDamageByEntityEvent event) {
+        if (!(event.getDamager() instanceof Arrow arrow)) return;
+        Integer volley = arrow.getPersistentDataContainer().get(rainKey, PersistentDataType.INTEGER);
+        if (volley == null) return;
+        Entity victim = event.getEntity();
+        Set<UUID> hits = volleyHits.get(volley);
+        if (!(arrow.getShooter() instanceof Player owner) || victim == owner || hits == null
+                || !(victim instanceof LivingEntity living) || !hits.add(victim.getUniqueId())) {
+            event.setCancelled(true);
+            arrow.remove();
+            return;
+        }
+        event.setDamage(StatBridge.getAttackDamage(owner) * RAIN_RATIO);
+        living.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, SLOW_TICKS, 1));
+    }
+
+    // =========================================================================
+
+    @Override
+    public Component actionBar(Player player, AbilityManager manager) {
+        double ab = manager.get(player, Cool.AB), ac = manager.get(player, Cool.AC);
+        if (ab <= 0 && ac <= 0) return null;
+        StringBuilder text = new StringBuilder();
+        if (ab > 0) text.append("저격 ").append(Cool.format(ab)).append("s");
+        if (ac > 0) text.append(ab > 0 ? "  |  " : "").append("뒤뜰대기 ").append(Cool.format(ac)).append("s");
+        return Component.text(text.toString(), NamedTextColor.GRAY);
+    }
+}
