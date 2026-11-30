@@ -74,17 +74,17 @@ import java.util.function.Predicate;
  *   [앉기 + F] 무장 (CombatStance 공통, 피해는 무장 직전 들고 있던 무기 공격력) / 무장 중 F = 끝 (9번 칸 취소도 됨)
  *
  *   화살 (활 4개 공용) : 최대 60 + 마법 2당 1발. 한 발 쏠 때마다 1개. 5초 동안 안 쓰면 0.1초당 1발씩 충전
- *   (2026-12-01 개편) 차지율 → 단계 0~3 (연사 · 확산) : 좌클릭마다 +1, 3단계에선 좌클릭마다 카운트 +1 → 4가 되면 1단계 · 카운트 0.
+ *   (2026-12-01 개편) 차지율 → 단계 0~3 (연사 · 확산 · 관통) : 좌클릭마다 +1, 3단계에선 좌클릭마다 카운트 +1 → 4가 되면 1단계 · 카운트 0.
  *        다른 칸으로 바꾸거나 2초 동안 안 쏘면 0단계.
- *   우클릭 (당겨서 놓기) : 연사 · 확산 = 끝까지 (1초) 당겼으면 통상 1발 125% (사거리 40m) / 관통 = 예전 그대로 (저장된 차지율부터 당김, 100% + 차지율 %, 2초마다,
- *        5초 안에 다시 당기면 0% 부터) / 중사 = 끝까지 당겼으면 발사. 덜 당기면 (관통 빼고) 취소
- *   강사 = F (연사 · 확산 · 관통) : 같은 활로 좌클릭한 뒤 2초 안에만 (UI X), 쓰면 다시 좌클릭해야 함. 쿨타임 X. 단계 0 · 1 · 2 · 3 → 산탄 3 · 4 · 5 · 6알 (탄퍼짐),
+ *   우클릭 (당겨서 놓기) : 연사 · 확산 = 끝까지 (1초) 당겼으면 통상 1발 125% (사거리 40m) / 관통 = 100% + 당긴 % (0 부터), 관통, 2초마다 /
+ *        중사 = 끝까지 당겼으면 발사. 덜 당기면 (관통 빼고) 취소
+ *   강사 = F (연사 · 확산 · 관통) : 같은 활로 좌클릭한 뒤 2초 안에만 (UI X), 쓰면 다시 좌클릭해야 함. 쿨타임 X. 단계 0 · 1 · 2 · 3 → 산탄 3 · 4 · 5 · 6알 (탄퍼짐 16%),
  *        알당 피해 = 그 활 좌클릭 발당 피해. 3단계 카운트가 있으면 −1. 당기던 건 강제 취소, 활을 가로로 눕혀 (리소스팩 *_side) 잠깐 듦. 무장 중 F 로 끝내기 X (9번 칸)
  *   대시 (활 4개) : 당기는 중 방향키 + 점프 = 그 방향 수평 6m (당길 때마다 1번, 당기는 중 점프 X). 최대 6 + 마법 10당 1, 공격 · 대시 · 당기기 · 강사 없이 5초 → 3초마다 1
  *   1 연사활 : 좌클릭 = 단계 0 · 1 · 2 · 3 → 1 · 2 · 3 · 3발 (0.05초 간격, 모여서 날아감). 발당 40%, 0.65초마다, 초속 90m, 사거리 20m. 강사 사거리 10m (다 맞은 뒤 합계)
  *   2 확산활 : 좌클릭 = 연사와 같은 수를 가로로, 발당 50% (연사 +25%), 사거리 10m. 한 번 쏜 화살 · 강사 산탄은 다 끝난 뒤 대상마다 합계 피해 한 번
- *   3 관통활 : 좌클릭 = (75% + 차지율 절반 %) × 0.75, 1초마다, 차지율 +20%. 초속 180m, 사거리 200m, 엔티티 관통.
- *        강사 단계 = 차지율 0 · 20 · 40 · 60% 이상. 산탄도 관통, 맞으면 피해를 0.2초 간격 3번에 나눠 (겹침 허용)
+ *   3 관통활 : 좌클릭 = (75% + 단계 × 10%) × 0.75, 1초마다, 단계 +1. 초속 180m, 사거리 200m, 엔티티 관통.
+ *        강사 산탄 수 = 단계 (연사와 같음). 산탄도 관통, 맞으면 피해를 0.2초 간격 3번에 나눠 (겹침 허용)
  *   4 중사활 : 우클릭으로 끝까지 당겨 (1초) 놓으면 발사 (덜 당기면 취소). 곡사 343.75% + 속박 · 무장해제 2.5초, 초속 60m, 8초마다
  *   궤적 : 화살마다 지나온 길에 색 입자. 액션바 = 화살 | 활 | 단계 (관통 차지율 · 중사 상태) | (화살 없음) | 대시 횟수
  *   5 채찍 : 꺼내고 1초 준비 (준비 중 좌클릭 = 소리만). 준비되면 1초당 1m + 마법 5당 1m 씩 차지 (최대 15m + 마법 4당 1m). 손에서 놓으면 0m 부터
@@ -118,7 +118,7 @@ public class Ability80_Cowboy extends CombatStance {
     private static final int[] POWER_PELLETS = {3, 4, 5, 6};
     // 강사 (F) : 같은 활로 좌클릭한 뒤 2초 안에만 (쓰면 다시 좌클릭 필요). 쿨타임 X. 알당 피해 = 그 활 좌클릭 발당 피해
     private static final long POWER_WINDOW_MS = 2000;
-    private static final double POWER_RANGE = 10, POWER_SPREAD = 0.06;
+    private static final double POWER_RANGE = 10, POWER_SPREAD = 0.16;     // 강사 탄퍼짐 6% → 16% (2026-12-01 +10%)
     private static final int SIDE_TICKS = 10;                     // 강사 때 활을 가로로 눕혀 드는 시간 — 임의로 정한 값
     // 1 연사활
     private static final double RAPID_DMG = 0.40, RAPID_RANGE = 20;          // 최대 3발 × 40% = 예전 6발 × 20%
@@ -128,10 +128,10 @@ public class Ability80_Cowboy extends CombatStance {
     private static final double SPREAD_DMG = RAPID_DMG * 1.25, SPREAD_RANGE = 10, SPREAD_DEG = 5;   // 연사 +25%. 화살 사이 각도 — 임의로 정한 값
     // 3 관통활 (차지율 % 그대로)
     private static final long PIERCE_GAP_MS = 1000;
-    private static final double PIERCE_BASE = 0.75, PIERCE_CHARGE = 20, PIERCE_LEFT_MULT = 0.75;   // 좌클릭 피해 −25% (2026-12-01)
+    private static final double PIERCE_BASE = 0.75, PIERCE_PER_STAGE = 0.10, PIERCE_LEFT_MULT = 0.75;   // 좌클릭 = (75% + 단계 × 10%) × 0.75 (예전 차지율 20% 당 10%)
     private static final double PIERCE_SPEED = 9.0, PIERCE_RANGE = 200;
-    private static final double PIERCE_POWER = 1.0;               // 관통 우클릭 (당겨서 놓기) = 100% + 차지율 % (2026-12-01 되돌림)
-    private static final long PIERCE_SHOT_GAP_MS = 2000, PIERCE_FRESH_MS = 5000;
+    private static final double PIERCE_POWER = 1.0;               // 관통 우클릭 (당겨서 놓기) = 100% + 당긴 % (0 부터, 1초에 100%)
+    private static final long PIERCE_SHOT_GAP_MS = 2000;
     // 통상 (연사 · 확산 우클릭 끝까지 당겨서 놓기) : 1발 125%
     private static final double NORMAL_DMG = 1.25, NORMAL_RANGE = 40;   // 사거리 — 임의로 정한 값
     private static final int PIERCE_DOT_HITS = 3, PIERCE_DOT_GAP = 4;  // 관통 강사 : 맞으면 0.2초 간격 3번에 나눠 (겹침 허용)
@@ -570,7 +570,7 @@ public class Ability80_Cowboy extends CombatStance {
         x.raised = false;
         x.volleyLeft = 0;
         // 관통 = 저장된 차지율부터 (우클릭 사격 뒤 5초 안이면 0%), 나머지 = 0 부터
-        x.draw = slot == S_PIERCE && now - x.lastPierceShot >= PIERCE_FRESH_MS ? x.charge : 0;
+        x.draw = 0;                                          // 단계에서 시작하는 % 없음 (관통도 0 부터)
         x.dashedThisDraw = false;
         x.lastActive = now;
         Data d = data.get(p.getUniqueId());
@@ -595,7 +595,6 @@ public class Ability80_Cowboy extends CombatStance {
         if (slot == S_PIERCE) {
             if (now < x.nextPierceShot) {
                 m.coolSound(p);
-                x.charge = Math.max(x.charge, x.draw);               // 당긴 만큼은 남김
                 return;
             }
             if (takeArrows(p, x, 1) == 0) return;
@@ -605,7 +604,6 @@ public class Ability80_Cowboy extends CombatStance {
             x.lastPierceShot = now;
             x.lastAttack = now;
             x.lastActive = now;
-            x.charge = 0;
             Arrow a = arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(PIERCE_SPEED),
                     PIERCE_RANGE, atk(p) * (PIERCE_POWER + charge / 100.0));
             a.pierce = true;
@@ -687,7 +685,7 @@ public class Ability80_Cowboy extends CombatStance {
                 x.lastActive = now;
                 x.chargeSlot = slot;
                 x.powerUntil = now + POWER_WINDOW_MS;
-                x.charge = Math.min(100, x.charge + PIERCE_CHARGE);
+                advanceStage(x);                                 // 관통도 단계 (2026-12-01)
                 raiseHand(p, x, RAISE_TICKS);
                 Arrow a = arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(PIERCE_SPEED),
                         PIERCE_RANGE, dmg);
@@ -709,12 +707,10 @@ public class Ability80_Cowboy extends CombatStance {
 
     /** 관통 좌클릭 발당 피해 = (75% + 차지율 절반 %) × 0.75 */
     private double pierceLeftDmg(Player p, Extra x) {
-        return atk(p) * (PIERCE_BASE + x.charge / 200.0) * PIERCE_LEFT_MULT;
+        return atk(p) * (PIERCE_BASE + x.stage * PIERCE_PER_STAGE) * PIERCE_LEFT_MULT;
     }
 
-    /** 단계 (관통은 차지율 0 · 20 · 40 · 60% 이상 → 0 · 1 · 2 · 3) */
     private static int stageOf(Extra x, int slot) {
-        if (slot == S_PIERCE) return (int) Math.min(3, Math.floor(x.charge / 20));
         return x.stage;
     }
 
@@ -737,7 +733,7 @@ public class Ability80_Cowboy extends CombatStance {
         x.powerUntil = 0;
         x.lastAttack = now;
         x.lastActive = now;
-        if (slot != S_PIERCE && x.stage == 3 && x.count > 0) x.count--;
+        if (x.stage == 3 && x.count > 0) x.count--;
         // 활을 가로로 눕혀 잠깐 들기
         setSide(p, slot, true);
         x.sideSlot = slot;
@@ -2095,8 +2091,9 @@ public class Ability80_Cowboy extends CombatStance {
                     x.draw >= 100 ? NamedTextColor.GREEN : NamedTextColor.AQUA));
             else out = out.append(sep).append(Component.text("우클릭 - 당겨서 쏘기", NamedTextColor.GREEN));
         } else if (slot == S_PIERCE) {
-            double c = x.drawing ? x.draw : x.charge;
-            out = out.append(sep).append(Component.text("차지율: " + (int) Math.floor(c) + "%", x.drawing ? NamedTextColor.AQUA : NamedTextColor.YELLOW));
+            String st = x.stage == 3 ? "3단계 (" + x.count + ")" : x.stage + "단계";
+            out = out.append(sep).append(Component.text(st, NamedTextColor.YELLOW));
+            if (x.drawing) out = out.append(sep).append(Component.text("당기기 " + (int) Math.floor(x.draw) + "%", x.draw >= 100 ? NamedTextColor.GREEN : NamedTextColor.AQUA));
             if (now < x.nextPierceShot) out = out.append(Component.text("  " + Cool.format((x.nextPierceShot - now) / 1000.0) + "s", NamedTextColor.GRAY));
             if (now < x.noPierceUntil || x.driving) out = out.append(sep).append(Component.text("탑승 중 사용 불가", NamedTextColor.RED));
         } else {

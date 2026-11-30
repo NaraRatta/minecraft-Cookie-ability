@@ -418,6 +418,13 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-01 (6) — 작성: Claude (Claude Code) — 80 관통활 단계 · 강사 탄퍼짐
+- 대상: Ability80_Cowboy.java, ability-descriptions.yml
+- 요청: 관통활도 차지율 대신 단계, 강사 (F) 산탄 수도 관통 단계로, F 탄퍼짐 +10%
+- 변경: 관통 좌클릭 = advanceStage, 피해 (75% + 단계 × 10%) × 0.75 (예전 차지율 20% 당 10% 와 같은 비율), 강사 산탄 수 · 3단계 카운트 −1 = 연사와 같음,
+  우클릭 = 100% + 당긴 % (0 부터, 저장 차지율 · 5초 규칙 없앰), POWER_SPREAD 0.06 → 0.16, 액션바 관통도 "N단계"
+- 해석: "10% 더" = 탄퍼짐 6% → 16%, 관통 우클릭은 단계와 상관없이 당긴 만큼
+
 ### 2026-12-01 (5) — 작성: Claude (Claude Code) — 80 활 우클릭 사격
 - 대상: Ability80_Cowboy.java, ability-descriptions.yml / 사용자 server.properties 확인 (resource-pack URL · sha1 v37 · require 맞음)
 - 요청: 우클릭으로 당겨서 놓아도 화살이 안 나감 → 통상 발당 125%, 관통 우클릭은 예전처럼
