@@ -305,7 +305,7 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
-- [ ] 리소스팩 v36 (Downloads/auric_rp_3D_v36.zip = datapack 저장소 auric_rp_3D.zip, SHA-1 d9dab6e3b07e86e5a52e26e1e3bbc43cc9f0716f) — 활 드는 모습 (시위가 몸 쪽 · 활대 앞), 둥근 활대 · 앞뒤 장식, 크기 2배 · 손잡이 위치. 서버 resource-pack-sha1 바꿀 것
+- [ ] 리소스팩 v37 (Downloads/auric_rp_3D_v37.zip = datapack 저장소 auric_rp_3D.zip, SHA-1 6d98dbda839f070ac0868da75b56ca1fd8f20061, v33 + hunter_bows + 둥근 활 + *_side) — 강사 때 가로로 눕힌 활 방향, — 활 드는 모습 (시위가 몸 쪽 · 활대 앞), 둥근 활대 · 앞뒤 장식, 크기 2배 · 손잡이 위치. 서버 resource-pack-sha1 바꿀 것
 - [ ] 80번 김바상 클래식 활 — 활 모양 (item_model hunter_bows:*, 막대기 + consumable 활 자세), 우클릭 당기기 모습 (pull 1~3) · 놓기 = 강사 (PlayerStopUsingItemEvent),
   쏠 때 손 들기 (서버 startUsingItem → 내 화면에도 보이는지), 화살 그림 (ItemDisplay 화살 방향), 연사 모임 · 확산 각도 5° · 관통 · 중사 곡사 · 속박, 화살 충전, 차지율 2초 · 칸 바꾸면 0%,
   운전 중 점프 사격 (관통 X), 채찍 우클릭 그랩, 납치 쿨타임 (던진 뒤부터), 납치된 사람 카메라 자유 (상대 회전 텔레포트)
@@ -417,6 +417,20 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-01 (4) — 작성: Claude (Claude Code) — 80 활 단계 · 강사 F · 대시 / Root 경직 · 무장해제 · 해킹 / 리소스팩 v37
+- 대상: Ability80_Cowboy.java, Root.java, Ability.java (interrupt), tools/hunter_bows_fix.py, 리소스팩 v37, ability-descriptions.yml
+- 요청: 차지율 없애고 단계 0~3 (좌클릭마다 +1, 3단계 카운트), 연사 최대 3발 · 계수 같게, 확산 = 연사 수 · +25%, 관통 좌클릭 −25% · 강사 = 연사 강사 복붙 (0.2초 3번 나눠),
+  강사 = F (좌클릭 뒤 2초, 쿨 X, 3~6알, 가로로 눕혀 들기, 당기던 것 취소), 우클릭 = 당기는 모습, 당기는 중 방향키 + 점프 = 6m 대시 (6 + 마법 10당 1, 5초 뒤 3초마다 회복),
+  무장 중 F 끝 X (9번 칸), 중사 = 속박 + 무장해제 2.5초 / Root 에 경직 · 무장해제 · 해킹
+- 변경:
+  - Root : disarm (= stat.Disarm, 그 대상이 원인인 피해 막음) · hack (= AbilityUtil.silence) · stagger (속박 + 무장해제 + 해킹 + Ability.interrupt (기본 onQuit) + 매 틱 보는 방향 되돌림 (위치는 상대 텔레포트))
+  - 80 : Extra.stage · count · powerUntil · dashes, tickBow (칸 바꿈 · 2초 → 0, 대시 입력 · 이동 4틱, 회복, 눕힌 활 되돌림), PlayerJumpEvent 취소 (당기는 중),
+    power() : 산탄, 관통은 Arrow.dot → Dot (4틱 간격 3번, 피해 / 3). setSide = 아이템 item_model hunter_bows:<이름>_side 10틱
+  - 리소스팩 : <이름>_side = parent pull_3 + display 회전 × 화살 축 90° (Euler XYZ 다시 계산). Downloads 의 v34~36 zip 이 지워져 있어 v33 + 원본 hunter_bows 로 다시 만듦
+- 해석: 확산 발당 = 연사 40% × 1.25 = 50%, 관통 강사 단계 = 차지율 20% 마다, 관통 강사 사거리 · 속도 = 관통 그대로 (연사 · 확산 강사 10m), 확산 · 연사 강사 = 합계 피해
+- 임의로 정한 값: 눕히는 시간 0.5초, 대시 4틱에 나눠 이동, 방향키 없이 점프 = 아무것도 X
+- 확인 필요: 강사 F · 눕힌 활 방향 (가로인지), 대시 방향 · 거리 · 점프 막힘, 단계 표시, 관통 3번 나눠 피해, 중사 무장해제, 경직은 아직 쓰는 곳 없음
 
 ### 2026-12-01 (3) — 작성: Claude (Claude Code) — 85 포도봉봉 폭발 범위 · 이펙트
 - 대상: Ability85_GrapeBongbong.java, ability-descriptions.yml

@@ -95,6 +95,13 @@ public interface Ability {
     }
 
     /**
+     * 경직 (Root.stagger) 으로 하던 기술을 강제로 끊을 때. 기본 = onQuit (진행 중인 기술 끝, 쿨타임 · 충전은 남김) — 2026-12-01
+     */
+    default void interrupt(Player player) {
+        onQuit(player.getUniqueId());
+    }
+
+    /**
      * 나갔던 플레이어가 다시 들어왔을 때 호출. offlineMs = 나가 있던 시간.
      * 💡 System.currentTimeMillis() 시각으로 충전하는 값 (다음 충전 시각 등) 은 여기서 offlineMs 만큼 미뤄서
      *    나가 있는 동안 충전이 멈춰 있게 할 것

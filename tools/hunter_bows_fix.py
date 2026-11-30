@@ -174,6 +174,64 @@ def display(old, ratio):
     return d
 
 
+# ===== 강사 (2026-12-01) : 가로로 눕힌 활 = 다 당긴 모델 (pull_3) 을 화살 축으로 90° 돌린 display =====
+SIDE_DEG = 90
+
+
+def mat_xyz(deg):
+    cols = [rot_xyz(deg, v) for v in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+    return [[cols[c][r] for c in range(3)] for r in range(3)]
+
+
+def mat_axis(axis, deg):
+    x, y, z = axis
+    n = math.sqrt(x * x + y * y + z * z)
+    x, y, z = x / n, y / n, z / n
+    c, s_, t = math.cos(math.radians(deg)), math.sin(math.radians(deg)), 1 - math.cos(math.radians(deg))
+    return [[t * x * x + c, t * x * y - s_ * z, t * x * z + s_ * y],
+            [t * x * y + s_ * z, t * y * y + c, t * y * z - s_ * x],
+            [t * x * z - s_ * y, t * y * z + s_ * x, t * z * z + c]]
+
+
+def mul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def euler_xyz(m):
+    """R = Rx(a) · Ry(b) · Rz(c) 로 나누기 (도)"""
+    b = math.asin(max(-1, min(1, m[0][2])))
+    a = math.atan2(-m[1][2], m[2][2])
+    c = math.atan2(-m[0][1], m[0][0])
+    return [round(math.degrees(v), 3) for v in (a, b, c)]
+
+
+def arrow_axis(model):
+    best = None
+    for e in model["elements"]:
+        if not e["name"].startswith("arrow"):
+            continue
+        ln = e["to"][0] - e["from"][0]
+        if best is None or ln > best[0]:
+            ang = e.get("rotation", {}).get("angle", 0) if e.get("rotation", {}).get("axis", "z") == "z" else 0
+            best = (ln, ang)
+    ang = math.radians(best[1] if best else 135)
+    return (math.cos(ang), math.sin(ang), 0)
+
+
+def side_display(model, disp):
+    axis = arrow_axis(model)
+    out = dict(disp)
+    for slot in ("thirdperson_righthand", "thirdperson_lefthand", "firstperson_righthand", "firstperson_lefthand"):
+        d = dict(disp[slot])
+        deg = SIDE_DEG if "right" in slot else -SIDE_DEG
+        m = mul(mat_xyz(d["rotation"]), mat_axis(axis, deg))
+        d["rotation"] = euler_xyz(m)
+        chk = mat_xyz(d["rotation"])
+        assert all(abs(chk[i][j] - m[i][j]) < 1e-3 for i in range(3) for j in range(3)), (slot, chk, m)
+        out[slot] = d
+    return out
+
+
 def main():
     src, dst = sys.argv[1], sys.argv[2]
     os.makedirs(dst, exist_ok=True)
@@ -190,6 +248,9 @@ def main():
                 for v in e["from"] + e["to"]:
                     assert -16 <= v <= 32, (name, e["name"], v)
             json.dump(m, open(os.path.join(dst, name), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+            if st == "pull_3":
+                side = {"parent": f"hunter_bows:item/{bow}_pull_3", "display": side_display(m, m["display"])}
+                json.dump(side, open(os.path.join(dst, f"{bow}_side.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         print(bow, "grip", [round(v, 2) for v in grip], "ratio", round(ratio, 3))
 
 

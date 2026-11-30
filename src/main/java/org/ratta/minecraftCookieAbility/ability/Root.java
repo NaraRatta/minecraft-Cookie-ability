@@ -35,6 +35,12 @@ import java.util.UUID;
  * 플레이어 = 공용 PlayerSpeed 이동 불가 (걷기 0 + 점프 X, 시야 변화 X — 작업 규칙 13) + 수평 속도 0
  * 몹 = 이동 속도 · 점프 속성 0 + 처음 자리로 매 틱 되돌림 (수평만) + 수평 속도 0
  * 공통 = 위로 뜨는 속도 막음 (allowRise 면 X). 죽음 · 퇴장 · 플러그인 종료 때 모두 풂.
+ *
+ * 상태이상 (2026-12-01 추가) — 여기서 같이 관리
+ *   Root.disarm(대상, 밀리초)   무장해제 = 공격 불가 (그 대상이 원인인 피해를 모두 막음 — 공용 stat.Disarm, 더 긴 쪽)
+ *   Root.hack(플레이어, 밀리초) 해킹 = 기술 사용 불가 (AbilityListener 의 능력 입력을 막는 AbilityUtil.silence)
+ *   Root.stagger(대상, 밀리초) 경직 = 하던 기술 강제 중단 (능력 interrupt) + 속박 + 무장해제 + 해킹 + 화면 고정 (보는 방향 매 틱 되돌림)
+ *   Root.isStaggered(대상)
  */
 public final class Root implements Listener {
 
@@ -51,6 +57,8 @@ public final class Root implements Listener {
     private static JavaPlugin plugin;
     private static NamespacedKey modKey;
     private static final Map<UUID, Entry> roots = new HashMap<>();
+    private static final Map<UUID, Long> staggerUntil = new HashMap<>();
+    private static final Map<UUID, float[]> staggerLook = new HashMap<>();
     private static long tick;
 
     private Root() {
@@ -114,8 +122,81 @@ public final class Root implements Listener {
     }
 
     public static void clear(Entity e) {
+        if (e != null) {
+            staggerUntil.remove(e.getUniqueId());
+            staggerLook.remove(e.getUniqueId());
+        }
         if (e == null || roots.remove(e.getUniqueId()) == null) return;
         release(e);
+    }
+
+    // =========================================================================
+    // 상태이상 : 무장해제 · 해킹 · 경직
+    // =========================================================================
+
+    /** 무장해제 = 공격 불가 (그 대상이 원인인 피해를 막음) */
+    public static void disarm(LivingEntity e, long ms) {
+        if (e == null || e.isDead() || ms <= 0) return;
+        org.ratta.minecraftCookieAbility.stat.Disarm.init(plugin);
+        org.ratta.minecraftCookieAbility.stat.Disarm.apply(e, ms);
+    }
+
+    public static boolean isDisarmed(Entity e) {
+        return org.ratta.minecraftCookieAbility.stat.Disarm.isDisarmed(e);
+    }
+
+    /** 해킹 = 기술 사용 불가 */
+    public static void hack(Player p, long ms) {
+        if (p == null || ms <= 0) return;
+        AbilityUtil.silence(p.getUniqueId(), System.currentTimeMillis() + ms);
+    }
+
+    /** 경직 = 기술 강제 중단 + 속박 + 무장해제 + 해킹 + 화면 고정 */
+    public static void stagger(LivingEntity e, long ms) {
+        if (e == null || e.isDead() || ms <= 0) return;
+        apply(e, ms);
+        disarm(e, ms);
+        long until = System.currentTimeMillis() + ms;
+        staggerUntil.merge(e.getUniqueId(), until, Math::max);
+        if (e instanceof Player p) {
+            hack(p, ms);
+            staggerLook.putIfAbsent(p.getUniqueId(), new float[]{p.getLocation().getYaw(), p.getLocation().getPitch()});
+            if (plugin instanceof org.ratta.minecraftCookieAbility.MinecraftCookieAbility mca) {
+                Ability ab = mca.getAbilityManager().getAbility(p);
+                if (ab != null) ab.interrupt(p);
+            }
+        }
+    }
+
+    public static boolean isStaggered(Entity e) {
+        Long u = e == null ? null : staggerUntil.get(e.getUniqueId());
+        return u != null && System.currentTimeMillis() < u;
+    }
+
+    private static void tickStagger(long now) {
+        Iterator<Map.Entry<UUID, Long>> it = staggerUntil.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<UUID, Long> en = it.next();
+            Entity e = plugin.getServer().getEntity(en.getKey());
+            if (e == null || e.isDead() || now >= en.getValue()) {
+                it.remove();
+                staggerLook.remove(en.getKey());
+                continue;
+            }
+            float[] look = staggerLook.get(en.getKey());
+            if (e instanceof Player p && look != null) {
+                Location l = p.getLocation();
+                if (Math.abs(l.getYaw() - look[0]) > 0.5 || Math.abs(l.getPitch() - look[1]) > 0.5) {
+                    l.setYaw(look[0]);
+                    l.setPitch(look[1]);
+                    p.teleport(l, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN,
+                            io.papermc.paper.entity.TeleportFlag.Relative.X, io.papermc.paper.entity.TeleportFlag.Relative.Y,
+                            io.papermc.paper.entity.TeleportFlag.Relative.Z, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_X,
+                            io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_Y, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_Z);
+                }
+            }
+            if (tick % 10 == 0) e.getWorld().spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() + 0.3, 0), 3, 0.2, 0.05, 0.2, 0);
+        }
     }
 
     // =========================================================================
@@ -152,8 +233,9 @@ public final class Root implements Listener {
 
     private static void tickAll() {
         tick++;
-        if (roots.isEmpty()) return;
         long now = System.currentTimeMillis();
+        if (!staggerUntil.isEmpty()) tickStagger(now);
+        if (roots.isEmpty()) return;
         Iterator<Map.Entry<UUID, Entry>> it = roots.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<UUID, Entry> en = it.next();
