@@ -215,6 +215,8 @@ public class Ability80_Cowboy extends CombatStance {
         boolean dot;                                    // 관통 강사 : 합계를 0.2초 간격 3번에 나눠
         final Map<LivingEntity, Double> sum = new HashMap<>();
         final Map<LivingEntity, Integer> hits = new HashMap<>();
+        final List<Arrow> members = new ArrayList<>();
+        UUID owner;
     }
 
     /** 날아가는 화살 하나 */
@@ -232,9 +234,14 @@ public class Ability80_Cowboy extends CombatStance {
         Particle.DustOptions trail;
         final Set<UUID> hit = new HashSet<>();
 
+        double traveled;
+        boolean done;
+
         Arrow volley(Volley v) {
             volley = v;
             v.alive++;
+            v.members.add(this);
+            v.owner = owner;
             return this;
         }
     }
@@ -761,6 +768,7 @@ public class Ability80_Cowboy extends CombatStance {
             for (int i = 0; i < got; i++) {
                 Arrow a = arrow(p, from, Hitscan.spread(look, POWER_SPREAD).multiply(PIERCE_SPEED), PIERCE_RANGE, dmg).volley(v);
                 a.pierce = true;
+                a.origin = from.toVector();
             }
             p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 0.8f, 1.6f);
         } else {
@@ -768,10 +776,8 @@ public class Ability80_Cowboy extends CombatStance {
             double dmg = atk(p) * (spr ? POWER_DMG_SPREAD : POWER_DMG_RAPID);
             for (int i = 0; i < got; i++) {
                 Arrow a = arrow(p, from, Hitscan.spread(look, spr ? SPREAD_POWER_SPREAD : POWER_SPREAD).multiply(ARROW_SPEED), POWER_RANGE, dmg).volley(v);
-                if (spr) {
-                    a.origin = from.toVector();
-                    a.fallPer2m = SPREAD_POWER_FALL_PER_2M;
-                }
+                a.origin = from.toVector();
+                if (spr) a.fallPer2m = SPREAD_POWER_FALL_PER_2M;
             }
         }
         bowSound(p, 1.0f, 0.7f);
@@ -851,7 +857,7 @@ public class Ability80_Cowboy extends CombatStance {
             int k = (i + 1) / 2 * (i % 2 == 0 ? 1 : -1);      // 0, -1, +1, -2, +2 ...
             Location l = eye.clone();
             l.setYaw((float) (eye.getYaw() + k * SPREAD_DEG));
-            arrow(p, from, l.getDirection().normalize().multiply(ARROW_SPEED), SPREAD_RANGE, atk(p) * SPREAD_DMG).volley(v);
+            arrow(p, from, l.getDirection().normalize().multiply(ARROW_SPEED), SPREAD_RANGE, atk(p) * SPREAD_DMG).volley(v).origin = from.toVector();
         }
         bowSound(p, 0.9f, 1.1f);
     }
@@ -892,25 +898,59 @@ public class Ability80_Cowboy extends CombatStance {
     /** 화살 하나 끝 (맞음 · 사거리 · 주인 없음). 확산 묶음이면 다 끝났을 때 대상마다 합계 피해 */
     private void finish(Arrow a, Map<UUID, Map<LivingEntity, Double>> pending) {
         if (a.view.isValid()) a.view.remove();
+        a.done = true;
         Volley v = a.volley;
         if (v == null || !v.sumAtEnd) return;
         if (--v.alive > 0) return;
-        Map<LivingEntity, Double> m = pending.computeIfAbsent(a.owner, k -> new HashMap<>());
-        for (Map.Entry<LivingEntity, Integer> en : v.hits.entrySet()) {
-            LivingEntity le = en.getKey();
-            double total = v.sum.getOrDefault(le, 0.0);
-            int extra = en.getValue() - 1;                                         // 남은 알 = 0.1 피해 (무기 스택 소모)
-            if (v.dot) {                                                           // 관통 : 합계를 3번에 나눈 뒤 0.1 피해들
-                Dot dt = new Dot(a.owner, le, total / PIERCE_DOT_HITS);
-                dt.tail = Math.max(0, extra);
-                dots.add(dt);
-                continue;
-            }
-            if (total > 0) m.merge(le, total, Double::sum);                        // 맞은 알 합계를 한 번에
-            if (extra > 0) stackTicks.merge(le, new Object[]{a.owner, extra}, (o, n) -> new Object[]{o[0], (int) o[1] + (int) n[1]});
-        }
+        for (LivingEntity le : new ArrayList<>(v.hits.keySet())) settle(v, le, pending);
         v.sum.clear();
         v.hits.clear();
+    }
+
+    /**
+     * 방법 2 (2026-12-01) : 묶음 화살 중 아직 날아가는 것이 모두 그 대상보다 멀리 지나갔으면 (더 맞힐 수 없음) 그 대상의 합계를 바로 넣음.
+     * 거리 = 화살이 날아온 길이 vs 쏜 자리 ~ 대상 몸 (+ 여유 1.5m)
+     */
+    private void settleReady(Map<UUID, Map<LivingEntity, Double>> pending) {
+        java.util.Set<Volley> vs = new HashSet<>();
+        for (Arrow a : arrows) if (a.volley != null && a.volley.sumAtEnd && !a.volley.hits.isEmpty()) vs.add(a.volley);
+        for (Volley v : vs) {
+            for (LivingEntity le : new ArrayList<>(v.hits.keySet())) {
+                if (le.getWorld() != v.members.get(0).world) {
+                    settle(v, le, pending);
+                    continue;
+                }
+                Arrow first = v.members.get(0);
+                Vector origin = first.origin != null ? first.origin : null;
+                double dist = origin == null ? 0 : le.getBoundingBox().getCenter().distance(origin) + le.getBoundingBox().getWidthX() + 1.5;
+                boolean ready = true;
+                for (Arrow m : v.members) {
+                    if (m.done || m.hit.contains(le.getUniqueId())) continue;
+                    if (origin == null || m.traveled < dist) {
+                        ready = false;
+                        break;
+                    }
+                }
+                if (ready) settle(v, le, pending);
+            }
+        }
+    }
+
+    /** 한 대상의 묶음 합계 넣기 : 합계 한 번 (관통 = 3번 나눠) + 남은 알 수만큼 0.1 */
+    private void settle(Volley v, LivingEntity le, Map<UUID, Map<LivingEntity, Double>> pending) {
+        Integer n = v.hits.remove(le);
+        Double total = v.sum.remove(le);
+        if (n == null) return;
+        double t = total == null ? 0 : total;
+        int extra = n - 1;                                                     // 남은 알 = 0.1 피해 (무기 스택 소모)
+        if (v.dot) {                                                           // 관통 : 합계를 3번에 나눈 뒤 0.1 피해들
+            Dot dt = new Dot(v.owner, le, t / PIERCE_DOT_HITS);
+            dt.tail = Math.max(0, extra);
+            dots.add(dt);
+            return;
+        }
+        if (t > 0) pending.computeIfAbsent(v.owner, k -> new HashMap<>()).merge(le, t, Double::sum);
+        if (extra > 0) stackTicks.merge(le, new Object[]{v.owner, extra}, (o, nn) -> new Object[]{o[0], (int) o[1] + (int) nn[1]});
     }
 
     /** 산탄 합계 피해 뒤에 넣는 0.1 피해들 (대상 → {주인, 횟수}) */
@@ -1039,6 +1079,7 @@ public class Ability80_Cowboy extends CombatStance {
             a.world.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 1, 0, 0, 0, 0);
             a.pos = end;
             a.left -= len;
+            a.traveled += len;
             if (!entityStop && blockHit != null && blockHit.getHitBlock() != null) {
                 a.world.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 3, 0.05, 0.05, 0.05, 0, blockHit.getHitBlock().getBlockData());
                 a.world.playSound(end.toLocation(a.world), Sound.ENTITY_ARROW_HIT, 0.5f, 1.2f);
@@ -1056,6 +1097,7 @@ public class Ability80_Cowboy extends CombatStance {
                 a.view.setTransformation(new Transformation(new Vector3f(), arrowRot(a.vel), new Vector3f(0.7f), new Quaternionf()));
             }
         }
+        settleReady(pending);                                  // 더 맞을 알이 없는 대상은 바로
         for (Map.Entry<UUID, Map<LivingEntity, Double>> en : pending.entrySet()) {
             Player p = Bukkit.getPlayer(en.getKey());
             if (p == null) continue;
