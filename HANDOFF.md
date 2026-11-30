@@ -418,6 +418,14 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-01 (11) — 작성: Claude (Claude Code) — 80 강사 손 들기 0.4초
+- 대상: Ability80_Cowboy.java
+- 요청: 강사 때 손이 너무 잠깐만 올라감 → 0.4초 유지, 그 사이 좌클릭 딜레이가 끝나 좌클릭하면 풀리고 평타
+- 원인: 서버에서 startUsingItem 으로 '사용 중' 을 만들어도 클라이언트가 우클릭을 안 누르고 있어서 바로 놓음 (1틱)
+- 변경: setSide = 그 칸을 장전된 석궁 (weaponItem().withType(CROSSBOW), consumable 제거, item_model <이름>_side) 으로 8틱 → 석궁 겨누기 자세가 유지됨.
+  끝나면 setWeaponItem 으로 원래 활. bowLeft 시작 때 endSide, 자세 중 allowItemUse · 우클릭 X (장전된 석궁이 안 쏘게)
+- 확인 필요: 1 · 3인칭 겨누는 자세와 가로 활 모델 각도 (석궁 자세 기준으로 다시 맞춰야 할 수 있음)
+
 ### 2026-12-01 (10) — 작성: Claude (Claude Code) — 80 차 납치 시간 · 채찍 통과
 - 대상: Ability80_Cowboy.java, ability-descriptions.yml
 - 요청: 차에 납치한 플레이어 5초 강제 탑승 / 엔티티는 10초 또는 자기 체력 50% 피해면 내려짐 / 채찍 납치는 차에 탄 대상 무시하고 지나감

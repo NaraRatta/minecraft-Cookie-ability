@@ -79,6 +79,7 @@ import java.util.function.Predicate;
  *   우클릭 (당겨서 놓기) : 연사 · 확산 = 끝까지 (1초) 당겼으면 통상 1발 125% (사거리 40m) / 관통 = 100% + 당긴 % (0 부터), 관통, 2초마다 /
  *        중사 = 끝까지 당겼으면 발사. 덜 당기면 (관통 빼고) 취소
  *   강사 = F (연사 · 확산 · 관통) : 같은 활로 좌클릭한 뒤 2초 안에만 (UI X), 쓰면 다시 좌클릭해야 함. 쿨타임 X. 단계 0 · 1 · 2 · 3 → 산탄 3 · 4 · 5 · 6알 (탄퍼짐 16%),
+ *        쏠 때 0.4초 동안 그 칸이 '장전된 석궁' (가로 모델) 이 되어 손을 들고 겨눔 (좌클릭하면 바로 풀리고 평타).
  *        알당 연사 25% · 확산 30% (탄퍼짐 36%, 2m 당 5% 감소) · 관통 40%. 맞은 알은 대상마다 합계 한 번 (관통은 합계를 0.2초 간격 3번) + 남은 알 수만큼 0.1 피해 (무기 스택 소모).
  *        3단계 카운트 3 일 때만 −1. 당기던 건 강제 취소, 활을 가로로 눕혀 (리소스팩 *_side) 잠깐 듦. 무장 중 F 로 끝내기 X (9번 칸)
  *   대시 (활 4개) : 당기는 중 방향키 + 점프 = 그 방향 수평 6m (당길 때마다 1번, 당기는 중 점프 X). 최대 6 + 마법 10당 1, 공격 · 대시 · 당기기 · 강사 없이 5초 → 3초마다 1
@@ -126,7 +127,7 @@ public class Ability80_Cowboy extends CombatStance {
     private static final double POWER_DMG_RAPID = 0.25, POWER_DMG_SPREAD = 0.30, POWER_DMG_PIERCE = 0.40;
     private static final double SPREAD_POWER_SPREAD = POWER_SPREAD + 0.20, SPREAD_POWER_FALL_PER_2M = 0.05;
     private static final double STACK_TICK_DMG = 0.1;            // 산탄 합계 한 번 뒤, 남은 알 수만큼 0.1 피해 (무기 스택 소모 유지)
-    private static final int SIDE_TICKS = 10;                     // 강사 때 활을 가로로 눕혀 드는 시간 — 임의로 정한 값
+    private static final int SIDE_TICKS = 8;                      // 강사 때 활을 가로로 눕혀 들고 있는 시간 0.4초 (좌클릭하면 바로 풂)
     // 1 연사활
     private static final double RAPID_DMG = 0.40, RAPID_RANGE = 20;          // 최대 3발 × 40% = 예전 6발 × 20%
     private static final double RAPID_CONVERGE = 10, RAPID_RING = 0.35;    // 10m 앞에서 모임 · 출발점 반지름 — 임의로 정한 값
@@ -378,7 +379,7 @@ public class Ability80_Cowboy extends CombatStance {
     @Override
     protected boolean allowItemUse(Player p, int slot) {
         Extra x = extras.get(p.getUniqueId());
-        return slot <= S_HEAVY && (x == null || !x.driving);
+        return slot <= S_HEAVY && (x == null || (!x.driving && x.sideLeft <= 0));   // 강사 자세 (장전된 석궁) 중엔 사용 X
     }
 
     private Extra extra(Player p) {
@@ -443,6 +444,7 @@ public class Ability80_Cowboy extends CombatStance {
         Data d = data.get(player.getUniqueId());
         int slot = player.getInventory().getHeldItemSlot();
         if (x.driving) return true;
+        if (slot <= S_HEAVY && x.sideLeft > 0) return true;     // 강사 자세 (장전된 석궁) 중 우클릭 X
         if (slot <= S_HEAVY) {
             startDraw(player, x, slot);
             return false;                       // 취소하지 않음 = 활을 실제로 당김 (consumable)
@@ -674,6 +676,7 @@ public class Ability80_Cowboy extends CombatStance {
     private void bowLeft(Player p, Data d, Extra x, int slot, boolean notify) {
         long now = System.currentTimeMillis();
         if (x.drawing) return;
+        if (x.sideLeft > 0) endSide(p, x);                   // 강사 자세 중 좌클릭 = 자세 풀고 평타
         switch (slot) {
             case S_RAPID, S_SPREAD -> {
                 if (now < x.nextVolley || x.volleyLeft > 0) return;
@@ -760,10 +763,10 @@ public class Ability80_Cowboy extends CombatStance {
         x.lastActive = now;
         if (x.stage == 3 && x.count == 3) x.count--;          // 3단계 카운트 3 일 때만 −1
         // 활을 가로로 눕혀 잠깐 들기
+        if (x.sideLeft > 0) endSide(p, x);
         setSide(p, slot, true);
         x.sideSlot = slot;
         x.sideLeft = SIDE_TICKS;
-        raiseHand(p, x, SIDE_TICKS);
         Location from = muzzleOf(p, slot, BOW_MUZZLE);
         Vector look = p.getEyeLocation().getDirection().normalize();
         Volley v = new Volley();
@@ -790,15 +793,32 @@ public class Ability80_Cowboy extends CombatStance {
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WIND_CHARGE_WIND_BURST, 0.6f, 1.4f);
     }
 
-    /** 활 아이템 모양 : 가로로 눕힌 것 (hunter_bows:<이름>_side) ↔ 보통 */
+    /**
+     * 강사 자세 (2026-12-01) : 그 칸 아이템을 잠깐 '장전된 석궁' (모양 = hunter_bows:<이름>_side) 으로 바꿈 → 손을 들어 겨누는 자세가
+     * 서버가 바꿀 때까지 유지됨 (사용 중 강제는 클라이언트가 바로 놓아 버려서 1틱만 보였음). 되돌릴 땐 원래 활 아이템으로
+     */
     private void setSide(Player p, int slot, boolean side) {
         if (slot < 0 || slot > S_HEAVY || !inStance(p)) return;
-        org.bukkit.inventory.ItemStack it = p.getInventory().getItem(slot);
-        if (!isWeaponItem(it)) return;
-        org.bukkit.inventory.meta.ItemMeta meta = it.getItemMeta();
-        meta.setItemModel(new NamespacedKey("hunter_bows", BOW_MODEL[slot] + (side ? "_side" : "")));
-        it.setItemMeta(meta);
-        p.getInventory().setItem(slot, it);
+        Weapon w = weaponAt(slot);
+        if (w == null || !isWeaponItem(p.getInventory().getItem(slot))) return;
+        if (!side) {
+            setWeaponItem(p, w);
+            return;
+        }
+        org.bukkit.inventory.ItemStack cb = weaponItem(w).withType(Material.CROSSBOW);
+        cb.unsetData(io.papermc.paper.datacomponent.DataComponentTypes.CONSUMABLE);
+        org.bukkit.inventory.meta.CrossbowMeta cm = (org.bukkit.inventory.meta.CrossbowMeta) cb.getItemMeta();
+        cm.addChargedProjectile(new org.bukkit.inventory.ItemStack(Material.ARROW));
+        cm.setItemModel(new NamespacedKey("hunter_bows", BOW_MODEL[slot] + "_side"));
+        cb.setItemMeta(cm);
+        p.getInventory().setItem(slot, cb);
+    }
+
+    /** 강사 자세 풀기 (시간 끝 · 좌클릭 · 칸 바꿈) */
+    private void endSide(Player p, Extra x) {
+        if (x.sideLeft <= 0) return;
+        x.sideLeft = 0;
+        setSide(p, x.sideSlot, false);
     }
 
     private void fireHeavy(Player p, Extra x, long now) {
