@@ -75,7 +75,9 @@ import java.util.function.Predicate;
  *
  *   화살 (활 4개 공용) : 최대 60 + 마법 2당 1발. 한 발 쏠 때마다 1개. 5초 동안 안 쓰면 0.1초당 1발씩 충전
  *   (2026-12-01 개편) 차지율 → 단계 0~3 (연사 · 확산) : 좌클릭마다 +1, 3단계에선 좌클릭마다 카운트 +1 → 4가 되면 1단계 · 카운트 0.
- *        다른 칸으로 바꾸거나 2초 동안 안 쏘면 0단계. 우클릭 = 당기는 모습만 (중사활만 발사)
+ *        다른 칸으로 바꾸거나 2초 동안 안 쏘면 0단계.
+ *   우클릭 (당겨서 놓기) : 연사 · 확산 = 끝까지 (1초) 당겼으면 통상 1발 125% (사거리 40m) / 관통 = 예전 그대로 (저장된 차지율부터 당김, 100% + 차지율 %, 2초마다,
+ *        5초 안에 다시 당기면 0% 부터) / 중사 = 끝까지 당겼으면 발사. 덜 당기면 (관통 빼고) 취소
  *   강사 = F (연사 · 확산 · 관통) : 같은 활로 좌클릭한 뒤 2초 안에만 (UI X), 쓰면 다시 좌클릭해야 함. 쿨타임 X. 단계 0 · 1 · 2 · 3 → 산탄 3 · 4 · 5 · 6알 (탄퍼짐),
  *        알당 피해 = 그 활 좌클릭 발당 피해. 3단계 카운트가 있으면 −1. 당기던 건 강제 취소, 활을 가로로 눕혀 (리소스팩 *_side) 잠깐 듦. 무장 중 F 로 끝내기 X (9번 칸)
  *   대시 (활 4개) : 당기는 중 방향키 + 점프 = 그 방향 수평 6m (당길 때마다 1번, 당기는 중 점프 X). 최대 6 + 마법 10당 1, 공격 · 대시 · 당기기 · 강사 없이 5초 → 3초마다 1
@@ -128,6 +130,10 @@ public class Ability80_Cowboy extends CombatStance {
     private static final long PIERCE_GAP_MS = 1000;
     private static final double PIERCE_BASE = 0.75, PIERCE_CHARGE = 20, PIERCE_LEFT_MULT = 0.75;   // 좌클릭 피해 −25% (2026-12-01)
     private static final double PIERCE_SPEED = 9.0, PIERCE_RANGE = 200;
+    private static final double PIERCE_POWER = 1.0;               // 관통 우클릭 (당겨서 놓기) = 100% + 차지율 % (2026-12-01 되돌림)
+    private static final long PIERCE_SHOT_GAP_MS = 2000, PIERCE_FRESH_MS = 5000;
+    // 통상 (연사 · 확산 우클릭 끝까지 당겨서 놓기) : 1발 125%
+    private static final double NORMAL_DMG = 1.25, NORMAL_RANGE = 40;   // 사거리 — 임의로 정한 값
     private static final int PIERCE_DOT_HITS = 3, PIERCE_DOT_GAP = 4;  // 관통 강사 : 맞으면 0.2초 간격 3번에 나눠 (겹침 허용)
     // 4 중사활
     private static final long HEAVY_GAP_MS = 8000, HEAVY_ROOT_MS = 2500;
@@ -253,7 +259,7 @@ public class Ability80_Cowboy extends CombatStance {
         long powerUntil;            // 강사 가능 (좌클릭 뒤 2초, 쓰면 0)
         boolean drawing;            // 우클릭으로 당기는 중
         double draw;                // 중사활 당긴 정도 (%)
-        long nextVolley, nextPierce, nextHeavy;
+        long nextVolley, nextPierce, nextHeavy, nextPierceShot, lastPierceShot;
         int volleyLeft, volleyIndex, volleyTotal, raiseLeft;
         boolean raised;             // 쏠 때 손 들기 (우리가 시작한 것)
         int sideLeft, sideSlot;     // 강사 : 가로로 눕힌 활
@@ -482,7 +488,7 @@ public class Ability80_Cowboy extends CombatStance {
             if (!inStance(p) || !p.isHandRaised() || x.driving) {
                 x.drawing = false;                          // 칸을 바꾸는 등으로 끊김
             } else {
-                if (slot == S_HEAVY) x.draw = Math.min(100, x.draw + DRAW_PER_TICK);
+                x.draw = Math.min(100, x.draw + DRAW_PER_TICK);
                 x.lastAttack = now;
                 x.lastActive = now;
                 tickDashInput(p, x, now);
@@ -563,14 +569,18 @@ public class Ability80_Cowboy extends CombatStance {
         x.drawing = true;
         x.raised = false;
         x.volleyLeft = 0;
-        x.draw = 0;
+        // 관통 = 저장된 차지율부터 (우클릭 사격 뒤 5초 안이면 0%), 나머지 = 0 부터
+        x.draw = slot == S_PIERCE && now - x.lastPierceShot >= PIERCE_FRESH_MS ? x.charge : 0;
         x.dashedThisDraw = false;
         x.lastActive = now;
         Data d = data.get(p.getUniqueId());
         if (d != null) markAction(d);
     }
 
-    /** 놓기 = 중사활만 발사 (끝까지 당겼을 때) */
+    /**
+     * 놓기 (2026-12-01 2차) : 연사 · 확산 = 끝까지 당겼으면 통상 1발 125% / 관통 = 예전 우클릭 (100% + 당긴 차지율 %, 관통, 2초마다) / 중사 = 끝까지 당겼으면 발사.
+     * 덜 당기면 (관통 빼고) 취소
+     */
     @EventHandler
     public void onReleaseBow(io.papermc.paper.event.player.PlayerStopUsingItemEvent event) {
         Player p = event.getPlayer();
@@ -578,19 +588,52 @@ public class Ability80_Cowboy extends CombatStance {
         if (x == null || !x.drawing || !inStance(p)) return;
         x.drawing = false;
         int slot = p.getInventory().getHeldItemSlot();
-        if (slot != S_HEAVY || !isWeaponItem(event.getItem())) return;
+        if (slot > S_HEAVY || !isWeaponItem(event.getItem())) return;
         long now = System.currentTimeMillis();
+        AbilityManager m = plugin.getAbilityManager();
+        Data d = data.get(p.getUniqueId());
+        if (slot == S_PIERCE) {
+            if (now < x.nextPierceShot) {
+                m.coolSound(p);
+                x.charge = Math.max(x.charge, x.draw);               // 당긴 만큼은 남김
+                return;
+            }
+            if (takeArrows(p, x, 1) == 0) return;
+            if (d != null) markAction(d);
+            double charge = x.draw;
+            x.nextPierceShot = now + PIERCE_SHOT_GAP_MS;
+            x.lastPierceShot = now;
+            x.lastAttack = now;
+            x.lastActive = now;
+            x.charge = 0;
+            Arrow a = arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(PIERCE_SPEED),
+                    PIERCE_RANGE, atk(p) * (PIERCE_POWER + charge / 100.0));
+            a.pierce = true;
+            bowSound(p, 0.6f, 1.6f);
+            p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 0.8f, 1.6f);
+            return;
+        }
         if (x.draw < 100) {
             p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 0.6f);
             return;
         }
-        if (now < x.nextHeavy) {
-            plugin.getAbilityManager().coolSound(p);
+        if (slot == S_HEAVY) {
+            if (now < x.nextHeavy) {
+                m.coolSound(p);
+                return;
+            }
+            if (d != null) markAction(d);
+            fireHeavy(p, x, now);
             return;
         }
-        Data hd = data.get(p.getUniqueId());
-        if (hd != null) markAction(hd);
-        fireHeavy(p, x, now);
+        // 연사 · 확산 통상
+        if (takeArrows(p, x, 1) == 0) return;
+        if (d != null) markAction(d);
+        x.lastAttack = now;
+        x.lastActive = now;
+        arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(ARROW_SPEED), NORMAL_RANGE,
+                atk(p) * NORMAL_DMG);
+        bowSound(p, 1.0f, 1.0f);
     }
 
     /** 좌클릭 뒤 단계 올리기 : 0→1→2→3, 3단계에선 카운트 +1 → 4가 되면 1단계 · 카운트 0 */
@@ -2052,11 +2095,14 @@ public class Ability80_Cowboy extends CombatStance {
                     x.draw >= 100 ? NamedTextColor.GREEN : NamedTextColor.AQUA));
             else out = out.append(sep).append(Component.text("우클릭 - 당겨서 쏘기", NamedTextColor.GREEN));
         } else if (slot == S_PIERCE) {
-            out = out.append(sep).append(Component.text("차지율: " + (int) Math.floor(x.charge) + "%", NamedTextColor.YELLOW));
+            double c = x.drawing ? x.draw : x.charge;
+            out = out.append(sep).append(Component.text("차지율: " + (int) Math.floor(c) + "%", x.drawing ? NamedTextColor.AQUA : NamedTextColor.YELLOW));
+            if (now < x.nextPierceShot) out = out.append(Component.text("  " + Cool.format((x.nextPierceShot - now) / 1000.0) + "s", NamedTextColor.GRAY));
             if (now < x.noPierceUntil || x.driving) out = out.append(sep).append(Component.text("탑승 중 사용 불가", NamedTextColor.RED));
         } else {
             String st = x.stage == 3 ? "3단계 (" + x.count + ")" : x.stage + "단계";
             out = out.append(sep).append(Component.text(st, NamedTextColor.YELLOW));
+            if (x.drawing) out = out.append(sep).append(Component.text("당기기 " + (int) Math.floor(x.draw) + "%", x.draw >= 100 ? NamedTextColor.GREEN : NamedTextColor.AQUA));
         }
         if (now < x.noArrowUntil) out = out.append(sep).append(Component.text("화살이 없습니다", NamedTextColor.RED));
         return out.append(sep).append(Component.text(String.valueOf(Math.max(0, x.dashes)), x.dashes > 0 ? NamedTextColor.AQUA : NamedTextColor.GRAY));

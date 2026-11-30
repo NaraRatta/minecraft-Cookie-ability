@@ -418,6 +418,14 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-01 (5) — 작성: Claude (Claude Code) — 80 활 우클릭 사격
+- 대상: Ability80_Cowboy.java, ability-descriptions.yml / 사용자 server.properties 확인 (resource-pack URL · sha1 v37 · require 맞음)
+- 요청: 우클릭으로 당겨서 놓아도 화살이 안 나감 → 통상 발당 125%, 관통 우클릭은 예전처럼
+- 변경: onReleaseBow — 연사 · 확산 = draw 100% 면 1발 125% (초속 90m), 관통 = 예전 (startDraw 에서 저장 차지율부터 · 5초 규칙, 100% + draw %, 관통, 2초 nextPierceShot, 차지율 0),
+  중사 그대로. draw 는 이제 모든 활에서 틱당 5%. 액션바 : 연사 · 확산 당기는 중 "당기기 %", 관통 당기는 중 차지율 하늘색 + 쿨
+- 해석: "통상 125%" = 우클릭 사격 한 발 125%, 연사 · 확산 모두 1발 일직선, 끝까지 당겨야 나감, 단계 · 강사 조건에는 영향 X
+- 임의로 정한 값: 통상 사거리 40m
+
 ### 2026-12-01 (4) — 작성: Claude (Claude Code) — 80 활 단계 · 강사 F · 대시 / Root 경직 · 무장해제 · 해킹 / 리소스팩 v37
 - 대상: Ability80_Cowboy.java, Root.java, Ability.java (interrupt), tools/hunter_bows_fix.py, 리소스팩 v37, ability-descriptions.yml
 - 요청: 차지율 없애고 단계 0~3 (좌클릭마다 +1, 3단계 카운트), 연사 최대 3발 · 계수 같게, 확산 = 연사 수 · +25%, 관통 좌클릭 −25% · 강사 = 연사 강사 복붙 (0.2초 3번 나눠),
