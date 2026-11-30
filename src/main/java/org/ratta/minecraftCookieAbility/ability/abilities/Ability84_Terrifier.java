@@ -77,7 +77,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * [앉기 + F] 검은 봉투 : 눈앞에 봉투 + 무작위 아이템 2개 → 좌클릭 = 왼쪽 아이템 / 우클릭 = 오른쪽 아이템 (스스로 취소 X, 그동안 공격 X)
  *   고르는 순간 쿨타임 8초 (cool_ab, 사용과 무관). 왼손에 듦 (왼손에 다른 아이템이 있으면 X)
- *   아이템은 우클릭을 누르고 있어 차지 → 다 차면 좌클릭으로 사용 (5가지 모두, 다 찬 뒤엔 우클릭을 떼도 유지) → 뒤로 곡사로 던져 버림 (3초 뒤 사라짐) + 후딜 0.75초 (그동안 못 꺼냄)
+ *   아이템은 우클릭을 누르고 있어 차지 → 다 차면 우클릭을 누른 채 좌클릭으로 사용 (5가지 모두, 우클릭을 떼면 취소 → 다시 차지) → 뒤로 곡사로 던져 버림 (3초 뒤 사라짐) + 후딜 0.75초 (그동안 못 꺼냄)
  *   차지 중 (다 차기 전) 우클릭을 떼면 취소 + 후딜 0.3초. 들고 있는 중에도 다시 꺼낼 수 있음 (기존 아이템은 던져 버림)
  *   총 : 차지 0.85초, 이동 -65%, 석궁 자세. 즉시 명중 100m, 200%
  *   채찍 : 차지 0.4초, 이동 -10%, 차지 중 머리 위로 돌림. 앞으로 길이 7m · 폭 3m 를 내리침, 200%. 아래쪽 대상 = 내 발보다 1m 낮을 때마다 앞 사거리 1m 감소
@@ -554,11 +554,17 @@ public class Ability84_Terrifier implements Ability, Listener {
             removeHeldModel(s);
             return;
         }
-        if (s.ready) {                                          // 풀차지 : 좌클릭 기다림 (우클릭을 떼도 유지)
+        boolean holding = now - s.lastRight <= HOLD_GAP_MS || p.isHandRaised();
+        if (s.ready) {                                          // 풀차지 : 우클릭을 누른 채 좌클릭 = 사용. 우클릭을 떼면 취소 (다시 차지, 2026-11-30)
+            if (!holding) {
+                stopCharge(p, s);
+                s.lockUntil = now + CANCEL_LOCK_MS;
+                p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 0.6f);
+                plugin.getAbilityManager().showActionBar(p);
+            }
             drawHeld(p, s, k);
             return;
         }
-        boolean holding = now - s.lastRight <= HOLD_GAP_MS || p.isHandRaised();
         boolean canCharge = now >= s.lockUntil && s.spraying == null;
         if (holding && canCharge) {
             if (s.chargeTicks == 0) {
