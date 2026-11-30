@@ -63,7 +63,9 @@ import java.util.UUID;
  *   사용자 모델 : Black_Bomb_Vanilla_BlockDisplay (블록 디스플레이 데이터팩) → tools/display_to_cubes.py center → models/grape_bomb.txt, 0.4배 (약 1칸)
  *
  *   [우클릭 + F] 십자폭탄 : 네모난 폭탄을 곡사로 던짐. 땅에 닿고 나서 카운트 시작 (폭탄 위에 남은 초 : 10초 미만 빨강, 그 이상 노랑).
- *        카운트가 끝나면 주위 5m 안의 (내) 폭탄과 함께 터짐 (연쇄로 이어짐). 십자 모양 (동서남북) : 가운데 3×3 + 폭 3m · 길이 8m (한쪽) 팔 4개, 높이 3칸.
+ *        카운트가 끝나면 주위 5m 안의 (내) 폭탄과 함께 터짐 (연쇄로 이어짐). 십자 모양 : 가운데 3×3 + 폭 3m · 길이 8m (한쪽) 팔 4개, 높이 3칸.
+ *        (2026-12-01) 십자 방향 = 던질 때 바라본 방향 기준 (앞뒤 · 좌우). 팔은 바닥을 따라감 : 한 걸음 (0.5m) 에 최대 2m 오르내림,
+ *        더 높은 벽 = 거기서 멈춤, 2m 넘게 꺼진 곳 (낭떠러지) = 높이 그대로 일자로. 폭 3m = 1m 간격 세 줄이 각자 바닥을 따라감. 터지는 모습 = 불꽃
  *        공격력 50% — 여러 폭탄 범위에 겹쳐 맞아도 한 번만. 나는 피해 X, 넉백만 (내 폭발 규칙 14m + 마법 1당 1m)
  *        토큰 최대 6, 8초마다 1개 충전
  *   [앉기 + F] 카운트 조정 : 핫바가 2 · 5 · 10 · 15 · 20 · 25 · 30 · 35 · 40초로 바뀜 → 칸을 골라 좌클릭 = 확정, 우클릭 · F = 취소.
@@ -79,6 +81,8 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
     private static final double CHAIN_RADIUS = 5;
     private static final double CENTER_HALF = 1.5, ARM_LEN = 8, ARM_HALF = 1.5;     // 가운데 3×3, 팔 폭 3m · 길이 8m
     private static final double BLAST_DOWN = 0.5, BLAST_UP = 2.5;                    // 높이 3칸 — 임의로 정한 값
+    private static final double FOLLOW_STEP = 0.5, FOLLOW_MAX = 2.0;                 // 바닥 따라가기 : 걸음 · 최대 오르내림
+    private static final double CELL_HALF = 0.55;                                    // 판정 칸 반폭 (1m 줄 사이 틈 없게)
     private static final double DAMAGE = 0.5;
     private static final double SELF_BLAST_BASE = 14.0, SELF_BLAST_PER_AP = 1.0;
     // 던지기 — 임의로 정한 값
@@ -100,6 +104,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         CubeModel.Instance model;
         TextDisplay label;
         float spin;
+        Vector fwd;                 // 던질 때 바라본 수평 방향 (십자 기준)
     }
 
     private static final class State {
@@ -223,6 +228,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         b.pos = eye.toVector().add(eye.getDirection().multiply(0.6)).add(new Vector(0, -0.4, 0));
         b.vel = eye.getDirection().normalize().multiply(THROW_SPEED).add(new Vector(0, THROW_LIFT, 0));
         b.countMs = s.count * 1000L;
+        b.fwd = AbilityUtil.horizontalForward(p);
         b.atk = StatBridge.getAttackDamage(p);
         b.model = bombModel.spawn(b.pos.toLocation(b.world), new Quaternionf(), BOMB_SCALE, new Vector3f(), 2f);
         bombs.add(b);
@@ -355,12 +361,13 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         Vector selfFrom = null;
         for (Bomb b : group) {
             removeBomb(b);
-            crossEffect(b);
+            List<Vector> cells = cells(b);
+            flameEffect(b, cells);
             if (owner == null) continue;
             double r = CENTER_HALF + ARM_LEN + 2;
-            for (Entity e : w.getNearbyEntities(b.pos.toLocation(w).add(0, 1, 0), r, 3, r)) {
+            for (Entity e : w.getNearbyEntities(b.pos.toLocation(w).add(0, 1, 0), r, 6, r)) {
                 if (!(e instanceof LivingEntity le) || le.isDead() || e instanceof ArmorStand) continue;
-                if (!inCross(b.pos, le.getBoundingBox())) continue;
+                if (!inCells(cells, le.getBoundingBox())) continue;
                 if (le == owner) {
                     if (!selfHit) selfFrom = b.pos.clone();
                     selfHit = true;
@@ -374,36 +381,81 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         }
         if (owner != null && selfHit && selfFrom != null) selfBlast(owner, selfFrom);
         Location at = first.pos.toLocation(w);
-        w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, (float) Math.min(4, 1.5 + group.size() * 0.3), 0.85f);
-        w.playSound(at, Sound.ENTITY_DRAGON_FIREBALL_EXPLODE, 0.8f, 1.2f);
+        w.playSound(at, Sound.ITEM_FIRECHARGE_USE, (float) Math.min(4, 1.5 + group.size() * 0.3), 0.7f);
+        w.playSound(at, Sound.ENTITY_BLAZE_SHOOT, 1.2f, 0.6f);
+        w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.6f, 1.4f);
     }
 
-    /** 십자 (월드 동서남북) : |dx| ≤ 1.5 이고 |dz| ≤ 9.5, 또는 그 반대. 높이 = 폭탄 바닥 -0.5 ~ +2.5 */
-    private static boolean inCross(Vector c, BoundingBox box) {
-        if (box.getMaxY() < c.getY() - BLAST_DOWN || box.getMinY() > c.getY() + BLAST_UP) return false;
+    /**
+     * 십자 판정 칸 (바닥 높이) : 던진 방향 앞 · 뒤 · 좌 · 우 팔마다 1m 간격 세 줄, 0.5m 걸음으로 가운데부터 9.5m 까지 바닥을 따라감.
+     * 걸음마다 바닥이 ±2m 안이면 그 높이로, 더 높은 벽이면 그 줄은 멈춤, 바닥이 2m 넘게 아래면 높이 그대로 (일자)
+     */
+    private static List<Vector> cells(Bomb b) {
+        List<Vector> out = new ArrayList<>();
+        Vector f = b.fwd == null ? new Vector(0, 0, 1) : b.fwd.clone();
+        Vector r = new Vector(-f.getZ(), 0, f.getX());
+        Vector[] dirs = {f, f.clone().multiply(-1), r, r.clone().multiply(-1)};
         double far = CENTER_HALF + ARM_LEN;
-        return overlaps(box, c, ARM_HALF, far) || overlaps(box, c, far, ARM_HALF);
-    }
-
-    private static boolean overlaps(BoundingBox box, Vector c, double hx, double hz) {
-        return box.getMaxX() >= c.getX() - hx && box.getMinX() <= c.getX() + hx
-                && box.getMaxZ() >= c.getZ() - hz && box.getMinZ() <= c.getZ() + hz;
-    }
-
-    private static void crossEffect(Bomb b) {
-        World w = b.world;
-        Location c = b.pos.toLocation(w).add(0, 0.8, 0);
-        w.spawnParticle(Particle.EXPLOSION, c, 2, 0.4, 0.3, 0.4, 0);
-        w.spawnParticle(Particle.FLAME, c, 20, 0.8, 0.4, 0.8, 0.05);
-        double far = CENTER_HALF + ARM_LEN;
-        double[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-        for (double[] d : dirs) {
-            for (double t = 2; t <= far; t += 1.5) {
-                Location l = c.clone().add(d[0] * t, 0, d[1] * t);
-                w.spawnParticle(Particle.EXPLOSION, l, 1, 0.3, 0.2, 0.3, 0);
-                w.spawnParticle(Particle.FLAME, l, 4, 0.6, 0.3, 0.6, 0.02);
-                w.spawnParticle(Particle.DUST, l, 3, 0.6, 0.4, 0.6, 0, new Particle.DustOptions(Color.fromRGB(150, 60, 200), 1.6f));
+        for (Vector d : dirs) {
+            Vector side = new Vector(-d.getZ(), 0, d.getX());
+            for (int lane = -1; lane <= 1; lane++) {
+                double y = b.pos.getY();
+                Vector at = b.pos.clone().add(side.clone().multiply(lane));
+                out.add(new Vector(at.getX(), y, at.getZ()));
+                for (double t = FOLLOW_STEP; t <= far + 1e-6; t += FOLLOW_STEP) {
+                    Vector next = at.clone().add(d.clone().multiply(FOLLOW_STEP));
+                    double ny = followY(b.world, next.getX(), next.getZ(), y);
+                    if (Double.isNaN(ny)) break;                                  // 벽 = 여기서 멈춤
+                    at = next;
+                    y = ny;
+                    out.add(new Vector(at.getX(), y, at.getZ()));
+                }
             }
+        }
+        return out;
+    }
+
+    /** 다음 걸음의 바닥 높이 : ±2m 안의 서 있을 수 있는 윗면 (가장 높은 것). 없고 몸 높이에 블록이 있으면 벽 (NaN), 없으면 그대로 */
+    private static double followY(World w, double x, double z, double y) {
+        int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+        int base = (int) Math.floor(y + 1e-3);
+        for (int by = base + (int) FOLLOW_MAX - 1; by >= base - (int) FOLLOW_MAX - 1; by--) {
+            org.bukkit.block.Block bl = w.getBlockAt(bx, by, bz);
+            if (bl.isPassable()) continue;
+            double top = by;
+            for (BoundingBox bb : bl.getCollisionShape().getBoundingBoxes()) top = Math.max(top, by + bb.getMaxY());
+            if (top - y > FOLLOW_MAX + 1e-3 || y - top > FOLLOW_MAX + 1e-3) continue;
+            boolean room = w.getBlockAt(bx, (int) Math.floor(top + 0.01), bz).isPassable()
+                    && w.getBlockAt(bx, (int) Math.floor(top + 1.01), bz).isPassable();
+            if (room) return top;
+        }
+        // 서 있을 곳이 없음 : 지금 높이 (몸) 에 막힌 블록이 있으면 벽, 아니면 일자로
+        boolean wall = !w.getBlockAt(bx, (int) Math.floor(y + 0.5), bz).isPassable() || !w.getBlockAt(bx, (int) Math.floor(y + 1.5), bz).isPassable();
+        return wall ? Double.NaN : y;
+    }
+
+    /** 칸 (가로 1.1m 정사각형, 높이 바닥 −0.5 ~ +2.5) 하나라도 겹치면 맞음 */
+    private static boolean inCells(List<Vector> cells, BoundingBox box) {
+        for (Vector c : cells) {
+            if (box.getMaxY() < c.getY() - BLAST_DOWN || box.getMinY() > c.getY() + BLAST_UP) continue;
+            if (box.getMaxX() >= c.getX() - CELL_HALF && box.getMinX() <= c.getX() + CELL_HALF
+                    && box.getMaxZ() >= c.getZ() - CELL_HALF && box.getMinZ() <= c.getZ() + CELL_HALF) return true;
+        }
+        return false;
+    }
+
+    /** 터지는 모습 : 칸마다 바닥에서 솟는 불꽃 (범위가 그대로 보이게) + 가운데 큰 불길 */
+    private static void flameEffect(Bomb b, List<Vector> cells) {
+        World w = b.world;
+        Location c = b.pos.toLocation(w).add(0, 0.6, 0);
+        w.spawnParticle(Particle.FLAME, c, 60, 0.9, 0.5, 0.9, 0.12, null, true);
+        w.spawnParticle(Particle.LAVA, c, 8, 0.6, 0.2, 0.6, 0, null, true);
+        w.spawnParticle(Particle.LARGE_SMOKE, c.clone().add(0, 0.8, 0), 8, 0.6, 0.4, 0.6, 0.02, null, true);
+        int i = 0;
+        for (Vector v : cells) {
+            Location l = v.toLocation(w).add(0, 0.15, 0);
+            w.spawnParticle(Particle.FLAME, l, 3, 0.22, 0.05, 0.22, 0.06, null, true);
+            if ((i++ & 1) == 0) w.spawnParticle(Particle.SMALL_FLAME, l.clone().add(0, 0.5, 0), 2, 0.2, 0.4, 0.2, 0.03, null, true);
         }
     }
 
