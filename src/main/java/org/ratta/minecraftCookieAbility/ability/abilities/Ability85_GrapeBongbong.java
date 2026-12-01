@@ -66,7 +66,8 @@ import java.util.UUID;
  *        카운트가 끝나면 주위 5m 안의 (내) 폭탄과 함께 터짐 (연쇄로 이어짐). 십자 모양 : 가운데 3×3 + 폭 3m · 길이 8m (한쪽) 팔 4개, 높이 3칸.
  *        (2026-12-01) 십자 방향 = 던질 때 바라본 방향 기준 (앞뒤 · 좌우). 팔은 바닥을 따라감 : 한 걸음 (0.5m) 에 최대 2m 오르내림,
  *        더 높은 벽 = 거기서 멈춤, 2m 넘게 꺼진 곳 (낭떠러지) = 높이 그대로 일자로. 폭 3m = 1m 간격 세 줄이 각자 바닥을 따라감. 터지는 모습 = 불꽃
- *        공격력 50% — 여러 폭탄 범위에 겹쳐 맞아도 한 번만. 나는 피해 X, 넉백만 (내 폭발 규칙 14m + 마법 1당 1m), 넉백 뒤 2초 동안 낙하 피해 X
+ *        공격력 50% — 여러 폭탄 범위에 겹쳐 맞아도 한 번만. 나는 피해 X, 넉백만 (내 폭발 규칙 14m + 마법 1당 1m), 넉백 뒤 2초 동안 낙하 피해 X.
+ *        한 번에 같이 터진 폭탄 중 나를 범위에 넣은 폭탄이 여럿이면 하나 더할 때마다 넉백 +25% (중첩)
  *        토큰 최대 6, 8초마다 1개 충전
  *   [앉기 + F] 카운트 조정 : 핫바가 2 · 5 · 10 · 15 · 20 · 25 · 30 · 35 · 40초로 바뀜 → 칸을 골라 좌클릭 = 확정, 우클릭 · F = 취소.
  *        처음 카운트 2초. 다음에 던지는 폭탄부터 적용
@@ -107,6 +108,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         Vector fwd;                 // 던질 때 바라본 수평 방향 (십자 기준)
     }
 
+    private static final double SELF_STACK = 0.25;                 // 같이 터진 폭탄 범위가 겹칠 때마다 내 넉백 +25% (2026-12-01)
     private static final long SELF_FALL_SAFE_MS = 2000;            // 내 폭탄 넉백 뒤 2초 동안 낙하 피해 X (2026-12-01)
 
     private static final class State {
@@ -362,6 +364,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         for (Bomb b : group) atk = Math.max(atk, b.atk);
         if (owner != null) atk = Math.max(atk, StatBridge.getAttackDamage(owner));
         Vector selfFrom = null;
+        int selfCount = 0;                                    // 한 번에 터진 폭탄 중 나를 범위에 넣은 수 (넉백 중첩)
         for (Bomb b : group) {
             removeBomb(b);
             List<Vector> cells = cells(b);
@@ -372,7 +375,8 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
                 if (!(e instanceof LivingEntity le) || le.isDead() || e instanceof ArmorStand) continue;
                 if (!inCells(cells, le.getBoundingBox())) continue;
                 if (le == owner) {
-                    if (!selfHit) selfFrom = b.pos.clone();
+                    selfFrom = selfFrom == null ? b.pos.clone() : selfFrom.add(b.pos);   // 겹친 폭탄 가운데의 평균 쪽에서 밀림
+                    selfCount++;
                     selfHit = true;
                     continue;
                 }
@@ -383,7 +387,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
             }
         }
         if (owner != null && selfHit && selfFrom != null) {
-            selfBlast(owner, selfFrom);
+            selfBlast(owner, selfFrom.multiply(1.0 / selfCount), 1 + SELF_STACK * (selfCount - 1));   // 겹친 폭탄 하나마다 +25%
             state(owner).fallSafeUntil = System.currentTimeMillis() + SELF_FALL_SAFE_MS;
         }
         Location at = first.pos.toLocation(w);
@@ -466,8 +470,8 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
     }
 
     /** 내 폭발에 내가 있으면 : 피해 X, 14m + 마법 1당 1m 넉백 (CombatStance 와 같은 규칙) */
-    private static void selfBlast(Player owner, Vector center) {
-        double dist = SELF_BLAST_BASE + StatBridge.getMagic(owner) * SELF_BLAST_PER_AP;
+    private static void selfBlast(Player owner, Vector center, double mult) {
+        double dist = (SELF_BLAST_BASE + StatBridge.getMagic(owner) * SELF_BLAST_PER_AP) * mult;
         Vector dir = owner.getLocation().add(0, owner.getHeight() / 2, 0).toVector().subtract(center);
         if (dir.lengthSquared() < 1e-4) dir = new Vector(0, 1, 0);
         dir.normalize();
