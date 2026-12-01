@@ -151,6 +151,8 @@ public class Ability80_Cowboy extends CombatStance {
     private static final int DASH_BASE = 6;
     private static final double DASH_PER_AP = 10, DASH_DIST = 6;
     private static final int DASH_TICKS = 4;
+    private static final String PIERCE_SLOW = "cowboy_pierce";
+    private static final double PIERCE_WALK = 0.5;                 // 관통활 든 동안 이동속도
     private static final long DASH_IDLE_MS = 5000, DASH_REGEN_MS = 3000;
 
     // ===== 5 채찍 · 납치 =====
@@ -501,6 +503,12 @@ public class Ability80_Cowboy extends CombatStance {
     /** 단계 · 차지율 유지 (칸 바꿈 · 2초) · 화살 충전 · 중사 당기기 · 대시 · 손 내리기 */
     private void tickBow(Player p, Extra x, long now) {
         int slot = p.getInventory().getHeldItemSlot();
+        // 관통활을 들고 있는 동안 이동속도 50% (setWalkSpeed → 시야 변화 X, 작업 규칙 13)
+        boolean slow = slot == S_PIERCE && !x.driving && inStance(p);
+        if (slow != PlayerSpeed.has(p, PIERCE_SLOW)) {
+            if (slow) PlayerSpeed.set(p, PIERCE_SLOW, PIERCE_WALK, 1, false);
+            else PlayerSpeed.clear(p, PIERCE_SLOW);
+        }
         if (x.chargeSlot != slot) {
             x.stage = 0;
             x.count = 0;
@@ -570,7 +578,10 @@ public class Ability80_Cowboy extends CombatStance {
         Vector f = AbilityUtil.horizontalForward(p), r = AbilityUtil.horizontalRight(p);
         Vector dir = f.multiply(fwd).add(r.multiply(side));
         if (dir.lengthSquared() < 1e-6) return;
-        x.dashVel = dir.normalize().multiply(DASH_DIST / DASH_TICKS);
+        // 관통활 = 대시 50%, 공중 = 50%, 관통활 + 공중 = 25% (2026-12-01)
+        boolean pierce = p.getInventory().getHeldItemSlot() == S_PIERCE, air = !p.isOnGround();
+        double mult = pierce && air ? 0.25 : pierce || air ? 0.5 : 1.0;
+        x.dashVel = dir.normalize().multiply(DASH_DIST * mult / DASH_TICKS);
         x.dashLeft = DASH_TICKS;
         x.dashes--;
         x.dashedThisDraw = true;
@@ -2274,6 +2285,7 @@ public class Ability80_Cowboy extends CombatStance {
         x.raised = false;
         x.dashLeft = 0;
         x.sideLeft = 0;
+        PlayerSpeed.clear(p, PIERCE_SLOW);
         Grapple.cancel(p.getUniqueId());
         releaseCaptive(x);
         if (x.driving && x.car != null) leaveDriver(p, x, x.car);
@@ -2388,6 +2400,8 @@ public class Ability80_Cowboy extends CombatStance {
             releaseCaptive(x);
             if (x.car != null) removeCar(Bukkit.getPlayer(uuid), x, false);
         }
+        Player cp = Bukkit.getPlayer(uuid);
+        if (cp != null) PlayerSpeed.clear(cp, PIERCE_SLOW);
         Grapple.cancel(uuid);
         super.clear(uuid);
         extras.remove(uuid);
@@ -2403,6 +2417,8 @@ public class Ability80_Cowboy extends CombatStance {
             x.drawing = false;
             x.volleyLeft = 0;
         }
+        Player qp = Bukkit.getPlayer(uuid);
+        if (qp != null) PlayerSpeed.clear(qp, PIERCE_SLOW);
         Grapple.cancel(uuid);
         super.onQuit(uuid);
     }
