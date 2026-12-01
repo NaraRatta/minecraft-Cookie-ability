@@ -308,8 +308,8 @@
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
 - [ ] 86번 야만인 — 돼지 (AI X, 텔레포트로 이동) 움직임 · 1.5칸 오르기 · 3m 점프 · 앉기 내리기, 면역 (Root · 경직 · 무장해제 · 해킹 · 80 납치 · 해로운 포션), 피해 대신 받기, 돌진 대상 하나 밀고 감 · 경직, 지속시간 단계 · 5분 · 30초 쿨
 - [ ] 차량 속도 비례 피해 — 63 바이크 (타고 부딪히기 새로 : 10m/s 50% → 40m/s 150%), 79 트럭 (10m/s 85% → 30m/s 300%), 80 차 (10m/s 85% → 40m/s 300%), 넉백 = 속도 50%
-- [ ] 활 테스트 팩 (.minecraft/resourcepacks/BowTest-rapid.zip) — 싱글에서 바닐라 활 = 연사활 모양, 장전된 석궁 = 강사 가로 활. 맞으면 datapack 저장소에 반영
-- [ ] 리소스팩 v39 (Downloads/auric_rp_3D_v39.zip = datapack 저장소 auric_rp_3D.zip, SHA-1 a3290b73ec3e995558164e5b74e4183ae0a7c7e3, 가로 활 = 석궁 겨누기 기준 + 180°, v33 + hunter_bows + 둥근 활 + *_side) — 강사 때 가로로 눕힌 활 방향, — 활 드는 모습 (시위가 몸 쪽 · 활대 앞), 둥근 활대 · 앞뒤 장식, 크기 2배 · 손잡이 위치. 서버 resource-pack-sha1 바꿀 것
+- [x] 활 테스트 팩 (.minecraft/resourcepacks/BowTest-rapid.zip) — 싱글 비교 (화살 장전 A = 0° / 폭죽 B = 180°) → A 로 확정, v40 반영
+- [ ] 리소스팩 v40 (Downloads/auric_rp_3D_v40.zip = datapack 저장소 auric_rp_3D.zip, SHA-1 988e80695320f81fcc5147a39e54956fa844aec3, 가로 활 = 바닐라 석궁 각도 (싱글 테스트 A 확인), v33 + hunter_bows + 둥근 활 + *_side) — 강사 때 가로로 눕힌 활 방향, — 활 드는 모습 (시위가 몸 쪽 · 활대 앞), 둥근 활대 · 앞뒤 장식, 크기 2배 · 손잡이 위치. 서버 resource-pack-sha1 바꿀 것
 - [ ] 80번 김바상 클래식 활 — 활 모양 (item_model hunter_bows:*, 막대기 + consumable 활 자세), 우클릭 당기기 모습 (pull 1~3) · 놓기 = 강사 (PlayerStopUsingItemEvent),
   쏠 때 손 들기 (서버 startUsingItem → 내 화면에도 보이는지), 화살 그림 (ItemDisplay 화살 방향), 연사 모임 · 확산 각도 5° · 관통 · 중사 곡사 · 속박, 화살 충전, 차지율 2초 · 칸 바꾸면 0%,
   운전 중 점프 사격 (관통 X), 채찍 우클릭 그랩, 납치 쿨타임 (던진 뒤부터), 납치된 사람 카메라 자유 (상대 회전 텔레포트)
@@ -421,6 +421,12 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-01 (15) — 작성: Claude (Claude Code) — 강사 가로 활 각도 확정 (리소스팩 v40)
+- 요청: 싱글 테스트 (BowTest-rapid : 석궁 화살 장전 = 0°, 폭죽 장전 = 180°) 에서 "화살" (0°) 이 맞음 → GitHub 반영
+- 변경: tools/hunter_bows_fix.py SIDE_SPIN = 0 → _side display = 바닐라 crossbow.json 회전 그대로 + 손잡이 위치 · 크기 1.6배. v40 SHA-1 988e8069…
+- 참고: v38 (−90) · v39 (+90) 은 화살이 옆을 향했음 (석궁 그림의 앞쪽 방향을 잘못 읽음)
+- 다음에 각도 고칠 때 : 테스트 팩처럼 장전 종류 (화살 / 폭죽) 로 두 안을 한 번에 비교하면 빠름
 
 ### 2026-12-01 (14) — 작성: Claude (Claude Code) — 86 야만인 · 차량 속도 비례 피해 · 활 테스트 팩
 - 대상: Ability86_Barbarian.java (새), AbilityManager, AbilityUtil (addCcImmunity · isCcImmune, silence 확인), Root (apply · disarm · hack · stagger 면역 확인),
