@@ -424,6 +424,13 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-01 (17) — 작성: Claude (Claude Code) — 80 강사 0.1 피해 → 스택만 소모
+- 대상: auric/AuricGear.java (consumeHits · 정적 instance), Ability80_Cowboy.java
+- 요청: 강사 뒤 0.1 피해들이 hptextbar 피해 숫자를 덮어서 큰 피해가 안 보임 → 방법 1 (0.1 피해 없애고 스택만 직접 줄이기)
+- 변경: AuricGear.consumeHits(p, 대상, n) = onAttack 시리즈별 처리에서 피해 배율만 빼고 n 번 (수지 · 눈물 −3 (0.2초 잠금), 프로스트 −3 + 속박, 비취 · 마그마 −10, 메아리 활성,
+  달 −9, 꿀 honeyHit, 밀 −1 + 배고픔 · 내구도, 당근 배고픔 −1). 80 의 applyStackTicks · Dot tail 이 0.1 피해 대신 이걸 부름
+- 참고: 자수정 · 슬라임 (다 찬 타격만) · 체리 · 석영 · 청금석 (20 스택 한 방) 은 맞힐 때 스택이 줄지 않거나 큰 피해에서 이미 처리되어 넣지 않음
+
 ### 2026-12-01 (16) — 작성: Claude (Claude Code) — 87 조련사 · 80 화살 블록 깜빡임
 - 대상: Ability87_Tamer.java (새), AbilityManager, ability-descriptions.yml, Ability80_Cowboy.java (ArrowView)
 - 요청: 조련사 (늑대 · 뼈다귀 2개 · 물고 끌기 · 앉은 늑대 3×3 · 신속 II) / 80 화살을 쏘면 블록이 보임

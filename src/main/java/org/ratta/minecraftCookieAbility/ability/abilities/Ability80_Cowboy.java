@@ -80,7 +80,7 @@ import java.util.function.Predicate;
  *        중사 = 끝까지 당겼으면 발사. 덜 당기면 (관통 빼고) 취소
  *   강사 = F (연사 · 확산 · 관통) : 같은 활로 좌클릭한 뒤 2초 안에만 (UI X), 쓰면 다시 좌클릭해야 함. 쿨타임 X. 단계 0 · 1 · 2 · 3 → 산탄 3 · 4 · 5 · 6알 (탄퍼짐 16%),
  *        쏠 때 0.4초 동안 그 칸이 '장전된 석궁' (가로 모델) 이 되어 손을 들고 겨눔 (좌클릭하면 바로 풀리고 평타).
- *        알당 연사 25% · 확산 30% (탄퍼짐 36%, 2m 당 5% 감소) · 관통 40%. 맞은 알은 대상마다 합계 한 번 (관통은 합계를 0.2초 간격 3번) + 남은 알 수만큼 0.1 피해 (무기 스택 소모).
+ *        알당 연사 25% · 확산 30% (탄퍼짐 36%, 2m 당 5% 감소) · 관통 40%. 맞은 알은 대상마다 합계 한 번 (관통은 합계를 0.2초 간격 3번) + 남은 알 수만큼 무기 스택만 소모 (피해 숫자 X).
  *        3단계 카운트 3 일 때만 −1. 당기던 건 강제 취소, 활을 가로로 눕혀 (리소스팩 *_side) 잠깐 듦. 무장 중 F 로 끝내기 X (9번 칸)
  *   대시 (활 4개) : 당기는 중 방향키 + 점프 = 그 방향 수평 6m (당길 때마다 1번, 당기는 중 점프 X). 최대 6 + 마법 10당 1, 공격 · 대시 · 당기기 · 강사 없이 5초 → 3초마다 1
  *   1 연사활 : 좌클릭 = 단계 0 · 1 · 2 · 3 → 1 · 2 · 3 · 3발 (0.05초 간격, 모여서 날아감). 발당 40%, 0.65초마다, 초속 90m, 사거리 20m. 강사 사거리 10m (다 맞은 뒤 합계)
@@ -126,7 +126,7 @@ public class Ability80_Cowboy extends CombatStance {
     // 강사 알당 피해 (2026-12-01 3차) : 연사 25% · 확산 30% (거리 2m 당 5% 감소, 탄퍼짐 +20%) · 관통 40%
     private static final double POWER_DMG_RAPID = 0.25, POWER_DMG_SPREAD = 0.30, POWER_DMG_PIERCE = 0.40;
     private static final double SPREAD_POWER_SPREAD = POWER_SPREAD + 0.20, SPREAD_POWER_FALL_PER_2M = 0.05;
-    private static final double STACK_TICK_DMG = 0.1;            // 산탄 합계 한 번 뒤, 남은 알 수만큼 0.1 피해 (무기 스택 소모 유지)
+    // 산탄 합계 한 번 뒤, 남은 알 수만큼 무기 스택만 소모 (AuricGear.consumeHits — 피해 X, 2026-12-01)
     private static final int SIDE_TICKS = 8;                      // 강사 때 활을 가로로 눕혀 들고 있는 시간 0.4초 (좌클릭하면 바로 풂)
     // 1 연사활
     private static final double RAPID_DMG = 0.40, RAPID_RANGE = 20;          // 최대 3발 × 40% = 예전 6발 × 20%
@@ -983,10 +983,7 @@ public class Ability80_Cowboy extends CombatStance {
             LivingEntity le = en.getKey();
             Player p = Bukkit.getPlayer((UUID) en.getValue()[0]);
             if (p == null) continue;
-            for (int i = 0; i < (int) en.getValue()[1] && !le.isDead(); i++) {
-                le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, STACK_TICK_DMG, p);
-            }
+            if (!le.isDead()) org.ratta.minecraftCookieAbility.auric.AuricGear.consumeHits(p, le, (int) en.getValue()[1]);   // 피해 없이 스택만 (숫자 안 뜸)
         }
         stackTicks.clear();
     }
@@ -1089,10 +1086,7 @@ public class Ability80_Cowboy extends CombatStance {
             d.target.getWorld().spawnParticle(Particle.CRIT, d.target.getLocation().add(0, d.target.getHeight() * 0.6, 0), 3, 0.2, 0.2, 0.2, 0.05);
             d.wait = PIERCE_DOT_GAP - 1;
             if (--d.left <= 0) {
-                for (int i = 0; i < d.tail && !d.target.isDead(); i++) {
-                    d.target.setNoDamageTicks(0);
-                    AbilityUtil.abilityDamage(d.target, STACK_TICK_DMG, p);
-                }
+                if (!d.target.isDead()) org.ratta.minecraftCookieAbility.auric.AuricGear.consumeHits(p, d.target, d.tail);
                 it.remove();
             }
         }

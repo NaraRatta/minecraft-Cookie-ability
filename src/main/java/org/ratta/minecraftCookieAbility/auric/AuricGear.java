@@ -181,7 +181,10 @@ public final class AuricGear implements Listener {
 
     private record Root(LivingEntity e, long until) {}
 
+    private static AuricGear instance;
+
     public AuricGear(JavaPlugin plugin) {
+        instance = this;
         this.plugin = plugin;
         this.projKey = new NamespacedKey(plugin, "auric_series");
         this.projItemKey = new NamespacedKey(plugin, "auric_item");
@@ -567,6 +570,59 @@ public final class AuricGear implements Listener {
             }
         }
         e.setDamage(dmg);
+    }
+
+    /**
+     * 피해 없이 '맞힌 것' 처럼 스택만 줄이기 (2026-12-01, 80번 강사 산탄 : 합계 피해 한 번 뒤 남은 알 수만큼) — 피해 숫자가 안 뜸.
+     * onAttack 의 시리즈별 처리에서 피해 배율 부분만 빼고 스택 소모 · 같이 붙는 효과는 그대로 n 번
+     */
+    public static void consumeHits(Player p, LivingEntity v, int n) {
+        if (instance == null || p == null || v == null || n <= 0 || v == p) return;
+        instance.consume(p, v, n);
+    }
+
+    private void consume(Player p, LivingEntity v, int n) {
+        ItemStack hand = effectHand(p);
+        String ser = series(hand);
+        if (ser == null || ARMOR.contains(kind(auricItem(hand)))) return;
+        State s = st(p);
+        Tool t = s.tool(ser);
+        for (int i = 0; i < n; i++) {
+            long ms = System.currentTimeMillis();
+            switch (ser) {
+                case "resin", "tear" -> {
+                    boolean inView = sees(v, p.getEyeLocation());
+                    boolean ok = "resin".equals(ser) ? !inView : inView;
+                    if (ok && t.stacks > 0 && ms >= t.lock) {
+                        t.stacks = Math.max(0, t.stacks - 3);
+                        t.lock = ms + 200;
+                    }
+                }
+                case "frost" -> {
+                    if (!rooted(v) && t.stacks >= 3) {
+                        t.stacks -= 3;
+                        root(v, 1500);
+                    }
+                }
+                case "jade", "magma" -> t.stacks = Math.max(0, t.stacks - 10);
+                case "echo" -> echoActive(t, ms);
+                case "moon" -> t.stacks = Math.max(0, t.stacks - 9);
+                case "honey" -> t.stacks = honeyHit(v, t.stacks);
+                case "wheat" -> {
+                    if (t.stacks > 0) {
+                        t.stacks--;
+                        feed(p);
+                        damageHeld(p, "wheat");
+                    }
+                }
+                case "carrot" -> {
+                    int food = p.getFoodLevel();
+                    if (food > 0) p.setFoodLevel(food - 1);
+                }
+                default -> {
+                }
+            }
+        }
     }
 
     /** 손에 든 그 시리즈 아이템 내구도 1 추가 소모 (주 손 먼저) */
