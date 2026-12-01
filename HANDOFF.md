@@ -424,6 +424,11 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-01 (20) — 작성: Claude (Claude Code) — 85 포도봉봉 넉백 뒤 낙하 피해 X
+- 대상: Ability85_GrapeBongbong.java, ability-descriptions.yml
+- 요청: 내 폭탄에 넉백당한 뒤 2초 동안 낙하 피해 막기
+- 변경: selfBlast 할 때 State.fallSafeUntil = 지금 + 2초, onSelfFall (FALL, LOW) 에서 그 안이면 취소 (2초 안의 낙하는 몇 번이든)
+
 ### 2026-12-01 (19) — 작성: Claude (Claude Code) — 오릭 검 공격 피해
 - 대상: src/main/resources/auric_recipes.json (검 4개), tools/auric_dp_v10.py (SWORD_DMG)
 - 요청: 당근 · 밀 검 기초 공격력 8, 꿀 · 슬라임 검 7

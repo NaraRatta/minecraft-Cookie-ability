@@ -66,7 +66,7 @@ import java.util.UUID;
  *        카운트가 끝나면 주위 5m 안의 (내) 폭탄과 함께 터짐 (연쇄로 이어짐). 십자 모양 : 가운데 3×3 + 폭 3m · 길이 8m (한쪽) 팔 4개, 높이 3칸.
  *        (2026-12-01) 십자 방향 = 던질 때 바라본 방향 기준 (앞뒤 · 좌우). 팔은 바닥을 따라감 : 한 걸음 (0.5m) 에 최대 2m 오르내림,
  *        더 높은 벽 = 거기서 멈춤, 2m 넘게 꺼진 곳 (낭떠러지) = 높이 그대로 일자로. 폭 3m = 1m 간격 세 줄이 각자 바닥을 따라감. 터지는 모습 = 불꽃
- *        공격력 50% — 여러 폭탄 범위에 겹쳐 맞아도 한 번만. 나는 피해 X, 넉백만 (내 폭발 규칙 14m + 마법 1당 1m)
+ *        공격력 50% — 여러 폭탄 범위에 겹쳐 맞아도 한 번만. 나는 피해 X, 넉백만 (내 폭발 규칙 14m + 마법 1당 1m), 넉백 뒤 2초 동안 낙하 피해 X
  *        토큰 최대 6, 8초마다 1개 충전
  *   [앉기 + F] 카운트 조정 : 핫바가 2 · 5 · 10 · 15 · 20 · 25 · 30 · 35 · 40초로 바뀜 → 칸을 골라 좌클릭 = 확정, 우클릭 · F = 취소.
  *        처음 카운트 2초. 다음에 던지는 폭탄부터 적용
@@ -107,7 +107,10 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         Vector fwd;                 // 던질 때 바라본 수평 방향 (십자 기준)
     }
 
+    private static final long SELF_FALL_SAFE_MS = 2000;            // 내 폭탄 넉백 뒤 2초 동안 낙하 피해 X (2026-12-01)
+
     private static final class State {
+        long fallSafeUntil;
         int tokens = MAX_TOKENS;
         long nextToken;
         int count = DEFAULT_COUNT;
@@ -379,7 +382,10 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
                 AbilityUtil.abilityDamage(le, atk * DAMAGE, owner);
             }
         }
-        if (owner != null && selfHit && selfFrom != null) selfBlast(owner, selfFrom);
+        if (owner != null && selfHit && selfFrom != null) {
+            selfBlast(owner, selfFrom);
+            state(owner).fallSafeUntil = System.currentTimeMillis() + SELF_FALL_SAFE_MS;
+        }
         Location at = first.pos.toLocation(w);
         w.playSound(at, Sound.ITEM_FIRECHARGE_USE, (float) Math.min(4, 1.5 + group.size() * 0.3), 0.7f);
         w.playSound(at, Sound.ENTITY_BLAZE_SHOOT, 1.2f, 0.6f);
@@ -523,6 +529,14 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         hotbar.restore(p, s.saved, s.savedHeld);
         s.saved = null;
         plugin.getAbilityManager().showActionBar(p);
+    }
+
+    /** 내 폭탄에 넉백된 뒤 2초 동안 낙하 피해 X */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onSelfFall(org.bukkit.event.entity.EntityDamageEvent event) {
+        if (event.getCause() != org.bukkit.event.entity.EntityDamageEvent.DamageCause.FALL || !(event.getEntity() instanceof Player p)) return;
+        State s = states.get(p.getUniqueId());
+        if (s != null && System.currentTimeMillis() < s.fallSafeUntil) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
