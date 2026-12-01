@@ -1003,32 +1003,41 @@ public class Ability80_Cowboy extends CombatStance {
         final org.bukkit.entity.BlockDisplay shaft, head;
 
         ArrowView(Location at, Vector vel, Material headMat) {
-            shaft = spawnPart(at, Material.STRIPPED_SPRUCE_WOOD);
-            head = spawnPart(at, headMat);
-            pose(vel, 0);
+            // 처음부터 화살 크기로 만들어 보냄 (만든 뒤 줄이면 1칸짜리 블록이 한 번 보였음, 2026-12-01)
+            shaft = spawnPart(at, Material.STRIPPED_SPRUCE_WOOD, shaftT(vel));
+            head = spawnPart(at, headMat, headT(vel));
         }
 
-        private static org.bukkit.entity.BlockDisplay spawnPart(Location at, Material m) {
+        private static org.bukkit.entity.BlockDisplay spawnPart(Location at, Material m, Transformation t) {
             return at.getWorld().spawn(at, org.bukkit.entity.BlockDisplay.class, e -> {
                 e.setBlock(m.createBlockData());
                 e.setPersistent(false);
                 e.setTeleportDuration(1);
                 e.setViewRange(2f);
                 e.setBrightness(new org.bukkit.entity.Display.Brightness(15, 15));
+                e.setInterpolationDuration(0);
+                e.setTransformation(t);
             });
         }
 
-        void pose(Vector vel, int interp) {
+        private static Transformation shaftT(Vector vel) {
             Quaternionf q = CubeModel.lookAlong(vel);
-            Vector3f ts = q.transform(new Vector3f(-W / 2, -W / 2, -LEN));
-            Vector3f th = q.transform(new Vector3f(-HEAD_S / 2, -HEAD_S / 2, -HEAD_S / 2));
+            return new Transformation(q.transform(new Vector3f(-W / 2, -W / 2, -LEN)), q, new Vector3f(W, W, LEN), new Quaternionf());
+        }
+
+        private static Transformation headT(Vector vel) {
+            Quaternionf q = CubeModel.lookAlong(vel);
+            return new Transformation(q.transform(new Vector3f(-HEAD_S / 2, -HEAD_S / 2, -HEAD_S / 2)), q, new Vector3f(HEAD_S), new Quaternionf());
+        }
+
+        void pose(Vector vel, int interp) {
             for (org.bukkit.entity.BlockDisplay d : new org.bukkit.entity.BlockDisplay[]{shaft, head}) {
                 if (!d.isValid()) continue;
                 d.setInterpolationDelay(0);
                 d.setInterpolationDuration(interp);
             }
-            if (shaft.isValid()) shaft.setTransformation(new Transformation(ts, q, new Vector3f(W, W, LEN), new Quaternionf()));
-            if (head.isValid()) head.setTransformation(new Transformation(th, q, new Vector3f(HEAD_S), new Quaternionf()));
+            if (shaft.isValid()) shaft.setTransformation(shaftT(vel));
+            if (head.isValid()) head.setTransformation(headT(vel));
         }
 
         void moveTo(Location l, Vector vel) {

@@ -1,0 +1,598 @@
+package org.ratta.minecraftCookieAbility.ability.abilities;
+
+import io.papermc.paper.entity.TeleportFlag;
+import com.destroystokyo.paper.entity.Pathfinder;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.entity.Wolf;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.EntityTargetEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.util.BoundingBox;
+import org.bukkit.util.Vector;
+import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
+import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.HotbarStash;
+import org.ratta.minecraftCookieAbility.ability.StatBridge;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 87번 - 조련사 (Claude, 2026-12-01)
+ *   [앉기 + F] 그 자리에 늑대 (진짜 늑대, 기본 행동 없음 — 길찾기만 씀). 10초 동안 핫바가 전부 뼈다귀 → 좌클릭 · 우클릭 = 뼈다귀 던지기 (한 번에 2개까지)
+ *        늑대는 땅에 떨어진 뼈다귀로 달려감 (던진 순서대로). 갈 수 없는 곳이면 실망하고 사라짐. 뼈다귀를 먹으면 그 자리에 앉음.
+ *        두 번 던지면 핫바는 돌아오지만 늑대는 남아 있음. 늑대 · 남은 뼈다귀는 쿨타임이 돌기 전까지 (= 시전 10초가 끝날 때, 늑대가 사라지면 바로).
+ *   물기 : 늑대가 달리는 길 위 엔티티, 또는 앉아 있는 늑대 1m (3×3) 안에 들어온 엔티티를 물음 (한 번에 하나).
+ *        물린 대상 = 늑대 입 앞에 붙어서 움직일 수 없음 (속박) + 늑대가 주인 쪽으로 4초 동안 끌고 옴. 물린 몹은 늑대를 먼저 공격함.
+ *        늑대가 죽으면 바로 풀림. 무언가를 물었으면 그 뒤로는 뼈다귀를 물러 가지 않음 (끌고 온 뒤 그 자리에 앉음)
+ *   주인이 앉아 있는 늑대 1m 안에 들어가면 신속 II 3초 (시전마다 한 번)
+ */
+public class Ability87_Tamer implements Ability, Listener {
+
+    private static final long WINDOW_MS = 10_000;
+    private static final int BONES = 2;
+    private static final double COOLDOWN = 20;                 // — 임의로 정한 값 (끝날 때부터)
+    private static final double THROW_SPEED = 0.9, THROW_LIFT = 0.25;   // — 임의로 정한 값
+    private static final double WOLF_SPEED = 1.6;               // 길찾기 속도 배율 — 임의로 정한 값
+    private static final double EAT_RANGE = 1.3;
+    private static final long FETCH_GIVE_UP_MS = 6000;          // 6초 안에 못 닿으면 실망 — 임의로 정한 값
+    private static final long DRAG_MS = 4000;
+    private static final double BITE_DMG = 0.5;                 // 물 때 공격력 50% — 임의로 정한 값
+    private static final double SIT_RANGE = 1.0;                // 앉은 늑대 3×3
+    private static final int SPEED_TICKS = 60;
+    private static final double WOLF_HP = 20;                   // — 임의로 정한 값
+
+    private static final class Bone {
+        Item item;
+        boolean landed;
+    }
+
+    private static final class Run {
+        Wolf wolf;
+        long until;                     // 시전 10초 끝
+        boolean hotbar;                 // 뼈다귀 핫바 중
+        ItemStack[] saved;
+        int savedHeld;
+        int thrown;
+        final ArrayDeque<Bone> bones = new ArrayDeque<>();
+        final List<Bone> allBones = new ArrayList<>();
+        Bone fetching;
+        long fetchSince;
+        boolean sitting;
+        boolean bitSomething;
+        LivingEntity bitten;
+        long dragUntil;
+        boolean speedGiven;
+        double atk;
+    }
+
+    private final MinecraftCookieAbility plugin;
+    private final NamespacedKey boneKey, wolfKey, thrownKey;
+    private final HotbarStash hotbar;
+    private final Map<UUID, Run> runs = new HashMap<>();
+
+    public Ability87_Tamer(MinecraftCookieAbility plugin) {
+        this.plugin = plugin;
+        this.boneKey = new NamespacedKey(plugin, "tamer_bone");
+        this.wolfKey = new NamespacedKey(plugin, "tamer_wolf");
+        this.thrownKey = new NamespacedKey(plugin, "tamer_thrown");
+        this.hotbar = new HotbarStash(plugin, "tamer_saved", "tamer_held", this::isBoneItem);
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        new BukkitRunnable() {
+            @Override
+            public void run() {
+                tickAll();
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    @Override
+    public int id() {
+        return 87;
+    }
+
+    @Override
+    public String name() {
+        return "조련사";
+    }
+
+    // =========================================================================
+    // 입력
+    // =========================================================================
+
+    @Override
+    public boolean onSwapHand(Player player, AbilityManager manager) {
+        Run r = runs.get(player.getUniqueId());
+        if (r != null && r.hotbar) return true;              // 뼈다귀 중 F = 손 바꾸기 막기
+        if (!AbilityUtil.isUtilCombo(player)) return false;
+        if (r != null) return true;                           // 늑대가 아직 있음
+        if (!manager.isReady(player, Cool.AB)) {
+            manager.coolSound(player);                       // 쿨타임 = 소리만 (규칙 14)
+            return true;
+        }
+        start(player, manager);
+        return true;
+    }
+
+    @Override
+    public boolean onLeftClick(Player player, AbilityManager manager) {
+        return throwIfBone(player);
+    }
+
+    @Override
+    public boolean onRightClick(Player player, AbilityManager manager) {
+        Run r = runs.get(player.getUniqueId());
+        if (r == null || !r.hotbar) return false;
+        if (manager.isFreshRightClick(player)) throwBone(player, r);
+        return true;
+    }
+
+    private boolean throwIfBone(Player p) {
+        Run r = runs.get(p.getUniqueId());
+        if (r == null || !r.hotbar) return false;
+        throwBone(p, r);
+        return true;
+    }
+
+    // =========================================================================
+    // 시작 · 뼈다귀 · 끝
+    // =========================================================================
+
+    private boolean isBoneItem(ItemStack it) {
+        return it != null && it.hasItemMeta() && it.getItemMeta().getPersistentDataContainer().has(boneKey, PersistentDataType.BYTE);
+    }
+
+    private ItemStack boneItem(int left) {
+        ItemStack it = new ItemStack(Material.BONE, Math.max(1, left));
+        ItemMeta meta = it.getItemMeta();
+        meta.customName(Component.text("뼈다귀 (좌클릭 · 우클릭 = 던지기)", NamedTextColor.WHITE).decoration(TextDecoration.ITALIC, false));
+        meta.getPersistentDataContainer().set(boneKey, PersistentDataType.BYTE, (byte) 1);
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    private void start(Player p, AbilityManager m) {
+        Run r = new Run();
+        r.until = System.currentTimeMillis() + WINDOW_MS;
+        r.atk = StatBridge.getAttackDamage(p);
+        Location at = p.getLocation();
+        r.wolf = p.getWorld().spawn(at, Wolf.class, w -> {
+            w.setPersistent(false);
+            w.setRemoveWhenFarAway(false);
+            w.setOwner(p);
+            w.setAdult();
+            AttributeInstance a = w.getAttribute(Attribute.MAX_HEALTH);
+            if (a != null) a.setBaseValue(WOLF_HP);
+            w.setHealth(WOLF_HP);
+            w.getPersistentDataContainer().set(wolfKey, PersistentDataType.STRING, p.getUniqueId().toString());
+        });
+        Bukkit.getMobGoals().removeAllGoals(r.wolf);           // 따라다니기 · 공격 같은 기본 행동 X (길찾기만)
+        r.wolf.setSitting(true);
+        r.sitting = true;
+        // 핫바 = 뼈다귀
+        r.saved = hotbar.save(p);
+        r.savedHeld = p.getInventory().getHeldItemSlot();
+        for (int i = 0; i < 9; i++) p.getInventory().setItem(i, boneItem(BONES));
+        r.hotbar = true;
+        runs.put(p.getUniqueId(), r);
+        p.getWorld().playSound(at, Sound.ENTITY_WOLF_AMBIENT, 1.2f, 1.0f);
+        p.getWorld().spawnParticle(Particle.CLOUD, at.clone().add(0, 0.5, 0), 12, 0.4, 0.3, 0.4, 0.02);
+        m.showActionBar(p);
+    }
+
+    private void throwBone(Player p, Run r) {
+        if (r.thrown >= BONES) return;
+        r.thrown++;
+        Location eye = p.getEyeLocation();
+        Item it = p.getWorld().dropItem(eye.clone().add(eye.getDirection().multiply(0.5)), new ItemStack(Material.BONE), e -> {
+            e.setCanPlayerPickup(false);
+            e.setCanMobPickup(false);
+            e.setUnlimitedLifetime(true);
+            e.setPickupDelay(Integer.MAX_VALUE);
+            e.setPersistent(false);
+            e.getPersistentDataContainer().set(thrownKey, PersistentDataType.STRING, p.getUniqueId().toString());
+        });
+        it.setVelocity(eye.getDirection().normalize().multiply(THROW_SPEED).add(new Vector(0, THROW_LIFT, 0)));
+        Bone b = new Bone();
+        b.item = it;
+        r.bones.addLast(b);
+        r.allBones.add(b);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.8f);
+        if (r.thrown >= BONES) endHotbar(p, r);                // 두 번 던지면 능력 (핫바) 끝 — 늑대는 남음
+        else for (int i = 0; i < 9; i++) if (isBoneItem(p.getInventory().getItem(i))) p.getInventory().getItem(i).setAmount(BONES - r.thrown);
+    }
+
+    private void endHotbar(Player p, Run r) {
+        if (!r.hotbar) return;
+        r.hotbar = false;
+        if (p != null && p.isOnline()) hotbar.restore(p, r.saved, r.savedHeld);
+        r.saved = null;
+    }
+
+    /** 끝 = 늑대 · 뼈다귀 없앰 + 쿨타임 시작 */
+    private void finish(Player p, Run r, boolean poof) {
+        endHotbar(p, r);
+        release(r);
+        if (r.wolf != null && r.wolf.isValid() && !r.wolf.isDead()) {
+            if (poof) r.wolf.getWorld().spawnParticle(Particle.CLOUD, r.wolf.getLocation().add(0, 0.4, 0), 10, 0.3, 0.2, 0.3, 0.02);
+            r.wolf.remove();
+        }
+        for (Bone b : r.allBones) if (b.item != null && b.item.isValid()) b.item.remove();
+        r.allBones.clear();
+        r.bones.clear();
+        if (p != null) {
+            runs.remove(p.getUniqueId());
+            if (p.isOnline()) {
+                plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
+                plugin.getAbilityManager().showActionBar(p);
+            }
+        }
+    }
+
+    private void release(Run r) {
+        r.bitten = null;
+        r.dragUntil = 0;
+    }
+
+    // =========================================================================
+    // 매 틱
+    // =========================================================================
+
+    private void tickAll() {
+        long now = System.currentTimeMillis();
+        for (Map.Entry<UUID, Run> en : new HashMap<>(runs).entrySet()) {
+            Run r = en.getValue();
+            Player p = Bukkit.getPlayer(en.getKey());
+            if (p == null || !p.isOnline() || p.isDead()) {
+                finish(p, r, false);
+                runs.remove(en.getKey());
+                continue;
+            }
+            if (r.wolf == null || !r.wolf.isValid() || r.wolf.isDead()) {
+                finish(p, r, false);
+                continue;
+            }
+            if (r.hotbar && now >= r.until) endHotbar(p, r);
+            boolean dragging = r.bitten != null && now < r.dragUntil;
+            if (now >= r.until && !dragging) {
+                finish(p, r, true);
+                continue;
+            }
+            tickBones(r);
+            if (r.bitten != null) tickDrag(p, r, now);
+            else if (!r.bitSomething) tickFetch(p, r, now);
+            if (r.sitting && r.bitten == null) tickSitBite(p, r);
+            if (r.bitten == null && !r.sitting && r.fetching == null) sit(r);
+            if (r.wolf.getTarget() != null) r.wolf.setTarget(null);
+        }
+    }
+
+    private void tickBones(Run r) {
+        for (Bone b : r.allBones) {
+            if (!b.landed && b.item.isValid() && b.item.isOnGround()) b.landed = true;
+        }
+    }
+
+    private void sit(Run r) {
+        r.wolf.getPathfinder().stopPathfinding();
+        r.wolf.setSitting(true);
+        r.sitting = true;
+    }
+
+    /** 땅에 떨어진 뼈다귀로 달려감 (던진 순서). 갈 수 없으면 실망하고 사라짐 */
+    private void tickFetch(Player p, Run r, long now) {
+        if (r.fetching == null) {
+            Bone next = r.bones.peekFirst();
+            if (next == null || !next.landed) return;
+            if (!next.item.isValid()) {
+                r.bones.pollFirst();
+                return;
+            }
+            Pathfinder pf = r.wolf.getPathfinder();
+            Pathfinder.PathResult path = pf.findPath(next.item.getLocation());
+            if (path == null || !path.canReachFinalPoint()) {
+                disappoint(p, r);
+                return;
+            }
+            r.bones.pollFirst();
+            r.fetching = next;
+            r.fetchSince = now;
+            r.wolf.setSitting(false);
+            r.sitting = false;
+            pf.moveTo(path, WOLF_SPEED);
+            r.wolf.getWorld().playSound(r.wolf.getLocation(), Sound.ENTITY_WOLF_AMBIENT, 1.0f, 1.3f);
+        }
+        Bone b = r.fetching;
+        if (b == null) return;
+        if (!b.item.isValid()) {
+            r.fetching = null;
+            return;
+        }
+        if (r.wolf.getLocation().distance(b.item.getLocation()) <= EAT_RANGE) {
+            // 먹음
+            r.wolf.getWorld().playSound(r.wolf.getLocation(), Sound.ENTITY_GENERIC_EAT, 1.0f, 1.2f);
+            r.wolf.getWorld().spawnParticle(Particle.ITEM, b.item.getLocation().add(0, 0.2, 0), 8, 0.15, 0.1, 0.15, 0.05, new ItemStack(Material.BONE));
+            b.item.remove();
+            r.fetching = null;
+            sit(r);
+            return;
+        }
+        if (now - r.fetchSince > FETCH_GIVE_UP_MS) {
+            disappoint(p, r);
+            return;
+        }
+        if (!r.wolf.getPathfinder().hasPath()) r.wolf.getPathfinder().moveTo(b.item.getLocation(), WOLF_SPEED);
+        // 달리는 길 위 엔티티 = 물기
+        LivingEntity hit = firstTouching(p, r, r.wolf.getBoundingBox().expand(0.4, 0.2, 0.4));
+        if (hit != null) bite(p, r, hit);
+    }
+
+    private void disappoint(Player p, Run r) {
+        World w = r.wolf.getWorld();
+        w.playSound(r.wolf.getLocation(), Sound.ENTITY_WOLF_WHINE, 1.2f, 1.0f);
+        w.spawnParticle(Particle.ANGRY_VILLAGER, r.wolf.getLocation().add(0, 1, 0), 3, 0.2, 0.2, 0.2, 0);
+        p.sendActionBar(Component.text("늑대가 실망해서 떠났습니다", NamedTextColor.GRAY));
+        finish(p, r, true);
+    }
+
+    private LivingEntity firstTouching(Player p, Run r, BoundingBox box) {
+        for (Entity e : r.wolf.getWorld().getNearbyEntities(box)) {
+            if (!(e instanceof LivingEntity le) || le == p || le == r.wolf || le.isDead() || le instanceof ArmorStand) continue;
+            if (le instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) continue;
+            if (le.getPersistentDataContainer().has(wolfKey, PersistentDataType.STRING)) continue;
+            if (AbilityUtil.isCcImmune(le)) continue;
+            return le;
+        }
+        return null;
+    }
+
+    /** 앉아 있는 늑대 1m (3×3) : 엔티티 = 물기, 주인 = 신속 II 3초 (한 번) */
+    private void tickSitBite(Player p, Run r) {
+        Location c = r.wolf.getLocation();
+        BoundingBox area = new BoundingBox(c.getX() - SIT_RANGE - 0.5, c.getY() - 0.5, c.getZ() - SIT_RANGE - 0.5,
+                c.getX() + SIT_RANGE + 0.5, c.getY() + 2.0, c.getZ() + SIT_RANGE + 0.5);
+        if (!r.speedGiven && p.getWorld() == r.wolf.getWorld() && p.getBoundingBox().overlaps(area)) {
+            r.speedGiven = true;
+            p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, SPEED_TICKS, 1, false, true, true));
+            p.playSound(p.getLocation(), Sound.ENTITY_WOLF_PANT, 1.0f, 1.2f);
+        }
+        LivingEntity hit = firstTouching(p, r, area);
+        if (hit != null) bite(p, r, hit);
+    }
+
+    /** 물기 : 피해 + 4초 동안 늑대 입 앞에 붙여 주인 쪽으로 끌고 옴 */
+    private void bite(Player p, Run r, LivingEntity le) {
+        r.bitten = le;
+        r.bitSomething = true;
+        r.dragUntil = System.currentTimeMillis() + DRAG_MS;
+        if (r.fetching != null) {
+            r.bones.addFirst(r.fetching);                       // 물러 가던 뼈다귀는 그대로 둠 (다시 물러 가지 않음)
+            r.fetching = null;
+        }
+        r.wolf.setSitting(false);
+        r.sitting = false;
+        le.setNoDamageTicks(0);
+        AbilityUtil.abilityDamage(le, r.atk * BITE_DMG, p);
+        if (le instanceof Mob mob) mob.setTarget(r.wolf);
+        r.wolf.getWorld().playSound(le.getLocation(), Sound.ENTITY_WOLF_GROWL, 1.2f, 1.0f);
+        r.wolf.getWorld().spawnParticle(Particle.CRIT, le.getLocation().add(0, le.getHeight() / 2, 0), 10, 0.3, 0.3, 0.3, 0.2);
+        if (le instanceof Player v) v.sendActionBar(Component.text("늑대에게 물렸습니다!", NamedTextColor.RED));
+    }
+
+    private void tickDrag(Player p, Run r, long now) {
+        LivingEntity le = r.bitten;
+        if (le.isDead() || !le.isValid() || le.getWorld() != r.wolf.getWorld() || now >= r.dragUntil || AbilityUtil.isCcImmune(le)) {
+            release(r);
+            sit(r);
+            return;
+        }
+        // 늑대는 주인 쪽으로
+        if (p.getWorld() == r.wolf.getWorld() && r.wolf.getLocation().distance(p.getLocation()) > 2.0) {
+            if (now % 500 < 50 || !r.wolf.getPathfinder().hasPath()) r.wolf.getPathfinder().moveTo(p.getLocation(), WOLF_SPEED);
+        } else {
+            r.wolf.getPathfinder().stopPathfinding();
+        }
+        // 물린 대상 = 늑대 입 앞에 고정 (속박)
+        Vector f = r.wolf.getLocation().getDirection().setY(0);
+        if (f.lengthSquared() < 1e-6) f = new Vector(0, 0, 1);
+        Location mouth = r.wolf.getLocation().add(f.normalize().multiply(0.9));
+        BoundingBox to = le.getBoundingBox().shift(mouth.toVector().subtract(le.getLocation().toVector()));
+        if (!le.getWorld().hasCollisionsIn(to)) {
+            if (le instanceof Player v) {
+                mouth.setYaw(0);
+                mouth.setPitch(0);
+                v.teleport(mouth, PlayerTeleportEvent.TeleportCause.PLUGIN, TeleportFlag.Relative.YAW, TeleportFlag.Relative.PITCH);
+            } else {
+                mouth.setYaw(le.getLocation().getYaw());
+                mouth.setPitch(le.getLocation().getPitch());
+                le.teleport(mouth);
+            }
+        }
+        le.setVelocity(new Vector());
+        le.setFallDistance(0);
+        if (le instanceof Mob mob && mob.getTarget() != r.wolf) mob.setTarget(r.wolf);   // 물린 몹은 늑대를 먼저
+        if (now % 500 < 50) r.wolf.getWorld().spawnParticle(Particle.DAMAGE_INDICATOR, le.getLocation().add(0, le.getHeight(), 0), 1, 0.1, 0.1, 0.1, 0);
+    }
+
+    // =========================================================================
+    // 늑대 · 뼈다귀 보호
+    // =========================================================================
+
+    private boolean isOurWolf(Entity e) {
+        return e instanceof Wolf && e.getPersistentDataContainer().has(wolfKey, PersistentDataType.STRING);
+    }
+
+    /** 늑대는 스스로 노리지 않음 */
+    @EventHandler(ignoreCancelled = true)
+    public void onWolfTarget(EntityTargetEvent event) {
+        if (isOurWolf(event.getEntity())) event.setCancelled(true);
+    }
+
+    /** 주인이 때린 피해 X */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onWolfHit(EntityDamageByEntityEvent event) {
+        if (!isOurWolf(event.getEntity())) return;
+        Entity src = event.getDamager();
+        if (src instanceof Projectile pr && pr.getShooter() instanceof Entity sh) src = sh;
+        String owner = event.getEntity().getPersistentDataContainer().get(wolfKey, PersistentDataType.STRING);
+        if (src.getUniqueId().toString().equals(owner)) event.setCancelled(true);
+    }
+
+    /** 늑대가 죽으면 물린 대상 바로 풀림 + 끝 */
+    @EventHandler
+    public void onWolfDeath(EntityDeathEvent event) {
+        if (!isOurWolf(event.getEntity())) return;
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+        for (Map.Entry<UUID, Run> en : new HashMap<>(runs).entrySet()) {
+            if (en.getValue().wolf == event.getEntity()) {
+                Player p = Bukkit.getPlayer(en.getKey());
+                Run r = en.getValue();
+                release(r);
+                Bukkit.getScheduler().runTask(plugin, () -> finish(p, r, false));
+            }
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBonePickup(EntityPickupItemEvent event) {
+        if (event.getItem().getPersistentDataContainer().has(thrownKey, PersistentDataType.STRING)) event.setCancelled(true);
+    }
+
+    // ----- 뼈다귀 핫바 보호 -----
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBoneDrop(PlayerDropItemEvent event) {
+        if (isBoneItem(event.getItemDrop().getItemStack())) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBoneClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player p)) return;
+        if (isBoneItem(event.getCurrentItem()) || isBoneItem(event.getCursor())) event.setCancelled(true);
+        if (event.getHotbarButton() >= 0 && isBoneItem(p.getInventory().getItem(event.getHotbarButton()))) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onBoneUse(PlayerInteractEvent event) {
+        if (isBoneItem(event.getItem())) {
+            event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+            event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onOwnerDeath(PlayerDeathEvent event) {
+        Player p = event.getEntity();
+        event.getDrops().removeIf(this::isBoneItem);
+        Run r = runs.get(p.getUniqueId());
+        if (r == null || !r.hotbar) return;
+        r.hotbar = false;
+        if (event.getKeepInventory()) {
+            ItemStack[] saved = r.saved;
+            int held = r.savedHeld;
+            Bukkit.getScheduler().runTask(plugin, () -> hotbar.restore(p, saved, held));
+        } else {
+            if (r.saved != null) for (ItemStack it : r.saved) if (it != null && !it.getType().isAir()) event.getDrops().add(it);
+            for (int i = 0; i < 9; i++) if (isBoneItem(p.getInventory().getItem(i))) p.getInventory().setItem(i, null);
+            hotbar.clearPdc(p);
+        }
+        r.saved = null;
+    }
+
+    @EventHandler
+    public void onOwnerJoin(PlayerJoinEvent event) {
+        hotbar.restoreOnJoin(event.getPlayer());
+    }
+
+    // =========================================================================
+    // 액션바 · 정리
+    // =========================================================================
+
+    @Override
+    public Component actionBar(Player player, AbilityManager manager) {
+        Run r = runs.get(player.getUniqueId());
+        Component sep = Component.text(" | ", NamedTextColor.DARK_GRAY);
+        long now = System.currentTimeMillis();
+        if (r != null) {
+            Component c = Component.text("늑대 " + Cool.format(Math.max(0, (r.until - now) / 1000.0)) + "s", NamedTextColor.GOLD);
+            if (r.hotbar) c = c.append(sep).append(Component.text("뼈다귀 " + (BONES - r.thrown), NamedTextColor.WHITE));
+            String st = r.bitten != null ? "물고 끌어오는 중" : r.fetching != null ? "뼈다귀로 달리는 중" : "앉아 있음";
+            return c.append(sep).append(Component.text(st, r.bitten != null ? NamedTextColor.RED : NamedTextColor.GRAY));
+        }
+        double cd = manager.get(player, Cool.AB);
+        return cd > 0 ? Component.text("늑대 " + Cool.format(cd) + "s", NamedTextColor.GRAY) : null;
+    }
+
+    @Override
+    public boolean ticksPassively() {
+        return true;
+    }
+
+    @Override
+    public void clear(UUID uuid) {
+        Run r = runs.remove(uuid);
+        if (r != null) {
+            Player p = Bukkit.getPlayer(uuid);
+            endHotbar(p, r);
+            release(r);
+            if (r.wolf != null && r.wolf.isValid()) r.wolf.remove();
+            for (Bone b : r.allBones) if (b.item != null && b.item.isValid()) b.item.remove();
+        }
+    }
+
+    @Override
+    public void onQuit(UUID uuid) {
+        clear(uuid);
+    }
+
+    @EventHandler
+    public void onDisable(PluginDisableEvent event) {
+        if (event.getPlugin() != plugin) return;
+        for (UUID id : new ArrayList<>(runs.keySet())) clear(id);
+    }
+}
