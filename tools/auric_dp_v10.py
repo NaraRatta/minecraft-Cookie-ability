@@ -101,7 +101,7 @@ SPD = {'slime': -0.4, 'honey': -0.4}     # 근접 무기 공격속도 변화 (�
 SWORD_DMG = {'carrot': 8, 'wheat': 8, 'honey': 7, 'slime': 7}   # 검 공격 피해 따로 (2026-12-01, 예전 = 네더라이트 8 − 2 = 6)
 INGOT_ID = {'amethyst': 'enchanted_amethyst_ingot', 'echo': 'echo_shard_ingot'}
 KNAME = {'sword': '검', 'axe': '도끼', 'pickaxe': '곡괭이', 'shovel': '삽', 'hoe': '괭이', 'spear': '창', 'bow': '활',
-         'crossbow': '석궁', 'greatsword': '대검', 'darksword': '어두운 검', 'lightsword': '빛의 검', 'helmet': '투구', 'chestplate': '흉갑', 'leggings': '레깅스', 'boots': '부츠'}
+         'crossbow': '석궁', 'greatsword': '장검', 'darksword': '어두운 검', 'lightsword': '빛의 검', 'helmet': '투구', 'chestplate': '흉갑', 'leggings': '레깅스', 'boots': '부츠'}
 BASE = {'sword': 'netherite_sword', 'axe': 'netherite_axe', 'pickaxe': 'netherite_pickaxe', 'shovel': 'netherite_shovel',
         'hoe': 'netherite_hoe', 'spear': 'netherite_spear', 'bow': 'bow', 'crossbow': 'crossbow', 'greatsword': 'diamond_sword',
         'darksword': 'netherite_sword', 'lightsword': 'netherite_sword',
@@ -237,7 +237,10 @@ def components(s, k):
         elif k == 'hoe':
             c['minecraft:attribute_modifiers'] = mods(hoe, 4.0 + SPD.get(s, 0))
         elif k == 'greatsword':
-            c['minecraft:attribute_modifiers'] = mods((10 + plus) * 1.5, 1.0 / 1.3 + SPD.get(s, 0))
+            # 2026-12-01 : 시리즈 대검 → 장검 = 도끼 공격력 + 3, 공격속도 (도끼 ÷ 1.3) − 0.25, 사정거리 +2
+            #   (플러그인 resources/auric_recipes.json 에 직접 반영함)
+            c['minecraft:attribute_modifiers'] = mods(10 + plus + 3, (1.0 + SPD.get(s, 0)) / 1.3 - 0.25) + [
+                {'type': 'minecraft:entity_interaction_range', 'id': 'auric:longsword_reach', 'amount': 2.0, 'operation': 'add_value', 'slot': 'mainhand'}]
         elif k in ('darksword', 'lightsword'):
             c['minecraft:attribute_modifiers'] = mods((10 + plus) * 1.5 + 2, 1.0 / 1.3 + SPD.get(s, 0))
     lore = []

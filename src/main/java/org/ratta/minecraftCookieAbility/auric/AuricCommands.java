@@ -26,7 +26,7 @@ import java.util.Map;
  * Auric 관리 명령어 (2026-11-17, 권한 cookieability.admin = 기본 OP)
  *
  * /wepon-give <시리즈> <종류>               내게 그 아이템 하나 (예 : /wepon-give resin sword, /wepon-give 수지 검)
- *                                           종류 = 검 · 도끼 · 곡괭이 · 삽 · 괭이 · 창 · 활 · 석궁 · 대검 · 투구 · 흉갑 · 레깅스 · 부츠 · 주괴
+ *                                           종류 = 검 · 도끼 · 곡괭이 · 삽 · 괭이 · 창 · 활 · 석궁 · 장검 · 투구 · 흉갑 · 레깅스 · 부츠 · 주괴
  *                                           달 시리즈만 : 편지 (세계밖에서 떨어진 찢어진 편지) · 운석
  * /wepon-cancel <대상>                      auric 제작법을 전부 회수 (처음 상태)
  * /wepon-cancel <대상> <시리즈> <종류>       그 제작법만 회수 (주괴는 두 배치 모두)
@@ -49,7 +49,7 @@ public final class AuricCommands {
             SERIES.put(p[1], p[0]);
         }
         String[][] k = {{"sword", "검"}, {"axe", "도끼"}, {"pickaxe", "곡괭이"}, {"shovel", "삽"}, {"hoe", "괭이"},
-                {"spear", "창"}, {"bow", "활"}, {"crossbow", "석궁"}, {"greatsword", "대검"}, {"darksword", "어두운검"}, {"lightsword", "빛의검"}, {"helmet", "투구"},
+                {"spear", "창"}, {"bow", "활"}, {"crossbow", "석궁"}, {"greatsword", "장검"}, {"darksword", "어두운검"}, {"lightsword", "빛의검"}, {"helmet", "투구"},
                 {"chestplate", "흉갑"}, {"leggings", "레깅스"}, {"boots", "부츠"}, {"ingot", "주괴"},
                 {"letter", "편지"}, {"meteor", "운석"}};
         for (String[] p : k) {
@@ -57,7 +57,7 @@ public final class AuricCommands {
             KINDS.put(p[1], p[0]);
         }
         KINDS.put("낫", "hoe");
-        KINDS.put("장검", "greatsword");          // 바닐라 재료 대검은 이름이 장검 (2026-11-20)
+        KINDS.put("대검", "greatsword");          // 예전 이름 (2026-12-01 시리즈 대검도 장검으로)
     }
 
     private AuricCommands() {
