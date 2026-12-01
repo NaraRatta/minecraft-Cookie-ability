@@ -4,8 +4,8 @@ SwordForge2 무기 모델 → Auric 리소스팩 (Claude, 2026-11-20) — 무기
 
 1. 바닐라 재료 대검 (돌 · 구리 · 철 · 금 · 다이아 · 네더라이트) → "장검" : 강철 도 (iron_katana) 모델, 회색 부분을 재료 색으로
    → models/item/<재료>_greatsword.json + textures/item/sf_long_<재료>.png
-2. 시리즈 대검 (별 · 자수정 · 메아리 · 달 · 마그마 · 비취 빼고) → 핏빛 도 (red_katana) 모델, 빨간 부분을 시리즈 색으로
-   → models/item/<시리즈>_greatsword.json + textures/item/sf_katana_<시리즈>.png
+2. 시리즈 장검 18종 (2026-12-01, 예전 대검) → 강철 도 (iron_katana) 모델, 회색 부분을 시리즈 색으로
+   → models/item/<시리즈>_greatsword.json + textures/item/sf_long_<시리즈>.png
 3. 어두운 검 · 빛의 검 (별 · 자수정 · 메아리 · 달 · 마그마 · 비취) : 밤 (night) · 낮 (day) 모델, 별 = 원래 색, 나머지 = 시리즈 색
    → items · models/item/<시리즈>_darksword · _lightsword + textures/item/sf_dark_<시리즈> · sf_light_<시리즈>
 색 바꾸기 = 고른 부분 (회색 / 빨강 / 보라 / 흰 회색) 의 밝기를 그 텍스처 안에서 0~1 로 맞춘 뒤 색 계단 (RAMP) 으로. 나머지 (손잡이 갈색 등) 는 그대로
@@ -231,14 +231,15 @@ for mat in VANILLA:
     put_model('iron_katana', mat + '_greatsword', 'auric:item/' + tname)
     made.append((mat + '_greatsword', 'iron_katana', tname))
 
-# 2. 시리즈 대검 = 핏빛 도
-src = tex('red')
-for s in KATANA:
-    tname = 'sf_katana_' + s
-    g, a = recolor(src, 'red', RAMP[s])
+# 2. 시리즈 장검 (2026-12-01 : 대검 → 장검, 18종 전부) = 바닐라 장검과 같은 강철 도 모양, 회색 부분을 시리즈 색으로
+#    (예전 : 12종 핏빛 도 red_katana, 별 = 깨진 거울 대검, 자수정 · 메아리 · 달 · 마그마 · 비취 = 예전 대검 모양)
+src = tex('iron_short')
+for s in DL:
+    tname = 'sf_long_' + s
+    g, a = recolor(src, 'gray', RAMP[s])
     write_rgba(os.path.join(A, 'textures', 'item', tname + '.png'), g, a)
-    put_model('red_katana', s + '_greatsword', 'auric:item/' + tname)
-    made.append((s + '_greatsword', 'red_katana', tname))
+    put_model('iron_katana', s + '_greatsword', 'auric:item/' + tname)
+    made.append((s + '_greatsword', 'iron_katana', tname))
 
 # 3. 어두운 검 (밤) · 빛의 검 (낮)
 for kind, smodel, stex, sel in (('darksword', 'night', 'night', 'purple'), ('lightsword', 'day', 'day', 'white')):

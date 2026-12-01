@@ -15,7 +15,7 @@
 - 빌드 : `& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.1-bin\4ticwg1pgcbps2hj28r8so764\gradle-9.6.1\bin\gradle.bat" jar` → jar 가 바로 `D:\Plugin-mc` 로 나감 (서버는 다시 켜야 적용)
 - 코드 저장소 : https://github.com/NaraRatta/minecraft-Cookie-ability (공개, main). 작업 끝날 때마다 커밋 + push (gh 로그인 = NaraRatta, 이 PC 에 저장됨)
 - 리소스팩 : `Downloads\auric_rp_3D_vNN.zip` → https://github.com/NaraRatta/minecraft-server-datapack 의 **`auric_rp_3D.zip` 이름 그대로 교체** →
-  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v40 = `988e80695320f81fcc5147a39e54956fa844aec3`** (활 4종 hunter_bows 포함)
+  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v41 = `57f798643ba47bebc3a073c56e75af79b2b39a21`** (v40 + 시리즈 장검 18종 장검 모양, v40 = 활 4종 hunter_bows)
 - 데이터팩 (오릭 장검 등 레시피) : `Downloads\auric_datapack_vNN.zip` → 서버 world/datapacks 에 넣고 /reload. **지금 v16 (장검 조정)**
 - 피해 계산표 페이지 : https://claude.ai/artifact/2CqHzowSjJWSY4nPYFAQby — `python -I tools/damage_table.py src/main/resources/ability-descriptions.yml HANDOFF.md <out.json> <out.html>` 로 다시 만들어 같은 주소에 publish
 
@@ -455,6 +455,14 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-01 (32) — 작성: Claude (Claude Code) — 리소스팩 v41 : 시리즈 장검 모양
+- 대상: tools/sf2_weapons_rp.py 2번 단계, 리소스팩 v41 (Downloads/auric_rp_3D_v41.zip = datapack 저장소 auric_rp_3D.zip, SHA-1 57f798643ba47bebc3a073c56e75af79b2b39a21)
+- 요청: 시리즈 대검을 장검으로 바꿨으니 리소스팩 모양도 장검으로
+- 변경: 시리즈 18종 (별 · 달 · 자수정 · 메아리 · 마그마 · 비취 포함) models/item/<시리즈>_greatsword = 바닐라 장검과 같은 강철 도 (iron_katana), 회색 부분을 시리즈 색 계단 (RAMP) 으로 → textures/item/sf_long_<시리즈>.png.
+  예전 핏빛 도 (sf_katana_*) · 깨진 거울 별 대검 · 예전 대검 그림은 파일만 남고 안 씀. 아이템 정의 (스택 숫자 겹치기) 는 v40 그대로
+- 주의: sf2_weapons_rp.py 를 다시 돌리면 어두운 검 · 빛의 검 items/*.json 이 스택 숫자 없는 버전으로 덮임 → 돌린 뒤 이전 팩의 items 를 되돌리거나 stack_number_rp.py 다시
+- 확인 필요: 서버 resource-pack-sha1 을 새 값으로, 18종 색 · 손 위치
 
 ### 2026-12-01 (31) — 작성: Claude (Claude Code) — 80 관통활 이속 · 대시
 - 대상: 80번 김바상 클래식 (Ability80_Cowboy.java), ability-descriptions.yml
