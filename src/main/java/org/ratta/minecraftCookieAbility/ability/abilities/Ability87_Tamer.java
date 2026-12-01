@@ -65,7 +65,7 @@ import java.util.UUID;
  * 87번 - 조련사 (Claude, 2026-12-01)
  *   [앉기 + F] 그 자리에 늑대 (진짜 늑대, 기본 행동 없음 — 길찾기만 씀). 10초 동안 핫바가 전부 뼈다귀 → 좌클릭 · 우클릭 = 뼈다귀 던지기 (한 번에 2개까지)
  *        늑대는 땅에 떨어진 뼈다귀로 달려감 (던진 순서대로). 갈 수 없는 곳이면 실망하고 사라짐. 뼈다귀를 먹으면 그 자리에 앉음.
- *        두 번 던지면 핫바는 돌아오지만 늑대는 남아 있음. 늑대 · 남은 뼈다귀는 쿨타임이 돌기 전까지 (= 시전 10초가 끝날 때, 늑대가 사라지면 바로).
+ *        두 번 던지거나 10초가 지나면 능력 끝 (핫바 복구) → 쿨타임 10초. 늑대 · 남은 뼈다귀는 그 쿨타임이 끝날 때까지 남음 (늑대가 먼저 사라지면 그때 쿨타임 시작).
  *   물기 : 늑대가 달리는 길 위 엔티티, 또는 앉아 있는 늑대 1m (3×3) 안에 들어온 엔티티를 물음 (한 번에 하나).
  *        물린 대상 = 늑대 입 앞에 붙어서 움직일 수 없음 (속박) + 늑대가 주인 쪽으로 4초 동안 끌고 옴. 물린 몹은 늑대를 먼저 공격함.
  *        늑대가 죽으면 바로 풀림. 무언가를 물었으면 그 뒤로는 뼈다귀를 물러 가지 않음 (끌고 온 뒤 그 자리에 앉음)
@@ -75,7 +75,7 @@ public class Ability87_Tamer implements Ability, Listener {
 
     private static final long WINDOW_MS = 10_000;
     private static final int BONES = 2;
-    private static final double COOLDOWN = 20;                 // — 임의로 정한 값 (끝날 때부터)
+    private static final double COOLDOWN = 10;                 // 능력 (뼈다귀 핫바) 이 끝날 때부터. 늑대 · 뼈다귀는 쿨타임이 끝날 때까지 남음 (2026-12-01)
     private static final double THROW_SPEED = 0.9, THROW_LIFT = 0.25;   // — 임의로 정한 값
     private static final double WOLF_SPEED = 1.6;               // 길찾기 속도 배율 — 임의로 정한 값
     private static final double EAT_RANGE = 1.3;
@@ -93,7 +93,9 @@ public class Ability87_Tamer implements Ability, Listener {
 
     private static final class Run {
         Wolf wolf;
-        long until;                     // 시전 10초 끝
+        long windowUntil;               // 뼈다귀 핫바 10초 끝
+        long until = Long.MAX_VALUE;    // 늑대 · 뼈다귀 끝 = 쿨타임 끝 (핫바가 끝나야 정해짐)
+        boolean cdStarted;
         boolean hotbar;                 // 뼈다귀 핫바 중
         ItemStack[] saved;
         int savedHeld;
@@ -197,7 +199,7 @@ public class Ability87_Tamer implements Ability, Listener {
 
     private void start(Player p, AbilityManager m) {
         Run r = new Run();
-        r.until = System.currentTimeMillis() + WINDOW_MS;
+        r.windowUntil = System.currentTimeMillis() + WINDOW_MS;
         r.atk = StatBridge.getAttackDamage(p);
         Location at = p.getLocation();
         r.wolf = p.getWorld().spawn(at, Wolf.class, w -> {
@@ -246,11 +248,24 @@ public class Ability87_Tamer implements Ability, Listener {
         else for (int i = 0; i < 9; i++) if (isBoneItem(p.getInventory().getItem(i))) p.getInventory().getItem(i).setAmount(BONES - r.thrown);
     }
 
+    /** 능력 끝 (두 번 던짐 · 10초) : 핫바 복구 + 쿨타임 10초 시작, 늑대 · 뼈다귀는 쿨타임이 끝날 때까지 */
     private void endHotbar(Player p, Run r) {
-        if (!r.hotbar) return;
-        r.hotbar = false;
-        if (p != null && p.isOnline()) hotbar.restore(p, r.saved, r.savedHeld);
-        r.saved = null;
+        if (r.hotbar) {
+            r.hotbar = false;
+            if (p != null && p.isOnline()) hotbar.restore(p, r.saved, r.savedHeld);
+            r.saved = null;
+        }
+        startCooldown(p, r);
+    }
+
+    private void startCooldown(Player p, Run r) {
+        if (r.cdStarted) return;
+        r.cdStarted = true;
+        r.until = System.currentTimeMillis() + (long) (COOLDOWN * 1000);
+        if (p != null && p.isOnline()) {
+            plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
+            plugin.getAbilityManager().showActionBar(p);
+        }
     }
 
     /** 끝 = 늑대 · 뼈다귀 없앰 + 쿨타임 시작 */
@@ -266,10 +281,8 @@ public class Ability87_Tamer implements Ability, Listener {
         r.bones.clear();
         if (p != null) {
             runs.remove(p.getUniqueId());
-            if (p.isOnline()) {
-                plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
-                plugin.getAbilityManager().showActionBar(p);
-            }
+            startCooldown(p, r);                                  // 늑대가 먼저 사라진 경우 (쿨타임이 아직이면 지금부터)
+            if (p.isOnline()) plugin.getAbilityManager().showActionBar(p);
         }
     }
 
@@ -296,7 +309,7 @@ public class Ability87_Tamer implements Ability, Listener {
                 finish(p, r, false);
                 continue;
             }
-            if (r.hotbar && now >= r.until) endHotbar(p, r);
+            if (r.hotbar && now >= r.windowUntil) endHotbar(p, r);
             boolean dragging = r.bitten != null && now < r.dragUntil;
             if (now >= r.until && !dragging) {
                 finish(p, r, true);
@@ -559,7 +572,8 @@ public class Ability87_Tamer implements Ability, Listener {
         Component sep = Component.text(" | ", NamedTextColor.DARK_GRAY);
         long now = System.currentTimeMillis();
         if (r != null) {
-            Component c = Component.text("늑대 " + Cool.format(Math.max(0, (r.until - now) / 1000.0)) + "s", NamedTextColor.GOLD);
+            long end = r.hotbar ? r.windowUntil : r.until;
+            Component c = Component.text((r.hotbar ? "뼈다귀 " : "늑대 ") + Cool.format(Math.max(0, (end - now) / 1000.0)) + "s", NamedTextColor.GOLD);
             if (r.hotbar) c = c.append(sep).append(Component.text("뼈다귀 " + (BONES - r.thrown), NamedTextColor.WHITE));
             String st = r.bitten != null ? "물고 끌어오는 중" : r.fetching != null ? "뼈다귀로 달리는 중" : "앉아 있음";
             return c.append(sep).append(Component.text(st, r.bitten != null ? NamedTextColor.RED : NamedTextColor.GRAY));
