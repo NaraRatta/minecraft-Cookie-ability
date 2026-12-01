@@ -67,7 +67,8 @@ import java.util.UUID;
  *        늑대는 땅에 떨어진 뼈다귀로 달려감 (던진 순서대로). 갈 수 없는 곳이면 실망하고 사라짐. 뼈다귀를 먹으면 그 자리에 앉음.
  *        두 번 던지거나 10초가 지나면 능력 끝 (핫바 복구) → 쿨타임 10초. 늑대 · 남은 뼈다귀는 그 쿨타임이 끝날 때까지 남음 (늑대가 먼저 사라지면 그때 쿨타임 시작).
  *   물기 : 늑대가 달리는 길 위 엔티티, 또는 앉아 있는 늑대 1m (3×3) 안에 들어온 엔티티를 물음 (한 번에 하나).
- *        물린 대상 = 늑대 입 앞에 붙어서 움직일 수 없음 (속박) + 늑대가 주인 쪽으로 4초 동안 끌고 옴. 물린 몹은 늑대를 먼저 공격함.
+ *        물린 대상 = 늑대 입 앞에 붙어서 움직일 수 없음 (속박) + 늑대가 주인 쪽으로 최대 6초 끌고 옴 (속도 50%), 2초마다 물기 피해.
+ *        물린 몹 (공격할 수 있는 몹, 플레이어 X) 은 늑대에게 어그로가 끌려 늑대를 공격. 11초 안에 뼈다귀에 못 닿으면 실망.
  *        늑대가 죽으면 바로 풀림. 무언가를 물었으면 그 뒤로는 뼈다귀를 물러 가지 않음 (끌고 온 뒤 그 자리에 앉음)
  *   주인이 앉아 있는 늑대 1m 안에 들어가면 신속 II 3초 (시전마다 한 번)
  */
@@ -79,11 +80,12 @@ public class Ability87_Tamer implements Ability, Listener {
     private static final double THROW_SPEED = 0.9, THROW_LIFT = 0.25;   // — 임의로 정한 값
     private static final double WOLF_SPEED = 1.6;               // 길찾기 속도 배율 — 임의로 정한 값
     private static final double EAT_RANGE = 1.3;
-    private static final long FETCH_GIVE_UP_MS = 4000;          // 실망까지 = 4초 + 거리 ÷ 초속 5m (2026-12-01) — 임의로 정한 값
-    private static final double FETCH_MPS = 5.0;
+    private static final long FETCH_GIVE_UP_MS = 11000;         // 뼈다귀로 달리기 시작해서 11초 안에 못 닿으면 실망 (2026-12-01)
     private static final double FOLLOW_RANGE = 96;              // 길찾기 거리 (늑대 기본 16 이라 멀리 던지면 길을 못 찾았음)
     private static final double PATH_END_OK = 2.0;              // 길 끝이 뼈다귀에서 2m 안이면 갈 수 있는 걸로
-    private static final long DRAG_MS = 4000;
+    private static final long DRAG_MS = 6000;                   // 최대 6초 끌고 옴 (2026-12-01)
+    private static final double DRAG_SPEED = WOLF_SPEED * 0.5;  // 물고 올 때 속도 50%
+    private static final long BITE_GAP_MS = 2000;               // 물고 있는 동안 2초마다 피해
     private static final double BITE_DMG = 0.5;                 // 물 때 공격력 50% — 임의로 정한 값
     private static final double SIT_RANGE = 1.0;                // 앉은 늑대 3×3
     private static final int SPEED_TICKS = 60;
@@ -110,7 +112,7 @@ public class Ability87_Tamer implements Ability, Listener {
         boolean sitting;
         boolean bitSomething;
         LivingEntity bitten;
-        long dragUntil;
+        long dragUntil, nextBite;
         boolean speedGiven;
         double atk;
     }
@@ -359,7 +361,7 @@ public class Ability87_Tamer implements Ability, Listener {
             r.bones.pollFirst();
             r.fetching = next;
             r.fetchSince = now;
-            r.fetchGiveUp = now + FETCH_GIVE_UP_MS + (long) (r.wolf.getLocation().distance(next.item.getLocation()) / FETCH_MPS * 1000);
+            r.fetchGiveUp = now + FETCH_GIVE_UP_MS;
             r.wolf.setSitting(false);
             r.sitting = false;
             pf.moveTo(path, WOLF_SPEED);
@@ -440,6 +442,7 @@ public class Ability87_Tamer implements Ability, Listener {
         r.bitten = le;
         r.bitSomething = true;
         r.dragUntil = System.currentTimeMillis() + DRAG_MS;
+        r.nextBite = System.currentTimeMillis() + BITE_GAP_MS;
         if (r.fetching != null) {
             r.bones.addFirst(r.fetching);                       // 물러 가던 뼈다귀는 그대로 둠 (다시 물러 가지 않음)
             r.fetching = null;
@@ -448,10 +451,15 @@ public class Ability87_Tamer implements Ability, Listener {
         r.sitting = false;
         le.setNoDamageTicks(0);
         AbilityUtil.abilityDamage(le, r.atk * BITE_DMG, p);
-        if (le instanceof Mob mob) mob.setTarget(r.wolf);
+        if (canFight(le)) ((Mob) le).setTarget(r.wolf);       // 공격할 수 있는 몹 = 늑대에게 어그로
         r.wolf.getWorld().playSound(le.getLocation(), Sound.ENTITY_WOLF_GROWL, 1.2f, 1.0f);
         r.wolf.getWorld().spawnParticle(Particle.CRIT, le.getLocation().add(0, le.getHeight() / 2, 0), 10, 0.3, 0.3, 0.3, 0.2);
         if (le instanceof Player v) v.sendActionBar(Component.text("늑대에게 물렸습니다!", NamedTextColor.RED));
+    }
+
+    /** 공격할 수 있는 몹 (플레이어 제외) */
+    private static boolean canFight(LivingEntity le) {
+        return le instanceof Mob && !(le instanceof Player) && le.getAttribute(Attribute.ATTACK_DAMAGE) != null;
     }
 
     private void tickDrag(Player p, Run r, long now) {
@@ -463,7 +471,7 @@ public class Ability87_Tamer implements Ability, Listener {
         }
         // 늑대는 주인 쪽으로
         if (p.getWorld() == r.wolf.getWorld() && r.wolf.getLocation().distance(p.getLocation()) > 2.0) {
-            if (now % 500 < 50 || !r.wolf.getPathfinder().hasPath()) r.wolf.getPathfinder().moveTo(p.getLocation(), WOLF_SPEED);
+            if (now % 500 < 50 || !r.wolf.getPathfinder().hasPath()) r.wolf.getPathfinder().moveTo(p.getLocation(), DRAG_SPEED);
         } else {
             r.wolf.getPathfinder().stopPathfinding();
         }
@@ -485,7 +493,13 @@ public class Ability87_Tamer implements Ability, Listener {
         }
         le.setVelocity(new Vector());
         le.setFallDistance(0);
-        if (le instanceof Mob mob && mob.getTarget() != r.wolf) mob.setTarget(r.wolf);   // 물린 몹은 늑대를 먼저
+        if (canFight(le) && ((Mob) le).getTarget() != r.wolf) ((Mob) le).setTarget(r.wolf);   // 물린 몹은 늑대를 먼저
+        if (now >= r.nextBite) {                                // 2초마다 물기 피해
+            r.nextBite = now + BITE_GAP_MS;
+            le.setNoDamageTicks(0);
+            AbilityUtil.abilityDamage(le, r.atk * BITE_DMG, p);
+            r.wolf.getWorld().playSound(le.getLocation(), Sound.ENTITY_WOLF_GROWL, 1.0f, 1.2f);
+        }
         if (now % 500 < 50) r.wolf.getWorld().spawnParticle(Particle.DAMAGE_INDICATOR, le.getLocation().add(0, le.getHeight(), 0), 1, 0.1, 0.1, 0.1, 0);
     }
 
