@@ -63,7 +63,7 @@ import java.util.UUID;
 
 /**
  * 87번 - 조련사 (Claude, 2026-12-01)
- *   [앉기 + F] 그 자리에 늑대 (진짜 늑대, 기본 행동 없음 — 길찾기만 씀). 10초 동안 핫바가 전부 뼈다귀 → 좌클릭 · 우클릭 = 뼈다귀 던지기 (한 번에 2개까지)
+ *   [앉기 + F] 그 자리에 늑대 (진짜 늑대, 기본 행동 없음 — 길찾기만 씀, 물에서는 직접 띄워 헤엄). 10초 동안 핫바가 전부 뼈다귀 → 좌클릭 · 우클릭 = 뼈다귀 던지기 (한 번에 2개까지)
  *        늑대는 땅에 떨어진 뼈다귀로 달려감 (던진 순서대로). 갈 수 없는 곳이면 실망하고 사라짐. 뼈다귀를 먹으면 그 자리에 앉음.
  *        두 번 던지거나 10초가 지나면 능력 끝 (핫바 복구) → 쿨타임 10초. 늑대 · 남은 뼈다귀는 그 쿨타임이 끝날 때까지 남음 (늑대가 먼저 사라지면 그때 쿨타임 시작).
  *   물기 : 늑대가 달리는 길 위 엔티티, 또는 앉아 있는 늑대 1m (3×3) 안에 들어온 엔티티를 물음 (한 번에 하나).
@@ -220,6 +220,7 @@ public class Ability87_Tamer implements Ability, Listener {
             w.getPersistentDataContainer().set(wolfKey, PersistentDataType.STRING, p.getUniqueId().toString());
         });
         Bukkit.getMobGoals().removeAllGoals(r.wolf);           // 따라다니기 · 공격 같은 기본 행동 X (길찾기만)
+        r.wolf.getPathfinder().setCanFloat(true);              // 물 위로 길 찾기 (2026-12-01)
         r.wolf.setSitting(true);
         r.sitting = true;
         // 핫바 = 뼈다귀
@@ -323,6 +324,7 @@ public class Ability87_Tamer implements Ability, Listener {
                 continue;
             }
             tickBones(r);
+            swim(r);
             if (r.bitten != null) tickDrag(p, r, now);
             else if (!r.bitSomething) tickFetch(p, r, now);
             if (r.sitting && r.bitten == null) tickSitBite(p, r);
@@ -337,7 +339,20 @@ public class Ability87_Tamer implements Ability, Listener {
         }
     }
 
+    /** 헤엄 : 기본 행동 (뜨기) 을 지웠으므로 물에 있으면 직접 띄움 (바닐라 뜨기와 같은 세기) */
+    private static void swim(Run r) {
+        if (!r.wolf.isInWater() && !r.wolf.isInLava()) return;
+        if (r.sitting) r.wolf.setSitting(false);
+        Vector v = r.wolf.getVelocity();
+        if (v.getY() < 0.08) r.wolf.setVelocity(v.setY(Math.min(0.08, v.getY() + 0.06)));
+    }
+
     private void sit(Run r) {
+        if (r.wolf.isInWater()) {                                   // 물에선 앉지 않고 떠 있음
+            r.wolf.getPathfinder().stopPathfinding();
+            r.sitting = true;
+            return;
+        }
         r.wolf.getPathfinder().stopPathfinding();
         r.wolf.setSitting(true);
         r.sitting = true;
