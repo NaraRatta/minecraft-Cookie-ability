@@ -269,7 +269,9 @@ public class Ability36_Trickster implements Ability, Listener {
         Pick k = new Pick();
         k.world = eye.getWorld();
         k.pos = eye.toVector();
-        k.vel = eye.getDirection().multiply(speed);
+        double af = AbilityUtil.arcSlow(player);   // 곡사 = 공격속도 (2026-12-01)
+        AbilityUtil.setArc(k, af);
+        k.vel = eye.getDirection().multiply(speed / af);
         k.yaw = player.getLocation().getYaw() - 90f;
         k.thrownAt = System.currentTimeMillis();
         k.look = AbilityUtil.mainHand(player).clone();
@@ -332,7 +334,7 @@ public class Ability36_Trickster implements Ability, Listener {
                 }
                 k.pos.add(k.vel);
                 k.travelled += len;
-                k.vel.multiply(0.99).setY(k.vel.getY() - GRAVITY);
+                k.vel.multiply(0.99).setY(k.vel.getY() - GRAVITY * AbilityUtil.arcOf(k));
                 k.world.spawnParticle(Particle.CRIT, k.pos.toLocation(k.world), 1, 0, 0, 0, 0);
                 if (k.travelled >= MAX_TRAVEL || k.pos.getY() < k.world.getMinHeight()) {
                     k.phase = Phase.STUCK; // 멀리 가면 그 자리에 멈춤

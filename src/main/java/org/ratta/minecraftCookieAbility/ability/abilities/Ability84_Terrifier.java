@@ -783,7 +783,9 @@ public class Ability84_Terrifier implements Ability, Listener {
     private void throwBottle(Player p, State s) {
         Bottle b = new Bottle();
         Location eye = p.getEyeLocation();
-        b.vel = eye.getDirection().normalize().multiply(BOTTLE_SPEED);
+        double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
+        AbilityUtil.setArc(b, af);
+        b.vel = eye.getDirection().normalize().multiply(BOTTLE_SPEED / af);
         b.pos = eye.clone().add(eye.getDirection().multiply(0.6));
         b.model = models.get(Kind.BOTTLE).spawn(b.pos, new Quaternionf(), Kind.BOTTLE.scale, centerPivot(Kind.BOTTLE), 1.0f);
         s.bottles.add(b);
@@ -813,7 +815,7 @@ public class Ability84_Terrifier implements Ability, Listener {
                 continue;
             }
             b.pos.add(b.vel);
-            b.vel.setY(b.vel.getY() - BOTTLE_GRAVITY);
+            b.vel.setY(b.vel.getY() - BOTTLE_GRAVITY * AbilityUtil.arcOf(b));
             b.spin += 30;
             b.model.moveTo(b.pos);
             b.model.pose(new Quaternionf().rotateY((float) Math.toRadians(b.spin)).rotateZ((float) Math.toRadians(b.spin * 1.3)), Kind.BOTTLE.scale, 1);
@@ -897,7 +899,9 @@ public class Ability84_Terrifier implements Ability, Listener {
         for (int i = 0; i < FLAME_PER_TICK; i++) {
             Flame f = new Flame();
             f.pos = eye.clone().add(look.clone().multiply(0.8)).add(AbilityUtil.horizontalRight(p).multiply(-0.25)).subtract(0, 0.3, 0);
-            f.vel = look.clone().add(new Vector(r.nextGaussian(), r.nextGaussian(), r.nextGaussian()).multiply(FLAME_SPREAD)).normalize().multiply(FLAME_SPEED);
+            double faf = AbilityUtil.arcSlow(p);                   // 곡사 = 공격속도 (2026-12-01)
+            AbilityUtil.setArc(f, faf);
+            f.vel = look.clone().add(new Vector(r.nextGaussian(), r.nextGaussian(), r.nextGaussian()).multiply(FLAME_SPREAD)).normalize().multiply(FLAME_SPEED / faf);
             f.spray = sp;
             s.flames.add(f);
         }
@@ -944,7 +948,7 @@ public class Ability84_Terrifier implements Ability, Listener {
             }
             f.pos.add(f.vel);
             f.dist += f.vel.length();
-            f.vel.setY(f.vel.getY() - FLAME_GRAVITY);
+            f.vel.setY(f.vel.getY() - FLAME_GRAVITY * AbilityUtil.arcOf(f));
         }
     }
 

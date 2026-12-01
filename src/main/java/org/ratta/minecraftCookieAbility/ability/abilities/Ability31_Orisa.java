@@ -224,12 +224,14 @@ public class Ability31_Orisa implements Ability, Listener {
                 place(j, owner.getEyeLocation().getDirection(), world);
                 if (j.ticks >= HOLD_TICKS) {
                     j.phase = Phase.FLYING;
-                    j.vel = owner.getEyeLocation().getDirection().multiply(THROW_SPEED);
+                    double af = AbilityUtil.arcSlow(owner);   // 곡사 = 공격속도 (2026-12-01)
+                    AbilityUtil.setArc(j, af);
+                    j.vel = owner.getEyeLocation().getDirection().multiply(THROW_SPEED / af);
                     world.playSound(owner.getLocation(), Sound.ITEM_TRIDENT_THROW, 1.0f, 0.9f);
                 }
             }
             case FLYING -> {
-                if (j.travelled > STRAIGHT_DISTANCE) j.vel.add(new Vector(0, -GRAVITY, 0));
+                if (j.travelled > STRAIGHT_DISTANCE) j.vel.add(new Vector(0, -GRAVITY * AbilityUtil.arcOf(j), 0));
                 double len = j.vel.length();
                 RayTraceResult wall = world.rayTraceBlocks(j.pos.toLocation(world), j.vel, len, FluidCollisionMode.NEVER, true);
                 Vector next = wall != null ? wall.getHitPosition() : j.pos.clone().add(j.vel);

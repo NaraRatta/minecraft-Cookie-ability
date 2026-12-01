@@ -343,7 +343,8 @@ public class Ability69_HeavyGunner extends CombatStance {
 
     private void throwGrenade(Player p, Data d) {
         Location start = heldLocation(p, grenadeNoPin, d, true);
-        Vector vel = p.getEyeLocation().getDirection().normalize().multiply(GRENADE_SPEED).add(new Vector(0, 0.2, 0));
+        final double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
+        Vector vel = p.getEyeLocation().getDirection().normalize().multiply(GRENADE_SPEED).add(new Vector(0, 0.2, 0)).multiply(1 / af);
         CubeModel.Instance inst = grenadeNoPin.model().spawn(start, new Quaternionf(), 1.0f, grenadeNoPin.pivotPx(), 2.0f);
         trackModel(inst);
         p.getWorld().playSound(start, Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.6f);
@@ -372,7 +373,7 @@ public class Ability69_HeavyGunner extends CombatStance {
                         pos.add(v);
                     }
                 }
-                v.setY(v.getY() - GRENADE_GRAVITY);
+                v.setY(v.getY() - GRENADE_GRAVITY * af);
                 v.multiply(0.98);
                 inst.moveTo(pos);
                 inst.pose(new Quaternionf().rotateY(t * 0.4f).rotateX(t * 0.25f), 1.0f, 1);
@@ -411,8 +412,9 @@ public class Ability69_HeavyGunner extends CombatStance {
         s.owner = p;
         s.model = ammoModel;
         s.pos = muzzle(p, weaponAt(2), 0.8);
-        s.vel = look.clone().multiply(BAZOOKA_SPEED);
-        s.gravity = BAZOOKA_GRAVITY;
+        double baf = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
+        s.vel = look.clone().multiply(BAZOOKA_SPEED / baf);
+        s.gravity = BAZOOKA_GRAVITY * baf;
         s.maxDist = BAZOOKA_RANGE;
         s.hitRadius = 0.5;
         s.trail = at -> {

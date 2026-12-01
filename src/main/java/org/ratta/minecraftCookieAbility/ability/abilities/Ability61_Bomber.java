@@ -189,12 +189,13 @@ public class Ability61_Bomber implements Ability {
         });
         world.playSound(eye, Sound.ENTITY_SNOWBALL_THROW, 0.8f, 0.7f);
 
+        final double af = AbilityUtil.arcSlow(owner);   // 곡사 = 공격속도 (2026-12-01)
         Particle.DustOptions trailDust = new Particle.DustOptions(org.bukkit.Color.fromRGB(0xFF7A2E), 0.7f);
 
         new BukkitRunnable() {
             private final Vector pos = start.clone();
             /** 속도 벡터 (블록/틱). 튕기기 전에는 크기 고정 + 아래로 꺾임, 튕긴 뒤에는 중력 */
-            private final Vector vel = eye.getDirection().normalize().multiply(SPEED);
+            private final Vector vel = eye.getDirection().normalize().multiply(SPEED / af);
             private int life = 0;
             private int fuse = -1;          // -1 = 아직 안 튕김
             private boolean resting = false;
@@ -217,10 +218,10 @@ public class Ability61_Bomber implements Ability {
                         // 튕기기 전 : 방향만 아래로 1도 꺾기
                         double sp = vel.length();
                         Vector d = vel.clone().normalize();
-                        bendDown(d, Math.toRadians(TURN_DEG_PER_TICK));
+                        bendDown(d, Math.toRadians(TURN_DEG_PER_TICK * af));
                         vel.copy(d.multiply(sp));
                     } else {
-                        vel.setY(vel.getY() - GRAVITY);
+                        vel.setY(vel.getY() - GRAVITY * af);
                     }
                     double remain = vel.length();
                     int guard = 0;

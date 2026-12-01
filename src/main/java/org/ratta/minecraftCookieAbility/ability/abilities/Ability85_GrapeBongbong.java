@@ -231,7 +231,9 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         b.world = p.getWorld();
         Location eye = p.getEyeLocation();
         b.pos = eye.toVector().add(eye.getDirection().multiply(0.6)).add(new Vector(0, -0.4, 0));
-        b.vel = eye.getDirection().normalize().multiply(THROW_SPEED).add(new Vector(0, THROW_LIFT, 0));
+        double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
+        AbilityUtil.setArc(b, af);
+        b.vel = eye.getDirection().normalize().multiply(THROW_SPEED).add(new Vector(0, THROW_LIFT, 0)).multiply(1 / af);
         b.countMs = s.count * 1000L;
         b.fwd = AbilityUtil.horizontalForward(p);
         b.atk = StatBridge.getAttackDamage(p);
@@ -279,7 +281,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
     /** 곡사 : 윗면에 닿으면 착지 (카운트 시작), 옆 · 아랫면이면 가로 속도를 잃고 떨어짐 */
     private void fly(Bomb b) {
         b.flight++;
-        b.vel.setY(b.vel.getY() - GRAVITY);
+        b.vel.setY(b.vel.getY() - GRAVITY * AbilityUtil.arcOf(b));
         double len = b.vel.length();
         Location from = b.pos.toLocation(b.world);
         RayTraceResult hit = len > 1e-6 ? b.world.rayTraceBlocks(from, b.vel.clone().normalize(), len, FluidCollisionMode.NEVER, true) : null;

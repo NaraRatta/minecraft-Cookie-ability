@@ -253,7 +253,9 @@ public class Ability51_Jason implements Ability, Listener {
         sp.owner = p.getUniqueId();
         sp.world = w;
         sp.pos = eye.toVector().add(dir.clone().multiply(0.6));
-        sp.vel = dir.clone().multiply(SPEAR_SPEED);
+        double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
+        AbilityUtil.setArc(sp, af);
+        sp.vel = dir.clone().multiply(SPEAR_SPEED / af);
         sp.damage = StatBridge.getAttackDamage(p) * SPEAR_RATIO;
         sp.thrownAt = System.currentTimeMillis();
         ItemStack item = spearFor(AbilityUtil.mainHand(p));
@@ -315,7 +317,7 @@ public class Ability51_Jason implements Ability, Listener {
                     }
                 } else {
                     sp.pos.add(sp.vel);
-                    sp.vel.setY(sp.vel.getY() - SPEAR_GRAVITY);
+                    sp.vel.setY(sp.vel.getY() - SPEAR_GRAVITY * AbilityUtil.arcOf(sp));
                     // 지나간 자리에 흰 별 + 바람 소리
                     sp.world.spawnParticle(Particle.END_ROD, sp.pos.getX(), sp.pos.getY(), sp.pos.getZ(), 1, 0, 0, 0, 0);
                     sp.world.spawnParticle(Particle.FIREWORK, sp.pos.getX(), sp.pos.getY(), sp.pos.getZ(), 1, 0.05, 0.05, 0.05, 0);

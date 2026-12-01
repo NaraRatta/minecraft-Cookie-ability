@@ -560,7 +560,9 @@ public class Ability39_Rampage implements Ability, Listener {
         t.pos = eye.toVector();
         double ap = StatBridge.getMagic(p);
         double speed = Math.min(THROW_MAX_SPEED, THROW_SPEED + Math.floor(ap / 10) * THROW_SPEED_PER_10AP);
-        t.vel = eye.getDirection().multiply(speed);
+        double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
+        AbilityUtil.setArc(t, af);
+        t.vel = eye.getDirection().multiply(speed / af);
         t.maxTravel = THROW_MAX_TRAVEL + Math.floor(ap / THROW_RANGE_PER_AP);
         t.yaw = p.getLocation().getYaw() - 90f;
         t.thrownAt = System.currentTimeMillis();
@@ -646,7 +648,7 @@ public class Ability39_Rampage implements Ability, Listener {
         }
         t.pos.add(t.vel);
         t.travelled += len;
-        t.vel.multiply(THROW_DRAG).setY(t.vel.getY() - THROW_GRAVITY);
+        t.vel.multiply(THROW_DRAG).setY(t.vel.getY() - THROW_GRAVITY * AbilityUtil.arcOf(t));
         t.world.spawnParticle(Particle.CRIT, t.pos.toLocation(t.world), 1, 0, 0, 0, 0);
         if (t.travelled >= t.maxTravel) {           // 사거리만큼 날아가도 안 꽂힘 → 회수
             startReturn(owner, t);

@@ -362,7 +362,9 @@ public class Ability74_Cook implements Ability, Listener {
         pr.owner = p.getUniqueId();
         pr.useId = s.useId;
         pr.pos = from.clone();
-        pr.vel = dir.clone().normalize().multiply(SPEED);
+        double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
+        AbilityUtil.setArc(pr, af);
+        pr.vel = dir.clone().normalize().multiply(SPEED / af);
         pr.damage = dmg;
         ItemStack look = ItemStack.of(Material.STICK);
         look.setData(DataComponentTypes.ITEM_MODEL, Key.key("cook", model));
@@ -421,7 +423,7 @@ public class Ability74_Cook implements Ability, Listener {
             }
             pr.pos.add(pr.vel);
             pr.traveled += len;
-            pr.vel.setY(pr.vel.getY() - GRAVITY);
+            pr.vel.setY(pr.vel.getY() - GRAVITY * AbilityUtil.arcOf(pr));
             Location at = pr.pos.clone();
             at.setYaw(0);
             at.setPitch(0);

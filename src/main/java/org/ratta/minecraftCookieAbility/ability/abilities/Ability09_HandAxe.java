@@ -229,7 +229,9 @@ public class Ability09_HandAxe implements Ability {
         Thrown t = new Thrown();
         t.world = world;
         t.pos = eye.toVector();
-        t.vel = eye.getDirection().multiply(speed);
+        double af = AbilityUtil.arcSlow(player);   // 곡사 = 공격속도 (2026-12-01)
+        AbilityUtil.setArc(t, af);
+        t.vel = eye.getDirection().multiply(speed / af);
         // 기본 모양(인벤토리 아이콘처럼 정면을 보는 상태)에서 좌로 90도 돌려, 납작한 면이 옆을 보게 함
         t.yaw = player.getLocation().getYaw() + BASE_TURN_DEGREES;
         t.damage = StatBridge.getAttackDamage(player) * DAMAGE_PER_SECOND * Math.floor(charge);
@@ -322,7 +324,7 @@ public class Ability09_HandAxe implements Ability {
         t.pos.add(t.vel);
         trail(t, before, t.pos);
         t.travelled += len;
-        t.vel.multiply(DRAG).setY(t.vel.getY() - GRAVITY);
+        t.vel.multiply(DRAG).setY(t.vel.getY() - GRAVITY * AbilityUtil.arcOf(t));
         if (t.travelled >= MAX_TRAVEL || t.pos.getY() < t.world.getMinHeight()) {
             t.stuck = true; // 150m 를 넘으면 그 자리에 멈춤 (5초 뒤 자동 회수)
             t.stuckAt = now;

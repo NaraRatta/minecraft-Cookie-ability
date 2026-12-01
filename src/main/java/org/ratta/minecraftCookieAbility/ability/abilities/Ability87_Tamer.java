@@ -246,7 +246,7 @@ public class Ability87_Tamer implements Ability, Listener {
             e.setPersistent(false);
             e.getPersistentDataContainer().set(thrownKey, PersistentDataType.STRING, p.getUniqueId().toString());
         });
-        it.setVelocity(eye.getDirection().normalize().multiply(THROW_SPEED).add(new Vector(0, THROW_LIFT, 0)));
+        it.setVelocity(eye.getDirection().normalize().multiply(THROW_SPEED).add(new Vector(0, THROW_LIFT, 0)).multiply(1 / AbilityUtil.arcSlow(p)));   // 곡사 = 공격속도 (2026-12-01)
         Bone b = new Bone();
         b.item = it;
         r.bones.addLast(b);

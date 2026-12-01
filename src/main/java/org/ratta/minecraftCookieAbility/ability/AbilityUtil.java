@@ -319,6 +319,23 @@ public final class AbilityUtil {
         return Math.round(swordMs * attackIntervalMult(p));
     }
 
+    /** 곡사 투사체 (화살 제외, 2026-12-01) : 공격속도가 검보다 느릴 때만 f = 1.6 ÷ 내 공격속도 (> 1) → 속도 ÷ f, 중력 × f. 빠른 쪽은 1 */
+    public static double arcSlow(Player p) {
+        return Math.max(1, attackIntervalMult(p));
+    }
+
+    private static final java.util.Map<Object, Double> arcs = new java.util.WeakHashMap<>();
+
+    /** 투사체 객체에 곡사 배율 기록 (중력 계산 때 arcOf 로 꺼냄) */
+    public static void setArc(Object proj, double f) {
+        if (f > 1) arcs.put(proj, f);
+    }
+
+    public static double arcOf(Object proj) {
+        Double f = arcs.get(proj);
+        return f == null ? 1 : f;
+    }
+
     /** 무기 아이템의 공격속도 변화량 (주 손, 더하기 연산) — 기본값 포함 (data component) */
     private static double weaponSpeedMod(ItemStack it) {
         try {
