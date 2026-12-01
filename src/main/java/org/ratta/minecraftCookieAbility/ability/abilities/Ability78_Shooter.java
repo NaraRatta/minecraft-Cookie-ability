@@ -325,12 +325,12 @@ public class Ability78_Shooter extends CombatStance {
         for (int i = 0; i < x.guns.length; i++) {
             if (i != slot) x.guns[i].reloadUntil = 0;              // 다른 총을 쏘면 그 총 재장전 중단
         }
-        g.nextFire = now + switch (slot) {
+        g.nextFire = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, switch (slot) {             // 공격속도 (2026-12-01)
             case 0 -> PISTOL_GAP_MS;
             case 1 -> OUTLAW_GAP_MS;
             case 2 -> VANDAL_GAP_MS;
             default -> PHANTOM_GAP_MS;
-        };
+        });
         return true;
     }
 

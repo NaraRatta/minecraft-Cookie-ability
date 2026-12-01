@@ -375,8 +375,7 @@ public class Ability62_Fungus implements Ability, Listener {
         s.dmg = StatBridge.getAttackDamage(p) + (sharp > 0 ? 0.5 * sharp + 0.5 : 0);
         s.fire = weapon == null ? 0 : weapon.getEnchantmentLevel(Enchantment.FIRE_ASPECT);
         s.knock = weapon == null ? 0 : weapon.getEnchantmentLevel(Enchantment.KNOCKBACK);
-        var speedAttr = p.getAttribute(Attribute.ATTACK_SPEED);
-        double atkSpeed = Math.max(0.1, speedAttr == null ? 4.0 : speedAttr.getValue()) * ATTACK_SPEED_MULT;
+        double atkSpeed = AbilityUtil.weaponAttackSpeed(p) * ATTACK_SPEED_MULT;   // 공통 기준 (2026-12-01)
         s.intervalTicks = (int) Math.ceil(20.0 / atkSpeed);
 
         s.tokens--;

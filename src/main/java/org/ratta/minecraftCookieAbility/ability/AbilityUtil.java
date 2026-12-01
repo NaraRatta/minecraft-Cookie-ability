@@ -285,6 +285,58 @@ public final class AbilityUtil {
         return stanceWeapons.get(p.getUniqueId());
     }
 
+    // ===== 공격속도 기준 (2026-12-01) =====
+    // 모든 능력의 공격 간격 · 선딜 = 검 (공격속도 1.6) 을 들었을 때 기준값 × (1.6 ÷ 내 공격속도)
+    // 내 공격속도 = 들고 있던 무기 (무장 중이면 무장 직전 무기) + 성급함 · 채굴 피로 등 효과. 빨라지는 쪽은 검의 2배 (3.2) 까지, 느려지는 쪽은 한계 없음
+    public static final double SWORD_ATTACK_SPEED = 1.6;
+    public static final double MAX_ATTACK_SPEED = SWORD_ATTACK_SPEED * 2;
+    private static final double BARE_ATTACK_SPEED = 4.0;
+
+    /** 능력 기준 공격속도 (초당 공격 수) */
+    public static double weaponAttackSpeed(Player p) {
+        org.bukkit.attribute.AttributeInstance a = p.getAttribute(org.bukkit.attribute.Attribute.ATTACK_SPEED);
+        double now = a == null ? SWORD_ATTACK_SPEED : a.getValue();
+        ItemStack stance = stanceWeapon(p);
+        double speed;
+        if (stance != null) {
+            // 무장 중 : 손에는 능력 아이템 (공격속도 변화 없음) → 지금 값 = 맨손 4 × 효과 배율. 무장 직전 무기의 변화량을 더해 같은 배율로
+            double base = a == null ? BARE_ATTACK_SPEED : a.getBaseValue();
+            double factor = base > 0 ? now / base : 1;
+            speed = (base + weaponSpeedMod(stance)) * factor;
+        } else {
+            speed = now;
+        }
+        return Math.max(0.05, Math.min(MAX_ATTACK_SPEED, speed));
+    }
+
+    /** 간격 배율 = 1.6 ÷ 내 공격속도 (검 = 1, 빠른 무기 ≥ 0.5, 느린 무기는 한계 없이 커짐) */
+    public static double attackIntervalMult(Player p) {
+        return SWORD_ATTACK_SPEED / weaponAttackSpeed(p);
+    }
+
+    /** 검 기준 간격 (ms) → 내 공격속도에 맞춘 간격 */
+    public static long attackInterval(Player p, long swordMs) {
+        return Math.round(swordMs * attackIntervalMult(p));
+    }
+
+    /** 무기 아이템의 공격속도 변화량 (주 손, 더하기 연산) — 기본값 포함 (data component) */
+    private static double weaponSpeedMod(ItemStack it) {
+        try {
+            io.papermc.paper.datacomponent.item.ItemAttributeModifiers mods = it.getData(io.papermc.paper.datacomponent.DataComponentTypes.ATTRIBUTE_MODIFIERS);
+            if (mods == null) return 0;
+            double sum = 0;
+            for (io.papermc.paper.datacomponent.item.ItemAttributeModifiers.Entry e : mods.modifiers()) {
+                if (e.attribute() != org.bukkit.attribute.Attribute.ATTACK_SPEED) continue;
+                if (e.modifier().getOperation() != org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER) continue;
+                if (!e.getGroup().test(org.bukkit.inventory.EquipmentSlot.HAND)) continue;
+                sum += e.modifier().getAmount();
+            }
+            return sum;
+        } catch (Throwable t) {
+            return SWORD_ATTACK_SPEED - BARE_ATTACK_SPEED;
+        }
+    }
+
     // ===== 침묵 (능력 사용 불가) — 80번 납치 (2026-11-25) =====
     private static final java.util.Map<java.util.UUID, Long> silenced = new java.util.HashMap<>();
 

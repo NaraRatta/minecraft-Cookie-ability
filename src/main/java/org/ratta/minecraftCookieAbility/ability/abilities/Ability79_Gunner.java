@@ -624,7 +624,7 @@ public class Ability79_Gunner extends CombatStance {
     // =========================================================================
 
     private void volley(Player p, Extra x, long now) {
-        x.nextFire = now + ODIN_GAP_MS;
+        x.nextFire = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, ODIN_GAP_MS);   // 공격속도 (2026-12-01, 1틱보다 빨라지지는 않음)
         x.lastShot = now;
         Location from;
         Vector look = p.getEyeLocation().getDirection().normalize();

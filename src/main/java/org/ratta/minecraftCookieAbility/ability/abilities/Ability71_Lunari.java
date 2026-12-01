@@ -506,7 +506,7 @@ public class Ability71_Lunari implements Ability, Listener {
         W w = s.main;
         // 반월 : 돌아와야 다음 공격. 단 던진 지 1.5초가 지나도 안 돌아왔으면 하나 더 던질 수 있음
         if (w == W.HALF && s.halfOut > 0 && now - s.halfThrownAt < HALF_RETHROW_MS) return;
-        s.nextAttack = now + w.interval;
+        s.nextAttack = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, w.interval);   // 공격속도 (2026-12-01)
         usedWeapon(s);
         switch (w) {
             case MOON -> shoot(p, MOON_SPEED, MOON_RANGE, 0.3, false, Color.fromRGB(180, 220, 255),
@@ -730,9 +730,8 @@ public class Ability71_Lunari implements Ability, Listener {
     // ----- 반월 : 부메랑 -----
 
     private double halfSpeedMul(Player p) {
-        AttributeInstance as = p.getAttribute(Attribute.ATTACK_SPEED);
-        double v = as != null ? as.getValue() : 4.0;
-        return Math.max(0.5, Math.min(3.0, v / 4.0));    // 기본 4 → 1배 — 공격속도에 비례 (임의로 정한 방식)
+        // 공통 기준 (2026-12-01) : 검 (1.6) = 1배, 무장 직전 무기 공격속도에 비례 (빠른 쪽 2배까지, 느린 쪽 한계 X — 0.1 바닥만)
+        return Math.max(0.1, AbilityUtil.weaponAttackSpeed(p) / AbilityUtil.SWORD_ATTACK_SPEED);
     }
 
     private void halfBasic(Player p, State s) {
@@ -1067,7 +1066,8 @@ public class Ability71_Lunari implements Ability, Listener {
 
     /** 만월 : 0.5초 선딜 (평타 X) → 탄환 10, 초당 200m 투사체 → 보조무기 특성 */
     private void moonSkill(Player p, State s) {
-        s.busyUntil = System.currentTimeMillis() + MOON_SKILL_WINDUP * 50L;
+        long windup = Math.max(1, Math.round(MOON_SKILL_WINDUP * org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackIntervalMult(p)));   // 선딜 = 공격속도 비례 (2026-12-01)
+        s.busyUntil = System.currentTimeMillis() + windup * 50L;
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 1.0f, 1.8f);
         UUID uuid = p.getUniqueId();
         W off = s.off;
@@ -1082,7 +1082,7 @@ public class Ability71_Lunari implements Ability, Listener {
             q.getWorld().playSound(from, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.2f, 1.6f);
             q.getWorld().playSound(from, Sound.BLOCK_NOTE_BLOCK_BASEDRUM, 1.0f, 0.5f);
             if (s.main == W.MOON) useAmmo(q, s, SKILL_AMMO);
-        }, MOON_SKILL_WINDUP);
+        }, windup);
     }
 
     /** 절단 : 1.75초 동안 0.15초마다 가장 가까운 대상에 절단 + 보조무기 평타, 피해 25% 회복, 간격당 탄환 2, 이동 +30% */

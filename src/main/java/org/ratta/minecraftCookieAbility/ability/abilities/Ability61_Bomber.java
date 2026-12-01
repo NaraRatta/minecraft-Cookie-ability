@@ -105,7 +105,7 @@ public class Ability61_Bomber implements Ability {
         if (aimingAtBlock(player)) return false;   // 블록을 때린 좌클릭은 그냥 캐기
         State s = state(player);
         long now = System.currentTimeMillis();
-        if (now - s.lastShot < SHOT_INTERVAL_MS) return true;
+        if (now - s.lastShot < org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, SHOT_INTERVAL_MS)) return true;   // 공격속도 (2026-12-01)
         if (s.ammo <= 0) {
             manager.flashError(player, "폭탄이 없습니다");
             return true;

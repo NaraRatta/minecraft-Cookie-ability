@@ -514,7 +514,7 @@ public class Ability81_SlotMachine extends CombatStance {
             plugin.getAbilityManager().flashError(p, "빈 총 - Q 재장전 (" + ROUL_COST + COIN + ")");
             return;
         }
-        x.nextPull = now + ROUL_GAP_MS;
+        x.nextPull = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, ROUL_GAP_MS);   // 공격속도 (2026-12-01)
         boolean live = x.chambers[x.chamber];
         x.chambers[x.chamber] = false;
         x.chamber = (x.chamber + 1) % 6;

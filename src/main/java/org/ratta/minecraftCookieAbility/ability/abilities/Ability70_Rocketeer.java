@@ -100,7 +100,7 @@ public class Ability70_Rocketeer extends CombatStance {
             return;
         }
         markAction(d);
-        nextFire.put(p.getUniqueId(), now + FIRE_GAP_MS);
+        nextFire.put(p.getUniqueId(), now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, FIRE_GAP_MS));   // 공격속도 (2026-12-01)
         Vector look = p.getEyeLocation().getDirection().normalize();
         Shot s = new Shot();
         s.owner = p;

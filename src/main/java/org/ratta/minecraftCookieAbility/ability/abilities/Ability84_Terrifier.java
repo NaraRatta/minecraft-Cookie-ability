@@ -573,7 +573,7 @@ public class Ability84_Terrifier implements Ability, Listener {
                 p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 0.6f, 1.4f);
             }
             s.chargeTicks++;
-            if (s.chargeTicks >= Math.round(k.charge * 20)) {
+            if (s.chargeTicks >= chargeTicksOf(p, k)) {                // 차지 = 공격속도 비례 (2026-12-01)
                 s.ready = true;                                 // 다 차면 좌클릭으로 사용 (5가지 모두)
                 p.playSound(p.getLocation(), k == Kind.FLAMER ? Sound.ITEM_FLINTANDSTEEL_USE : Sound.ITEM_CROSSBOW_LOADING_END, 0.8f, 0.7f);
                 plugin.getAbilityManager().showActionBar(p);
@@ -586,6 +586,11 @@ public class Ability84_Terrifier implements Ability, Listener {
             p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 0.6f);
         }
         drawHeld(p, s, k);
+    }
+
+    /** 차지 시간 (틱) = 검 기준 × (1.6 ÷ 내 공격속도) */
+    private static int chargeTicksOf(Player p, Kind k) {
+        return (int) Math.max(1, Math.round(k.charge * 20 * org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackIntervalMult(p)));
     }
 
     private void stopCharge(Player p, State s) {
@@ -1179,13 +1184,13 @@ public class Ability84_Terrifier implements Ability, Listener {
             } else if (s.spraying != null) {
                 parts.add(Component.text(s.held.label + " 발사 중", NamedTextColor.RED));
             } else if (s.chargeTicks > 0) {
-                int total = (int) Math.round(s.held.charge * 20);
+                int total = chargeTicksOf(p, s.held);
                 int filled = Math.min(10, s.chargeTicks * 10 / Math.max(1, total));
                 parts.add(Component.text(s.held.label + " ", NamedTextColor.RED)
                         .append(Component.text("■".repeat(filled), NamedTextColor.RED))
                         .append(Component.text("■".repeat(10 - filled), NamedTextColor.DARK_GRAY)));
             } else {
-                parts.add(Component.text(s.held.label + " · 우클릭 꾹 " + Cool.format(s.held.charge) + "s", NamedTextColor.WHITE));
+                parts.add(Component.text(s.held.label + " · 우클릭 꾹 " + Cool.format(chargeTicksOf(p, s.held) / 20.0) + "s", NamedTextColor.WHITE));
             }
         }
         if (!m.isReady(p, Cool.AB)) parts.add(Component.text("봉투 " + Cool.format(m.get(p, Cool.AB)) + "s", NamedTextColor.GRAY));

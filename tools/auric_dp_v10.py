@@ -60,7 +60,9 @@ LONG_INGOT = {'stone': 'minecraft:cobblestone', 'copper': 'minecraft:copper_ingo
               'gold': 'minecraft:gold_ingot', 'diamond': 'minecraft:diamond', 'netherite': 'minecraft:netherite_ingot'}
 for mat, (d, s) in {'stone': (9, 0.8), 'copper': (9, 0.8), 'iron': (9, 0.9), 'gold': (7, 1.0), 'diamond': (9, 1.0), 'netherite': (10, 1.0)}.items():
     r = load_src(mat + '_greatsword')
-    r['result']['components']['minecraft:attribute_modifiers'] = mods(d * 1.5, s / 1.3)
+    # 2026-12-01 : 장검 = 도끼 공격력 + 1, 공격속도 (도끼 ÷ 1.3) − 0.15, 사정거리 +2
+    r['result']['components']['minecraft:attribute_modifiers'] = mods(d + 1, s / 1.3 - 0.15) + [
+        {'type': 'minecraft:entity_interaction_range', 'id': 'auric:longsword_reach', 'amount': 2.0, 'operation': 'add_value', 'slot': 'mainhand'}]
     # 2026-11-20 : 이름 대검 → 장검, 칼 위 재료 = 블록 → 주괴 (돌은 주괴가 없어 조약돌 그대로)
     nm = r['result']['components'].get('minecraft:item_name')
     if isinstance(nm, dict):

@@ -244,7 +244,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
 
     private void tryFire(Player player, Volley v) {
         long now = System.currentTimeMillis();
-        if (now - v.lastFire < FIRE_INTERVAL_MS) return;
+        if (now - v.lastFire < org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, FIRE_INTERVAL_MS)) return;   // 공격속도 (2026-12-01)
         for (Sword s : v.swords) {
             if (s.state != SwordState.ORBIT) continue;
             v.lastFire = now;

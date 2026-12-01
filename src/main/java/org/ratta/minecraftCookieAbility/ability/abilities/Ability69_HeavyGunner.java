@@ -222,7 +222,7 @@ public class Ability69_HeavyGunner extends CombatStance {
             return;
         }
         markAction(d);
-        x.nextBurst = now + (BURST - 1) * BURST_GAP_TICKS * 50L + BURST_GAP_MS;
+        x.nextBurst = now + (BURST - 1) * BURST_GAP_TICKS * 50L + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, BURST_GAP_MS);   // 공격속도 (2026-12-01)
         UUID uuid = p.getUniqueId();
         BukkitRunnable r = new BukkitRunnable() {
             int n;
@@ -306,7 +306,7 @@ public class Ability69_HeavyGunner extends CombatStance {
             markAction(d);
             plugin.getAbilityManager().setCooldown(q, Cool.AC, GRENADE_COOLDOWN);
             throwGrenade(q, d);
-        }, GRENADE_PIN_TICKS);
+        }, Math.max(1, Math.round(GRENADE_PIN_TICKS * org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackIntervalMult(p))));   // 핀 선딜 = 공격속도 비례 (2026-12-01)
     }
 
     /** 안전핀이 손에서 튕겨 나감 */

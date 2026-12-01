@@ -513,7 +513,7 @@ public class Ability80_Cowboy extends CombatStance {
             if (!inStance(p) || !p.isHandRaised() || x.driving) {
                 x.drawing = false;                          // 칸을 바꾸는 등으로 끊김
             } else {
-                x.draw = Math.min(100, x.draw + DRAW_PER_TICK);
+                x.draw = Math.min(100, x.draw + DRAW_PER_TICK / AbilityUtil.attackIntervalMult(p));   // 당기기 = 공격속도 비례 (2026-12-01)
                 x.lastActive = now;                            // 대시 회복만 멈춤 (단계는 당기기만으로 유지 X)
                 tickDashInput(p, x, now);
             }
@@ -624,7 +624,7 @@ public class Ability80_Cowboy extends CombatStance {
             if (takeArrows(p, x, 1) == 0) return;
             if (d != null) markAction(d);
             double charge = x.draw;
-            x.nextPierceShot = now + PIERCE_SHOT_GAP_MS;
+            x.nextPierceShot = now + AbilityUtil.attackInterval(p, PIERCE_SHOT_GAP_MS);
             x.lastPierceShot = now;
             x.lastAttack = now;
             x.lastActive = now;
@@ -684,7 +684,7 @@ public class Ability80_Cowboy extends CombatStance {
                 int got = takeArrows(p, x, LEFT_ARROWS[x.stage]);
                 if (got == 0) return;
                 markAction(d);
-                x.nextVolley = now + VOLLEY_GAP_MS;
+                x.nextVolley = now + AbilityUtil.attackInterval(p, VOLLEY_GAP_MS);   // 공격속도 (2026-12-01)
                 x.lastAttack = now;
                 x.lastActive = now;
                 x.chargeSlot = slot;
@@ -709,7 +709,7 @@ public class Ability80_Cowboy extends CombatStance {
                 if (takeArrows(p, x, 1) == 0) return;
                 markAction(d);
                 double dmg = pierceLeftDmg(p, x);
-                x.nextPierce = now + PIERCE_GAP_MS;
+                x.nextPierce = now + AbilityUtil.attackInterval(p, PIERCE_GAP_MS);
                 x.lastAttack = now;
                 x.lastActive = now;
                 x.chargeSlot = slot;
@@ -824,7 +824,7 @@ public class Ability80_Cowboy extends CombatStance {
 
     private void fireHeavy(Player p, Extra x, long now) {
         if (takeArrows(p, x, 1) == 0) return;
-        x.nextHeavy = now + HEAVY_GAP_MS;
+        x.nextHeavy = now + AbilityUtil.attackInterval(p, HEAVY_GAP_MS);
         x.lastActive = now;
         Arrow a = arrow(p, muzzleOf(p, S_HEAVY, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(HEAVY_SPEED),
                 HEAVY_RANGE, atk(p) * HEAVY_DMG);

@@ -112,7 +112,7 @@ public class Ability60_Wither implements Ability, Listener {
         State s = states.get(player.getUniqueId());
         if (s == null) return false;
         long now = System.currentTimeMillis();
-        if (now - s.lastShot >= SHOT_INTERVAL_MS) {
+        if (now - s.lastShot >= org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, SHOT_INTERVAL_MS)) {   // 공격속도 (2026-12-01)
             s.lastShot = now;
             shoot(player);
         }
@@ -125,7 +125,7 @@ public class Ability60_Wither implements Ability, Listener {
         if (s != null) {
             long now = System.currentTimeMillis();
             double left = Math.max(0, (s.until - now) / 1000.0);
-            double shot = Math.max(0, (s.lastShot + SHOT_INTERVAL_MS - now) / 1000.0);
+            double shot = Math.max(0, (s.lastShot + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, SHOT_INTERVAL_MS) - now) / 1000.0);
             Component bar = Component.text("위더 " + Cool.format(left) + "s", NamedTextColor.DARK_GRAY);
             bar = bar.append(Component.text("  |  ", NamedTextColor.GRAY));
             bar = shot > 0

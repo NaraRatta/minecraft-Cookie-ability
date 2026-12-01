@@ -153,9 +153,7 @@ public class Ability34_Cavalry implements Ability, Listener {
         if (ride == null) return false;
         ItemStack hand = AbilityUtil.mainHand(player);
         if (!AbilityUtil.isSword(hand) && !isSpear(hand)) return false;
-        AttributeInstance as = player.getAttribute(Attribute.ATTACK_SPEED);
-        double speed = as == null ? SWEEP_BASE_SPEED : Math.max(0.1, as.getValue());
-        long interval = Math.max(400, (long) (SWEEP_BASE_MS * SWEEP_BASE_SPEED / speed));
+        long interval = AbilityUtil.attackInterval(player, SWEEP_BASE_MS);   // 공통 기준 (2026-12-01) : 검 2초, 빨라지는 쪽 2배까지
         long now = System.currentTimeMillis();
         if (now - ride.lastSweep >= interval) {
             ride.lastSweep = now;

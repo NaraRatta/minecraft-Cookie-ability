@@ -107,7 +107,7 @@ public class Ability28_SkyArcher implements Ability, Listener {
         Hover h = hovers.get(player.getUniqueId());
         if (h == null) return false;
         long now = System.currentTimeMillis();
-        if (h.shots >= MAX_ARROWS || now - h.lastShot < SHOT_LOCK_MS) return true;
+        if (h.shots >= MAX_ARROWS || now - h.lastShot < org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, SHOT_LOCK_MS)) return true;   // 공격속도 (2026-12-01)
         h.shots++;
         h.lastShot = now;
         prepareArrow(player, h);

@@ -253,7 +253,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
                     && now >= s.freezeUntil && plugin.getAbilityManager().isHoldingRightClick(p);
             double max = chargeMax(s, now);
             if (canCharge) {
-                s.charge = Math.min(max, s.charge + CHARGE_PER_TICK);
+                s.charge = Math.min(max, s.charge + CHARGE_PER_TICK / org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackIntervalMult(p));   // 시동 = 공격속도 비례 (2026-12-01)
                 used = true;
                 if (!s.charging) {
                     s.charging = true;

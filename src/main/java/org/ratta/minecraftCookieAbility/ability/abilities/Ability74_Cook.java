@@ -334,9 +334,7 @@ public class Ability74_Cook implements Ability, Listener {
     // =========================================================================
 
     private static double attackSpeed(Player p) {
-        AttributeInstance a = p.getAttribute(Attribute.ATTACK_SPEED);
-        double v = a == null ? 4.0 : a.getValue();
-        return Math.max(0.25, v);
+        return AbilityUtil.weaponAttackSpeed(p);         // 공통 기준 (2026-12-01)
     }
 
     private void fire(Player p, State s, long now) {

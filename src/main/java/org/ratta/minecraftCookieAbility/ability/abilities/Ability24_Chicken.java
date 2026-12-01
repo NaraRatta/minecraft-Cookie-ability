@@ -228,8 +228,7 @@ public class Ability24_Chicken implements Ability, Listener {
         Ride ride = rides.get(player.getUniqueId());
         if (ride == null) return false;
         long now = System.currentTimeMillis();
-        AttributeInstance speedAttr = player.getAttribute(Attribute.ATTACK_SPEED);
-        double attackSpeed = speedAttr == null ? 4.0 : Math.max(0.1, speedAttr.getValue());
+        double attackSpeed = AbilityUtil.weaponAttackSpeed(player);      // 공통 기준 (2026-12-01)
         long interval = (long) (1000 / attackSpeed * FIRE_DELAY_MULTIPLIER);
         if (now - ride.lastShot < interval) return true;
         ride.lastShot = now;

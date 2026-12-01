@@ -255,7 +255,7 @@ public class Ability75_Anran implements Ability, Listener {
         if (!inMode(s)) return false;
         long now = System.currentTimeMillis();
         if (now >= s.nextLeft) {
-            s.nextLeft = now + LEFT_INTERVAL_MS;
+            s.nextLeft = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, LEFT_INTERVAL_MS);   // 공격속도 (2026-12-01)
             s.modeUntil = now + MODE_MS;
             double dmg = StatBridge.getAttackDamage(player) * SHOT_RATIO;
             shoot(player, false, dmg);
@@ -277,7 +277,7 @@ public class Ability75_Anran implements Ability, Listener {
         if (!inMode(s)) return false;
         long now = System.currentTimeMillis();
         if (now >= s.nextRight) {
-            s.nextRight = now + RIGHT_INTERVAL_MS;
+            s.nextRight = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, RIGHT_INTERVAL_MS);
             s.modeUntil = now + MODE_MS;
             flameLine(player);
             manager.showActionBar(player);

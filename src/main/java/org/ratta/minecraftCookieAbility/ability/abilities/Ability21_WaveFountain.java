@@ -137,7 +137,7 @@ public class Ability21_WaveFountain implements Ability, Listener {
     public boolean onLeftClick(Player player, AbilityManager manager) {
         if (!flyUntil.containsKey(player.getUniqueId())) return false;
         long now = System.currentTimeMillis();
-        if (now - lastFlyShot.getOrDefault(player.getUniqueId(), 0L) >= FLY_SHOT_INTERVAL_MS) {
+        if (now - lastFlyShot.getOrDefault(player.getUniqueId(), 0L) >= org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, FLY_SHOT_INTERVAL_MS)) {   // 공격속도 (2026-12-01)
             lastFlyShot.put(player.getUniqueId(), now);
             droplet(player);
         }

@@ -445,7 +445,7 @@ public class Ability72_Auric extends CombatStance {
         markAction(d);
         x.shotAmmo--;
         x.shotLast = now;
-        x.nextFire[0] = now + SHOT_GAP_MS;
+        x.nextFire[0] = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, SHOT_GAP_MS);
         Vector center = aim(p);
         Location from = muzzle(p, weaponAt(0), 0.85);
         double half = Math.atan(PELLET_SPREAD);
@@ -478,7 +478,7 @@ public class Ability72_Auric extends CombatStance {
         boolean full = x.pistolAmmo >= pistolMax(p);
         x.pistolAmmo--;
         if (full) x.pistolNext = now + (long) (PISTOL_CHARGE_MS * (1 - haste(p)));
-        x.nextFire[1] = now + PISTOL_GAP_MS;
+        x.nextFire[1] = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, PISTOL_GAP_MS);
         Location from = muzzle(p, weaponAt(1), 0.75);
         hitscan(p, from, aim(p), PISTOL_RANGE, PISTOL_DMG, PISTOL_FALL_START, PISTOL_FALL_PER_M, Color.fromRGB(255, 210, 90), null, false);
         World w = p.getWorld();
@@ -525,7 +525,7 @@ public class Ability72_Auric extends CombatStance {
         if (x.hideStart != 0 || x.rifleAmmo <= 0) return;
         markAction(d);
         x.rifleAmmo--;
-        x.nextFire[2] = now + RIFLE_GAP_MS;
+        x.nextFire[2] = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, RIFLE_GAP_MS);   // 공격속도 (2026-12-01)
         Location from = muzzle(p, rifleWeapon, 1.4);
         hitscan(p, from, aim(p), RIFLE_RANGE, RIFLE_DMG, Double.MAX_VALUE, 0, Color.fromRGB(255, 150, 40), null, true);
         World w = p.getWorld();

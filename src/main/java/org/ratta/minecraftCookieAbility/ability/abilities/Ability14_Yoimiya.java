@@ -128,8 +128,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         if (hand.getType() != org.bukkit.Material.BOW && hand.getType() != org.bukkit.Material.CROSSBOW) return false;
 
         long now = System.currentTimeMillis();
-        AttributeInstance speedAttr = player.getAttribute(Attribute.ATTACK_SPEED);
-        double attackSpeed = speedAttr == null ? 4.0 : Math.max(0.1, speedAttr.getValue());
+        double attackSpeed = AbilityUtil.weaponAttackSpeed(player);      // 공통 기준 (2026-12-01)
         long interval = (long) (1000 / attackSpeed);
         if (now - lastShot.getOrDefault(player.getUniqueId(), 0L) < interval) return true;
         lastShot.put(player.getUniqueId(), now);

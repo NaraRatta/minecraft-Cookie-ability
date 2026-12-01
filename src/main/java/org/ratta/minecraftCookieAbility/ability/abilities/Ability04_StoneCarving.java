@@ -69,9 +69,8 @@ public class Ability04_StoneCarving implements Ability {
 
     /** 던지는 간격(ms) = 공격속도 1회 (기본 공격속도 4 → 0.25초, 무기가 느리면 더 김) */
     private static long throwIntervalMs(Player player) {
-        var inst = player.getAttribute(org.bukkit.attribute.Attribute.ATTACK_SPEED);
-        double speed = inst == null ? 4.0 : Math.max(0.1, inst.getValue());
-        return Math.round(1000.0 / speed);
+        // 2026-12-01 공통 기준 : 검 (1.6) = 0.625초 × (1.6 ÷ 내 공격속도), 빨라지는 쪽은 2배까지
+        return Math.round(1000.0 / AbilityUtil.weaponAttackSpeed(player));
     }
 
     private static boolean holdingTool(Player player) {
