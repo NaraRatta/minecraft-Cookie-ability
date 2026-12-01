@@ -1,6 +1,5 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
-import io.papermc.paper.entity.TeleportFlag;
 import com.destroystokyo.paper.entity.Pathfinder;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -36,7 +35,6 @@ import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
-import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -89,7 +87,8 @@ public class Ability87_Tamer implements Ability, Listener {
     private static final double BITE_DMG = 0.5;                 // 물 때 공격력 50% — 임의로 정한 값
     private static final double SIT_RANGE = 1.0;                // 앉은 늑대 3×3
     private static final int SPEED_TICKS = 60;
-    private static final double WOLF_HP = 20;                   // — 임의로 정한 값
+    private static final double WOLF_HP = 20;                   // 주인 체력을 못 읽을 때 기준 (주인 20 → 15)
+    private static final double WOLF_STAT_MULT = 0.75;          // 늑대 체력 · 방어력 = 주인의 75% (2026-12-02)
 
     private static final class Bone {
         Item item;
@@ -202,6 +201,11 @@ public class Ability87_Tamer implements Ability, Listener {
         return it;
     }
 
+    private static double attr(Player p, Attribute at, double def) {
+        AttributeInstance i = p.getAttribute(at);
+        return i == null ? def : i.getValue();
+    }
+
     private void start(Player p, AbilityManager m) {
         Run r = new Run();
         r.windowUntil = System.currentTimeMillis() + WINDOW_MS;
@@ -212,11 +216,17 @@ public class Ability87_Tamer implements Ability, Listener {
             w.setRemoveWhenFarAway(false);
             w.setOwner(p);
             w.setAdult();
+            // 체력 · 방어력 · 방어 강도 = 주인의 75% (2026-12-02)
+            double hp = Math.max(1, attr(p, Attribute.MAX_HEALTH, WOLF_HP / WOLF_STAT_MULT) * WOLF_STAT_MULT);
             AttributeInstance a = w.getAttribute(Attribute.MAX_HEALTH);
-            if (a != null) a.setBaseValue(WOLF_HP);
+            if (a != null) a.setBaseValue(hp);
+            AttributeInstance ar = w.getAttribute(Attribute.ARMOR);
+            if (ar != null) ar.setBaseValue(attr(p, Attribute.ARMOR, 0) * WOLF_STAT_MULT);
+            AttributeInstance tg = w.getAttribute(Attribute.ARMOR_TOUGHNESS);
+            if (tg != null) tg.setBaseValue(attr(p, Attribute.ARMOR_TOUGHNESS, 0) * WOLF_STAT_MULT);
             AttributeInstance fr = w.getAttribute(Attribute.FOLLOW_RANGE);
             if (fr != null) fr.setBaseValue(FOLLOW_RANGE);
-            w.setHealth(WOLF_HP);
+            w.setHealth(hp);
             w.getPersistentDataContainer().set(wolfKey, PersistentDataType.STRING, p.getUniqueId().toString());
         });
         Bukkit.getMobGoals().removeAllGoals(r.wolf);           // 따라다니기 · 공격 같은 기본 행동 X (길찾기만)
@@ -495,18 +505,19 @@ public class Ability87_Tamer implements Ability, Listener {
         if (f.lengthSquared() < 1e-6) f = new Vector(0, 0, 1);
         Location mouth = r.wolf.getLocation().add(f.normalize().multiply(0.9));
         BoundingBox to = le.getBoundingBox().shift(mouth.toVector().subtract(le.getLocation().toVector()));
-        if (!le.getWorld().hasCollisionsIn(to)) {
-            if (le instanceof Player v) {
-                mouth.setYaw(0);
-                mouth.setPitch(0);
-                v.teleport(mouth, PlayerTeleportEvent.TeleportCause.PLUGIN, TeleportFlag.Relative.YAW, TeleportFlag.Relative.PITCH);
-            } else {
+        if (le instanceof Player) {
+            // 플레이어 = 순간이동 대신 입 쪽으로 당기는 속도 (매 틱 teleport 하면 화면이 고정됨, 2026-12-02)
+            Vector pull = mouth.toVector().subtract(le.getLocation().toVector());
+            if (pull.length() > 1.0) pull.normalize();
+            le.setVelocity(pull);
+        } else {
+            if (!le.getWorld().hasCollisionsIn(to)) {
                 mouth.setYaw(le.getLocation().getYaw());
                 mouth.setPitch(le.getLocation().getPitch());
                 le.teleport(mouth);
             }
+            le.setVelocity(new Vector());
         }
-        le.setVelocity(new Vector());
         le.setFallDistance(0);
         if (canFight(le) && ((Mob) le).getTarget() != r.wolf) ((Mob) le).setTarget(r.wolf);   // 물린 몹은 늑대를 먼저
         if (now >= r.nextBite) {                                // 2초마다 물기 피해

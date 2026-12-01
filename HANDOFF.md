@@ -456,6 +456,13 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-02 (35) — 작성: Claude (Claude Code) — 87 조련사 끌기 화면 · 늑대 방어력
+- 대상: 87번 조련사 (Ability87_Tamer.java), ability-descriptions.yml
+- 요청: 늑대에게 끌려올 때 화면이 고정됨 → 고정 X / 늑대 체력처럼 갑옷 방어력도 주인을 따라가게
+- 변경: 물린 플레이어 = 매 틱 teleport → 입 앞 위치로 당기는 속도 (최대 1칸/틱). 몹은 예전처럼 teleport
+- 늑대 : 체력 = 주인 최대 체력 × 75% (예전엔 20 고정이었음), 방어력 · 방어 강도 = 주인 × 75% (소환 때 한 번 계산)
+- 확인 필요: 끌려오는 동안 화면을 돌릴 수 있는지, 속도 방식이라 벽 · 계단에서 끌림이 걸리는지
+
 ### 2026-12-01 (34) — 작성: Claude (Claude Code) — /wepon-give inventory
 - 대상: auric/AuricBrowser.java 새 파일, AuricCommands (literal inventory · 인벤토리), AuricRecipes.names()
 - 요청: /wepon-give 에 인벤토리 기능 — 가장 큰 창, 맨 아래 줄 페이지, 모든 시리즈의 주괴 · 무기 · 도구 등을 꺼내 갈 수 있게
