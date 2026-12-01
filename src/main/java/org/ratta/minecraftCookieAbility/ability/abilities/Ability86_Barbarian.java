@@ -50,7 +50,7 @@ import java.util.UUID;
 
 /**
  * 86번 - 야만인 (Claude, 2026-12-01)
- *   [앉기 + F] 돼지 탑승 (바닐라 돼지, AI 없음 — 움직임은 직접 계산) : WASD 로 움직임 (보는 방향 기준), 점프 키 = 3m 점프 (땅에서만).
+ *   [앉기 + F → 2초 안에 앉기 떼기] 돼지 탑승 (바닐라 돼지, AI 없음 — 움직임은 직접 계산) : WASD 로 움직임 (보는 방향 기준), 점프 키 = 3m 점프 (땅에서만).
  *        속도 = 내 달리기 속도의 120%. 1.5칸까지 그냥 올라감. 앉기 = 내리기.
  *        타는 동안 : 속박 · 경직 · 무장해제 · 해킹 · 납치 면역, 해로운 포션 효과 (발광 · 위더 · 독 · 실명 · 어둠 · 구속 · 나약함 등) 무시 (탈 때 있던 것도 지움).
  *        내가 받는 피해는 모두 돼지가 대신 받음 (낙하 · 불 · 용암 포함). 돼지 체력 = 내 최대 체력 200%.
@@ -90,8 +90,11 @@ public class Ability86_Barbarian implements Ability, Listener {
         LivingEntity carried;
     }
 
+    private static final long MOUNT_WINDOW_MS = 2000;              // 앉기 + F 뒤 2초 안에 앉기를 떼면 탑승 (2026-12-01)
+
     private static final class State {
         Ride ride;
+        long mountPendingUntil;          // 앉기 + F 누른 뒤 앉기를 뗄 때까지 기다림
         int lastTier = -1;
         long lastEnd;
     }
@@ -147,7 +150,10 @@ public class Ability86_Barbarian implements Ability, Listener {
             manager.coolSound(player);                      // 쿨타임 = 소리만 (규칙 14)
             return true;
         }
-        mount(player, s, manager);
+        // 바로 타면 누르고 있던 앉기 때문에 내려짐 → 2초 안에 앉기를 떼면 탐
+        s.mountPendingUntil = System.currentTimeMillis() + MOUNT_WINDOW_MS;
+        player.playSound(player.getLocation(), Sound.ENTITY_PIG_AMBIENT, 0.6f, 1.4f);
+        manager.showActionBar(player);
         return true;
     }
 
@@ -222,6 +228,15 @@ public class Ability86_Barbarian implements Ability, Listener {
         long now = System.currentTimeMillis();
         for (Map.Entry<UUID, State> en : states.entrySet()) {
             State s = en.getValue();
+            if (s.mountPendingUntil != 0 && s.ride == null) {
+                Player q = Bukkit.getPlayer(en.getKey());
+                if (q == null || !q.isOnline() || q.isDead() || now > s.mountPendingUntil) {
+                    s.mountPendingUntil = 0;                       // 2초 안에 앉기를 안 떼면 취소
+                } else if (!q.isSneaking()) {
+                    s.mountPendingUntil = 0;
+                    if (plugin.getAbilityManager().isReady(q, Cool.AB)) mount(q, s, plugin.getAbilityManager());
+                }
+            }
             Ride r = s.ride;
             if (r == null) continue;
             Player p = Bukkit.getPlayer(en.getKey());
@@ -517,6 +532,9 @@ public class Ability86_Barbarian implements Ability, Listener {
             c = c.append(sep).append(r.dashLeft > 0 ? Component.text("돌진!", NamedTextColor.RED)
                     : cd > 0 ? Component.text("돌진 " + Cool.format(cd) + "s", NamedTextColor.GRAY) : Component.text("달리기 - 돌진", NamedTextColor.WHITE));
             return c;
+        }
+        if (s != null && s.mountPendingUntil != 0) {
+            return Component.text("앉기를 떼면 탑승 (" + Cool.format(Math.max(0, (s.mountPendingUntil - now) / 1000.0)) + "s)", NamedTextColor.GOLD);
         }
         double cd = manager.get(player, Cool.AB);
         if (cd > 0) {
