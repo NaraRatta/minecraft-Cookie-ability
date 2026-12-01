@@ -2111,7 +2111,7 @@
    "key": "jade_axe",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_axe[minecraft:item_model=\"auric:jade_axe\",minecraft:item_name={text:\"비취 도끼\",italic:false},minecraft:custom_data={auric_item:\"jade_axe\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:11,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"green\"},{text:\"채굴: 파괴 속도 +75% + 중첩/5 × (60 − 경도)/60 (블록마다 1중첩 소모, 1.5초 간격)\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_axe[minecraft:item_model=\"auric:jade_axe\",minecraft:item_name={text:\"비취 도끼\",italic:false},minecraft:custom_data={auric_item:\"jade_axe\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:11,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"green\"},{text:\"채굴: 파괴 속도 +75% + 중첩/5 × (60 − 경도)/60 (블록마다 1중첩 소모, 1.5초 간격)\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2149,7 +2149,7 @@
    "key": "jade_bow",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:bow[minecraft:item_model=\"auric:jade_bow\",minecraft:item_name={text:\"비취 활\",italic:false},minecraft:custom_data={auric_item:\"jade_bow\",auric_series:\"jade\"},minecraft:max_damage=653,minecraft:lore=[{text:\"화살 피해 11~19\",italic:false,color:\"dark_green\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:bow[minecraft:item_model=\"auric:jade_bow\",minecraft:item_name={text:\"비취 활\",italic:false},minecraft:custom_data={auric_item:\"jade_bow\",auric_series:\"jade\"},minecraft:max_damage=653,minecraft:lore=[{text:\"화살 피해 11~19\",italic:false,color:\"dark_green\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2187,7 +2187,7 @@
    "key": "jade_crossbow",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:crossbow[minecraft:item_model=\"auric:jade_crossbow\",minecraft:item_name={text:\"비취 석궁\",italic:false},minecraft:custom_data={auric_item:\"jade_crossbow\",auric_series:\"jade\"},minecraft:max_damage=790,minecraft:lore=[{text:\"화살 피해 11~20\",italic:false,color:\"dark_green\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:crossbow[minecraft:item_model=\"auric:jade_crossbow\",minecraft:item_name={text:\"비취 석궁\",italic:false},minecraft:custom_data={auric_item:\"jade_crossbow\",auric_series:\"jade\"},minecraft:max_damage=790,minecraft:lore=[{text:\"화살 피해 11~20\",italic:false,color:\"dark_green\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2205,13 +2205,13 @@
   {
    "key": "jade_darksword",
    "give_only": true,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:jade_darksword\",minecraft:item_name={text:\"비취의 어두운 검\",italic:false},minecraft:custom_data={auric_item:\"jade_darksword\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:19.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"끝나지 않는 별의 밤을 벼린 검.\",italic:false,color:\"dark_purple\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:jade_darksword\",minecraft:item_name={text:\"비취의 어두운 검\",italic:false},minecraft:custom_data={auric_item:\"jade_darksword\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:19.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"끝나지 않는 별의 밤을 벼린 검.\",italic:false,color:\"dark_purple\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
   },
   {
    "key": "jade_greatsword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:diamond_sword[minecraft:item_model=\"auric:jade_greatsword\",minecraft:item_name={text:\"비취 대검\",italic:false},minecraft:custom_data={auric_item:\"jade_greatsword\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:17.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:diamond_sword[minecraft:item_model=\"auric:jade_greatsword\",minecraft:item_name={text:\"비취 대검\",italic:false},minecraft:custom_data={auric_item:\"jade_greatsword\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:17.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2249,7 +2249,7 @@
    "key": "jade_hoe",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_hoe[minecraft:item_model=\"auric:jade_hoe\",minecraft:item_name={text:\"비취 괭이\",italic:false},minecraft:custom_data={auric_item:\"jade_hoe\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:4,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:0.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"green\"},{text:\"채굴: 파괴 속도 +75% + 중첩/5 × (60 − 경도)/60 (블록마다 1중첩 소모, 1.5초 간격)\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_hoe[minecraft:item_model=\"auric:jade_hoe\",minecraft:item_name={text:\"비취 괭이\",italic:false},minecraft:custom_data={auric_item:\"jade_hoe\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:4,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:0.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"green\"},{text:\"채굴: 파괴 속도 +75% + 중첩/5 × (60 − 경도)/60 (블록마다 1중첩 소모, 1.5초 간격)\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2330,7 +2330,7 @@
   {
    "key": "jade_lightsword",
    "give_only": true,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:jade_lightsword\",minecraft:item_name={text:\"비취 빛의 검\",italic:false},minecraft:custom_data={auric_item:\"jade_lightsword\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:19.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"저물지 않는 태양의 낮을 벼린 검.\",italic:false,color:\"yellow\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:jade_lightsword\",minecraft:item_name={text:\"비취 빛의 검\",italic:false},minecraft:custom_data={auric_item:\"jade_lightsword\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:19.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"저물지 않는 태양의 낮을 벼린 검.\",italic:false,color:\"yellow\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
   },
   {
    "key": "jade_pickaxe",
@@ -2374,7 +2374,7 @@
    "key": "jade_spear",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_spear[minecraft:item_model=\"auric:jade_spear\",minecraft:item_name={text:\"비취 창\",italic:false},minecraft:custom_data={auric_item:\"jade_spear\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_spear[minecraft:item_model=\"auric:jade_spear\",minecraft:item_name={text:\"비취 창\",italic:false},minecraft:custom_data={auric_item:\"jade_spear\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2393,7 +2393,7 @@
    "key": "jade_sword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:jade_sword\",minecraft:item_name={text:\"비취 검\",italic:false},minecraft:custom_data={auric_item:\"jade_sword\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:9,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:jade_sword\",minecraft:item_name={text:\"비취 검\",italic:false},minecraft:custom_data={auric_item:\"jade_sword\",auric_series:\"jade\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:9,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"green\"},{text:\"추가 피해 = 공격력 × (75% + 대상이 잃은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2713,7 +2713,7 @@
    "key": "magma_axe",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_axe[minecraft:item_model=\"auric:magma_axe\",minecraft:item_name={text:\"마그마 도끼\",italic:false},minecraft:custom_data={auric_item:\"magma_axe\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:11,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"red\"},{text:\"채굴: 파괴 속도 +75% + 중첩/5 × 경도/60 (블록마다 1중첩 소모, 1.5초 간격)\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_axe[minecraft:item_model=\"auric:magma_axe\",minecraft:item_name={text:\"마그마 도끼\",italic:false},minecraft:custom_data={auric_item:\"magma_axe\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:11,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"red\"},{text:\"채굴: 파괴 속도 +75% + 중첩/5 × 경도/60 (블록마다 1중첩 소모, 1.5초 간격)\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2751,7 +2751,7 @@
    "key": "magma_bow",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:bow[minecraft:item_model=\"auric:magma_bow\",minecraft:item_name={text:\"마그마 활\",italic:false},minecraft:custom_data={auric_item:\"magma_bow\",auric_series:\"magma\"},minecraft:max_damage=653,minecraft:lore=[{text:\"화살 피해 11~19\",italic:false,color:\"dark_green\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:bow[minecraft:item_model=\"auric:magma_bow\",minecraft:item_name={text:\"마그마 활\",italic:false},minecraft:custom_data={auric_item:\"magma_bow\",auric_series:\"magma\"},minecraft:max_damage=653,minecraft:lore=[{text:\"화살 피해 11~19\",italic:false,color:\"dark_green\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2789,7 +2789,7 @@
    "key": "magma_crossbow",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:crossbow[minecraft:item_model=\"auric:magma_crossbow\",minecraft:item_name={text:\"마그마 석궁\",italic:false},minecraft:custom_data={auric_item:\"magma_crossbow\",auric_series:\"magma\"},minecraft:max_damage=790,minecraft:lore=[{text:\"화살 피해 11~20\",italic:false,color:\"dark_green\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:crossbow[minecraft:item_model=\"auric:magma_crossbow\",minecraft:item_name={text:\"마그마 석궁\",italic:false},minecraft:custom_data={auric_item:\"magma_crossbow\",auric_series:\"magma\"},minecraft:max_damage=790,minecraft:lore=[{text:\"화살 피해 11~20\",italic:false,color:\"dark_green\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2807,13 +2807,13 @@
   {
    "key": "magma_darksword",
    "give_only": true,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:magma_darksword\",minecraft:item_name={text:\"마그마의 어두운 검\",italic:false},minecraft:custom_data={auric_item:\"magma_darksword\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:19.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"끝나지 않는 별의 밤을 벼린 검.\",italic:false,color:\"dark_purple\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:magma_darksword\",minecraft:item_name={text:\"마그마의 어두운 검\",italic:false},minecraft:custom_data={auric_item:\"magma_darksword\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:19.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"끝나지 않는 별의 밤을 벼린 검.\",italic:false,color:\"dark_purple\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
   },
   {
    "key": "magma_greatsword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:diamond_sword[minecraft:item_model=\"auric:magma_greatsword\",minecraft:item_name={text:\"마그마 대검\",italic:false},minecraft:custom_data={auric_item:\"magma_greatsword\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:17.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:diamond_sword[minecraft:item_model=\"auric:magma_greatsword\",minecraft:item_name={text:\"마그마 대검\",italic:false},minecraft:custom_data={auric_item:\"magma_greatsword\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:17.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2851,7 +2851,7 @@
    "key": "magma_hoe",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_hoe[minecraft:item_model=\"auric:magma_hoe\",minecraft:item_name={text:\"마그마 괭이\",italic:false},minecraft:custom_data={auric_item:\"magma_hoe\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:4,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:0.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"red\"},{text:\"채굴: 파괴 속도 +75% + 중첩/5 × 경도/60 (블록마다 1중첩 소모, 1.5초 간격)\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_hoe[minecraft:item_model=\"auric:magma_hoe\",minecraft:item_name={text:\"마그마 괭이\",italic:false},minecraft:custom_data={auric_item:\"magma_hoe\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:4,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:0.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"red\"},{text:\"채굴: 파괴 속도 +75% + 중첩/5 × 경도/60 (블록마다 1중첩 소모, 1.5초 간격)\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2932,7 +2932,7 @@
   {
    "key": "magma_lightsword",
    "give_only": true,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:magma_lightsword\",minecraft:item_name={text:\"마그마 빛의 검\",italic:false},minecraft:custom_data={auric_item:\"magma_lightsword\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:19.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"저물지 않는 태양의 낮을 벼린 검.\",italic:false,color:\"yellow\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:magma_lightsword\",minecraft:item_name={text:\"마그마 빛의 검\",italic:false},minecraft:custom_data={auric_item:\"magma_lightsword\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:19.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"저물지 않는 태양의 낮을 벼린 검.\",italic:false,color:\"yellow\"},{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
   },
   {
    "key": "magma_pickaxe",
@@ -2976,7 +2976,7 @@
    "key": "magma_spear",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_spear[minecraft:item_model=\"auric:magma_spear\",minecraft:item_name={text:\"마그마 창\",italic:false},minecraft:custom_data={auric_item:\"magma_spear\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_spear[minecraft:item_model=\"auric:magma_spear\",minecraft:item_name={text:\"마그마 창\",italic:false},minecraft:custom_data={auric_item:\"magma_spear\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2995,7 +2995,7 @@
    "key": "magma_sword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:magma_sword\",minecraft:item_name={text:\"마그마 검\",italic:false},minecraft:custom_data={auric_item:\"magma_sword\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:9,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:magma_sword\",minecraft:item_name={text:\"마그마 검\",italic:false},minecraft:custom_data={auric_item:\"magma_sword\",auric_series:\"magma\"},minecraft:max_damage=3453,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:9,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"2.7초마다 1중첩 (최대 20)\",italic:false,color:\"red\"},{text:\"추가 피해 = 공격력 × (75% + 대상의 남은 체력 % × 중첩/10). 맞힐 때마다 10중첩 소모, 그 뒤 1초간 중첩 X\",italic:false,color:\"red\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3014,7 +3014,7 @@
    "key": "moon_axe",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_axe[minecraft:item_model=\"auric:moon_axe\",minecraft:item_name={text:\"달의 도끼\",italic:false},minecraft:custom_data={auric_item:\"moon_axe\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:16,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 9스택 소모\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_axe[minecraft:item_model=\"auric:moon_axe\",minecraft:item_name={text:\"달의 도끼\",italic:false},minecraft:custom_data={auric_item:\"moon_axe\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:16,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 1초 뒤 9스택 소모 (1초에 한 번)\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3052,7 +3052,7 @@
    "key": "moon_bow",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:bow[minecraft:item_model=\"auric:moon_bow\",minecraft:item_name={text:\"달의 활\",italic:false},minecraft:custom_data={auric_item:\"moon_bow\",auric_series:\"moon\"},minecraft:max_damage=883,minecraft:lore=[{text:\"화살 피해 16~24\",italic:false,color:\"dark_green\"},{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 9스택 소모\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:bow[minecraft:item_model=\"auric:moon_bow\",minecraft:item_name={text:\"달의 활\",italic:false},minecraft:custom_data={auric_item:\"moon_bow\",auric_series:\"moon\"},minecraft:max_damage=883,minecraft:lore=[{text:\"화살 피해 16~24\",italic:false,color:\"dark_green\"},{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 1초 뒤 9스택 소모 (1초에 한 번)\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3090,7 +3090,7 @@
    "key": "moon_crossbow",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:crossbow[minecraft:item_model=\"auric:moon_crossbow\",minecraft:item_name={text:\"달의 석궁\",italic:false},minecraft:custom_data={auric_item:\"moon_crossbow\",auric_series:\"moon\"},minecraft:max_damage=1070,minecraft:lore=[{text:\"화살 피해 16~25\",italic:false,color:\"dark_green\"},{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 9스택 소모\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:crossbow[minecraft:item_model=\"auric:moon_crossbow\",minecraft:item_name={text:\"달의 석궁\",italic:false},minecraft:custom_data={auric_item:\"moon_crossbow\",auric_series:\"moon\"},minecraft:max_damage=1070,minecraft:lore=[{text:\"화살 피해 16~25\",italic:false,color:\"dark_green\"},{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 1초 뒤 9스택 소모 (1초에 한 번)\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3108,13 +3108,13 @@
   {
    "key": "moon_darksword",
    "give_only": true,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:moon_darksword\",minecraft:item_name={text:\"달의 어두운 검\",italic:false},minecraft:custom_data={auric_item:\"moon_darksword\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:26.5d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"끝나지 않는 별의 밤을 벼린 검.\",italic:false,color:\"dark_purple\"},{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 9스택 소모\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:moon_darksword\",minecraft:item_name={text:\"달의 어두운 검\",italic:false},minecraft:custom_data={auric_item:\"moon_darksword\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:26.5d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"끝나지 않는 별의 밤을 벼린 검.\",italic:false,color:\"dark_purple\"},{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 1초 뒤 9스택 소모 (1초에 한 번)\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
   },
   {
    "key": "moon_greatsword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:diamond_sword[minecraft:item_model=\"auric:moon_greatsword\",minecraft:item_name={text:\"달의 대검\",italic:false},minecraft:custom_data={auric_item:\"moon_greatsword\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:24.5d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 9스택 소모\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:diamond_sword[minecraft:item_model=\"auric:moon_greatsword\",minecraft:item_name={text:\"달의 대검\",italic:false},minecraft:custom_data={auric_item:\"moon_greatsword\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:24.5d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 1초 뒤 9스택 소모 (1초에 한 번)\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3152,7 +3152,7 @@
    "key": "moon_hoe",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_hoe[minecraft:item_model=\"auric:moon_hoe\",minecraft:item_name={text:\"달의 괭이\",italic:false},minecraft:custom_data={auric_item:\"moon_hoe\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:7,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:0.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 9스택 소모\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_hoe[minecraft:item_model=\"auric:moon_hoe\",minecraft:item_name={text:\"달의 괭이\",italic:false},minecraft:custom_data={auric_item:\"moon_hoe\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:7,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:0.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 1초 뒤 9스택 소모 (1초에 한 번)\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3189,7 +3189,7 @@
   {
    "key": "moon_lightsword",
    "give_only": true,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:moon_lightsword\",minecraft:item_name={text:\"달 빛의 검\",italic:false},minecraft:custom_data={auric_item:\"moon_lightsword\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:26.5d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"저물지 않는 태양의 낮을 벼린 검.\",italic:false,color:\"yellow\"},{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 9스택 소모\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:moon_lightsword\",minecraft:item_name={text:\"달 빛의 검\",italic:false},minecraft:custom_data={auric_item:\"moon_lightsword\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:26.5d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"저물지 않는 태양의 낮을 벼린 검.\",italic:false,color:\"yellow\"},{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 1초 뒤 9스택 소모 (1초에 한 번)\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
   },
   {
    "key": "moon_pickaxe",
@@ -3233,7 +3233,7 @@
    "key": "moon_spear",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_spear[minecraft:item_model=\"auric:moon_spear\",minecraft:item_name={text:\"달의 창\",italic:false},minecraft:custom_data={auric_item:\"moon_spear\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:lore=[{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 9스택 소모\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_spear[minecraft:item_model=\"auric:moon_spear\",minecraft:item_name={text:\"달의 창\",italic:false},minecraft:custom_data={auric_item:\"moon_spear\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:lore=[{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 1초 뒤 9스택 소모 (1초에 한 번)\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3252,7 +3252,7 @@
    "key": "moon_sword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:moon_sword\",minecraft:item_name={text:\"달의 검\",italic:false},minecraft:custom_data={auric_item:\"moon_sword\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:14,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 9스택 소모\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:moon_sword\",minecraft:item_name={text:\"달의 검\",italic:false},minecraft:custom_data={auric_item:\"moon_sword\",auric_series:\"moon\"},minecraft:max_damage=4671,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:14,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"공중에 2초 이상 있으면 1초마다 1스택 (최대 25), 땅에 닿으면 0.5초마다 −1 (물 · 용암은 공중 아님)\",italic:false,color:\"blue\"},{text:\"스택당 피해 +9%, 때리면 1초 뒤 9스택 소모 (1초에 한 번)\",italic:false,color:\"blue\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3271,7 +3271,7 @@
    "key": "prismarine_axe",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_axe[minecraft:item_model=\"auric:prismarine_axe\",minecraft:item_name={text:\"프리즈머린 도끼\",italic:false},minecraft:custom_data={auric_item:\"prismarine_axe\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:11,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"때릴 때마다 1토큰 (0.1초 간격). 3토큰이면 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"그 뒤 5초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"채굴: 물속에서 파괴 속도 +200%\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_axe[minecraft:item_model=\"auric:prismarine_axe\",minecraft:item_name={text:\"프리즈머린 도끼\",italic:false},minecraft:custom_data={auric_item:\"prismarine_axe\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:11,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"때릴 때마다 1토큰. 3토큰이면 0.5초 뒤 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"추가 피해 뒤 1초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"채굴: 물속에서 파괴 속도 +200%\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3309,7 +3309,7 @@
    "key": "prismarine_bow",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:bow[minecraft:item_model=\"auric:prismarine_bow\",minecraft:item_name={text:\"프리즈머린 활\",italic:false},minecraft:custom_data={auric_item:\"prismarine_bow\",auric_series:\"prismarine\"},minecraft:max_damage=614,minecraft:lore=[{text:\"화살 피해 11~19\",italic:false,color:\"dark_green\"},{text:\"때릴 때마다 1토큰 (0.1초 간격). 3토큰이면 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"그 뒤 5초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:bow[minecraft:item_model=\"auric:prismarine_bow\",minecraft:item_name={text:\"프리즈머린 활\",italic:false},minecraft:custom_data={auric_item:\"prismarine_bow\",auric_series:\"prismarine\"},minecraft:max_damage=614,minecraft:lore=[{text:\"화살 피해 11~19\",italic:false,color:\"dark_green\"},{text:\"때릴 때마다 1토큰. 3토큰이면 0.5초 뒤 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"추가 피해 뒤 1초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3347,7 +3347,7 @@
    "key": "prismarine_crossbow",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:crossbow[minecraft:item_model=\"auric:prismarine_crossbow\",minecraft:item_name={text:\"프리즈머린 석궁\",italic:false},minecraft:custom_data={auric_item:\"prismarine_crossbow\",auric_series:\"prismarine\"},minecraft:max_damage=744,minecraft:lore=[{text:\"화살 피해 11~20\",italic:false,color:\"dark_green\"},{text:\"때릴 때마다 1토큰 (0.1초 간격). 3토큰이면 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"그 뒤 5초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:crossbow[minecraft:item_model=\"auric:prismarine_crossbow\",minecraft:item_name={text:\"프리즈머린 석궁\",italic:false},minecraft:custom_data={auric_item:\"prismarine_crossbow\",auric_series:\"prismarine\"},minecraft:max_damage=744,minecraft:lore=[{text:\"화살 피해 11~20\",italic:false,color:\"dark_green\"},{text:\"때릴 때마다 1토큰. 3토큰이면 0.5초 뒤 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"추가 피해 뒤 1초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3365,13 +3365,13 @@
   {
    "key": "prismarine_darksword",
    "give_only": true,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:prismarine_darksword\",minecraft:item_name={text:\"프리즈머린의 어두운 검\",italic:false},minecraft:custom_data={auric_item:\"prismarine_darksword\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:19.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"끝나지 않는 별의 밤을 벼린 검.\",italic:false,color:\"dark_purple\"},{text:\"때릴 때마다 1토큰 (0.1초 간격). 3토큰이면 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"그 뒤 5초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:prismarine_darksword\",minecraft:item_name={text:\"프리즈머린의 어두운 검\",italic:false},minecraft:custom_data={auric_item:\"prismarine_darksword\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:19.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"끝나지 않는 별의 밤을 벼린 검.\",italic:false,color:\"dark_purple\"},{text:\"때릴 때마다 1토큰. 3토큰이면 0.5초 뒤 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"추가 피해 뒤 1초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
   },
   {
    "key": "prismarine_greatsword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:diamond_sword[minecraft:item_model=\"auric:prismarine_greatsword\",minecraft:item_name={text:\"프리즈머린 대검\",italic:false},minecraft:custom_data={auric_item:\"prismarine_greatsword\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:17.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"때릴 때마다 1토큰 (0.1초 간격). 3토큰이면 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"그 뒤 5초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:diamond_sword[minecraft:item_model=\"auric:prismarine_greatsword\",minecraft:item_name={text:\"프리즈머린 대검\",italic:false},minecraft:custom_data={auric_item:\"prismarine_greatsword\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:17.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"때릴 때마다 1토큰. 3토큰이면 0.5초 뒤 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"추가 피해 뒤 1초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3409,7 +3409,7 @@
    "key": "prismarine_hoe",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_hoe[minecraft:item_model=\"auric:prismarine_hoe\",minecraft:item_name={text:\"프리즈머린 괭이\",italic:false},minecraft:custom_data={auric_item:\"prismarine_hoe\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:4,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:0.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"때릴 때마다 1토큰 (0.1초 간격). 3토큰이면 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"그 뒤 5초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"채굴: 물속에서 파괴 속도 +200%\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_hoe[minecraft:item_model=\"auric:prismarine_hoe\",minecraft:item_name={text:\"프리즈머린 괭이\",italic:false},minecraft:custom_data={auric_item:\"prismarine_hoe\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:4,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:0.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"때릴 때마다 1토큰. 3토큰이면 0.5초 뒤 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"추가 피해 뒤 1초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"채굴: 물속에서 파괴 속도 +200%\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3490,7 +3490,7 @@
   {
    "key": "prismarine_lightsword",
    "give_only": true,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:prismarine_lightsword\",minecraft:item_name={text:\"프리즈머린 빛의 검\",italic:false},minecraft:custom_data={auric_item:\"prismarine_lightsword\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:19.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"저물지 않는 태양의 낮을 벼린 검.\",italic:false,color:\"yellow\"},{text:\"때릴 때마다 1토큰 (0.1초 간격). 3토큰이면 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"그 뒤 5초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:prismarine_lightsword\",minecraft:item_name={text:\"프리즈머린 빛의 검\",italic:false},minecraft:custom_data={auric_item:\"prismarine_lightsword\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:19.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"저물지 않는 태양의 낮을 벼린 검.\",italic:false,color:\"yellow\"},{text:\"때릴 때마다 1토큰. 3토큰이면 0.5초 뒤 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"추가 피해 뒤 1초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
   },
   {
    "key": "prismarine_pickaxe",
@@ -3534,7 +3534,7 @@
    "key": "prismarine_spear",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_spear[minecraft:item_model=\"auric:prismarine_spear\",minecraft:item_name={text:\"프리즈머린 창\",italic:false},minecraft:custom_data={auric_item:\"prismarine_spear\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:lore=[{text:\"때릴 때마다 1토큰 (0.1초 간격). 3토큰이면 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"그 뒤 5초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_spear[minecraft:item_model=\"auric:prismarine_spear\",minecraft:item_name={text:\"프리즈머린 창\",italic:false},minecraft:custom_data={auric_item:\"prismarine_spear\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:lore=[{text:\"때릴 때마다 1토큰. 3토큰이면 0.5초 뒤 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"추가 피해 뒤 1초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -3553,7 +3553,7 @@
    "key": "prismarine_sword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:prismarine_sword\",minecraft:item_name={text:\"프리즈머린 검\",italic:false},minecraft:custom_data={auric_item:\"prismarine_sword\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:9,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"때릴 때마다 1토큰 (0.1초 간격). 3토큰이면 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"그 뒤 5초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:prismarine_sword\",minecraft:item_name={text:\"프리즈머린 검\",italic:false},minecraft:custom_data={auric_item:\"prismarine_sword\",auric_series:\"prismarine\"},minecraft:max_damage=3250,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:9,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"때릴 때마다 1토큰. 3토큰이면 0.5초 뒤 그 3번 피해의 합만큼 추가 피해\",italic:false,color:\"dark_aqua\"},{text:\"추가 피해 뒤 1초간 쌓이지 않음, 5초간 안 때리면 초기화\",italic:false,color:\"dark_aqua\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",

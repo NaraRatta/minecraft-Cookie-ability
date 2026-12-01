@@ -75,9 +75,9 @@ import java.util.regex.Pattern;
  *                  갑옷 스택은 2초간 안 맞으면 초당 1.
  * 프로스트 : 초당 1스택 (최대 6). 3스택 이상이면 1.5초 속박 (3스택), 속박된 대상 피해 +20%×스택.
  *           채굴 = 캐기 시작할 때 1스택 → 그 블록 +200%. 갑옷 = 3초마다 1토큰 (최대 6), 피해 · 속박 무효 (5 − 착용 토큰).
- * 프리즈머린 : 때릴 때마다 1토큰 (0.1초 간격), 3토큰이면 3번 피해 합만큼 추가 피해 → 5초간 안 쌓임, 5초간 안 때리면 초기화.
+ * 프리즈머린 : 때릴 때마다 1토큰 (간격 없음, 2026-12-01), 3토큰이면 0.5초 뒤 3번 피해 합만큼 추가 피해 → 추가 피해 뒤 1초까지 안 쌓임, 5초간 안 때리면 초기화.
  *             채굴 = 물속 +200%. 갑옷 = 산소 소모 −25%×착용, (7 − 착용)번째 피해 무효, 10초간 안 맞으면 초기화.
- * 비취 / 마그마 : 2.7초마다 1중첩 (최대 20). 피해 × (1 + 0.75 + 대상 잃은 / 남은 체력 비율 × 중첩/10), 맞힐 때마다 10중첩 소모.
+ * 비취 / 마그마 : 2.7초마다 1중첩 (최대 20, 피해를 준 뒤 1초 동안은 안 참). 피해 × (1 + 0.75 + 대상 잃은 / 남은 체력 비율 × 중첩/10), 맞힐 때마다 10중첩 소모.
  *                채굴 = +0.75 + 중첩/5 × ((60−경도)/60 | 경도/60), 경도는 60까지, 블록마다 1중첩 (1.5초 간격).
  *                갑옷 = −0.15×착용 × 내 잃은 / 남은 체력 비율.
  * 체리 블라썸 : 직접 때린 대상에 7초 간섭 (0.8초마다 벚꽃잎). 체리로 피해를 주면 다른 간섭 대상 모두에게 25%, 간섭 대상 직접 타격 +10%.
@@ -138,6 +138,8 @@ public final class AuricGear implements Listener {
         int prismTok;
         double prismSum;
         long prismLastTok, prismLastHit, prismBlockUntil;
+        long noChargeUntil;         // 비취 · 마그마 : 피해를 준 뒤 1초 동안 중첩 X (2026-12-01)
+        long moonConsumeAt;         // 달 : 맞힌 뒤 1초 뒤에 9스택 소모 (1초에 한 번만, 2026-12-01)
         Boolean held;               // 슬라임 · 꿀 · 밀 : 들고 있는지 (바뀌면 충전 · 감소 시계 초기화)
     }
 
@@ -504,6 +506,7 @@ public final class AuricGear implements Listener {
                 double r = hpRatio(v);
                 dmg *= 1 + 0.75 + ("jade".equals(ser) ? 1 - r : r) * t.stacks / 10.0;
                 t.stacks = Math.max(0, t.stacks - 10);      // 맞힐 때마다 10중첩 소모 (간격 없음, 2026-11-17)
+                t.noChargeUntil = ms + 1000;                // 피해를 준 뒤 1초 동안 중첩 X (2026-12-01)
             }
             case "cherry" -> {
                 Long until = s.marks.get(v.getUniqueId());
@@ -525,9 +528,9 @@ public final class AuricGear implements Listener {
                 echoActive(t, ms);
             }
             case "moon" -> {
-                // 스택당 +9%, 때리면 9스택 소모 (2026-11-17)
+                // 스택당 +9% 그대로. 9스택 소모는 맞힌 뒤 1초 뒤에 (그 사이 맞혀도 한 번만 = 1초에 한 번, 2026-12-01)
                 dmg *= 1 + 0.09 * t.stacks;
-                t.stacks = Math.max(0, t.stacks - 9);
+                if (t.moonConsumeAt == 0) t.moonConsumeAt = ms + 1000;
             }
             case "slime" -> {
                 // 공격 쿨타임이 다 찼을 때 (활 · 석궁은 끝까지 당긴 화살) 스택 m 넉백, 스택은 안 씀
@@ -604,9 +607,14 @@ public final class AuricGear implements Listener {
                         root(v, 1500);
                     }
                 }
-                case "jade", "magma" -> t.stacks = Math.max(0, t.stacks - 10);
+                case "jade", "magma" -> {
+                    t.stacks = Math.max(0, t.stacks - 10);
+                    t.noChargeUntil = ms + 1000;
+                }
                 case "echo" -> echoActive(t, ms);
-                case "moon" -> t.stacks = Math.max(0, t.stacks - 9);
+                case "moon" -> {
+                    if (t.moonConsumeAt == 0) t.moonConsumeAt = ms + 1000;
+                }
                 case "honey" -> t.stacks = honeyHit(v, t.stacks);
                 case "wheat" -> {
                     if (t.stacks > 0) {
@@ -686,7 +694,7 @@ public final class AuricGear implements Listener {
             }
             case "prismarine" -> {
                 t.prismLastHit = ms;
-                if (ms >= t.prismBlockUntil && ms - t.prismLastTok >= 100) {
+                if (ms >= t.prismBlockUntil) {                      // 0.1초 간격 없앰 (2026-12-01)
                     t.prismTok++;
                     t.prismSum += e.getDamage();
                     t.prismLastTok = ms;
@@ -694,7 +702,7 @@ public final class AuricGear implements Listener {
                         double sum = t.prismSum;
                         t.prismTok = 0;
                         t.prismSum = 0;
-                        t.prismBlockUntil = ms + 5000;
+                        t.prismBlockUntil = ms + 500 + 1000;        // 추가 피해 (0.5초 뒤) 가 들어간 뒤 1초까지 안 쌓임 (2026-12-01, 예전 5초)
                         // 추가 피해는 0.5초 (10틱) 뒤에 (2026-11-17)
                         Bukkit.getScheduler().runTaskLater(plugin, () -> {
                             if (!v.isValid() || v.isDead() || !p.isOnline()) return;
@@ -1134,7 +1142,10 @@ public final class AuricGear implements Listener {
         switch (ser) {
             case "resin", "tear" -> charge(t, ms, 1000, 17);
             case "frost" -> charge(t, ms, 1000, 6);
-            case "jade", "magma" -> charge(t, ms, 2700, 20);
+            case "jade", "magma" -> {
+                if (ms < t.noChargeUntil) t.next = Math.max(t.next, t.noChargeUntil);   // 피해를 준 뒤 1초 동안 안 참
+                else charge(t, ms, 2700, 20);
+            }
             case "berry" -> {
                 if (holding) charge(t, ms, 1000, 20);
                 else t.next = 0;
@@ -1218,6 +1229,10 @@ public final class AuricGear implements Listener {
 
     /** 달 : 공중 2초 이상이면 1초마다 +1, 땅에 닿아 있으면 0.5초마다 −1 (최대 25) */
     private static void moonTick(Tool t, State s, long ms) {
+        if (t.moonConsumeAt != 0 && ms >= t.moonConsumeAt) {        // 맞힌 뒤 1초 → 9스택 소모
+            t.stacks = Math.max(0, t.stacks - 9);
+            t.moonConsumeAt = 0;
+        }
         if (s.airSince != 0) {
             if (ms - s.airSince >= 2000) charge(t, ms, 1000, 25);
             else t.next = 0;

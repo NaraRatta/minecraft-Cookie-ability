@@ -424,6 +424,14 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-01 (18) — 작성: Claude (Claude Code) — 오릭 비취 · 마그마 · 프리즈머린 · 달 스택 규칙
+- 대상: auric/AuricGear.java, src/main/resources/auric_recipes.json (설명 9개씩), tools/auric_dp_v10.py (설명 사전)
+- 요청: 비취 · 마그마 = 피해를 준 뒤 1초 동안 중첩 X / 프리즈머린 = 0.1초 간격 없앰, 추가타 뒤 1초 동안 토큰 X (추가타로 쌓이는 것 방지) / 달 = 맞힌 뒤 1초 뒤에 스택 소모 (1초에 한 번), 피해 증가는 그대로 / 무기 설명도
+- 변경: Tool.noChargeUntil (onAttack · consumeHits 에서 +1초, toolTick 이 그동안 charge 안 함), 프리즈머린 prismBlockUntil = 3토큰 순간 + 0.5초 (추가타) + 1초 (예전 5초), 간격 조건 삭제,
+  Tool.moonConsumeAt (맞힐 때 비어 있으면 +1초 예약, moonTick 이 그때 −9). 설명 문구 5개 바꿈
+- 참고: 이미 가지고 있는 아이템의 설명 (lore) 은 아이템에 박혀 있어서 그대로 — 새로 만든 아이템부터 새 설명
+- 확인 필요: 비취 · 마그마 1초 안 참, 프리즈머린 연타 3토큰 · 추가타 뒤 1초, 달 연타 때 1초에 한 번 −9
+
 ### 2026-12-01 (17) — 작성: Claude (Claude Code) — 80 강사 0.1 피해 → 스택만 소모
 - 대상: auric/AuricGear.java (consumeHits · 정적 instance), Ability80_Cowboy.java
 - 요청: 강사 뒤 0.1 피해들이 hptextbar 피해 숫자를 덮어서 큰 피해가 안 보임 → 방법 1 (0.1 피해 없애고 스택만 직접 줄이기)
