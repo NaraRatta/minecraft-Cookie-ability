@@ -456,6 +456,12 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-01 (33) — 작성: Claude (Claude Code) — 체리 블라썸 간섭 수 비례 피해
+- 대상: auric/AuricGear.java (체리 피해), resources/auric_recipes.json (체리 무기 9종 설명 한 줄), tools/auric_dp_v10.py 설명
+- 요청: 간섭 효과를 받은 엔티티 1마리당 피해 +10% (내가 건 간섭만)
+- 변경: 체리 무기로 피해를 줄 때 내 간섭 목록 (State.marks, 7초 안 · 살아 있음) 수 × 10% 곱함. 맞는 대상도 간섭 중이면 셈. 기존 "간섭 대상 직접 타격 +10%" 와 곱해짐 (예 : 간섭 3마리 중 하나를 때리면 × 1.1 × 1.3)
+- 확인 필요: 이미 만든 체리 무기는 설명 줄이 예전 그대로 (효과는 적용됨)
+
 ### 2026-12-01 (32) — 작성: Claude (Claude Code) — 리소스팩 v41 : 시리즈 장검 모양
 - 대상: tools/sf2_weapons_rp.py 2번 단계, 리소스팩 v41 (Downloads/auric_rp_3D_v41.zip = datapack 저장소 auric_rp_3D.zip, SHA-1 57f798643ba47bebc3a073c56e75af79b2b39a21)
 - 요청: 시리즈 대검을 장검으로 바꿨으니 리소스팩 모양도 장검으로

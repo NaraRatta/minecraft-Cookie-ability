@@ -863,7 +863,7 @@
    "key": "cherry_axe",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_axe[minecraft:item_model=\"auric:cherry_axe\",minecraft:item_name={text:\"체리 블라썸 도끼\",italic:false},minecraft:custom_data={auric_item:\"cherry_axe\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:12,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_axe[minecraft:item_model=\"auric:cherry_axe\",minecraft:item_name={text:\"체리 블라썸 도끼\",italic:false},minecraft:custom_data={auric_item:\"cherry_axe\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:12,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"내가 간섭을 건 대상 1마리당 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -901,7 +901,7 @@
    "key": "cherry_bow",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:bow[minecraft:item_model=\"auric:cherry_bow\",minecraft:item_name={text:\"체리 블라썸 활\",italic:false},minecraft:custom_data={auric_item:\"cherry_bow\",auric_series:\"cherry\"},minecraft:max_damage=691,minecraft:lore=[{text:\"화살 피해 12~20\",italic:false,color:\"dark_green\"},{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:bow[minecraft:item_model=\"auric:cherry_bow\",minecraft:item_name={text:\"체리 블라썸 활\",italic:false},minecraft:custom_data={auric_item:\"cherry_bow\",auric_series:\"cherry\"},minecraft:max_damage=691,minecraft:lore=[{text:\"화살 피해 12~20\",italic:false,color:\"dark_green\"},{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"내가 간섭을 건 대상 1마리당 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -939,7 +939,7 @@
    "key": "cherry_crossbow",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:crossbow[minecraft:item_model=\"auric:cherry_crossbow\",minecraft:item_name={text:\"체리 블라썸 석궁\",italic:false},minecraft:custom_data={auric_item:\"cherry_crossbow\",auric_series:\"cherry\"},minecraft:max_damage=837,minecraft:lore=[{text:\"화살 피해 12~21\",italic:false,color:\"dark_green\"},{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:crossbow[minecraft:item_model=\"auric:cherry_crossbow\",minecraft:item_name={text:\"체리 블라썸 석궁\",italic:false},minecraft:custom_data={auric_item:\"cherry_crossbow\",auric_series:\"cherry\"},minecraft:max_damage=837,minecraft:lore=[{text:\"화살 피해 12~21\",italic:false,color:\"dark_green\"},{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"내가 간섭을 건 대상 1마리당 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -957,13 +957,13 @@
   {
    "key": "cherry_darksword",
    "give_only": true,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:cherry_darksword\",minecraft:item_name={text:\"체리의 어두운 검\",italic:false},minecraft:custom_data={auric_item:\"cherry_darksword\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:20.5d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"끝나지 않는 별의 밤을 벼린 검.\",italic:false,color:\"dark_purple\"},{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:cherry_darksword\",minecraft:item_name={text:\"체리의 어두운 검\",italic:false},minecraft:custom_data={auric_item:\"cherry_darksword\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:20.5d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"끝나지 않는 별의 밤을 벼린 검.\",italic:false,color:\"dark_purple\"},{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"내가 간섭을 건 대상 1마리당 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
   },
   {
    "key": "cherry_greatsword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:diamond_sword[minecraft:item_model=\"auric:cherry_greatsword\",minecraft:item_name={text:\"체리 블라썸 장검\",italic:false},minecraft:custom_data={auric_item:\"cherry_greatsword\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:15.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.4808d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:entity_interaction_range\",id:\"auric:longsword_reach\",amount:2.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:diamond_sword[minecraft:item_model=\"auric:cherry_greatsword\",minecraft:item_name={text:\"체리 블라썸 장검\",italic:false},minecraft:custom_data={auric_item:\"cherry_greatsword\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:15.0d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.4808d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:entity_interaction_range\",id:\"auric:longsword_reach\",amount:2.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"내가 간섭을 건 대상 1마리당 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -1001,7 +1001,7 @@
    "key": "cherry_hoe",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_hoe[minecraft:item_model=\"auric:cherry_hoe\",minecraft:item_name={text:\"체리 블라썸 괭이\",italic:false},minecraft:custom_data={auric_item:\"cherry_hoe\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:7,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:0.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_hoe[minecraft:item_model=\"auric:cherry_hoe\",minecraft:item_name={text:\"체리 블라썸 괭이\",italic:false},minecraft:custom_data={auric_item:\"cherry_hoe\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:7,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:0.0d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"내가 간섭을 건 대상 1마리당 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -1082,7 +1082,7 @@
   {
    "key": "cherry_lightsword",
    "give_only": true,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:cherry_lightsword\",minecraft:item_name={text:\"체리 빛의 검\",italic:false},minecraft:custom_data={auric_item:\"cherry_lightsword\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:20.5d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"저물지 않는 태양의 낮을 벼린 검.\",italic:false,color:\"yellow\"},{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:cherry_lightsword\",minecraft:item_name={text:\"체리 빛의 검\",italic:false},minecraft:custom_data={auric_item:\"cherry_lightsword\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:20.5d,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-3.2308d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"저물지 않는 태양의 낮을 벼린 검.\",italic:false,color:\"yellow\"},{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"내가 간섭을 건 대상 1마리당 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]"
   },
   {
    "key": "cherry_pickaxe",
@@ -1126,7 +1126,7 @@
    "key": "cherry_spear",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_spear[minecraft:item_model=\"auric:cherry_spear\",minecraft:item_name={text:\"체리 블라썸 창\",italic:false},minecraft:custom_data={auric_item:\"cherry_spear\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:lore=[{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_spear[minecraft:item_model=\"auric:cherry_spear\",minecraft:item_name={text:\"체리 블라썸 창\",italic:false},minecraft:custom_data={auric_item:\"cherry_spear\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:lore=[{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"내가 간섭을 건 대상 1마리당 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -1145,7 +1145,7 @@
    "key": "cherry_sword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:cherry_sword\",minecraft:item_name={text:\"체리 블라썸 검\",italic:false},minecraft:custom_data={auric_item:\"cherry_sword\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:10,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:cherry_sword\",minecraft:item_name={text:\"체리 블라썸 검\",italic:false},minecraft:custom_data={auric_item:\"cherry_sword\",auric_series:\"cherry\"},minecraft:max_damage=3656,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:10,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"직접 때린 대상에게 7초간 간섭. 피해를 줄 때 다른 간섭 대상 모두에게 그 피해의 25%\",italic:false,color:\"light_purple\"},{text:\"간섭 대상을 직접 때리면 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"내가 간섭을 건 대상 1마리당 피해 +10%\",italic:false,color:\"light_purple\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
