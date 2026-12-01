@@ -50,7 +50,7 @@ import java.util.UUID;
 
 /**
  * 86번 - 야만인 (Claude, 2026-12-01)
- *   [앉기 + F → 2초 안에 앉기 떼기] 돼지 탑승 (바닐라 돼지, AI 없음 — 움직임은 직접 계산) : WASD 로 움직임 (보는 방향 기준), 점프 키 = 3m 점프 (땅에서만).
+ *   [앉기 + F → 2초 안에 앉기 떼기] 돼지 탑승 (바닐라 돼지, 스스로 안 움직임 — 속도로 몰기, 소리는 돼지 소리만) : WASD 로 움직임 (보는 방향 기준), 점프 키 = 3m 점프 (땅에서만).
  *        속도 = 내 달리기 속도의 120%. 1.5칸까지 그냥 올라감. 앉기 = 내리기.
  *        타는 동안 : 속박 · 경직 · 무장해제 · 해킹 · 납치 면역, 해로운 포션 효과 (발광 · 위더 · 독 · 실명 · 어둠 · 구속 · 나약함 등) 무시 (탈 때 있던 것도 지움).
  *        내가 받는 피해는 모두 돼지가 대신 받음 (낙하 · 불 · 용암 포함). 돼지 체력 = 내 최대 체력 200%.
@@ -84,6 +84,8 @@ public class Ability86_Barbarian implements Ability, Listener {
         long until;
         int tier;
         boolean jumpPrev, sprintPrev;
+        Vector lastPos;
+        boolean dashMoving;
         // 돌진
         int dashLeft;
         Vector dashDir;
@@ -174,8 +176,10 @@ public class Ability86_Barbarian implements Ability, Listener {
         AttributeInstance mh = p.getAttribute(Attribute.MAX_HEALTH);
         double hp = (mh == null ? 20 : mh.getValue()) * PIG_HP_MULT;
         r.pig = p.getWorld().spawn(at, Pig.class, pig -> {
-            pig.setAI(false);
+            pig.setAware(false);                     // 스스로 안 움직임 (물리는 바닐라 → 부드럽게 보임)
             pig.setPersistent(false);
+            AttributeInstance st = pig.getAttribute(Attribute.STEP_HEIGHT);
+            if (st != null) st.setBaseValue(STEP);
             pig.setRemoveWhenFarAway(false);
             pig.setAdult();
             AttributeInstance a = pig.getAttribute(Attribute.MAX_HEALTH);
@@ -193,7 +197,7 @@ public class Ability86_Barbarian implements Ability, Listener {
         AbilityUtil.unsilence(p.getUniqueId());
         org.ratta.minecraftCookieAbility.stat.Disarm.init(plugin);
         p.getWorld().playSound(at, Sound.ENTITY_PIG_AMBIENT, 1.2f, 0.7f);
-        p.getWorld().playSound(at, Sound.ENTITY_RAVAGER_ROAR, 0.6f, 1.4f);
+        p.getWorld().playSound(at, Sound.ENTITY_PIG_SADDLE, 1.0f, 1.0f);
         p.getWorld().spawnParticle(Particle.CLOUD, at.clone().add(0, 0.5, 0), 15, 0.5, 0.3, 0.5, 0.03);
         m.showActionBar(p);
     }
@@ -297,56 +301,35 @@ public class Ability86_Barbarian implements Ability, Listener {
             }
             r.jumpPrev = jump;
         }
-        boolean blocked = horizontal(w, r, move);
-        vertical(w, r);
+        // 움직임 = 속도 (바닐라 물리 · 충돌 · 1.5칸 오르기). 매 틱 순간이동하면 화면이 끊겨 보임 (2026-12-01)
+        Vector vel = r.pig.getVelocity();
+        double vy = vel.getY();
+        if (r.vy > 0) {                     // 이번 틱에 점프
+            vy = r.vy;
+            r.vy = 0;
+        } else if (r.pig.isInWater()) {
+            vy = Math.max(vy, 0.06);        // 물에서는 떠오름
+        }
+        r.pig.setVelocity(new Vector(move.getX(), vy, move.getZ()));
+        // 돌진 중 벽에 막힘 = 지난 틱에 거의 못 움직임
+        Location now0 = r.pig.getLocation();
+        Vector cur = now0.toVector();
+        boolean blocked = false;
+        if (r.dashLeft > 0 && r.dashMoving && r.lastPos != null) {
+            double dx = cur.getX() - r.lastPos.getX(), dz = cur.getZ() - r.lastPos.getZ();
+            blocked = dx * dx + dz * dz < DASH_SPEED * DASH_SPEED * 0.09;
+        }
+        r.dashMoving = r.dashLeft > 0;
+        r.lastPos = cur;
+        r.pos = cur;
+        r.onGround = r.pig.isOnGround();
         if (r.dashLeft > 0 || r.carried != null) tickDashHit(p, r, blocked);
-        Location to = r.pos.toLocation(w);
-        to.setYaw(r.dashLeft > 0 ? (float) Math.toDegrees(Math.atan2(-r.dashDir.getX(), r.dashDir.getZ())) : p.getLocation().getYaw());
-        to.setPitch(0);
-        r.pig.teleport(to, TeleportFlag.EntityState.RETAIN_PASSENGERS);
+        float yaw = r.dashLeft > 0 ? (float) Math.toDegrees(Math.atan2(-r.dashDir.getX(), r.dashDir.getZ())) : p.getLocation().getYaw();
+        r.pig.setRotation(yaw, 0);
+        r.pig.setBodyYaw(yaw);
         r.pig.setFallDistance(0);
         p.setFallDistance(0);
-        if (r.dashLeft > 0 && now % 100 < 50) w.spawnParticle(Particle.CLOUD, to.clone().add(0, 0.3, 0), 3, 0.3, 0.1, 0.3, 0.02);
-    }
-
-    /** 수평 이동 (1.5칸까지 올라감). 막혔으면 true */
-    private boolean horizontal(World w, Ride r, Vector move) {
-        if (move.lengthSquared() < 1e-8) return false;
-        BoundingBox box = box(r);
-        BoundingBox tgt = box.clone().shift(move.getX(), 0, move.getZ());
-        if (!w.hasCollisionsIn(tgt)) {
-            r.pos.add(new Vector(move.getX(), 0, move.getZ()));
-            return false;
-        }
-        for (double up = 0.25; up <= STEP + 1e-6; up += 0.25) {
-            if (!w.hasCollisionsIn(box.clone().shift(move.getX(), up, move.getZ()))) {
-                r.pos.add(new Vector(move.getX(), up, move.getZ()));
-                r.vy = 0;
-                return false;
-            }
-        }
-        // 벽 : 한 축씩 미끄러지기
-        if (!w.hasCollisionsIn(box.clone().shift(move.getX(), 0, 0))) r.pos.add(new Vector(move.getX(), 0, 0));
-        else if (!w.hasCollisionsIn(box.clone().shift(0, 0, move.getZ()))) r.pos.add(new Vector(0, 0, move.getZ()));
-        return true;
-    }
-
-    /** 중력 · 착지 */
-    private void vertical(World w, Ride r) {
-        r.vy = (r.vy - GRAVITY) * DRAG;
-        BoundingBox box = box(r);
-        if (!w.hasCollisionsIn(box.clone().shift(0, r.vy, 0))) {
-            r.pos.add(new Vector(0, r.vy, 0));
-            r.onGround = false;
-        } else {
-            double step = r.vy < 0 ? -0.05 : 0.05;
-            double moved = 0;
-            while (Math.abs(moved + step) <= Math.abs(r.vy) && !w.hasCollisionsIn(box.clone().shift(0, moved + step, 0))) moved += step;
-            r.pos.add(new Vector(0, moved, 0));
-            if (r.vy < 0) r.onGround = true;
-            r.vy = 0;
-        }
-        if (r.pos.getY() < w.getMinHeight() - 10) r.pos.setY(w.getMinHeight() - 10);
+        if (r.dashLeft > 0 && now % 100 < 50) w.spawnParticle(Particle.CLOUD, now0.clone().add(0, 0.3, 0), 3, 0.3, 0.1, 0.3, 0.02);
     }
 
     private static BoundingBox box(Ride r) {
@@ -376,8 +359,8 @@ public class Ability86_Barbarian implements Ability, Listener {
         r.dashLeft = (int) Math.max(1, Math.round(dist / DASH_SPEED));
         r.carried = null;
         m.setCooldown(p, Cool.AC, DASH_COOLDOWN);
-        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 1.0f, 1.2f);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PIG_AMBIENT, 1.5f, 0.6f);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PIG_HURT, 1.0f, 0.5f);
     }
 
     /** 돌진 : 처음 맞은 대상 하나를 돼지 앞에 붙여 밀고 감 + 경직 (끝난 뒤 0.25초까지) */
@@ -394,7 +377,7 @@ public class Ability86_Barbarian implements Ability, Listener {
                 le.setNoDamageTicks(0);
                 AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(p) * DASH_DMG, p);
                 Root.stagger(le, r.dashLeft * 50L + DASH_STAGGER_EXTRA_MS);
-                w.playSound(le.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.2f, 0.6f);
+                w.playSound(le.getLocation(), Sound.ENTITY_PIG_HURT, 1.4f, 0.7f);
                 w.spawnParticle(Particle.CRIT, le.getLocation().add(0, le.getHeight() / 2, 0), 12, 0.3, 0.3, 0.3, 0.2);
                 break;
             }
