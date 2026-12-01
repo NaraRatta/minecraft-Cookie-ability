@@ -289,7 +289,23 @@ public final class AbilityUtil {
     private static final java.util.Map<java.util.UUID, Long> silenced = new java.util.HashMap<>();
 
     /** untilMs (System.currentTimeMillis 기준) 까지 F · 좌클릭 · 우클릭 능력 입력을 막음 (AbilityListener 가 확인) */
+    // ===== 상태이상 면역 (2026-12-01, 86번 야만인 돼지 탑승 중) =====
+    // 속박 · 경직 · 무장해제 · 해킹 · 납치를 막을 대상을 능력이 등록 (Root · silence · 80번 납치가 확인)
+    private static final java.util.List<java.util.function.Predicate<org.bukkit.entity.Entity>> ccImmune = new java.util.ArrayList<>();
+
+    public static void addCcImmunity(java.util.function.Predicate<org.bukkit.entity.Entity> test) {
+        ccImmune.add(test);
+    }
+
+    public static boolean isCcImmune(org.bukkit.entity.Entity e) {
+        if (e == null) return false;
+        for (java.util.function.Predicate<org.bukkit.entity.Entity> t : ccImmune) if (t.test(e)) return true;
+        return false;
+    }
+
     public static void silence(java.util.UUID id, long untilMs) {
+        org.bukkit.entity.Player sp = org.bukkit.Bukkit.getPlayer(id);
+        if (sp != null && isCcImmune(sp)) return;
         silenced.merge(id, untilMs, Math::max);
     }
 

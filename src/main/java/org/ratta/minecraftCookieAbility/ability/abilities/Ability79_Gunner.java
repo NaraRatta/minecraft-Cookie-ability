@@ -142,7 +142,9 @@ public class Ability79_Gunner extends CombatStance {
     private static final float TURRET_SCALE = 0.4f;                         // 포탑 오딘 크기 (손에 드는 것 0.3)
     private static final double TURRET_MUZZLE = 91.4 * TURRET_SCALE / 16;   // 손잡이 → 총구 (블록)
     private static final double[] HEADLIGHT_AHEAD = {2.5, 8, 14, 20, 26};   // 앞 범퍼에서 이만큼 앞에 빛 (블록) — 임의로 정한 값
-    private static final double ROADKILL_SPEED = 20, ROADKILL_DMG = 1.0;    // 초속 20m 이상이면 부딪힌 대상에 공격력 100%
+    private static final double ROADKILL_SPEED = 10;                        // 초속 10m 이상이면 부딪힌 대상에 피해 (2026-12-01)
+    private static final double ROADKILL_MIN = 0.85, ROADKILL_MAX = 3.0;    // 10m/s = 85% → 최대 속도 30m/s = 300% (속도에 비례)
+    private static final double ROADKILL_KNOCK = 0.5;                       // 넉백 = 속도의 50% (10m/s → 5m/s)
     private static final long ROADKILL_GAP_MS = 5000;                       // 같은 대상은 5초에 한 번
     private static final double STORAGE_RANGE = 3;                          // 트럭에서 3m 안이면 짐칸 상자를 열 수 있음
     private static final int STORAGE_FIRST_SLOT = 4, STORAGE_COUNT = 3;     // 5 · 6 · 7번 칸
@@ -1604,8 +1606,10 @@ public class Ability79_Gunner extends CombatStance {
             if (box.getMaxY() < t.pos.getY() - 0.5 || box.getMinY() > t.pos.getY() + height) continue;
             t.roadkill.put(le.getUniqueId(), now);
             le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, atk(p) * ROADKILL_DMG, p);
-            Vector push = h.clone().multiply(Math.signum(t.speed) * 1.2).setY(0.45);
+            double sp = Math.abs(t.speed);
+            double k = Math.max(0, Math.min(1, (sp - ROADKILL_SPEED) / (TRUCK_MAX - ROADKILL_SPEED)));
+            AbilityUtil.abilityDamage(le, atk(p) * (ROADKILL_MIN + (ROADKILL_MAX - ROADKILL_MIN) * k), p);
+            Vector push = h.clone().multiply(Math.signum(t.speed) * sp * ROADKILL_KNOCK / 20.0).setY(0.35);
             le.setVelocity(le.getVelocity().add(push));
             t.world.playSound(le.getLocation(), Sound.ENTITY_IRON_GOLEM_HURT, 1.0f, 0.6f);
             t.world.playSound(le.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 0.7f);

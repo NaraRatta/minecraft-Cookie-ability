@@ -106,6 +106,9 @@ public class Ability63_Bike implements Ability, Listener {
     private static final double LAUNCH_DAMAGE = 2.5;
     private static final double LAUNCH_HALF_WIDTH = 1.5;     // 3 × 3 판정
     private static final double LAUNCH_HEIGHT = 3.0;
+    // 타고 달리며 부딪히기 (2026-12-01) : 10m/s 이상, 공격력 50% → 최대 속도 40m/s 에서 150% (속도 비례), 넉백 = 속도의 50%, 같은 대상 1초에 한 번
+    private static final double RAM_SPEED = 10, RAM_MIN = 0.5, RAM_MAX = 1.5, RAM_KNOCK = 0.5;   // 시작 속도 — 임의로 정한 값
+    private static final long RAM_GAP_MS = 1000;
     private static final int LAUNCH_MAX_TICKS = 20 * 6;      // 달려가는 최대 시간 — 임의로 정한 값
     private static final double DAMAGE_LIMIT_RATIO = 0.25;
     private static final double COOLDOWN = 5.0;
@@ -161,6 +164,7 @@ public class Ability63_Bike implements Ability, Listener {
         long lastJump;
         double damageTaken;
         boolean ending;
+        final java.util.Map<UUID, Long> rammed = new java.util.HashMap<>();
         // 좌클릭으로 보낸 빈 바이크
         boolean launched;
         int launchTicks;
@@ -554,6 +558,7 @@ public class Ability63_Bike implements Ability, Listener {
 
         // ----- 이동 -----
         move(r);
+        if (r.speed >= RAM_SPEED) ram(p, r);
 
         // ----- 점프 모션 : 공중에서는 앞이 들리고, 땅에 닿으면 원래대로 -----
         if (r.jumping && r.surface != Surface.AIR) r.jumping = false;
@@ -619,6 +624,36 @@ public class Ability63_Bike implements Ability, Listener {
             else le.damage(r.launchDamage);
             r.world.playSound(le.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, 0.8f);
         }
+    }
+
+    /** 타고 달리며 부딪힌 생물 : 속도 비례 피해 + 넉백 (같은 대상 1초에 한 번) */
+    private void ram(Player p, Ride r) {
+        long now = System.currentTimeMillis();
+        Vector h = heading(r.yaw);
+        Vector right = new Vector(-h.getZ(), 0, h.getX());
+        Location mid = r.pos.toLocation(r.world).add(0, LAUNCH_HEIGHT / 2, 0);
+        double reach = Math.max(NOSE, TAIL) * SCALE + 2;
+        double sp = Math.abs(r.speed);
+        double k = Math.max(0, Math.min(1, (sp - RAM_SPEED) / (MAX_SPEED - RAM_SPEED)));
+        double dmg = StatBridge.getAttackDamage(p) * (RAM_MIN + (RAM_MAX - RAM_MIN) * k);
+        for (LivingEntity le : r.world.getNearbyLivingEntities(mid, reach, LAUNCH_HEIGHT, reach)) {
+            if (le == p || le.getVehicle() == r.seat || le instanceof ArmorStand || le.isDead()) continue;
+            if (le instanceof Player pp && (pp.getGameMode() == org.bukkit.GameMode.SPECTATOR || pp.getGameMode() == org.bukkit.GameMode.CREATIVE)) continue;
+            Long last = r.rammed.get(le.getUniqueId());
+            if (last != null && now - last < RAM_GAP_MS) continue;
+            BoundingBox box = le.getBoundingBox();
+            Vector rel = box.getCenter().subtract(r.pos);
+            double along = rel.dot(h), side = Math.abs(rel.dot(right)), half = box.getWidthX() / 2;
+            if (along < 0 || along > NOSE * SCALE + half) continue;          // 앞쪽만
+            if (side > 0.8 + half) continue;
+            if (box.getMaxY() < r.pos.getY() || box.getMinY() > r.pos.getY() + 2.2) continue;
+            r.rammed.put(le.getUniqueId(), now);
+            le.setNoDamageTicks(0);
+            AbilityUtil.abilityDamage(le, dmg, p);
+            le.setVelocity(le.getVelocity().add(h.clone().multiply(sp * RAM_KNOCK / 20.0).setY(0.35)));
+            r.world.playSound(le.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 0.8f);
+        }
+        if (r.rammed.size() > 64) r.rammed.values().removeIf(v -> now - v >= RAM_GAP_MS);
     }
 
     private void render(Ride r) {

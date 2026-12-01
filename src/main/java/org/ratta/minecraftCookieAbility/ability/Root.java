@@ -90,6 +90,7 @@ public final class Root implements Listener {
 
     public static void apply(LivingEntity e, long ms, Particle particle, boolean allowRise) {
         if (e == null || e.isDead() || ms <= 0) return;
+        if (AbilityUtil.isCcImmune(e)) return;              // 86번 돼지 탑승 등 면역
         long until = System.currentTimeMillis() + ms;
         Entry r = roots.get(e.getUniqueId());
         if (r == null) {
@@ -137,6 +138,7 @@ public final class Root implements Listener {
     /** 무장해제 = 공격 불가 (그 대상이 원인인 피해를 막음) */
     public static void disarm(LivingEntity e, long ms) {
         if (e == null || e.isDead() || ms <= 0) return;
+        if (AbilityUtil.isCcImmune(e)) return;
         org.ratta.minecraftCookieAbility.stat.Disarm.init(plugin);
         org.ratta.minecraftCookieAbility.stat.Disarm.apply(e, ms);
     }
@@ -148,12 +150,14 @@ public final class Root implements Listener {
     /** 해킹 = 기술 사용 불가 */
     public static void hack(Player p, long ms) {
         if (p == null || ms <= 0) return;
+        if (AbilityUtil.isCcImmune(p)) return;
         AbilityUtil.silence(p.getUniqueId(), System.currentTimeMillis() + ms);
     }
 
     /** 경직 = 기술 강제 중단 + 속박 + 무장해제 + 해킹 + 화면 고정 */
     public static void stagger(LivingEntity e, long ms) {
         if (e == null || e.isDead() || ms <= 0) return;
+        if (AbilityUtil.isCcImmune(e)) return;
         apply(e, ms);
         disarm(e, ms);
         long until = System.currentTimeMillis() + ms;

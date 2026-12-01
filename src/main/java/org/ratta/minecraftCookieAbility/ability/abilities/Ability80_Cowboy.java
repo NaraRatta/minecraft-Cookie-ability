@@ -97,7 +97,7 @@ import java.util.function.Predicate;
  *   6 클래식 차량 : 좌클릭 = 소환 (5분 쿨타임, 소환 때부터, cool_ab) / 이미 있으면 운전석에 탐. 우클릭 = 자폭 (공격력 200%).
  *        체력 = 내 최대 체력 200%. 과열 : 달리는 동안 초당 1% ↑, 서 있으면 2초당 1% ↓, 100% 면 폭발 (탑승자에게 공격력 400%).
  *        가속 초당 2m/s, 최대 40m/s, 후진 최대 4m/s. 6m/s 이상이면 운전자 말고는 못 내림. 운전석 말고 3자리 (다른 사람은 차를 우클릭해서 탐)
- *        7m/s 이상으로 부딪힌 생물 = 공격력 100%. 2칸 턱까지 오름, 밤에 운전하면 전조등. 탄 사람이 엔티티에게 받은 피해 25% → 차 체력. 차에 납치된 대상은 탄 사람을 못 때림
+ *        10m/s 이상으로 부딪힌 생물 = 공격력 85% → 최대 속도 40m/s 에서 300% (속도 비례) + 속도의 50% 넉백. 2칸 턱까지 오름, 밤에 운전하면 전조등. 탄 사람이 엔티티에게 받은 피해 25% → 차 체력. 차에 납치된 대상은 탄 사람을 못 때림
  *        운전 중 (점프 키 = 사격, 좌클릭도 같음) : 1 연사 · 2 확산 · 4 중사 = 그 활 좌클릭 (우클릭 강사 X) / 3 관통 = 못 씀 /
  *        5 채찍 = 납치만 (최대 사거리, 맞은 대상을 차 빈자리에 태움, 쿨타임 6초)
  *        차에 납치 (2026-12-01) : 플레이어 = 5초 동안 못 내림 / 엔티티 = 10초 지나거나 태운 뒤 최대 체력 50% 만큼 맞으면 내려짐.
@@ -174,7 +174,8 @@ public class Ability80_Cowboy extends CombatStance {
     private static final double CAR_REV_ACCEL = 2, CAR_BRAKE = 8, CAR_COAST = 1.5;   // 후진 가속 · 브레이크 · 그냥 둘 때 감속 (m/s²) — 임의로 정한 값
     private static final double CAR_TURN = 4.0;                   // 틱당 최대 회전 (도) — 임의로 정한 값
     private static final double CAR_STEP = 2.0;
-    private static final double CAR_LOCK_SPEED = 6, ROADKILL_SPEED = 7, ROADKILL_DMG = 1.0;
+    private static final double CAR_LOCK_SPEED = 6, ROADKILL_SPEED = 10;
+    private static final double ROADKILL_MIN = 0.85, ROADKILL_MAX = 3.0, ROADKILL_KNOCK = 0.5;   // 10m/s = 85% → 40m/s = 300%, 넉백 = 속도의 50% (2026-12-01)
     private static final long ROADKILL_GAP_MS = 1000;             // 같은 대상은 1초에 한 번 — 임의로 정한 값
     private static final double HEAT_UP = 1.0, HEAT_DOWN = 0.5;   // %/초
     private static final double HEAT_BOOM_DMG = 4.0, SELF_DESTRUCT_DMG = 2.0, BOOM_RADIUS = 4.5;   // 자폭 범위 4.5m — 임의로 정한 값
@@ -1312,6 +1313,7 @@ public class Ability80_Cowboy extends CombatStance {
         Extra x = extras.get(p.getUniqueId());
         if (x == null) return;
         if (isCaptive(le.getUniqueId())) return;
+        if (AbilityUtil.isCcImmune(le)) return;                // 86번 돼지 탑승 등 납치 면역
         if (wh.toCar) {
             if (x.car == null || !seatCaptive(x.car, le)) plugin.getAbilityManager().flashError(p, "차에 빈자리가 없습니다");
             return;
@@ -2018,8 +2020,10 @@ public class Ability80_Cowboy extends CombatStance {
             if (box.getMaxY() < c.pos.getY() - 0.5 || box.getMinY() > c.pos.getY() + height) continue;
             c.roadkill.put(le.getUniqueId(), now);
             le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, c.atk * ROADKILL_DMG, p);
-            le.setVelocity(le.getVelocity().add(h.clone().multiply(Math.signum(c.speed) * 1.0).setY(0.4)));
+            double sp = Math.abs(c.speed);
+            double k = Math.max(0, Math.min(1, (sp - ROADKILL_SPEED) / (CAR_MAX - ROADKILL_SPEED)));
+            AbilityUtil.abilityDamage(le, c.atk * (ROADKILL_MIN + (ROADKILL_MAX - ROADKILL_MIN) * k), p);
+            le.setVelocity(le.getVelocity().add(h.clone().multiply(Math.signum(c.speed) * sp * ROADKILL_KNOCK / 20.0).setY(0.35)));
             c.world.playSound(le.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 0.7f);
             c.world.playSound(le.getLocation(), Sound.BLOCK_WOOD_BREAK, 1.0f, 0.6f);
         }
