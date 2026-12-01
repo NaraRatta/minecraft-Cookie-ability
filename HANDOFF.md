@@ -424,6 +424,12 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-01 (19) — 작성: Claude (Claude Code) — 오릭 검 공격 피해
+- 대상: src/main/resources/auric_recipes.json (검 4개), tools/auric_dp_v10.py (SWORD_DMG)
+- 요청: 당근 · 밀 검 기초 공격력 8, 꿀 · 슬라임 검 7
+- 변경: base_attack_damage amount (= 공격 피해 − 맨손 1) 당근 · 밀 5 → 7, 꿀 · 슬라임 5 → 6. 생성기는 검만 SWORD_DMG 로 따로 (다른 무기는 그대로 네더라이트 + plus)
+- 참고: 이미 가진 검은 아이템에 수치가 박혀 있어 그대로 — 새로 만든 검부터
+
 ### 2026-12-01 (18) — 작성: Claude (Claude Code) — 오릭 비취 · 마그마 · 프리즈머린 · 달 스택 규칙
 - 대상: auric/AuricGear.java, src/main/resources/auric_recipes.json (설명 9개씩), tools/auric_dp_v10.py (설명 사전)
 - 요청: 비취 · 마그마 = 피해를 준 뒤 1초 동안 중첩 X / 프리즈머린 = 0.1초 간격 없앰, 추가타 뒤 1초 동안 토큰 X (추가타로 쌓이는 것 방지) / 달 = 맞힌 뒤 1초 뒤에 스택 소모 (1초에 한 번), 피해 증가는 그대로 / 무기 설명도

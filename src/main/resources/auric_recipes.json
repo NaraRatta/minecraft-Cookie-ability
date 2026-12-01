@@ -844,7 +844,7 @@
    "key": "carrot_sword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:carrot_sword\",minecraft:item_name={text:\"당근 검\",italic:false},minecraft:custom_data={auric_item:\"carrot_sword\",auric_series:\"carrot\"},minecraft:max_damage=2031,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:5,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"때릴 때 배고픔 반 칸 소모 → 피해 × (1 + 1.25 × 배고픔 비율)\",italic:false,color:\"gold\"},{text:\"배고픔이 없으면 증가 없음\",italic:false,color:\"gold\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:carrot_sword\",minecraft:item_name={text:\"당근 검\",italic:false},minecraft:custom_data={auric_item:\"carrot_sword\",auric_series:\"carrot\"},minecraft:max_damage=2031,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:7,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"때릴 때 배고픔 반 칸 소모 → 피해 × (1 + 1.25 × 배고픔 비율)\",italic:false,color:\"gold\"},{text:\"배고픔이 없으면 증가 없음\",italic:false,color:\"gold\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -2092,7 +2092,7 @@
    "key": "honey_sword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:honey_sword\",minecraft:item_name={text:\"꿀 검\",italic:false},minecraft:custom_data={auric_item:\"honey_sword\",auric_series:\"honey\"},minecraft:max_damage=2640,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:5,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.8d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"들고 있으면 2초마다 1스택 (최대 9), 안 들고 있으면 초당 −2\",italic:false,color:\"gold\"},{text:\"때린 플레이어의 공격속도 −스택 × 0.1 (1.5초)\",italic:false,color:\"gold\"},{text:\"몹이면 스택 × 0.25초간 주는 피해 0 (스택 전부 소모)\",italic:false,color:\"gold\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:honey_sword\",minecraft:item_name={text:\"꿀 검\",italic:false},minecraft:custom_data={auric_item:\"honey_sword\",auric_series:\"honey\"},minecraft:max_damage=2640,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:6,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.8d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"들고 있으면 2초마다 1스택 (최대 9), 안 들고 있으면 초당 −2\",italic:false,color:\"gold\"},{text:\"때린 플레이어의 공격속도 −스택 × 0.1 (1.5초)\",italic:false,color:\"gold\"},{text:\"몹이면 스택 × 0.25초간 주는 피해 0 (스택 전부 소모)\",italic:false,color:\"gold\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -4456,7 +4456,7 @@
    "key": "slime_sword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:slime_sword\",minecraft:item_name={text:\"슬라임 검\",italic:false},minecraft:custom_data={auric_item:\"slime_sword\",auric_series:\"slime\"},minecraft:max_damage=2640,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:5,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.8d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"들고 있으면 2초마다 1스택 (최대 9), 안 들고 있으면 초당 −2\",italic:false,color:\"green\"},{text:\"공격 쿨타임이 다 찼을 때 때리면 대상을 스택 m 만큼 넉백\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:slime_sword\",minecraft:item_name={text:\"슬라임 검\",italic:false},minecraft:custom_data={auric_item:\"slime_sword\",auric_series:\"slime\"},minecraft:max_damage=2640,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:6,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.8d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"들고 있으면 2초마다 1스택 (최대 9), 안 들고 있으면 초당 −2\",italic:false,color:\"green\"},{text:\"공격 쿨타임이 다 찼을 때 때리면 대상을 스택 m 만큼 넉백\",italic:false,color:\"green\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",
@@ -5351,7 +5351,7 @@
    "key": "wheat_sword",
    "category": "equipment",
    "count": 1,
-   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:wheat_sword\",minecraft:item_name={text:\"밀 검\",italic:false},minecraft:custom_data={auric_item:\"wheat_sword\",auric_series:\"wheat\"},minecraft:max_damage=2031,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:5,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"들고 있으면 4초마다 1스택 (최대 9), 안 들고 있으면 초당 −1\",italic:false,color:\"yellow\"},{text:\"때리거나 캘 때 1스택 소모 → 배고픔 반 칸 회복 (꽉 차면 포만감, 최대 10), 내구도 1 추가 소모\",italic:false,color:\"yellow\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
+   "result": "minecraft:netherite_sword[minecraft:item_model=\"auric:wheat_sword\",minecraft:item_name={text:\"밀 검\",italic:false},minecraft:custom_data={auric_item:\"wheat_sword\",auric_series:\"wheat\"},minecraft:max_damage=2031,minecraft:attribute_modifiers=[{type:\"minecraft:attack_damage\",id:\"minecraft:base_attack_damage\",amount:7,operation:\"add_value\",slot:\"mainhand\"},{type:\"minecraft:attack_speed\",id:\"minecraft:base_attack_speed\",amount:-2.4d,operation:\"add_value\",slot:\"mainhand\"}],minecraft:lore=[{text:\"들고 있으면 4초마다 1스택 (최대 9), 안 들고 있으면 초당 −1\",italic:false,color:\"yellow\"},{text:\"때리거나 캘 때 1스택 소모 → 배고픔 반 칸 회복 (꽉 차면 포만감, 최대 10), 내구도 1 추가 소모\",italic:false,color:\"yellow\"},{text:\"다른 시리즈의 무기 · 도구와 함께 가질 수 없음\",italic:false,color:\"dark_gray\"},{text:\"수선 적용 불가\",italic:false,color:\"gray\"}]]",
    "shape": [
     " I ",
     "ISI",

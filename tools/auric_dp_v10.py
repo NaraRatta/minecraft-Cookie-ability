@@ -96,6 +96,7 @@ SER = {
     'moon': ('달의', 'auric_ingot:moon', 7, 8, 2.3, 'blue', '달의 주괴', None),
 }
 SPD = {'slime': -0.4, 'honey': -0.4}     # 근접 무기 공격속도 변화 (창은 바닐라 값을 그대로 둠)
+SWORD_DMG = {'carrot': 8, 'wheat': 8, 'honey': 7, 'slime': 7}   # 검 공격 피해 따로 (2026-12-01, 예전 = 네더라이트 8 − 2 = 6)
 INGOT_ID = {'amethyst': 'enchanted_amethyst_ingot', 'echo': 'echo_shard_ingot'}
 KNAME = {'sword': '검', 'axe': '도끼', 'pickaxe': '곡괭이', 'shovel': '삽', 'hoe': '괭이', 'spear': '창', 'bow': '활',
          'crossbow': '석궁', 'greatsword': '대검', 'darksword': '어두운 검', 'lightsword': '빛의 검', 'helmet': '투구', 'chestplate': '흉갑', 'leggings': '레깅스', 'boots': '부츠'}
@@ -229,7 +230,8 @@ def components(s, k):
         c['minecraft:max_damage'] = round((384 if k == 'bow' else 465 if k == 'crossbow' else 2031) * durx)
         if k in NETH:
             d, sp = NETH[k]
-            c['minecraft:attribute_modifiers'] = mods(d + plus, sp + SPD.get(s, 0))
+            total = SWORD_DMG[s] if k == 'sword' and s in SWORD_DMG else d + plus
+            c['minecraft:attribute_modifiers'] = mods(total, sp + SPD.get(s, 0))
         elif k == 'hoe':
             c['minecraft:attribute_modifiers'] = mods(hoe, 4.0 + SPD.get(s, 0))
         elif k == 'greatsword':
