@@ -63,6 +63,11 @@ public final class AuricRecipes {
         return out;
     }
 
+    /** 모든 아이템 이름 (등록 순서) */
+    public static List<String> names() {
+        return new ArrayList<>(items.keySet());
+    }
+
     public static List<NamespacedKey> allKeys() {
         return new ArrayList<>(registered);
     }

@@ -456,6 +456,14 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-01 (34) — 작성: Claude (Claude Code) — /wepon-give inventory
+- 대상: auric/AuricBrowser.java 새 파일, AuricCommands (literal inventory · 인벤토리), AuricRecipes.names()
+- 요청: /wepon-give 에 인벤토리 기능 — 가장 큰 창, 맨 아래 줄 페이지, 모든 시리즈의 주괴 · 무기 · 도구 등을 꺼내 갈 수 있게
+- 변경: 54칸 창 (제목 "Auric 아이템"), 위 45칸 = 아이템, 맨 아래 = ◀ 이전 · 페이지 n/m (종이) · 다음 ▶ (나머지 회색 유리). auric 아이템 290개 = 7페이지
+  순서 : 시리즈 (별 → … → 청금석) 마다 주괴 → 검 · 장검 · 어두운 검 · 빛의 검 · 도끼 · 창 · 활 · 석궁 · 곡괭이 · 삽 · 괭이 → 갑옷, 마지막 운석 · 찢어진 편지
+  클릭 = 1개, Shift + 클릭 = 한 묶음 (최대 쌓기 수) 를 내 인벤토리로 (넘치면 바닥). 창 안 아이템은 안 줄어듦, 창에 넣기 · 끌기 막음. 권한 = cookieability.admin (OP)
+- 임의로 정한 값: 클릭 = 1개 / Shift = 한 묶음, 바닐라 장검 · 활 (데이터팩 아이템) 은 목록에 없음
+
 ### 2026-12-01 (33) — 작성: Claude (Claude Code) — 체리 블라썸 간섭 수 비례 피해
 - 대상: auric/AuricGear.java (체리 피해), resources/auric_recipes.json (체리 무기 9종 설명 한 줄), tools/auric_dp_v10.py 설명
 - 요청: 간섭 효과를 받은 엔티티 1마리당 피해 +10% (내가 건 간섭만)

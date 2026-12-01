@@ -28,6 +28,7 @@ import java.util.Map;
  * /wepon-give <시리즈> <종류>               내게 그 아이템 하나 (예 : /wepon-give resin sword, /wepon-give 수지 검)
  *                                           종류 = 검 · 도끼 · 곡괭이 · 삽 · 괭이 · 창 · 활 · 석궁 · 장검 · 투구 · 흉갑 · 레깅스 · 부츠 · 주괴
  *                                           달 시리즈만 : 편지 (세계밖에서 떨어진 찢어진 편지) · 운석
+ * /wepon-give inventory (인벤토리)         auric 아이템 전부를 54칸 창으로 (페이지, 클릭 = 1개 · Shift = 한 묶음)
  * /wepon-cancel <대상>                      auric 제작법을 전부 회수 (처음 상태)
  * /wepon-cancel <대상> <시리즈> <종류>       그 제작법만 회수 (주괴는 두 배치 모두)
  * 시리즈 · 종류는 영어 (resin, sword) 와 한국어 (수지, 검) 둘 다 받음
@@ -108,9 +109,21 @@ public final class AuricCommands {
     public static LiteralCommandNode<CommandSourceStack> give() {
         return Commands.literal("wepon-give")
                 .requires(src -> src.getSender().hasPermission(PERMISSION))
+                .then(Commands.literal("inventory").executes(AuricCommands::doBrowse))
+                .then(Commands.literal("인벤토리").executes(AuricCommands::doBrowse))
                 .then(Commands.argument(ARG, StringArgumentType.greedyString()).suggests(ARG_SUGGEST)
                         .executes(AuricCommands::doGive))
                 .build();
+    }
+
+    /** /wepon-give inventory : auric 아이템 전부를 페이지 창으로 (2026-12-01) */
+    private static int doBrowse(CommandContext<CommandSourceStack> ctx) {
+        if (!(ctx.getSource().getExecutor() instanceof Player p)) {
+            ctx.getSource().getSender().sendMessage(Component.text("플레이어만 열 수 있습니다.", NamedTextColor.RED));
+            return 0;
+        }
+        AuricBrowser.open(p);
+        return Command.SINGLE_SUCCESS;
     }
 
     private static int doGive(CommandContext<CommandSourceStack> ctx) {
