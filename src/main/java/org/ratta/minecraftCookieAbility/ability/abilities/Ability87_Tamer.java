@@ -79,7 +79,10 @@ public class Ability87_Tamer implements Ability, Listener {
     private static final double THROW_SPEED = 0.9, THROW_LIFT = 0.25;   // — 임의로 정한 값
     private static final double WOLF_SPEED = 1.6;               // 길찾기 속도 배율 — 임의로 정한 값
     private static final double EAT_RANGE = 1.3;
-    private static final long FETCH_GIVE_UP_MS = 6000;          // 6초 안에 못 닿으면 실망 — 임의로 정한 값
+    private static final long FETCH_GIVE_UP_MS = 4000;          // 실망까지 = 4초 + 거리 ÷ 초속 5m (2026-12-01) — 임의로 정한 값
+    private static final double FETCH_MPS = 5.0;
+    private static final double FOLLOW_RANGE = 96;              // 길찾기 거리 (늑대 기본 16 이라 멀리 던지면 길을 못 찾았음)
+    private static final double PATH_END_OK = 2.0;              // 길 끝이 뼈다귀에서 2m 안이면 갈 수 있는 걸로
     private static final long DRAG_MS = 4000;
     private static final double BITE_DMG = 0.5;                 // 물 때 공격력 50% — 임의로 정한 값
     private static final double SIT_RANGE = 1.0;                // 앉은 늑대 3×3
@@ -103,7 +106,7 @@ public class Ability87_Tamer implements Ability, Listener {
         final ArrayDeque<Bone> bones = new ArrayDeque<>();
         final List<Bone> allBones = new ArrayList<>();
         Bone fetching;
-        long fetchSince;
+        long fetchSince, fetchGiveUp;
         boolean sitting;
         boolean bitSomething;
         LivingEntity bitten;
@@ -209,6 +212,8 @@ public class Ability87_Tamer implements Ability, Listener {
             w.setAdult();
             AttributeInstance a = w.getAttribute(Attribute.MAX_HEALTH);
             if (a != null) a.setBaseValue(WOLF_HP);
+            AttributeInstance fr = w.getAttribute(Attribute.FOLLOW_RANGE);
+            if (fr != null) fr.setBaseValue(FOLLOW_RANGE);
             w.setHealth(WOLF_HP);
             w.getPersistentDataContainer().set(wolfKey, PersistentDataType.STRING, p.getUniqueId().toString());
         });
@@ -347,13 +352,14 @@ public class Ability87_Tamer implements Ability, Listener {
             }
             Pathfinder pf = r.wolf.getPathfinder();
             Pathfinder.PathResult path = pf.findPath(next.item.getLocation());
-            if (path == null || !path.canReachFinalPoint()) {
+            if (!reachable(path, next.item.getLocation())) {
                 disappoint(p, r);
                 return;
             }
             r.bones.pollFirst();
             r.fetching = next;
             r.fetchSince = now;
+            r.fetchGiveUp = now + FETCH_GIVE_UP_MS + (long) (r.wolf.getLocation().distance(next.item.getLocation()) / FETCH_MPS * 1000);
             r.wolf.setSitting(false);
             r.sitting = false;
             pf.moveTo(path, WOLF_SPEED);
@@ -374,14 +380,26 @@ public class Ability87_Tamer implements Ability, Listener {
             sit(r);
             return;
         }
-        if (now - r.fetchSince > FETCH_GIVE_UP_MS) {
+        if (now > r.fetchGiveUp) {
             disappoint(p, r);
             return;
         }
-        if (!r.wolf.getPathfinder().hasPath()) r.wolf.getPathfinder().moveTo(b.item.getLocation(), WOLF_SPEED);
+        // 0.5초마다 길 다시 (먼 거리는 길이 중간에 끊기기도 함)
+        if (!r.wolf.getPathfinder().hasPath() || (now - r.fetchSince) % 500 < 50) {
+            Pathfinder.PathResult again = r.wolf.getPathfinder().findPath(b.item.getLocation());
+            if (again != null) r.wolf.getPathfinder().moveTo(again, WOLF_SPEED);
+        }
         // 달리는 길 위 엔티티 = 물기
         LivingEntity hit = firstTouching(p, r, r.wolf.getBoundingBox().expand(0.4, 0.2, 0.4));
         if (hit != null) bite(p, r, hit);
+    }
+
+    /** 갈 수 있는지 : 끝까지 닿거나, 길 끝이 뼈다귀에서 2m 안 */
+    private static boolean reachable(Pathfinder.PathResult path, Location bone) {
+        if (path == null) return false;
+        if (path.canReachFinalPoint()) return true;
+        Location end = path.getFinalPoint();
+        return end != null && end.getWorld() == bone.getWorld() && end.distance(bone) <= PATH_END_OK;
     }
 
     private void disappoint(Player p, Run r) {
