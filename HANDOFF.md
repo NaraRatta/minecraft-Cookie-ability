@@ -12,11 +12,11 @@
 **1. 지금 상태 한 줄** : 능력 1~87번 구현 (86 야만인 · 87 조련사가 최신). 빌드 성공, 대부분 "게임 확인 대기" (6번 목록).
 
 **2. 빌드 · 배포 (매번 같음)**
-- 빌드 : `& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.1-binticwg1pgcbps2hj28r8so764\gradle-9.6.1in\gradle.bat" jar` → jar 가 바로 `D:\Plugin-mc` 로 나감 (서버는 다시 켜야 적용)
+- 빌드 : `& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.1-bin\4ticwg1pgcbps2hj28r8so764\gradle-9.6.1\bin\gradle.bat" jar` → jar 가 바로 `D:\Plugin-mc` 로 나감 (서버는 다시 켜야 적용)
 - 코드 저장소 : https://github.com/NaraRatta/minecraft-Cookie-ability (공개, main). 작업 끝날 때마다 커밋 + push (gh 로그인 = NaraRatta, 이 PC 에 저장됨)
-- 리소스팩 : `Downloadsuric_rp_3D_vNN.zip` → https://github.com/NaraRatta/minecraft-server-datapack 의 **`auric_rp_3D.zip` 이름 그대로 교체** →
+- 리소스팩 : `Downloads\auric_rp_3D_vNN.zip` → https://github.com/NaraRatta/minecraft-server-datapack 의 **`auric_rp_3D.zip` 이름 그대로 교체** →
   서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v40 = `988e80695320f81fcc5147a39e54956fa844aec3`** (활 4종 hunter_bows 포함)
-- 데이터팩 (오릭 장검 등 레시피) : `Downloadsuric_datapack_vNN.zip` → 서버 world/datapacks 에 넣고 /reload. **지금 v16 (장검 조정)**
+- 데이터팩 (오릭 장검 등 레시피) : `Downloads\auric_datapack_vNN.zip` → 서버 world/datapacks 에 넣고 /reload. **지금 v16 (장검 조정)**
 - 피해 계산표 페이지 : https://claude.ai/artifact/2CqHzowSjJWSY4nPYFAQby — `python -I tools/damage_table.py src/main/resources/ability-descriptions.yml HANDOFF.md <out.json> <out.html>` 로 다시 만들어 같은 주소에 publish
 
 **3. 리소스팩 모델 각도 빨리 시험하는 법** (서버 반영 전에)
