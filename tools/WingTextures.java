@@ -18,9 +18,8 @@ import javax.imageio.ImageIO;
 public class WingTextures {
     static final double X0 = -0.12, Y1 = 1.5, SPAN = 3.0;
     static final int N = 512, SS = 4;
-    static final double WX = 0.78, WY = 0.46;                 // 손목 위치
     static final double[] CUT = {X0, 0.80, 1.70, X0 + SPAN};  // 세로로 자르는 자리 (Wings.java 의 CUT 과 같게)
-    static final int[] GLOW = {120, 205, 255};
+    static final int[] GLOW = {96, 176, 255};
 
     static double mix(double a, double b, double t) {
         return a + (b - a) * t;
@@ -35,85 +34,146 @@ public class WingTextures {
         return g;
     }
 
-    /** 깃털 하나 : 뿌리 (x,y) · 방향(도) · 길이 · 폭 · 휨 (끝이 아래로) */
-    static void feather(Graphics2D g, double x, double y, double deg, double len, double w, double bend, int fill, int line) {
-        double a = Math.toRadians(deg), dx = Math.cos(a), dy = Math.sin(a), nx = -dy, ny = dx;
-        int k = 40;
+    static Color col(double[] c, double alpha) {
+        return new Color((int) c[0], (int) c[1], (int) c[2], (int) Math.max(0, Math.min(255, alpha)));
+    }
+
+    static final double[] WHITE = {250, 253, 255}, SKY = {158, 216, 255}, BLUE = {72, 140, 255};
+
+    /**
+     * 끝이 뾰족한 깃털 하나 (2026-12-02) : 뿌리 → 끝, 휨 (+ = 가운데가 위로 볼록), 폭.
+     * 색 = 안쪽 흰색 → 하늘색 → 끝 파랑, 바깥일수록 투명. 흰 테두리 + 안쪽 가는 줄
+     */
+    static void blade(Graphics2D g, double[] r, double[] t, double bend, double w, double inA, double outA, double line) {
+        double dx = t[0] - r[0], dy = t[1] - r[1], len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len;
+        double cx = (r[0] + t[0]) / 2 + nx * bend * len, cy = (r[1] + t[1]) / 2 + ny * bend * len;
+        int k = 48;
         double[][] up = new double[k + 1][], dn = new double[k + 1][], mid = new double[k + 1][];
         for (int i = 0; i <= k; i++) {
-            double t = i / (double) k;
-            double off = -bend * len * t * t;
-            double cx = x + dx * len * t + nx * off, cy = y + dy * len * t + ny * off;
-            double prof = Math.pow(Math.min(1, t * 2.2 + .18), .7) * Math.sqrt(Math.max(0, 1 - Math.pow(t, 5)));
-            up[i] = new double[]{cx + nx * w * .38 * prof, cy + ny * w * .38 * prof};
-            dn[i] = new double[]{cx - nx * w * .62 * prof, cy - ny * w * .62 * prof};
-            mid[i] = new double[]{cx, cy};
+            double q = i / (double) k, p = 1 - q;
+            double x = p * p * r[0] + 2 * p * q * cx + q * q * t[0], y = p * p * r[1] + 2 * p * q * cy + q * q * t[1];
+            double tx = 2 * p * (cx - r[0]) + 2 * q * (t[0] - cx), ty = 2 * p * (cy - r[1]) + 2 * q * (t[1] - cy), tl = Math.hypot(tx, ty);
+            double prof = w * Math.pow(Math.min(1, .25 + q * 1.9), .8) * Math.pow(p, .72) * 1.15;      // 끝에서 0 → 뾰족
+            up[i] = new double[]{x - ty / tl * prof * .32, y + tx / tl * prof * .32};
+            dn[i] = new double[]{x + ty / tl * prof * .68, y - tx / tl * prof * .68};
+            mid[i] = new double[]{x, y};
         }
         Path2D p = new Path2D.Double();
         p.moveTo(up[0][0], up[0][1]);
         for (int i = 1; i <= k; i++) p.lineTo(up[i][0], up[i][1]);
-        for (int i = k; i >= 0; i--) p.lineTo(dn[i][0], dn[i][1]);
+        for (int i = k - 1; i >= 0; i--) p.lineTo(dn[i][0], dn[i][1]);
         p.closePath();
-        g.setPaint(new LinearGradientPaint(new Point2D.Double(x, y), new Point2D.Double(mid[k][0], mid[k][1]), new float[]{0f, .55f, 1f},
-                new Color[]{new Color(226, 246, 255, Math.min(255, fill + 70)), new Color(150, 216, 255, fill),
-                        new Color(196, 238, 255, Math.min(255, fill + 25))}));
+        g.setPaint(new LinearGradientPaint(new Point2D.Double(r[0], r[1]), new Point2D.Double(t[0], t[1]), new float[]{0f, .22f, .52f, 1f},
+                new Color[]{col(WHITE, 0), col(WHITE, inA), col(SKY, (inA + outA) / 2), col(BLUE, outA)}));
         g.fill(p);
-        g.setStroke(new BasicStroke(.017f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g.setColor(new Color(250, 254, 255, line));
+        // 안쪽 가는 줄 두 가닥 (결)
+        g.setStroke(new BasicStroke(.0075f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        for (double at : new double[]{.0, .42}) {
+            Path2D v = new Path2D.Double();
+            for (int i = 2; i <= k * 9 / 10; i++) {
+                double x = mix(mid[i][0], dn[i][0], at), y = mix(mid[i][1], dn[i][1], at);
+                if (i == 2) v.moveTo(x, y);
+                else v.lineTo(x, y);
+            }
+            g.setColor(col(new double[]{226, 245, 255}, line * (at == 0 ? .55 : .33)));
+            g.draw(v);
+        }
+        // 바깥 테두리 : 옅은 하늘색 넓게 → 흰색 가늘게
+        g.setStroke(new BasicStroke(.034f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setPaint(fade(r, t, SKY, line * .28));
         g.draw(p);
-        g.setStroke(new BasicStroke(.010f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g.setColor(new Color(240, 251, 255, (int) (line * .7)));
-        Path2D q = new Path2D.Double();
-        q.moveTo(mid[0][0], mid[0][1]);
-        for (int i = 1; i <= k * 9 / 10; i++) q.lineTo(mid[i][0], mid[i][1]);
-        g.draw(q);
-        g.setStroke(new BasicStroke(.006f));
-        g.setColor(new Color(235, 250, 255, (int) (line * .38)));
-        for (int i = 6; i < k - 5; i += 4) {                  // 깃결
-            int j = Math.min(k, i + 4);
-            g.draw(new Line2D.Double(mid[i][0], mid[i][1], dn[j][0], dn[j][1]));
+        g.setStroke(new BasicStroke(.0155f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_MITER, 12));
+        g.setPaint(fade(r, t, WHITE, line));
+        g.draw(p);
+    }
+
+    /** 뿌리 쪽 투명 → 끝 쪽 진하게 (테두리용) */
+    static Paint fade(double[] r, double[] t, double[] c, double alpha) {
+        return new LinearGradientPaint(new Point2D.Double(r[0], r[1]), new Point2D.Double(t[0], t[1]), new float[]{.10f, .42f, 1f},
+                new Color[]{col(c, 0), col(c, alpha * .85), col(c, alpha)});
+    }
+
+    /** 뿌리 선 (a → b) 에서 끝 목록으로 깃털 한 줄. 뒤 (먼저 그림) = 목록 앞 */
+    static void fan(Graphics2D g, double[] a, double[] b, double[][] tips, double bend, double w0, double w1, double inA, double outA, double line) {
+        for (int i = 0; i < tips.length; i++) {
+            double t = i / (double) (tips.length - 1);
+            blade(g, new double[]{mix(a[0], b[0], t), mix(a[1], b[1], t)}, tips[i], bend, mix(w0, w1, t), inA, outA, line);
         }
     }
 
-    static void row(Graphics2D g, double[] a, double[] b, int n, double d0, double d1, double l0, double l1, double w, double bend, int fill, int line) {
-        for (int i = 0; i < n; i++) {
-            double t = i / (double) (n - 1);
-            double arch = .05 * Math.sin(Math.PI * t);
-            feather(g, mix(a[0], b[0], t), mix(a[1], b[1], t) + arch, mix(d0, d1, t), mix(l0, l1, t), w, bend, fill, line);
-        }
-    }
-
-    static void bone(Graphics2D g, double[] a, double[] b, double w0, double lift) {
+    /** 앞 가장자리 : 몸쪽 → 안으로 휘어 올라간 둥근 어깨 → 긴 곡선 하나로 날개 끝까지 */
+    static Path2D lead() {
         Path2D p = new Path2D.Double();
-        p.moveTo(a[0], a[1]);
-        p.quadTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + lift, b[0], b[1]);
-        for (int i = 0; i < 3; i++) {
-            g.setStroke(new BasicStroke((float) (w0 * (1.6 - i * .5)), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g.setColor(new Color(225 + i * 12, 246 + i * 4, 255, 110 + i * 70));
-            g.draw(p);
+        p.moveTo(-.12, .02);
+        p.curveTo(.30, .0, .66, .10, .71, .33);
+        p.curveTo(.73, .45, .66, .55, .56, .61);
+        p.curveTo(.80, .77, 1.20, .72, 1.56, .69);
+        p.curveTo(1.98, .66, 2.40, .80, 2.76, 1.05);
+        return p;
+    }
+
+    /** 곡선을 따라 폭이 변하는 띠 (끝으로 갈수록 가늘게) */
+    static void taper(Graphics2D g, Path2D path, double w0, double w1) {
+        java.util.List<double[]> q = new java.util.ArrayList<>();
+        double[] c = new double[6];
+        for (PathIterator it = path.getPathIterator(null, .0006); !it.isDone(); it.next()) {
+            it.currentSegment(c);
+            q.add(new double[]{c[0], c[1]});
+        }
+        for (int i = 1; i < q.size(); i++) {
+            double t = i / (double) q.size();
+            g.setStroke(new BasicStroke((float) mix(w0, w1, t), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.draw(new Line2D.Double(q.get(i - 1)[0], q.get(i - 1)[1], q.get(i)[0], q.get(i)[1]));
         }
     }
 
     static BufferedImage wing() {
         BufferedImage im = new BufferedImage(N * SS, N * SS, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = pen(im);
-        double[] s = {0.02, 0.0}, w = {WX, WY}, o = {0, 0}, e = {.52, .13};
-        AffineTransform base = g.getTransform();
-        // 긴 깃 → 가운데 깃 → 짧은 깃 순서로, 팔과 손을 같은 층끼리 함께
-        row(g, s, w, 9, -92, -52, .62, 1.12, .20, .10, 80, 225);
-        g.translate(WX, WY);
-        row(g, o, e, 10, -56, 8, 1.12, 1.52, .20, .10, 80, 225);
-        g.setTransform(base);
-        row(g, s, w, 10, -84, -44, .40, .66, .16, .08, 100, 225);
-        g.translate(WX, WY);
-        row(g, o, e, 9, -46, 6, .64, .78, .16, .08, 100, 225);
-        g.setTransform(base);
-        row(g, s, w, 11, -74, -34, .20, .34, .12, .05, 130, 235);
-        g.translate(WX, WY);
-        row(g, o, e, 8, -36, 6, .32, .36, .12, .05, 130, 235);
-        bone(g, o, e, .05, .05);
-        g.setTransform(base);
-        bone(g, s, w, .055, .16);
+        Path2D under = lead();                                 // 앞 가장자리 아래쪽만 그림 → 깃털 뿌리가 위로 안 삐져나옴
+        under.lineTo(3.1, 1.0);
+        under.lineTo(3.1, -2);
+        under.lineTo(-.4, -2);
+        under.lineTo(-.4, .02);
+        under.closePath();
+        Shape old = g.getClip();
+        g.clip(under);
+        // 살 : 어깨는 흰색, 바깥 · 아래로 갈수록 투명한 하늘색
+        g.setPaint(new RadialGradientPaint(new Point2D.Double(.66, .26), .86f, new float[]{0f, .35f, .75f, 1f},
+                new Color[]{col(WHITE, 225), col(new double[]{214, 239, 255}, 165), col(SKY, 45), col(SKY, 0)}));
+        Path2D flesh = new Path2D.Double();
+        flesh.moveTo(-.12, .3);
+        flesh.lineTo(1.0, 1.0);
+        flesh.lineTo(2.3, 1.0);
+        flesh.curveTo(1.9, .40, 1.5, .10, 1.05, -.10);
+        flesh.curveTo(.7, -.22, .3, -.16, -.12, -.06);
+        flesh.closePath();
+        g.fill(flesh);
+        // 1. 바깥 긴 깃 (파랑 · 가장 투명)
+        fan(g, new double[]{.70, .10}, new double[]{1.00, .50}, new double[][]{{1.62, -.40}, {1.98, -.26}, {2.32, -.04}, {2.60, .24}, {2.80, .58}},
+                .09, .30, .27, 190, 58, 240);
+        blade(g, new double[]{.95, .56}, new double[]{2.755, 1.04}, -.10, .40, 200, 70, 240);      // 맨 위 깃 = 앞 곡선을 따라감
+        // 2. 안쪽 긴 깃
+        fan(g, new double[]{.06, .0}, new double[]{.74, .16}, new double[][]{{.12, -.32}, {.30, -.45}, {.52, -.54}, {.76, -.59}, {1.02, -.59}, {1.30, -.52}},
+                .10, .19, .27, 200, 70, 235);
+        // 3. 가운데 깃 (하늘색)
+        fan(g, new double[]{.08, .04}, new double[]{1.00, .60}, new double[][]{{.22, -.17}, {.40, -.24}, {.62, -.29}, {.86, -.29}, {1.12, -.23}, {1.40, -.10}, {1.66, .09}, {1.88, .32}, {2.02, .60}},
+                .08, .16, .20, 215, 100, 215);
+        // 4. 짧은 깃 (거의 흰색)
+        fan(g, new double[]{.10, .06}, new double[]{.90, .62}, new double[][]{{.26, -.05}, {.44, -.08}, {.64, -.08}, {.86, -.02}, {1.07, .10}, {1.26, .28}, {1.42, .50}},
+                .07, .14, .16, 235, 150, 190);
+        g.setPaint(new RadialGradientPaint(new Point2D.Double(.74, .40), .95f, new float[]{0f, .3f, 1f},
+                new Color[]{col(WHITE, 200), col(WHITE, 130), col(WHITE, 0)}));
+        g.setClip(old);
+        g.setComposite(AlphaComposite.SrcAtop);                // 이미 그린 곳만 하얗게 (잘린 경계 X)
+        g.fill(new Rectangle2D.Double(-.4, -2, 3.5, 4));
+        // 5. 앞 가장자리 테두리
+        g.setComposite(AlphaComposite.SrcOver);
+        Path2D edge = lead();
+        g.setColor(col(new double[]{150, 212, 255}, 255));
+        taper(g, edge, .062, .020);
+        g.setColor(new Color(255, 255, 255));
+        taper(g, edge, .036, .013);
         g.dispose();
         return finish(im);
     }
@@ -139,12 +199,12 @@ public class WingTextures {
                 blur[y][x] = c[y][x][3];
             }
         }
-        for (int pass = 0; pass < 3; pass++) blur = box(blur, 3);
+        for (int pass = 0; pass < 3; pass++) blur = box(blur, 6);
         BufferedImage out = new BufferedImage(N, N, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < N; y++) {
             for (int x = 0; x < N; x++) {
                 double[] p = c[y][x];
-                double ga = .42 * blur[y][x], a = p[3] + ga * (1 - p[3]);
+                double ga = .55 * blur[y][x], a = p[3] + ga * (1 - p[3]);
                 int[] rgb = GLOW.clone();
                 if (a > 0) for (int k = 0; k < 3; k++) rgb[k] = (int) Math.round((p[k] * p[3] + GLOW[k] * ga * (1 - p[3])) / a);
                 int ai = (int) Math.round(a * 255);
@@ -211,7 +271,7 @@ public class WingTextures {
         for (int y = 0; y < 20 * k; y++) {
             for (int x = 0; x < 10 * k; x++) {
                 double along = (y + .5) / (20 * k), chord = (x + .5) / (10 * k);      // chord 0 = 앞 가장자리
-                int px = (int) ((.02 + along * 2.72 - X0) * u), py = (int) ((Y1 - .95 + chord * 1.95) * u);
+                int px = (int) ((.02 + along * 2.72 - X0) * u), py = (int) ((Y1 - 1.0 + chord * 1.62) * u);
                 if (px < 0 || py < 0 || px >= s || py >= s) continue;
                 int al = full.getRGB(px, py) >>> 24;
                 if (al < 70) continue;                         // 겉날개 층은 반투명이 안 됨 → 불투명하게, 색은 깃털 밝기
