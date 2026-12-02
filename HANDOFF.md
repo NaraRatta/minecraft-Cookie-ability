@@ -466,6 +466,12 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-03 (46) — 작성: Claude (Claude Code) — 메아리 "적용이 안 됨" (원인 미확정)
+- 대상: AuricGear
+- 확인: 메아리 활 · 석궁 아이템 정보, 데이터팩 목록, 피해 식, 다른 플러그인 (minecraft-stat · hptextbar) 에서 고장을 못 찾음
+- 변경: 활 · 석궁으로 쏜 투사체를 플러그인 메모리 (shotRecs, 투사체 UUID) 에도 기록 → 데이터팩이 화살 NBT 를 고쳐 PDC · 쏜 사람이 사라져도 시리즈 효과가 나옴 (예방, 실제로 사라지는지는 확인 X)
+- 확인 필요: 메아리 무기 아이콘 숫자가 맞힌 뒤 20 에서 줄어드는지 (줄면 효과는 발동 중). 때리는 동안 초당 −5, 8초 쉬어야 20
+
 ### 2026-12-03 (45) — 작성: Claude (Claude Code) — 활 시리즈 효과, 14 염화 새 사격, 66 암주, 90 전구, 91 아이작 뉴턴
 - 대상: AuricGear, AbilityUtil, Ability14 · 19 · 28 · 50, Ability66_RockPillar (이름 바꿈), Ability90_LightBulb · Ability91_Newton (새), WingFlight (weapon 공개), yml. 리소스팩 · 데이터팩은 그대로
 - 시리즈 활 · 석궁이 안 되던 원인 (코드로 확인, 게임 확인 X):

@@ -319,6 +319,10 @@ public final class AuricGear implements Listener {
         if (e.getProjectile() instanceof AbstractArrow aa && (aa.isCritical() || e.getBow() != null && e.getBow().getType() == Material.CROSSBOW))
             pdc.set(projFullKey, PersistentDataType.BYTE, (byte) 1);
         String s = series(e.getBow());
+        long now = System.currentTimeMillis();
+        if (shotRecs.size() > 256) shotRecs.values().removeIf(r -> now - r.at() > 60_000);
+        shotRecs.put(e.getProjectile().getUniqueId(), new ShotRec(e.getEntity().getUniqueId(), s, auricItem(e.getBow()),
+                pdc.has(projFullKey, PersistentDataType.BYTE), now));
         if (s == null) return;
         e.getProjectile().getPersistentDataContainer().set(projKey, PersistentDataType.STRING, s);
         String it = auricItem(e.getBow());
@@ -337,6 +341,11 @@ public final class AuricGear implements Listener {
         s.swingMs = System.currentTimeMillis();
     }
 
+    /** 활 · 석궁으로 쏜 투사체 기록 (투사체 UUID) : 데이터팩이 화살 NBT 를 고쳐 표시 · 쏜 사람이 지워져도 남게 (2026-12-03) */
+    private record ShotRec(UUID shooter, String series, String item, boolean full, long at) {}
+
+    private final Map<UUID, ShotRec> shotRecs = new HashMap<>();
+
     private record Hit(Player p, String series, String item, boolean melee, Location from, Projectile proj, ItemStack weapon) {}
 
     /** 무기 효과를 낼 손 아이템 : 무장형 능력 중이면 무장 직전 무기 (주 손은 능력 아이템이라서), 아니면 주 손 */
@@ -350,6 +359,11 @@ public final class AuricGear implements Listener {
         if (d instanceof Player pl) {
             ItemStack hand = effectHand(pl);
             return new Hit(pl, series(hand), auricItem(hand), true, pl.getEyeLocation(), null, hand);
+        }
+        if (d instanceof Projectile pr) {
+            ShotRec r = shotRecs.get(pr.getUniqueId());
+            Player pl = r == null ? null : Bukkit.getPlayer(r.shooter());
+            if (pl != null) return new Hit(pl, r.series(), r.item(), false, pl.getEyeLocation(), pr, null);
         }
         if (d instanceof Projectile pr && pr.getShooter() instanceof Player pl) {
             // 능력이 쏜 투사체 (활 · 석궁 기록이 없음) = 능력 무기 기준 (무장 중이면 무장 무기, 아니면 주 손)
@@ -488,6 +502,8 @@ public final class AuricGear implements Listener {
     /** 공격 쿨타임이 다 찬 타격 · 끝까지 당긴 화살 · 활 기술 */
     private boolean fullHit(Hit h, State s, long ms) {
         if (org.ratta.minecraftCookieAbility.ability.AbilityUtil.isFullHit()) return true;
+        ShotRec r = h.proj() == null ? null : shotRecs.get(h.proj().getUniqueId());
+        if (r != null && r.full()) return true;
         if (h.proj() instanceof AbstractArrow aa)
             return aa.isCritical() || aa.getPersistentDataContainer().has(projFullKey, PersistentDataType.BYTE);
         return h.melee() && s.fullSwing && ms - s.swingMs < 200;
