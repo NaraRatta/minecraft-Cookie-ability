@@ -458,6 +458,12 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-02 (38) — 작성: Claude (Claude Code) — 날개 그림 = GPT 시안 A 확정, 리소스팩 v42 준비
+- 대상: tools/light_wing_A.png (새), tools/DrawWings_gpt.java.txt (GPT 가 그린 소스, 참고용), WingTextures.java (이 그림을 씀), Downloads/auric_rp_3D_v42.zip
+- 요청: 날개 그림을 GPT 에 맡겨 시안 3개 중 "A 그대로"
+- 리소스팩 v42 = v41 + 날개 (88 겉날개 · 89 입체), SHA-1 64cbd0afbf016d605dcc1ced7855ca83354cf613. **아직 저장소에 올리지 않음** → 올리면 서버 resource-pack-sha1 도 바꿀 것
+- 작업 폴더 : Documents/Codex/2026-12-02/light-wing (SPEC1 · out1 A/B/C)
+
 ### 2026-12-02 (37) — 작성: Claude (Claude Code) — 89 입체 날개 : 거대하게 양옆으로 · 몸통 방향
 - 대상: ability/Wings.java, Ability89_WingModel, tools/WingTextures.java, 시험용 리소스팩 wing_test.zip
 - 요청: 날개가 엄청 크게, 아래로 접히지 않고 양옆으로 커지게 (89번 방식 선택) / 고개를 돌린 뒤 전진하면 날개가 옆으로 돌아간 채 따라옴

@@ -247,7 +247,9 @@ public class WingTextures {
 
     public static void main(String[] args) throws Exception {
         Path root = Paths.get(args[0], "assets", "auric");
-        BufferedImage wing = wing();
+        // 2026-12-02 사용자 선택 : GPT 시안 A (tools/light_wing_A.png, 좌표 같음). 없으면 예전처럼 직접 그림
+        File picked = new File("tools/light_wing_A.png");
+        BufferedImage wing = picked.exists() ? ImageIO.read(picked) : wing();
         for (String d : new String[]{"items", "models/item", "textures/item", "equipment", "textures/entity/equipment/wings"}) {
             Files.createDirectories(root.resolve(d));
         }
