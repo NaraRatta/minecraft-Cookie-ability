@@ -95,6 +95,8 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability84_Terrifier;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability85_GrapeBongbong;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability86_Barbarian;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability87_Tamer;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability88_WingCape;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability89_WingModel;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -227,6 +229,8 @@ public class AbilityManager {
         register(new Ability85_GrapeBongbong(plugin));   // 85번 - 포도봉봉
         register(new Ability86_Barbarian(plugin));   // 86번 - 야만인
         register(new Ability87_Tamer(plugin));   // 87번 - 조련사
+        register(new Ability88_WingCape(plugin));   // 88번 - 날개 시험 1 (겉날개)
+        register(new Ability89_WingModel(plugin));   // 89번 - 날개 시험 2 (입체)
     }
 
     private void register(Ability ability) {
