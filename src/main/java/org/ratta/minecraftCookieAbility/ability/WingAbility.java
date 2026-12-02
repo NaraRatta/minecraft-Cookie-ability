@@ -9,6 +9,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -18,11 +19,13 @@ import java.util.UUID;
  */
 public abstract class WingAbility implements Ability, Listener {
 
+    private final MinecraftCookieAbility plugin;
     private final Wings.Style style;
     private final Sound sound;
     private final Map<UUID, Wings> wings = new HashMap<>();
 
     protected WingAbility(MinecraftCookieAbility plugin, Wings.Style style, Sound sound) {
+        this.plugin = plugin;
         this.style = style;
         this.sound = sound;
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
@@ -37,16 +40,30 @@ public abstract class WingAbility implements Ability, Listener {
     @Override
     public boolean onSwapHand(Player player, AbilityManager manager) {
         if (!AbilityUtil.isUtilCombo(player)) return false;
-        if (wings.containsKey(player.getUniqueId())) clear(player.getUniqueId());
-        else wings.put(player.getUniqueId(), new Wings(style));
-        player.getWorld().playSound(player.getLocation(), sound, 1f, 1.2f);
+        if (worn(player.getUniqueId())) unwear(player.getUniqueId());
+        else wear(player);
         return true;
+    }
+
+    protected boolean worn(UUID id) {
+        return wings.containsKey(id);
+    }
+
+    protected void wear(Player p) {
+        if (wings.putIfAbsent(p.getUniqueId(), new Wings(style)) == null) p.getWorld().playSound(p.getLocation(), sound, 1f, 1.2f);
+    }
+
+    protected void unwear(UUID id) {
+        Wings w = wings.remove(id);
+        if (w == null) return;
+        w.remove();
+        Player p = Bukkit.getPlayer(id);
+        if (p != null) p.getWorld().playSound(p.getLocation(), sound, 0.7f, 0.9f);
     }
 
     @Override
     public void clear(UUID uuid) {
-        Wings w = wings.remove(uuid);
-        if (w != null) w.remove();
+        unwear(uuid);
     }
 
     @EventHandler
@@ -57,7 +74,7 @@ public abstract class WingAbility implements Ability, Listener {
 
     @EventHandler
     public void onDisable(PluginDisableEvent event) {
-        for (Wings w : wings.values()) w.remove();
-        wings.clear();
+        if (event.getPlugin() != plugin) return;
+        for (UUID id : new ArrayList<>(wings.keySet())) onQuit(id);
     }
 }

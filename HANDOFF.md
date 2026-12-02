@@ -15,7 +15,7 @@
 - 빌드 : `& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.1-bin\4ticwg1pgcbps2hj28r8so764\gradle-9.6.1\bin\gradle.bat" jar` → jar 가 바로 `D:\Plugin-mc` 로 나감 (서버는 다시 켜야 적용)
 - 코드 저장소 : https://github.com/NaraRatta/minecraft-Cookie-ability (공개, main). 작업 끝날 때마다 커밋 + push (gh 로그인 = NaraRatta, 이 PC 에 저장됨)
 - 리소스팩 : `Downloads\auric_rp_3D_vNN.zip` → https://github.com/NaraRatta/minecraft-server-datapack 의 **`auric_rp_3D.zip` 이름 그대로 교체** →
-  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v41 = `57f798643ba47bebc3a073c56e75af79b2b39a21`** (v40 + 시리즈 장검 18종 장검 모양, v40 = 활 4종 hunter_bows)
+  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v42 = `550e5d423c2591fb5f9c7ef0aecd4e6e14473cfd`** (v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
 - 데이터팩 (오릭 장검 등 레시피) : `Downloads\auric_datapack_vNN.zip` → 서버 world/datapacks 에 넣고 /reload. **지금 v16 (장검 조정)**
 - 피해 계산표 페이지 : https://claude.ai/artifact/2CqHzowSjJWSY4nPYFAQby — `python -I tools/damage_table.py src/main/resources/ability-descriptions.yml HANDOFF.md <out.json> <out.html>` 로 다시 만들어 같은 주소에 publish
 
@@ -118,6 +118,7 @@
 - 토큰(충전) 방식 능력은 자체 State 에 개수·다음 충전 시각을 들고 `onTick` 에서 처리 (43, 45번 참고)
 
 ### 자주 쓰는 도구
+- `HealBan`: 치유금지 공용 (88번, 2026-12-02) — 재생이 끝날 때까지 치유 · 새 재생 X, 막힌 치유는 건 사람에게 (한 명당 초당 4). 치유를 막는 능력은 반드시 이걸로
 - `Root`: 속박 · 나를 묶기 공용 (4-1 "이동 · 시야" 참고) — 속박은 반드시 이걸로
 - `AbilityUtil`: `mainHand`, `isSword/isAxe/isHoe`, `isCtrl`, `isUtilCombo`, `isAttackCombo`, `horizontalForward/Right`,
   `knockback(방향, 거리, 띄움)` (거리 ≈ 속도×8), `canFit`, `distanceToBody`, `distanceToSegment`, `findFloor`, `groundBelow`,
@@ -330,7 +331,7 @@
 | 82 | 까까 클래식 | 패시브 토큰 (평타 다 찬 공격 +1, 최대 8, 토큰당 피해 +8%, 8토큰 = 헬창 오리 아령 · 힘 II) / 앉기+F 오리 소환 (따라다님 · 출동) / 우클릭+F 무기 회전 (피해 누적 → 내려찍기) · 회전 중 F 거대한 닭 | AB(오리 35초, 소환 때부터), AC(회전 13초, 끝난 뒤), PS(닭 120초, 닭이 사라진 뒤) |
 | 83 | 방패 수호자 | 패시브 피해 주면 5% 회복 (1초) / 앉기+F 왼손 능력 방패 / 방패를 들어 올린 동안 Q 강화 · 달리기 방패밀기 · F 방패던지기 | AB(강화 30초), AC(밀기 10초), PS(던지기 6초) |
 | 84 | 테리파이어 | 패시브 발광 대상 +50% · 30초 안 재피격 ×1.5 / 앉기+F 검은 봉투 (2개 중 좌·우클릭 선택 → 왼손, 우클릭 차지 → 다 차면 좌클릭 사용 : 총 · 채찍 7×3m (아래 1m 당 사거리 −1m) · 병 (유리 깨짐, +웅덩이 1.5초) · 화염방사기 (곡사 50m) · 경적) / 달리기+F 세발자전거 (8초, 165%, 3블록 낙하 시 부서짐) | AB(봉투 8초, 꺼낼 때부터), AC(세발자전거 50초, 부서진 뒤) |
-| 88 | 악마 날개 | 시험용 : 앉기+F 악마 입체 날개 달기 · 떼기 | - |
+| 88 | Palm wine | 앉기+F 검은 날개 꺼내기 · 넣기 (2블록 떠오름 → 비행, 속도 −60%, 지면 50m + 마법 3당 1m, 10초마다 배고픔 1) / 비행 중 달리기 유지 = 활공 22m/s / 무기 우클릭 = 술잔 3개 (재생 20초 · 연장 · 증폭 VI → 치유금지 → 150%) | AB(날개 넣은 뒤 3초) |
 | 89 | 빛의 날개 | 시험용 : 앉기+F 거대한 입체 빛의 날개 달기 · 떼기 | - |
 | 87 | 조련사 | 앉기+F 늑대 + 10초 뼈다귀 핫바 (좌·우클릭 던지기 2개) → 늑대가 뼈다귀로 달려가 앉음, 길 위 · 앉은 자리 1m 엔티티 물기 (최대 6초 속박 · 50% 속도로 주인 쪽으로 끌기, 2초마다 50%), 주인 신속 II 3초, 늑대는 쿨타임 끝까지 남음 | AB(10초, 능력이 끝난 뒤) |
 | 86 | 야만인 | 앉기+F → 2초 안 앉기 떼기 = 돼지 탑승 (WASD · 점프 3m · 달리기 120% · 1.5칸 오름, CC · 해로운 포션 면역, 피해는 돼지가 대신 (내 체력 200%), 120/90/60/30초) / 타는 중 달리기 = 돌진 (13m + 마법 5당 1m, 대상 하나 밀고 감 + 경직) | AB(다시 타기 30초), AC(돌진 10초) |
@@ -457,6 +458,17 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-02 (41) — 작성: Claude (Claude Code) — 88 Palm wine, 치유금지, 리소스팩 v42 업로드
+- 대상: Ability88_PalmWine (새, DemonWings 대신), ability/HealBan.java (새), WingAbility (wear · unwear · worn), tools/PalmWineGlass.java, ability-descriptions.yml, 리소스팩 v42
+- 요청: 악마 날개로 비행 + 술잔 (재생 → 치유금지) 능력, 리소스팩 (깃헙) · 플러그인 반영. 89번은 다음에
+- 비행: 크리에이티브식 비행 (PlayerSpeed "palm_wine" 걷기 · 비행 ×0.4). 달리기 키 유지 = 겉날개 모습 (setGliding, EntityToggleGlideEvent 취소로 유지) + 매 틱 속도. 높이 = 발밑 지면 · 물까지
+- 배고픔: 1초 20 틱 세기, 활공 ×3 / 포화 ×2 · 활공 ×4 (평소 기준으로 해석). 2분 이어 세기는 설명에 안 적음 (요청)
+- 술잔: 한 번 던진 3개가 Volley 를 같이 씀 → 시간 연장 · 피해는 대상마다 한 번, 단계는 술잔마다
+- 치유금지: EntityRegainHealthEvent 취소 + 매 틱 체력이 늘었으면 되돌림 (setHealth 로 채우는 능력도 막힘). 나가도 남음, 재생이 끝나면 풀림, 상태이상 면역 대상에게는 안 걸림
+- 임의로 정한 값: 활공 초속 22m, 술잔 중력 0.05 · 사선 15도 · 사거리 60m · 크기 0.5, 날개 다시 꺼내기 3초, 낙하 피해 X (날개를 꺼낸 동안 + 넣은 뒤 10초), 땅에 닿아도 날개 유지 (점프 두 번 = 다시 비행), 피해는 한 번 던질 때 한 번만, 언데드 = 바로 피해, 치유금지를 건 그 던지기는 피해 X
+- 리소스팩 v42: Downloads/auric_rp_3D_v42.zip = datapack 저장소 auric_rp_3D.zip, SHA-1 550e5d423c2591fb5f9c7ef0aecd4e6e14473cfd. 만드는 법 = v41 폴더에 WingModels.java · PalmWineGlass.java 를 차례로
+- 확인 필요 (게임에서 전부): 서버 resource-pack-sha1, 활공 모습 유지 · 끊김, 고도 제한, 배고픔, 재생 → 치유금지 → 피해, 되돌아오는 치유
 
 ### 2026-12-02 (40) — 작성: Claude (Claude Code) — 날개 두껍게 (88 · 89)
 - 대상: tools/WingModels.java (새, wings_rp.py · light_wing_C.png 대신), tools/DrawWings.java (GPT 시안 C 소스, 깃털을 골라 그리게 texture(variant, mask, body) 추가), tools/demon_wing.png (검은 B), Wings.java 는 주석만
