@@ -74,6 +74,7 @@ public class Ability88_PalmWine extends WingFlight {
     private static final class Volley {
         UUID owner;
         double damage;
+        ItemStack weapon;            // 던질 때 들고 있던 무기 (시리즈 효과)
         final Set<UUID> extended = new HashSet<>(), damaged = new HashSet<>(), banned = new HashSet<>();
     }
 
@@ -120,6 +121,7 @@ public class Ability88_PalmWine extends WingFlight {
         s.nextThrow = now + AbilityUtil.attackInterval(p, THROW_MS);
         Volley v = new Volley();
         v.owner = p.getUniqueId();
+        v.weapon = AbilityUtil.mainHand(p).clone();
         double atk = StatBridge.getAttackDamage(p);
         v.damage = atk * DAMAGE;
         HealBan.attack(p, atk);
@@ -224,7 +226,7 @@ public class Ability88_PalmWine extends WingFlight {
         if (!v.damaged.add(t.getUniqueId())) return;
         HealBan.glassHit(t);
         t.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(t, v.damage, owner);
+        AbilityUtil.abilityDamage(t, v.damage, owner, v.weapon);
         t.getWorld().spawnParticle(Particle.CRIT, t.getLocation().add(0, t.getHeight() / 2, 0), 10, 0.3, 0.4, 0.3, 0.2);
     }
 

@@ -280,6 +280,18 @@ public final class AbilityUtil {
         else stanceWeapons.put(id, weapon);
     }
 
+    /** 늦게 맞는 기술 (투사체 · 선딜) : 쓸 때 들고 있던 무기 weapon 으로 때린 것으로 침 → 맞기 전에 무기를 바꿔도 그 무기의 시리즈 효과 */
+    public static void abilityDamage(LivingEntity target, double amount, Player source, ItemStack weapon) {
+        java.util.UUID id = source.getUniqueId();
+        ItemStack before = stanceWeapons.get(id);
+        setStanceWeapon(id, weapon);
+        try {
+            abilityDamage(target, amount, source);
+        } finally {
+            setStanceWeapon(id, before);
+        }
+    }
+
     /** 무장 중이면 무장 직전 무기 (없으면 null) */
     public static ItemStack stanceWeapon(Player p) {
         return stanceWeapons.get(p.getUniqueId());

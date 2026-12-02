@@ -36,6 +36,7 @@ import java.util.UUID;
  *     최대 높이 = 지면에서 20m + 마법 4당 1m. 넘으면 비행 권한을 거두고 (떨어짐), 안으로 들어오면 돌려줌
  *     넣으면 쿨타임 동안 날개를 천천히 접음 (쿨타임 글자 X)
  *   [달리기 키 유지] 활공 : 바라보는 방향으로 초속 19.8m, 겉날개 타는 모습. 바닥에 닿으면 스치듯 계속 감
+ *     활공을 끝내면 1초 뒤부터 다시 활공 (표시 X)
  *     최대 높이에 닿으면 끊기지 않고 서서히 떨어짐 (앞으로는 계속 감). 5m 내려오면 다시 오를 수 있음
  *   배고픔 : 나는 동안 10초마다 1 (0.5칸). 활공 = 3배, 포화 버프 = 2배 · 활공 4배 (평소 기준). 2분 안에 다시 날면 세던 시간을 이어감.
  *     0 이면 못 남. 크리에이티브 제외
@@ -48,6 +49,7 @@ public abstract class WingFlight extends WingAbility {
     private static final double TAKEOFF_HEIGHT = 2;
     private static final int TAKEOFF_TICKS = 9;                  // 떠오르는 동안 (그 뒤 비행) — 임의로 정한 값
     private static final double BOOST_SPEED = 0.99;              // 블록/틱 = 초속 19.8m (2026-12-02 : 22m → −10%)
+    private static final long BOOST_DELAY_MS = 1000;
     private static final double SINK = 0.12, SINK_PER_METER = 0.01, SINK_MAX = 0.6;   // 활공 중 최대 높이 : 초속 2.4m 부터, 많이 넘을수록 빠르게 — 임의로 정한 값
     private static final double SINK_ROOM = 5;                   // 이만큼 내려오면 다시 오를 수 있음 — 임의로 정한 값
     private static final double RECALL_COOLDOWN = 3;             // 넣은 뒤 다시 꺼내기까지 — 임의로 정한 값
@@ -62,6 +64,7 @@ public abstract class WingFlight extends WingAbility {
         boolean sneakHeld;           // 꺼낼 때 누르고 있던 앉기를 아직 안 뗌 (내려가지 않게)
         boolean boosting;
         double boost;                // 지금 활공 속도
+        long nextBoost;              // 활공을 끝낸 뒤 1초 동안 다시 활공 X (표시 X)
         boolean sinking;             // 활공 중 최대 높이에 닿아 내려가는 중
         double cap;                  // 활공 중 위쪽 속도 한계 (부드럽게 바뀜)
         boolean over;                // 최대 높이를 넘어 비행 권한을 거둔 상태
@@ -226,7 +229,7 @@ public abstract class WingFlight extends WingAbility {
             return;
         }
         double height = heightAbove(p), max = maxHeight(p);
-        if (p.getCurrentInput().isSprint() && !Root.isRooted(p) && !p.isInWater()) {
+        if (p.getCurrentInput().isSprint() && !Root.isRooted(p) && !p.isInWater() && (s.boosting || now >= s.nextBoost)) {
             boost(p, s, height, max);                              // 최대 높이를 넘어도 끊지 않고 서서히 내려감
             hunger(p, s, now);
             return;
@@ -301,6 +304,7 @@ public abstract class WingFlight extends WingAbility {
 
     private void endBoost(Player p, Flight s, boolean keepFlying) {
         if (!s.boosting) return;
+        s.nextBoost = System.currentTimeMillis() + BOOST_DELAY_MS;
         s.boosting = false;                                        // 먼저 꺼야 활공 해제가 막히지 않음 (onGlide)
         p.setGliding(false);
         if (keepFlying && p.getAllowFlight()) {
