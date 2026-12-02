@@ -26,7 +26,8 @@ public final class Wings {
     private static final float[] CUT = {0f, 0.80f, 1.70f};       // 조각이 시작하는 자리 (블록, 크기 1 기준) — WingTextures 의 CUT 과 같게
     private static final int SEG = CUT.length;
     private static final float MODEL_SCALE = 2f;                 // 모델이 절반 크기
-    private static final float SIZE = 1.9f;                      // 날개 크기 : 한쪽 약 5.2블록 — 임의로 정한 값
+    private static final float SIZE = 1.9f;                      // 날개 크기 : WIDE 를 곱하기 전 한쪽 약 5.2블록 — 임의로 정한 값
+    private static final float WIDE = 1.3f;                      // 가로로만 더 늘이는 배율 (한쪽 약 6.8블록) — 임의로 정한 값
     private static final float SHOULDER_X = 0.08f;               // 등 가운데에서 좌우
     private static final float FOLLOW = 0.22f;                   // 자세가 바뀔 때 매 틱 따라가는 비율 (부드러움)
     private static final int SWING_TICKS = 6;                    // 팔을 휘두르는 동안 몸통 = 고개 방향 (바닐라)
@@ -35,15 +36,15 @@ public final class Wings {
     private record Posture(float sweep, float lift, float curl, float beat, float speed, float scale) { }
 
     // — 전부 임의로 정한 값. 접지 않고 앉기 · 수영 때만 조금 작아짐
-    private static final Posture IDLE = new Posture(20, 8, 5, 3, 0.06f, 1f);
-    private static final Posture WALK = new Posture(24, 8, 7, 4, 0.12f, 1f);
-    private static final Posture SPRINT = new Posture(36, 6, 9, 6, 0.24f, 1f);
-    private static final Posture SNEAK = new Posture(28, 6, 8, 2, 0.05f, 0.7f);
-    private static final Posture RISE = new Posture(18, 12, 4, 24, 0.6f, 1f);
-    private static final Posture FALL = new Posture(8, 22, -2, 4, 0.5f, 1.05f);
-    private static final Posture FLY = new Posture(16, 10, 5, 20, 0.36f, 1f);
-    private static final Posture GLIDE = new Posture(5, 4, 1, 2, 0.1f, 1.05f);
-    private static final Posture SWIM = new Posture(42, 6, 10, 6, 0.2f, 0.75f);
+    private static final Posture IDLE = new Posture(14, 0, 4, 2.5f, 0.06f, 1f);
+    private static final Posture WALK = new Posture(18, 0, 5, 3, 0.12f, 1f);
+    private static final Posture SPRINT = new Posture(30, 0, 7, 5, 0.24f, 1f);
+    private static final Posture SNEAK = new Posture(22, 0, 6, 1.5f, 0.05f, 0.7f);
+    private static final Posture RISE = new Posture(14, 2, 4, 18, 0.6f, 1f);
+    private static final Posture FALL = new Posture(8, 8, 0, 4, 0.5f, 1.05f);
+    private static final Posture FLY = new Posture(12, 1, 4, 15, 0.36f, 1f);
+    private static final Posture GLIDE = new Posture(5, 0, 1, 2, 0.1f, 1.05f);
+    private static final Posture SWIM = new Posture(38, 0, 8, 5, 0.2f, 0.75f);
 
     private final ItemDisplay[] parts = new ItemDisplay[SEG * 2];      // 왼쪽 세 조각 · 오른쪽 세 조각
     private float sweep = 60, lift = 8, curl = 10, beat, speed = 0.06f, scale = 0.05f, phase;   // 작게 나타나서 양옆으로 커짐
@@ -170,12 +171,12 @@ public final class Wings {
         Vector3f pos = new Vector3f(m * SHOULDER_X, 0, 0);
         body.transform(pos).add(shoulder).sub(0, (float) p.getHeight(), 0);      // 탄 자리 = 키 높이
         for (int i = 1; i <= seg; i++) {
-            pos.add(rot.transform(new Vector3f(m * (CUT[i] - CUT[i - 1]) * size, 0, 0)));
+            pos.add(rot.transform(new Vector3f(m * (CUT[i] - CUT[i - 1]) * size * WIDE, 0, 0)));
             rot.rotateY((float) Math.toRadians(m * (curl + beat * 0.6f * (float) Math.sin(phase - 0.8f * i))));
         }
         float k = MODEL_SCALE * size;
         // 아이템 디스플레이는 모델을 180도 돌려 그림 → 오른쪽 회전으로 되돌림
-        return new Transformation(pos, rot, new Vector3f(k, k, k), new Quaternionf().rotateY((float) Math.PI));
+        return new Transformation(pos, rot, new Vector3f(k * WIDE, k, k), new Quaternionf().rotateY((float) Math.PI));
     }
 
     private ItemDisplay spawn(Player p, int part) {

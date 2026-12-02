@@ -19,6 +19,7 @@ public class WingTextures {
     static final double X0 = -0.12, Y1 = 1.5, SPAN = 3.0;
     static final int N = 512, SS = 4;
     static final double[] CUT = {X0, 0.80, 1.70, X0 + SPAN};  // 세로로 자르는 자리 (Wings.java 의 CUT 과 같게)
+    static final double FLAT = .66, TILT = -.135;             // 위아래 비율 · 바깥으로 1블록마다 내려가는 높이 (2026-12-02)
     static final int[] GLOW = {96, 176, 255};
 
     static double mix(double a, double b, double t) {
@@ -31,6 +32,7 @@ public class WingTextures {
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         g.scale(N * SS / SPAN, -N * SS / SPAN);
         g.translate(-X0, -Y1);
+        g.transform(new AffineTransform(1, TILT, 0, FLAT, 0, 0));   // 가로로 길쭉하게 : 위아래를 누르고, 바깥으로 갈수록 내려서 위로 굽지 않게
         return g;
     }
 
@@ -271,7 +273,7 @@ public class WingTextures {
         for (int y = 0; y < 20 * k; y++) {
             for (int x = 0; x < 10 * k; x++) {
                 double along = (y + .5) / (20 * k), chord = (x + .5) / (10 * k);      // chord 0 = 앞 가장자리
-                int px = (int) ((.02 + along * 2.72 - X0) * u), py = (int) ((Y1 - 1.0 + chord * 1.62) * u);
+                int px = (int) ((.02 + along * 2.72 - X0) * u), py = (int) ((Y1 - .42 + chord * .98) * u);
                 if (px < 0 || py < 0 || px >= s || py >= s) continue;
                 int al = full.getRGB(px, py) >>> 24;
                 if (al < 70) continue;                         // 겉날개 층은 반투명이 안 됨 → 불투명하게, 색은 깃털 밝기
