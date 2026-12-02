@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import io.papermc.paper.event.player.PlayerArmSwingEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
@@ -57,6 +58,12 @@ public class Ability89_WingModel implements Ability, Listener {
     public void clear(UUID uuid) {
         Wings w = wings.remove(uuid);
         if (w != null) w.remove();
+    }
+
+    @EventHandler
+    public void onSwing(PlayerArmSwingEvent event) {
+        Wings w = wings.get(event.getPlayer().getUniqueId());
+        if (w != null) w.swing();
     }
 
     @EventHandler

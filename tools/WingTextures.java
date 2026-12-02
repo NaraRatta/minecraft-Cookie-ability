@@ -9,15 +9,17 @@ import javax.imageio.ImageIO;
 /**
  * 빛의 날개 리소스 만들기 (Claude, 2026-12-02)
  * 사용법 : java tools/WingTextures.java <리소스팩 폴더> [미리보기.png]
- *   입체 날개 : 한쪽 = 팔 (arm) + 손 (hand) 두 조각. 원점 = 관절 (어깨 · 손목). 그림은 왼쪽 기준, 오른쪽 모델은 좌우를 뒤집음
- *     → textures/item/wing_arm · wing_hand, models/item · items/wing_<조각>_<l|r>
+ *   입체 날개 : 펼친 날개 한 장 (textures/item/wing_full) 을 세로로 세 조각 (0 어깨 · 1 가운데 · 2 끝) 으로 자른 판. 원점 = 조각이 시작하는 세로선
+ *     조각끼리 겹치지 않음 → 반투명이 서로를 가려 생기던 검은 이음매가 없음 (2026-12-02). 오른쪽 모델은 좌우를 뒤집음
+ *     → models/item · items/wing_<0|1|2>_<l|r>
  *   겉날개 : textures/entity/equipment/wings/light_wings + equipment/light_wings
- * 그림 좌표 = 블록 단위 (x 바깥쪽, y 위), 캔버스 x -0.4~2.2 · y -1.4~1.2
+ * 그림 좌표 = 블록 단위 (x 바깥쪽, y 위), 캔버스 x -0.12~2.88 · y -1.5~1.5
  */
 public class WingTextures {
-    static final double X0 = -0.4, Y1 = 1.2, SPAN = 2.6;
-    static final int N = 256, SS = 4;
-    static final double WX = 0.78, WY = 0.46;                 // 손목 위치 (Wings.java 와 같게)
+    static final double X0 = -0.12, Y1 = 1.5, SPAN = 3.0;
+    static final int N = 512, SS = 4;
+    static final double WX = 0.78, WY = 0.46;                 // 손목 위치
+    static final double[] CUT = {X0, 0.80, 1.70, X0 + SPAN};  // 세로로 자르는 자리 (Wings.java 의 CUT 과 같게)
     static final int[] GLOW = {120, 205, 255};
 
     static double mix(double a, double b, double t) {
@@ -92,26 +94,26 @@ public class WingTextures {
         }
     }
 
-    static BufferedImage arm() {
+    static BufferedImage wing() {
         BufferedImage im = new BufferedImage(N * SS, N * SS, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = pen(im);
-        double[] s = {0.02, 0.0}, w = {WX, WY};
+        double[] s = {0.02, 0.0}, w = {WX, WY}, o = {0, 0}, e = {.52, .13};
+        AffineTransform base = g.getTransform();
+        // 긴 깃 → 가운데 깃 → 짧은 깃 순서로, 팔과 손을 같은 층끼리 함께
         row(g, s, w, 9, -92, -52, .62, 1.12, .20, .10, 80, 225);
+        g.translate(WX, WY);
+        row(g, o, e, 10, -56, 8, 1.12, 1.52, .20, .10, 80, 225);
+        g.setTransform(base);
         row(g, s, w, 10, -84, -44, .40, .66, .16, .08, 100, 225);
+        g.translate(WX, WY);
+        row(g, o, e, 9, -46, 6, .64, .78, .16, .08, 100, 225);
+        g.setTransform(base);
         row(g, s, w, 11, -74, -34, .20, .34, .12, .05, 130, 235);
+        g.translate(WX, WY);
+        row(g, o, e, 8, -36, 6, .32, .36, .12, .05, 130, 235);
+        bone(g, o, e, .05, .05);
+        g.setTransform(base);
         bone(g, s, w, .055, .16);
-        g.dispose();
-        return finish(im);
-    }
-
-    static BufferedImage hand() {
-        BufferedImage im = new BufferedImage(N * SS, N * SS, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = pen(im);
-        double[] s = {0.0, 0.0}, w = {.52, .13};
-        row(g, s, w, 10, -56, 8, 1.12, 1.52, .20, .10, 80, 225);
-        row(g, s, w, 9, -46, 6, .64, .78, .16, .08, 100, 225);
-        row(g, s, w, 8, -36, 6, .32, .36, .12, .05, 130, 235);
-        bone(g, s, w, .05, .05);
         g.dispose();
         return finish(im);
     }
@@ -167,57 +169,41 @@ public class WingTextures {
         return o;
     }
 
-    /** 가로로 자른 4조각 판 (서로 안 겹침 → 반투명 순서 문제 없음). 관절 아래로 갈수록 뒤로 휘어 곡면처럼. 모델은 절반 크기 (표시할 때 ×2) */
-    static String model(String tex, boolean left) {
-        StringBuilder sb = new StringBuilder("{\"textures\":{\"0\":\"auric:item/" + tex + "\",\"particle\":\"auric:item/" + tex + "\"},\"elements\":[");
-        double top = 8 + Y1 * 8, x0 = 8 + X0 * 8, x1 = x0 + SPAN * 8, full = SPAN * 8;
-        double[] cut = {0, Y1 / SPAN, .64, .82, 1};            // 위에서부터 (0~1). 첫 조각 = 관절 위
-        double[] ang = {0, 4, 11, 19};                         // 아래로 갈수록 뒤 (-z) 로 (도) — 임의로 정한 값
-        double jy = 8, jz = 8;
-        for (int i = 0; i < 4; i++) {
-            double len = (cut[i + 1] - cut[i]) * full, v0 = cut[i] * 16, v1 = cut[i + 1] * 16;
-            double yt = i == 0 ? top : jy, z = i == 0 ? 8 : jz;
-            double a = left ? x0 : 16 - x1, b = left ? x1 : 16 - x0;
-            // 남쪽 면 u=0 은 x 작은 쪽, 북쪽 면 u=0 은 x 큰 쪽. 그림의 왼쪽 = 몸쪽
-            String in = String.format(Locale.ROOT, "[0,%.4f,16,%.4f]", v0, v1), rev = String.format(Locale.ROOT, "[16,%.4f,0,%.4f]", v0, v1);
-            sb.append(i == 0 ? "" : ",").append(String.format(Locale.ROOT,
-                    "{\"from\":[%.4f,%.4f,%.4f],\"to\":[%.4f,%.4f,%.4f],\"shade\":false,\"light_emission\":15,", a, yt - len, z, b, yt, z));
-            if (ang[i] != 0) sb.append(String.format(Locale.ROOT, "\"rotation\":{\"angle\":%.2f,\"axis\":\"x\",\"origin\":[8,%.4f,%.4f]},", ang[i], yt, z));
-            sb.append("\"faces\":{\"south\":{\"texture\":\"#0\",\"uv\":").append(left ? in : rev)
-                    .append("},\"north\":{\"texture\":\"#0\",\"uv\":").append(left ? rev : in).append("}}}");
-            if (i > 0) {
-                double r = Math.toRadians(ang[i]);
-                jy = yt - len * Math.cos(r);
-                jz = z - len * Math.sin(r);
-            }
-        }
-        return sb.append("]}").toString();
+    /** 세로로 자른 조각 하나 (평평한 판). 원점 (8,8,8) = 조각이 시작하는 세로선 · 어깨 높이. 모델은 절반 크기 (표시할 때 ×2) */
+    static String model(int part, boolean left) {
+        double from = CUT[part], to = CUT[part + 1], pivot = part == 0 ? 0 : from;
+        double u0 = (from - X0) / SPAN * 16, u1 = (to - X0) / SPAN * 16;
+        double x0 = 8 + (from - pivot) * 8, x1 = 8 + (to - pivot) * 8;
+        double a = left ? x0 : 16 - x1, b = left ? x1 : 16 - x0;
+        // 남쪽 면 u=0 은 x 작은 쪽, 북쪽 면 u=0 은 x 큰 쪽. 그림의 왼쪽 = 몸쪽
+        String in = String.format(Locale.ROOT, "[%.5f,0,%.5f,16]", u0, u1), rev = String.format(Locale.ROOT, "[%.5f,0,%.5f,16]", u1, u0);
+        return String.format(Locale.ROOT, "{\"textures\":{\"0\":\"auric:item/wing_full\",\"particle\":\"auric:item/wing_full\"},\"elements\":[{"
+                        + "\"from\":[%.4f,%.4f,8],\"to\":[%.4f,%.4f,8],\"shade\":false,\"light_emission\":15,\"faces\":{"
+                        + "\"south\":{\"texture\":\"#0\",\"uv\":%s},\"north\":{\"texture\":\"#0\",\"uv\":%s}}}]}",
+                a, 8 + (Y1 - SPAN) * 8, b, 8 + Y1 * 8, left ? in : rev, left ? rev : in);
     }
 
     public static void main(String[] args) throws Exception {
         Path root = Paths.get(args[0], "assets", "auric");
-        BufferedImage arm = arm(), hand = hand();
+        BufferedImage wing = wing();
         for (String d : new String[]{"items", "models/item", "textures/item", "equipment", "textures/entity/equipment/wings"}) {
             Files.createDirectories(root.resolve(d));
         }
-        ImageIO.write(arm, "png", root.resolve("textures/item/wing_arm.png").toFile());
-        ImageIO.write(hand, "png", root.resolve("textures/item/wing_hand.png").toFile());
-        for (String seg : new String[]{"arm", "hand"}) {
+        ImageIO.write(wing, "png", root.resolve("textures/item/wing_full.png").toFile());
+        for (int part = 0; part < 3; part++) {
             for (String side : new String[]{"l", "r"}) {
-                String n = "wing_" + seg + "_" + side;
-                Files.writeString(root.resolve("models/item/" + n + ".json"), model("wing_" + seg, side.equals("l")));
+                String n = "wing_" + part + "_" + side;
+                Files.writeString(root.resolve("models/item/" + n + ".json"), model(part, side.equals("l")));
                 Files.writeString(root.resolve("items/" + n + ".json"), "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"auric:item/" + n + "\"}}");
             }
         }
-        // 두 조각을 펼친 모습
+        // 겉날개 그림 · 미리보기용 크기
         int s = 1024;
-        double u = s / 3.2;                                    // 화면 x -0.15~3.05, y 1.5~-1.7
+        double u = s / SPAN;
         BufferedImage full = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = full.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-        int sz = (int) (SPAN * u);
-        g.drawImage(arm, (int) ((X0 + .15) * u), (int) ((1.5 - Y1) * u), sz, sz, null);
-        g.drawImage(hand, (int) ((X0 + .15 + WX) * u), (int) ((1.5 - Y1 - WY) * u), sz, sz, null);
+        g.drawImage(wing, 0, 0, s, s, null);
         g.dispose();
         // 겉날개 64x32 배치 ×8 : 상자 10×20×2 (u 22). 펼치면 세로 = 날개 길이, x 큰 쪽 = 앞 가장자리. 안쪽 면 u 24~34, 바깥 면 u 36~46 (좌우 반대)
         int k = 8;
@@ -225,7 +211,7 @@ public class WingTextures {
         for (int y = 0; y < 20 * k; y++) {
             for (int x = 0; x < 10 * k; x++) {
                 double along = (y + .5) / (20 * k), chord = (x + .5) / (10 * k);      // chord 0 = 앞 가장자리
-                int px = (int) ((.02 + along * 2.72 + .15) * u), py = (int) ((1.5 - .95 + chord * 1.95) * u);
+                int px = (int) ((.02 + along * 2.72 - X0) * u), py = (int) ((Y1 - .95 + chord * 1.95) * u);
                 if (px < 0 || py < 0 || px >= s || py >= s) continue;
                 int al = full.getRGB(px, py) >>> 24;
                 if (al < 70) continue;                         // 겉날개 층은 반투명이 안 됨 → 불투명하게, 색은 깃털 밝기
