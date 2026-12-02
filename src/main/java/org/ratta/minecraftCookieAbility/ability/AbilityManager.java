@@ -73,7 +73,7 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability62_Fungus;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability63_Bike;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability64_JudgmentNail;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability65_Jester;
-import org.ratta.minecraftCookieAbility.ability.abilities.Ability66_EmberPillar;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability66_RockPillar;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability67_EmeraldChain;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability68_MirrorFlower;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability69_HeavyGunner;
@@ -97,6 +97,8 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability86_Barbarian;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability87_Tamer;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability88_PalmWine;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability89_LightWings;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability90_LightBulb;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability91_Newton;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -207,7 +209,7 @@ public class AbilityManager {
         register(new Ability63_Bike(plugin));  // 63번 - 바이크
         register(new Ability64_JudgmentNail(plugin));  // 64번 - 단죄의 못
         register(new Ability65_Jester(plugin));  // 65번 - 광대
-        register(new Ability66_EmberPillar(plugin));  // 66번 - 불씨 기둥
+        register(new Ability66_RockPillar(plugin));  // 66번 - 불씨 기둥
         register(new Ability67_EmeraldChain(plugin));  // 67번 - 에메랄드 사슬
         register(new Ability68_MirrorFlower(plugin));  // 68번 - 거울꽃
         register(new Ability69_HeavyGunner(plugin));  // 69번 - 중화기병
@@ -231,6 +233,8 @@ public class AbilityManager {
         register(new Ability87_Tamer(plugin));   // 87번 - 조련사
         register(new Ability88_PalmWine(plugin));   // 88번 - Palm wine
         register(new Ability89_LightWings(plugin));   // 89번 - 빛의 날개
+        register(new Ability90_LightBulb(plugin));    // 90번 - 전구
+        register(new Ability91_Newton(plugin));       // 91번 - 아이작 뉴턴
     }
 
     private void register(Ability ability) {

@@ -175,7 +175,7 @@ public class Ability19_Sniper implements Ability, Listener {
     }
 
     /** 화살비: 엔티티마다 한 번만, 공격력 50% + 구속 II */
-    @EventHandler(priority = EventPriority.HIGH)
+    @EventHandler(priority = EventPriority.NORMAL)
     public void onRainHit(EntityDamageByEntityEvent event) {
         if (!(event.getDamager() instanceof Arrow arrow)) return;
         Integer volley = arrow.getPersistentDataContainer().get(rainKey, PersistentDataType.INTEGER);

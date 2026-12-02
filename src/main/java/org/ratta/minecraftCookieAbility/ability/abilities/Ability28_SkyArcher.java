@@ -281,7 +281,7 @@ public class Ability28_SkyArcher implements Ability, Listener {
     }
 
     /** 화살 피해 = 쏠 때 공격력 110% (속도와 상관없이 고정) */
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onArrowHit(EntityDamageByEntityEvent event) {
         if (!(event.getDamager() instanceof Arrow arrow)) return;
         Double damage = arrow.getPersistentDataContainer().get(arrowKey, PersistentDataType.DOUBLE);

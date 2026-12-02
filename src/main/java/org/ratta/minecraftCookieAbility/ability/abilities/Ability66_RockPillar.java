@@ -66,19 +66,20 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 66번 - 불씨 기둥 (이름은 임의로 정함)
+ * 66번 - 암주 (2026-12-03 이름 변경, 예전 = 불씨 기둥)
  *   사용자 모델 4개를 블록 디스플레이로 그림 (resources/models/*.txt, tools/bbmodel_to_cubes.py 로 변환)
  *     ember_pillar (기둥 336) · golden_sky_vortex (소용돌이 974) · golden_meteor (운석 69) · golden_player_shield (보호막 106)
  *
  *   [앉기 + F] 내 앞 2.5m 바닥에 기둥 (높이 6.5 · 폭 1.7). 35초, 쿨타임 8초 (cool_ab)
- *     - 지형 판정 : 2 × 2 칸 · 높이 7칸 빈칸에 방벽(barrier) → 끝나면 복구
+ *     - 지형 판정 : 2 × 2 칸 · 높이 7칸에 방벽(barrier) → 끝나면 복구. 그 칸이 모두 비어 있어야 세울 수 있음 (다른 암주 안 X)
+ *     - 받치던 바닥 블록이 모두 사라지면 부서짐
  *     - 사다리처럼 오를 수 있음 : 기둥에 붙어서 앞으로 가거나 점프 = 올라감, 앉기 = 멈춤, 그 외 = 천천히 내려감 (낙하 피해 X)
  *     - 2초마다 네모 충격파 (5m) → 공격력 70% (내가 때린 피해)
  *     - 쉴드 (모델 2배, 바라보는 좌우 방향을 따라 돎) : 쉴드 쿨타임 (cool_ps 35초) 이 돌지 않았을 때 기둥을 세우면 15초 동안 최대 체력 500% 만큼 피해를 막음
  *   [우클릭 + F] 운석 : 지점 선택 (설치 모드 공통 규칙, 25m + 마법 2당 0.5m) → 좌클릭 = 하늘이 열리고 0.3초 뒤 운석이 떨어짐
  *     - 범위 8m + 마법 10당 0.5m, 공격력 300% + 6초 이동 불가. 쿨타임 (cool_ac)
  */
-public class Ability66_EmberPillar implements Ability, Listener {
+public class Ability66_RockPillar implements Ability, Listener {
 
     // ===== 기둥 =====
     private static final double PILLAR_COOLDOWN = 8.0;
@@ -132,6 +133,7 @@ public class Ability66_EmberPillar implements Ability, Listener {
         BoundingBox box;
         final List<BlockDisplay> parts = new ArrayList<>();
         final Map<Block, BlockData> barriers = new HashMap<>();
+        final List<Block> floor = new ArrayList<>();     // 받치는 바닥 블록
         int age;
         int pulseTick = -1;
         final Set<UUID> pulseHit = new HashSet<>();
@@ -165,7 +167,7 @@ public class Ability66_EmberPillar implements Ability, Listener {
     private final Set<BukkitRunnable> meteors = new HashSet<>();
     private final List<List<? extends Entity>> meteorEntities = new ArrayList<>();
 
-    public Ability66_EmberPillar(MinecraftCookieAbility plugin) {
+    public Ability66_RockPillar(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
         PlayerSpeed.init(plugin);
         Root.init(plugin);
@@ -188,7 +190,7 @@ public class Ability66_EmberPillar implements Ability, Listener {
 
     @Override
     public String name() {
-        return "불씨 기둥";
+        return "암주";
     }
 
     private State state(Player p) {
@@ -278,6 +280,10 @@ public class Ability66_EmberPillar implements Ability, Listener {
             manager.flashError(player, "기둥을 세울 바닥이 없습니다");
             return true;
         }
+        if (!hasRoom(base)) {
+            manager.flashError(player, "암주를 세울 공간이 없습니다");
+            return true;
+        }
         manager.setCooldown(player, Cool.AB, PILLAR_COOLDOWN);
         buildPillar(player, base);
         // 쉴드 : 쿨타임이 돌고 있지 않을 때만
@@ -330,6 +336,30 @@ public class Ability66_EmberPillar implements Ability, Listener {
         return ground;
     }
 
+    /** 방벽이 시작하는 칸 (반블록 · 카펫 위면 그 윗칸) */
+    private static int bottomY(Location base) {
+        return (int) Math.ceil(base.getY() - 1e-3);
+    }
+
+    /** 2 × 2 × 7 칸이 모두 비어 있는지 (다른 암주의 방벽 · 지형 · 용암 X) */
+    private boolean hasRoom(Location base) {
+        World w = base.getWorld();
+        int bx = (int) Math.round(base.getX()), bz = (int) Math.round(base.getZ()), by = bottomY(base);
+        if (by < w.getMinHeight() || by + COLLIDE_HEIGHT > w.getMaxHeight()) return false;
+        boolean floor = false;
+        for (int dx = -1; dx <= 0; dx++) {
+            for (int dz = -1; dz <= 0; dz++) {
+                floor |= !w.getBlockAt(bx + dx, by - 1, bz + dz).isPassable();
+                for (int dy = 0; dy < COLLIDE_HEIGHT; dy++) {
+                    Block b = w.getBlockAt(bx + dx, by + dy, bz + dz);
+                    Material m = b.getType();
+                    if (reserved.containsKey(b) || m == Material.LAVA || (!m.isAir() && !b.isReplaceable())) return false;
+                }
+            }
+        }
+        return floor;
+    }
+
     private void buildPillar(Player p, Location base) {
         List<Pillar> mine = pillars.computeIfAbsent(p.getUniqueId(), k -> new ArrayList<>());
         while (mine.size() >= MAX_PILLARS) removePillar(mine.remove(0), true);
@@ -348,7 +378,13 @@ public class Ability66_EmberPillar implements Ability, Listener {
 
         // 지형 판정
         int bx = (int) Math.round(base.getX()), bz = (int) Math.round(base.getZ());
-        int by = (int) Math.floor(base.getY() + 1e-3);
+        int by = bottomY(base);
+        for (int dx = -1; dx <= 0; dx++) {
+            for (int dz = -1; dz <= 0; dz++) {
+                Block f = w.getBlockAt(bx + dx, by - 1, bz + dz);
+                if (!f.isPassable()) pl.floor.add(f);
+            }
+        }
         pl.box = new BoundingBox(bx - 1, by, bz - 1, bx + 1, by + COLLIDE_HEIGHT, bz + 1);
         for (int dx = -1; dx <= 0; dx++) {
             for (int dz = -1; dz <= 0; dz++) {
@@ -395,6 +431,12 @@ public class Ability66_EmberPillar implements Ability, Listener {
         pl.age++;
         Player owner = plugin.getServer().getPlayer(pl.owner);
         if (owner == null || plugin.getAbilityManager().getAbility(owner) != this || pl.age > LIFE_TICKS) {
+            List<Pillar> mine = pillars.get(pl.owner);
+            if (mine != null) mine.remove(pl);
+            removePillar(pl, true);
+            return;
+        }
+        if (pl.age % 2 == 0 && pl.floor.stream().allMatch(Block::isPassable)) {      // 바닥이 사라짐 → 부서짐
             List<Pillar> mine = pillars.get(pl.owner);
             if (mine != null) mine.remove(pl);
             removePillar(pl, true);

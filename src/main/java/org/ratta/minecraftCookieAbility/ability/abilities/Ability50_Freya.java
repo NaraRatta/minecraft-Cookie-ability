@@ -42,6 +42,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
+import org.ratta.minecraftCookieAbility.auric.AuricGear;
 import org.ratta.minecraftCookieAbility.ability.Ability;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
@@ -124,6 +125,7 @@ public class Ability50_Freya implements Ability, Listener {
         Vector pos, dir;
         double step;            // 틱당 이동 거리
         double base;            // 쏠 때의 공격력
+        ItemStack weapon;       // 무기 효과를 낼 무기 (시리즈 석궁, 아니면 공격력을 빌린 검 · 도끼)
         int age;
         boolean stuck;
         LivingEntity host;
@@ -233,6 +235,20 @@ public class Ability50_Freya implements Ability, Listener {
             }
         }
         return StatBridge.getPureAttack(p) + weapon;
+    }
+
+    /** 무기 효과 = 석궁이 시리즈면 석궁, 아니면 공격력을 빌린 검 · 도끼가 시리즈면 그것, 둘 다 아니면 석궁 */
+    private static ItemStack effectWeapon(Player p, int crossbow) {
+        PlayerInventory inv = p.getInventory();
+        ItemStack bow = inv.getItem(crossbow);
+        if (AuricGear.isSeriesWeapon(bow)) return bow.clone();
+        for (int i = 0; i < 9; i++) {
+            ItemStack it = inv.getItem(i);
+            if (it == null || !(Tag.ITEMS_SWORDS.isTagged(it.getType()) || Tag.ITEMS_AXES.isTagged(it.getType()))) continue;
+            if (AuricGear.isSeriesWeapon(it)) return it.clone();
+            break;
+        }
+        return bow == null ? null : bow.clone();
     }
 
     /** 아이템이 손에 들었을 때 더해 주는 공격력 */
@@ -398,6 +414,7 @@ public class Ability50_Freya implements Ability, Listener {
         shot.dir = dir;
         shot.pos = eye.toVector().add(dir.clone().multiply(0.4));
         shot.base = attack(p);
+        shot.weapon = effectWeapon(p, slot);
         shot.step = (ARROW_SPEED + Math.floor(StatBridge.getMagic(p)) * ARROW_SPEED_PER_AP) / 20.0;
         Location at = arrowFacing(shot.pos.toLocation(w), dir);
         shot.arrow = w.spawn(at, Arrow.class, a -> {
@@ -439,8 +456,7 @@ public class Ability50_Freya implements Ability, Listener {
                         shot.host = le;
                         shot.hostOffset = shot.pos.clone().subtract(le.getLocation().toVector());
                         if (owner != null) {
-                            le.setNoDamageTicks(0);
-                            AbilityUtil.abilityDamage(le, shot.base * HIT_RATIO, owner);
+                            AbilityUtil.bowDamage(le, shot.base * HIT_RATIO, owner, shot.weapon);
                         }
                         shot.world.playSound(shot.pos.toLocation(shot.world), Sound.ENTITY_ARROW_HIT, 1.0f, 1.2f);
                     } else {
@@ -495,15 +511,14 @@ public class Ability50_Freya implements Ability, Listener {
         World w = shot.world;
         if (owner != null) {
             if (shot.host != null && shot.host.isValid() && !shot.host.isDead()) {
-                shot.host.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(shot.host, shot.base * EXPLODE_HIT_RATIO, owner);
+                AbilityUtil.bowDamage(shot.host, shot.base * EXPLODE_HIT_RATIO, owner, shot.weapon);
             }
             for (LivingEntity e : w.getNearbyLivingEntities(c, EXPLODE_RADIUS + 1)) {
                 if (e == shot.host || e.isDead() || e instanceof Mannequin) continue;
                 if (AbilityUtil.distanceToBody(c.toVector(), e) > EXPLODE_RADIUS) continue;
                 e.setNoDamageTicks(0);
                 if (e == owner) owner.damage(shot.base * EXPLODE_SELF_RATIO);
-                else AbilityUtil.abilityDamage(e, shot.base * EXPLODE_AREA_RATIO, owner);
+                else AbilityUtil.bowDamage(e, shot.base * EXPLODE_AREA_RATIO, owner, shot.weapon);
             }
         }
         w.spawnParticle(Particle.EXPLOSION, c, 1, 0, 0, 0, 0);

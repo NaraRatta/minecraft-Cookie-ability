@@ -118,7 +118,7 @@ public final class AuricGear implements Listener {
     private static final double VIEW_HALF = 37.5;
 
     private final JavaPlugin plugin;
-    private final NamespacedKey projKey, projItemKey, mineKey, rootKey, projEnchKey;
+    private final NamespacedKey projKey, projItemKey, projShotKey, projFullKey, mineKey, rootKey, projEnchKey;
     private final Map<UUID, long[]> lootMarks = new HashMap<>();   // 청금석 : 대상 → {약탈 레벨, 끝나는 시각}
     private boolean breaking;       // 슬라임 3x3 채굴 중 (다시 효과를 일으키지 않음)
     private final TextbarScore textbar = new TextbarScore();   // 스코어보드 textbarcolor (hptextbar 피해 숫자 색)
@@ -190,6 +190,8 @@ public final class AuricGear implements Listener {
         this.plugin = plugin;
         this.projKey = new NamespacedKey(plugin, "auric_series");
         this.projItemKey = new NamespacedKey(plugin, "auric_item");
+        this.projShotKey = new NamespacedKey(plugin, "auric_shot");
+        this.projFullKey = new NamespacedKey(plugin, "auric_full");
         this.mineKey = new NamespacedKey(plugin, "auric_mine");
         this.rootKey = new NamespacedKey(plugin, "auric_root");
         this.projEnchKey = new NamespacedKey(plugin, "auric_ench");
@@ -311,6 +313,11 @@ public final class AuricGear implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onShoot(EntityShootBowEvent e) {
         if (!(e.getEntity() instanceof Player)) return;
+        var pdc = e.getProjectile().getPersistentDataContainer();
+        pdc.set(projShotKey, PersistentDataType.BYTE, (byte) 1);
+        // 끝까지 당겼는지는 쏠 때 기록 : 데이터팩 (bow/roll) 이 다음 틱에 화살의 치명타 표시를 지움 (2026-12-03)
+        if (e.getProjectile() instanceof AbstractArrow aa && (aa.isCritical() || e.getBow() != null && e.getBow().getType() == Material.CROSSBOW))
+            pdc.set(projFullKey, PersistentDataType.BYTE, (byte) 1);
         String s = series(e.getBow());
         if (s == null) return;
         e.getProjectile().getPersistentDataContainer().set(projKey, PersistentDataType.STRING, s);
@@ -351,6 +358,12 @@ public final class AuricGear implements Listener {
                     && mca.getAbilityManager().getProjectileAbility(pr) != null) {
                 ItemStack hand = effectHand(pl);
                 return new Hit(pl, series(hand), auricItem(hand), true, pl.getEyeLocation(), null, hand);
+            }
+            // 활로 쏜 기록이 없는 화살 (능력이 만든 화살 : 19 · 28번 등) = 능력 무기 기준 (2026-12-03)
+            if (pr instanceof AbstractArrow && !(pr instanceof org.bukkit.entity.Trident)
+                    && !pr.getPersistentDataContainer().has(projShotKey, PersistentDataType.BYTE)) {
+                ItemStack hand = effectHand(pl);
+                return new Hit(pl, series(hand), auricItem(hand), true, pl.getEyeLocation(), pr, hand);
             }
             return new Hit(pl, pr.getPersistentDataContainer().get(projKey, PersistentDataType.STRING),
                     pr.getPersistentDataContainer().get(projItemKey, PersistentDataType.STRING), false, pl.getEyeLocation(), pr, null);
@@ -472,6 +485,34 @@ public final class AuricGear implements Listener {
         return hi;
     }
 
+    /** 공격 쿨타임이 다 찬 타격 · 끝까지 당긴 화살 · 활 기술 */
+    private boolean fullHit(Hit h, State s, long ms) {
+        if (org.ratta.minecraftCookieAbility.ability.AbilityUtil.isFullHit()) return true;
+        if (h.proj() instanceof AbstractArrow aa)
+            return aa.isCritical() || aa.getPersistentDataContainer().has(projFullKey, PersistentDataType.BYTE);
+        return h.melee() && s.fullSwing && ms - s.swingMs < 200;
+    }
+
+    /** 시리즈 무기 · 도구인지 (능력이 어느 무기로 때린 것으로 할지 고를 때) */
+    public static boolean isSeriesWeapon(ItemStack it) {
+        return isToolItem(it);
+    }
+
+    /** 무기 효과 없는 피해 (능력의 지속 피해) — 때린 사람은 by 로 남음 */
+    public static void plainDamage(LivingEntity v, double amount, Player by) {
+        if (instance == null) {
+            org.ratta.minecraftCookieAbility.ability.AbilityUtil.abilityDamage(v, amount, by);
+            return;
+        }
+        boolean before = instance.internal;
+        instance.internal = true;
+        try {
+            org.ratta.minecraftCookieAbility.ability.AbilityUtil.abilityDamage(v, amount, by);
+        } finally {
+            instance.internal = before;
+        }
+    }
+
     /** 무기 효과 : 피해 배율 (방어 계산 전) */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onAttack(EntityDamageByEntityEvent e) {
@@ -523,8 +564,7 @@ public final class AuricGear implements Listener {
             case "amethyst" -> {
                 // 스택당 +11%. 공격 쿨타임이 다 찬 타격 (활 · 석궁은 끝까지 당긴 화살) 만 +1 (2026-11-17)
                 dmg *= 1 + 0.11 * t.stacks;
-                boolean full = h.melee() ? (s.fullSwing && ms - s.swingMs < 200)
-                        : h.proj() instanceof AbstractArrow aa && aa.isCritical();
+                boolean full = fullHit(h, s, ms);
                 if (full) {
                     t.stacks = Math.min(20, t.stacks + 1);
                     t.amWLast = ms;
@@ -542,8 +582,7 @@ public final class AuricGear implements Listener {
             }
             case "slime" -> {
                 // 공격 쿨타임이 다 찼을 때 (활 · 석궁은 끝까지 당긴 화살) 스택 m 넉백, 스택은 안 씀
-                boolean full = h.melee() ? (s.fullSwing && ms - s.swingMs < 200)
-                        : h.proj() instanceof AbstractArrow aa && aa.isCritical();
+                boolean full = fullHit(h, s, ms);
                 if (full && t.stacks > 0) knock(v, h.from(), t.stacks);
             }
             case "honey" -> t.stacks = honeyHit(v, t.stacks);

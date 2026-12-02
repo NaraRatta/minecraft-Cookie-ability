@@ -128,7 +128,7 @@ public abstract class WingFlight extends WingAbility {
         return worn(p.getUniqueId()) && s.takeoff <= 0 && !s.over && !starving(p);
     }
 
-    protected static boolean weapon(ItemStack it) {
+    public static boolean weapon(ItemStack it) {
         if (it == null || it.isEmpty()) return false;
         if (AbilityUtil.isMeleeWeapon(it)) return true;
         Material m = it.getType();

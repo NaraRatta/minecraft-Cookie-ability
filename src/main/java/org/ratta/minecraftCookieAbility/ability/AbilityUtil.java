@@ -292,6 +292,24 @@ public final class AbilityUtil {
         }
     }
 
+    private static boolean fullHit = false;
+
+    /** 활 · 석궁 기술 (14 · 50번) : 무적시간 무시 + 그 무기 효과 + "공격 쿨타임이 다 찬 타격" 으로 침 (자수정 · 슬라임) */
+    public static void bowDamage(LivingEntity target, double amount, Player source, ItemStack weapon) {
+        fullHit = true;
+        try {
+            target.setNoDamageTicks(0);
+            abilityDamage(target, amount, source, weapon);
+            target.setNoDamageTicks(0);
+        } finally {
+            fullHit = false;
+        }
+    }
+
+    public static boolean isFullHit() {
+        return fullHit;
+    }
+
     /** 무장 중이면 무장 직전 무기 (없으면 null) */
     public static ItemStack stanceWeapon(Player p) {
         return stanceWeapons.get(p.getUniqueId());
