@@ -248,7 +248,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
         arrow.setPersistent(false);
         arrow.setCritical(true);
-        double atk = StatBridge.getAttackDamage(player);
+        double atk = StatBridge.getBowAttack(player);
         shots.put(arrow.getUniqueId(), new Shot(arrow, player.getUniqueId(), atk * ratio, atk, AbilityUtil.mainHand(player).clone()));
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ARROW_SHOOT, 1.0f, 1.2f);
     }
@@ -258,7 +258,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection();
-        double atk = StatBridge.getAttackDamage(p);
+        double atk = StatBridge.getBowAttack(p);
         RayTraceResult hit = w.rayTrace(eye, dir, SCAN_RANGE, FluidCollisionMode.NEVER, true, 0.2, e -> target(p, e));
         double len = hit == null ? SCAN_RANGE : hit.getHitPosition().distance(eye.toVector());
         Particle.DustOptions gold = new Particle.DustOptions(Color.fromRGB(0xFFB000), 1.3f);
@@ -298,7 +298,8 @@ public class Ability14_Yoimiya implements Ability, Listener {
         event.setConsumeItem(false);
         if (event.getProjectile() instanceof AbstractArrow arrow) {
             arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
-            arrow.getPersistentDataContainer().set(arrowKey, PersistentDataType.DOUBLE, StatBridge.getAttackDamage(player));
+            arrow.getPersistentDataContainer().set(arrowKey, PersistentDataType.DOUBLE,
+                    StatBridge.getBowAttack(player, event.getBow()) * Math.min(1, arrow.getVelocity().length() / 3));      // 당긴 정도만큼
         }
         player.updateInventory();
     }
@@ -473,7 +474,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector right = AbilityUtil.horizontalRight(p);
-        double damage = StatBridge.getAttackDamage(p) * ROCKET_RATIO;
+        double damage = StatBridge.getBowAttack(p) * ROCKET_RATIO;
         for (int i = 0; i < count; i++) {
             Rocket r = new Rocket();
             r.owner = p.getUniqueId();
@@ -612,7 +613,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
     private void burst(Player player) {
         Location at = player.getLocation().add(0, 1, 0);
         World world = at.getWorld();
-        double damage = StatBridge.getAttackDamage(player) * BURST_RATIO;
+        double damage = StatBridge.getBowAttack(player) * BURST_RATIO;
         for (LivingEntity e : world.getNearbyLivingEntities(at, BURST_RADIUS)) {
             if (e == player || AbilityUtil.distanceToBody(at.toVector(), e) > BURST_RADIUS) continue;
             AbilityUtil.abilityDamage(e, damage, player);

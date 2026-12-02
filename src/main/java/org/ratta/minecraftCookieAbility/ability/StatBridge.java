@@ -39,6 +39,30 @@ public final class StatBridge {
         return attr == null ? 1.0 : attr.getValue();
     }
 
+    /**
+     * 활 · 석궁을 쓰는 능력 (14 · 19 · 28 · 50 · 80번) 의 공격력 (2026-12-03 통일) : 손에 활 · 석궁을 들었으면 그 활 기준, 아니면 평소 공격력
+     */
+    public static double getBowAttack(Player player) {
+        return getBowAttack(player, player.getInventory().getItemInMainHand());
+    }
+
+    /** bow 의 화살당 피해 (낮은 값) 가 맨손 공격력 1 을 대신함 + 아티팩트 등 나머지 보정은 그대로. bow 가 활 · 석궁이 아니면 평소 공격력 */
+    public static double getBowAttack(Player player, org.bukkit.inventory.ItemStack bow) {
+        int arrow = org.ratta.minecraftCookieAbility.auric.AuricGear.arrowDamage(bow);
+        AttributeInstance attr = player.getAttribute(Attribute.ATTACK_DAMAGE);
+        if (arrow <= 0 || attr == null) return getAttackDamage(player);
+        double sum = arrow, scalar = 1, mult = 1;
+        for (var mod : attr.getModifiers()) {
+            if (mod.getKey().equals(WEAPON_KEY)) continue;
+            switch (mod.getOperation()) {
+                case ADD_NUMBER -> sum += mod.getAmount();
+                case ADD_SCALAR -> scalar += mod.getAmount();
+                case MULTIPLY_SCALAR_1 -> mult *= 1 + mod.getAmount();
+            }
+        }
+        return Math.max(0, sum * scalar * mult);
+    }
+
     /** 바닐라 무기의 기본 공격력 보정 키 (손에 든 검·도끼 등이 붙이는 값) */
     private static final org.bukkit.NamespacedKey WEAPON_KEY = org.bukkit.NamespacedKey.minecraft("base_attack_damage");
 

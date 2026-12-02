@@ -509,6 +509,20 @@ public final class AuricGear implements Listener {
         return h.melee() && s.fullSwing && ms - s.swingMs < 200;
     }
 
+    /** 활 · 석궁의 화살당 피해 중 낮은 값 (데이터팩 bow/pick 의 min 과 같아야 함). 바닐라 활 · 석궁 = 6. 활이 아니면 0 */
+    public static int arrowDamage(ItemStack it) {
+        if (it == null || it.getType() != Material.BOW && it.getType() != Material.CROSSBOW) return 0;
+        String s = series(it);
+        if (s != null) return 9 + plus(s);
+        String item = auricItem(it);
+        return switch (item == null ? "" : item) {
+            case "copper_bow", "diamond_bow", "diamond_crossbow" -> 8;
+            case "iron_bow", "netherite_bow", "netherite_crossbow" -> 9;
+            case "gold_bow", "iron_crossbow" -> 7;
+            default -> 6;
+        };
+    }
+
     /** 시리즈 무기 · 도구인지 (능력이 어느 무기로 때린 것으로 할지 고를 때) */
     public static boolean isSeriesWeapon(ItemStack it) {
         return isToolItem(it);

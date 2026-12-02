@@ -119,7 +119,7 @@ public class Ability19_Sniper implements Ability, Listener {
         world.playSound(eye, Sound.ITEM_CROSSBOW_SHOOT, 1.0f, 1.4f);
 
         if (hit != null && hit.getHitEntity() instanceof LivingEntity target) {
-            AbilityUtil.abilityDamage(target, StatBridge.getAttackDamage(player) * SHOT_RATIO, player);
+            AbilityUtil.abilityDamage(target, StatBridge.getBowAttack(player) * SHOT_RATIO, player);
             player.playSound(player.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.8f, 1.0f);
         }
         return true;
@@ -188,7 +188,7 @@ public class Ability19_Sniper implements Ability, Listener {
             arrow.remove();
             return;
         }
-        event.setDamage(StatBridge.getAttackDamage(owner) * RAIN_RATIO);
+        event.setDamage(StatBridge.getBowAttack(owner) * RAIN_RATIO);
         living.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, SLOW_TICKS, 1));
     }
 

@@ -284,11 +284,16 @@ public abstract class CombatStance implements Ability, Listener {
     protected double atk(Player p) {
         Data d = data.get(p.getUniqueId());
         if (d != null && d.atk >= 0) return d.atk;
+        return stanceAttack(p);
+    }
+
+    /** 무장할 때 기록하는 공격력 (활을 쓰는 80번은 활 기준으로 바꿈) */
+    protected double stanceAttack(Player p) {
         return StatBridge.getAttackDamage(p);
     }
 
     private void enter(Player p, Data d) {
-        d.atk = StatBridge.getAttackDamage(p);            // 핫바를 바꾸기 전에
+        d.atk = stanceAttack(p);            // 핫바를 바꾸기 전에
         saveHotbar(p, d);
         AbilityUtil.setStanceWeapon(p.getUniqueId(), stanceWeapon(p, d));   // 무기 효과는 이 무기 기준
         PlayerInventory inv = p.getInventory();

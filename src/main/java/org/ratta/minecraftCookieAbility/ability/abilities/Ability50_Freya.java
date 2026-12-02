@@ -1,7 +1,5 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
-import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.ItemAttributeModifiers;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -11,7 +9,6 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
-import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -42,7 +39,6 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
-import org.ratta.minecraftCookieAbility.auric.AuricGear;
 import org.ratta.minecraftCookieAbility.ability.Ability;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
@@ -62,7 +58,7 @@ import java.util.UUID;
  *   패시브 - 중력 정조준 (슬롯 0번에서 가장 가까운 석궁 하나에만)
  *       장전 안 된 석궁을 들고 있으면 1.5초 뒤 장전 (장전 소리), 안 들고 있으면 마지막 사용 후 4초 뒤 장전 (화살 필요 없음).
  *       바닐라 발사는 막음.
- *       공격력 = 슬롯 0번에서 가장 가까운 검·도끼를 든 것처럼 (없으면 맨손).
+ *       공격력 = 그 석궁의 화살당 피해 (낮은 값) 기준 (StatBridge.getBowAttack, 2026-12-03).
  *   [장전된 석궁 + 우클릭 꾹] 줌 : 이동속도 -70% (시야 약 1.5배 확대). 처음 1초 동안 중력이 느려짐
  *       (남는 중력 : 올라갈 때 1/6, 떨어질 때 1/12). 줌을 켠 뒤 1초 동안 낙하 피해 없음. 줌을 풀면 후딜 0.3초.
  *   [줌 중 좌클릭] 사격 : 석궁 장전이 풀리고 화살이 중력 없이 초당 25m + 마법 1당 1m 로 일직선. 줌 해제.
@@ -125,7 +121,7 @@ public class Ability50_Freya implements Ability, Listener {
         Vector pos, dir;
         double step;            // 틱당 이동 거리
         double base;            // 쏠 때의 공격력
-        ItemStack weapon;       // 무기 효과를 낼 무기 (시리즈 석궁, 아니면 공격력을 빌린 검 · 도끼)
+        ItemStack weapon;       // 쏜 석궁 (무기 효과)
         int age;
         boolean stuck;
         LivingEntity host;
@@ -220,48 +216,6 @@ public class Ability50_Freya implements Ability, Listener {
             else cm.setChargedProjectiles(new ArrayList<>());
         });
         p.getInventory().setItem(slot, item);
-    }
-
-    /** 공격력 = 맨손(순수) 공격력 + 슬롯 0번에서 가장 가까운 검·도끼의 무기 공격력 */
-    private static double attack(Player p) {
-        double weapon = 0;
-        PlayerInventory inv = p.getInventory();
-        for (int i = 0; i < 9; i++) {
-            ItemStack it = inv.getItem(i);
-            if (it == null) continue;
-            if (Tag.ITEMS_SWORDS.isTagged(it.getType()) || Tag.ITEMS_AXES.isTagged(it.getType())) {
-                weapon = weaponAttack(it);
-                break;
-            }
-        }
-        return StatBridge.getPureAttack(p) + weapon;
-    }
-
-    /** 무기 효과 = 석궁이 시리즈면 석궁, 아니면 공격력을 빌린 검 · 도끼가 시리즈면 그것, 둘 다 아니면 석궁 */
-    private static ItemStack effectWeapon(Player p, int crossbow) {
-        PlayerInventory inv = p.getInventory();
-        ItemStack bow = inv.getItem(crossbow);
-        if (AuricGear.isSeriesWeapon(bow)) return bow.clone();
-        for (int i = 0; i < 9; i++) {
-            ItemStack it = inv.getItem(i);
-            if (it == null || !(Tag.ITEMS_SWORDS.isTagged(it.getType()) || Tag.ITEMS_AXES.isTagged(it.getType()))) continue;
-            if (AuricGear.isSeriesWeapon(it)) return it.clone();
-            break;
-        }
-        return bow == null ? null : bow.clone();
-    }
-
-    /** 아이템이 손에 들었을 때 더해 주는 공격력 */
-    private static double weaponAttack(ItemStack item) {
-        ItemAttributeModifiers mods = item.getData(DataComponentTypes.ATTRIBUTE_MODIFIERS);
-        if (mods == null) return 0;
-        double sum = 0;
-        for (ItemAttributeModifiers.Entry entry : mods.modifiers()) {
-            if (entry.attribute() != Attribute.ATTACK_DAMAGE) continue;
-            AttributeModifier mod = entry.modifier();
-            if (mod.getOperation() == AttributeModifier.Operation.ADD_NUMBER) sum += mod.getAmount();
-        }
-        return sum;
     }
 
     private static int reloadTicks(ItemStack crossbow) {
@@ -413,8 +367,8 @@ public class Ability50_Freya implements Ability, Listener {
         shot.world = w;
         shot.dir = dir;
         shot.pos = eye.toVector().add(dir.clone().multiply(0.4));
-        shot.base = attack(p);
-        shot.weapon = effectWeapon(p, slot);
+        shot.base = StatBridge.getBowAttack(p, p.getInventory().getItem(slot));
+        shot.weapon = p.getInventory().getItem(slot).clone();
         shot.step = (ARROW_SPEED + Math.floor(StatBridge.getMagic(p)) * ARROW_SPEED_PER_AP) / 20.0;
         Location at = arrowFacing(shot.pos.toLocation(w), dir);
         shot.arrow = w.spawn(at, Arrow.class, a -> {

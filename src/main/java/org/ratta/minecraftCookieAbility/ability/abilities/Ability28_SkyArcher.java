@@ -273,7 +273,7 @@ public class Ability28_SkyArcher implements Ability, Listener {
         arrow.setPersistent(false);
         arrow.setCritical(true);
         arrow.getPersistentDataContainer().set(arrowKey, PersistentDataType.DOUBLE,
-                StatBridge.getAttackDamage(owner) * ARROW_DAMAGE_RATIO);
+                StatBridge.getBowAttack(owner) * ARROW_DAMAGE_RATIO);
         owner.getWorld().playSound(from, Sound.ENTITY_ARROW_SHOOT, 1.0f, 1.2f);
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             if (arrow.isValid()) arrow.remove();

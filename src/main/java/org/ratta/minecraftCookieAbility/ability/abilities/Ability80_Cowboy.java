@@ -122,6 +122,7 @@ public class Ability80_Cowboy extends CombatStance {
     private static final int[] POWER_PELLETS = {3, 4, 5, 6};
     // 강사 (F) : 같은 활로 좌클릭한 뒤 2초 안에만 (쓰면 다시 좌클릭 필요). 쿨타임 X. 알당 피해 = 그 활 좌클릭 발당 피해
     private static final long POWER_WINDOW_MS = 2000;
+    private static final long POWER_DELAY_MS = 150;               // 좌클릭 뒤 이 시간 안에는 강사 X (공격속도 영향 X)
     private static final double POWER_RANGE = 10, POWER_SPREAD = 0.16;     // 강사 탄퍼짐 6% → 16% (2026-12-01 +10%)
     // 강사 알당 피해 (2026-12-01 3차) : 연사 25% · 확산 30% (거리 2m 당 5% 감소, 탄퍼짐 +20%) · 관통 40%
     private static final double POWER_DMG_RAPID = 0.25, POWER_DMG_SPREAD = 0.30, POWER_DMG_PIERCE = 0.40;
@@ -282,6 +283,7 @@ public class Ability80_Cowboy extends CombatStance {
         double charge;              // 관통활 차지율 (%)
         long lastAttack, lastActive;
         int chargeSlot = -1;        // 단계 · 차지율을 쌓은 칸 (바꾸면 0)
+        long powerFrom;             // 강사는 좌클릭으로 쏜 뒤 0.15초부터 (2026-12-03)
         long powerUntil;            // 강사 가능 (좌클릭 뒤 2초, 쓰면 0)
         boolean drawing;            // 우클릭으로 당기는 중
         double draw;                // 중사활 당긴 정도 (%)
@@ -684,6 +686,12 @@ public class Ability80_Cowboy extends CombatStance {
         }
     }
 
+    /** 활 · 석궁을 들고 무장하면 화살당 피해 기준, 다른 무기면 그 무기 공격력 (2026-12-03) */
+    @Override
+    protected double stanceAttack(Player p) {
+        return StatBridge.getBowAttack(p);
+    }
+
     /** 좌클릭 (notify = 새로 누름, 운전 중 점프 키 포함) */
     private void bowLeft(Player p, Data d, Extra x, int slot, boolean notify) {
         long now = System.currentTimeMillis();
@@ -700,6 +708,7 @@ public class Ability80_Cowboy extends CombatStance {
                 x.lastActive = now;
                 x.chargeSlot = slot;
                 x.powerUntil = now + POWER_WINDOW_MS;
+                x.powerFrom = now + POWER_DELAY_MS;
                 advanceStage(x);
                 raiseHand(p, x, slot == S_RAPID ? got + RAISE_TICKS : RAISE_TICKS);
                 if (slot == S_RAPID) {
@@ -725,6 +734,7 @@ public class Ability80_Cowboy extends CombatStance {
                 x.lastActive = now;
                 x.chargeSlot = slot;
                 x.powerUntil = now + POWER_WINDOW_MS;
+                x.powerFrom = now + POWER_DELAY_MS;
                 advanceStage(x);                                 // 관통도 단계 (2026-12-01)
                 raiseHand(p, x, RAISE_TICKS);
                 Arrow a = arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(PIERCE_SPEED),
@@ -757,6 +767,7 @@ public class Ability80_Cowboy extends CombatStance {
     /** F = 강사 (연사 · 확산 · 관통). 같은 활 좌클릭 뒤 2초 안에만, 쓰면 다시 좌클릭 필요. 당기던 건 취소 */
     private void power(Player p, Extra x, int slot) {
         long now = System.currentTimeMillis();
+        if (x.chargeSlot == slot && now < x.powerFrom) return;      // 좌클릭 직후 0.15초
         if (x.chargeSlot != slot || now > x.powerUntil) {
             p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, 0.6f);
             return;
