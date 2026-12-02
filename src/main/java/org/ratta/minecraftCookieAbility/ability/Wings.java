@@ -51,6 +51,9 @@ public final class Wings {
     private static final Posture GLIDE = new Posture(5, 0, 1, 2, 0.1f, 1.05f);
     private static final Posture SWIM = new Posture(38, 0, 8, 5, 0.2f, 0.75f);
 
+    private static final Posture FOLD = new Posture(76, 30, 16, 0, 0.05f, 0.75f);    // 접기 : 뒤로 모음
+    private static final Posture GONE = new Posture(84, 34, 18, 0, 0.05f, 0.02f);    // 마지막 : 작아지며 사라짐
+
     private final Style style;
     private final ItemDisplay[] parts = new ItemDisplay[SEG * 2];      // 왼쪽 세 조각 · 오른쪽 세 조각
     private float sweep = 60, lift = 8, curl = 10, beat, speed = 0.06f, scale = 0.05f, phase;   // 작게 나타나서 양옆으로 커짐
@@ -59,6 +62,7 @@ public final class Wings {
     private double lastX, lastY, lastZ;
     private float bodyYaw;
     private int swing;
+    private int fold = -1, foldTotal;         // 접는 중이면 남은 틱
     private boolean placed;
 
     public Wings(Style style) {
@@ -70,7 +74,17 @@ public final class Wings {
         swing = SWING_TICKS;
     }
 
+    /** ticks 동안 천천히 접으며 사라짐 (다 접히면 folded) */
+    public void fold(int ticks) {
+        fold = foldTotal = Math.max(1, ticks);
+    }
+
+    public boolean folded() {
+        return fold == 0;
+    }
+
     public void tick(Player p) {
+        if (fold > 0) fold--;
         if (p.isDead() || p.getGameMode() == GameMode.SPECTATOR || p.isInvisible()) {
             remove();
             return;
@@ -89,13 +103,15 @@ public final class Wings {
         lastZ = at.getZ();
         turnBody(p, at.getYaw(), dx, dz);
 
-        Posture t = posture(p, Math.sqrt(dx * dx + dz * dz), dy);
-        sweep += (t.sweep() - sweep) * FOLLOW;
-        lift += (t.lift() - lift) * FOLLOW;
-        curl += (t.curl() - curl) * FOLLOW;
-        beat += (t.beat() - beat) * FOLLOW;
-        speed += (t.speed() - speed) * FOLLOW;
-        scale += (t.scale() - scale) * FOLLOW;
+        boolean closing = fold >= 0, slow = closing && fold > foldTotal * 0.3;
+        Posture t = !closing ? posture(p, Math.sqrt(dx * dx + dz * dz), dy) : slow ? FOLD : GONE;
+        float follow = !closing ? FOLLOW : slow ? Math.min(FOLLOW, 3.5f / foldTotal) : FOLLOW;       // 접을 때는 쿨타임에 맞춰 천천히
+        sweep += (t.sweep() - sweep) * follow;
+        lift += (t.lift() - lift) * follow;
+        curl += (t.curl() - curl) * follow;
+        beat += (t.beat() - beat) * follow;
+        speed += (t.speed() - speed) * follow;
+        scale += (t.scale() - scale) * follow;
         phase += speed;
         if (phase > Math.PI * 2) phase -= (float) (Math.PI * 2);
 

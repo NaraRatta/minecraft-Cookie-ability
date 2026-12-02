@@ -57,11 +57,13 @@ import java.util.UUID;
  * 88번 - Palm wine (Claude, 2026-12-02)
  *   [앉기 + F] 검은 날개 꺼내기 · 넣기 : 2블록 떠오른 뒤 비행 (겉날개 활공이 아님, 크리에이티브식). 시간 제한 X.
  *        달리기 X, 이동 · 비행 속도 −60%, 지면에서 최대 50m + 마법 3당 1m. 땅에 닿아도 날개는 남고 점프 두 번으로 다시 남
+ *        최대 높이를 넘으면 비행 권한을 거두고 (떨어짐), 그 안으로 들어오면 돌려줌. 넣으면 쿨타임 동안 날개를 천천히 접음 (쿨타임 글자 X)
  *   [비행 중 달리기 키 유지] 빠른 활공 : 바라보는 방향으로 초속 22m, 겉날개 타는 모습
  *   배고픔 : 나는 동안 10초마다 1 (0.5칸). 활공 = 3배 빠르게, 포화 버프가 있으면 2배 · 활공 4배 (평소 기준). 2분 안에 다시 날면 세던 시간을 이어감. 0 이면 못 남. 크리에이티브 제외
  *   [날개를 꺼낸 채 무기 들고 우클릭] 술잔 3개 (정면 + 좌우 사선), 간격 = 내 공격속도, 초속 40m 곡사
- *        맞은 대상 = 재생 20초. 또 맞으면 +20초 (한 번 던진 것에서는 한 번만) · 술잔마다 한 단계 ↑ (최대 VI). VI 에서 또 맞으면 치유금지 (HealBan, 재생이 끝날 때까지)
- *        치유금지인 대상에게 맞히면 공격력 150% (한 번 던질 때 대상마다 한 번). 막힌 치유는 건 사람에게 (한 명당 초당 4)
+ *        맞은 대상 = 재생 20초. 또 맞으면 +20초 (한 번 던진 것에서는 한 번만, 이미 60초 이상이면 X) · 술잔마다 한 단계 ↑ (최대 VI). VI 에서 또 맞으면 치유금지 (HealBan, 재생이 끝날 때까지)
+ *        치유금지인 대상에게 맞히면 공격력 150% (한 번 던질 때 대상마다 한 번). 맞은 대상은 30초간 재생으로 체력이 차지 않음
+ *        치유금지 대상 한 명당 나는 초당 1 회복, 30초 동안 술병 피해를 안 받으면 2초마다 위더 피해 (HealBan)
  */
 public class Ability88_PalmWine extends WingAbility {
 
@@ -84,6 +86,8 @@ public class Ability88_PalmWine extends WingAbility {
     private static final double HIT_RADIUS = 0.3, RANGE = 60;    // — 임의로 정한 값
     private static final float GLASS_SCALE = 0.5f;               // — 임의로 정한 값
     private static final int REGEN_TICKS = 400, REGEN_MAX_AMP = 5;
+    private static final int REGEN_NO_EXTEND = 1200;             // 재생이 60초 이상 남았으면 연장 X
+    private static final long REGEN_PAUSE_MS = 30_000;           // 맞으면 재생으로 체력이 차는 것을 멈춤
     private static final double DAMAGE = 1.5;
     private static final Particle.DustOptions WINE = new Particle.DustOptions(Color.fromRGB(240, 110, 160), 1.0f);
     private static final TextColor PINK = TextColor.color(0xFF8CC0);
@@ -94,7 +98,7 @@ public class Ability88_PalmWine extends WingAbility {
         boolean sneakHeld;           // 꺼낼 때 누르고 있던 앉기를 아직 안 뗌 (내려가지 않게)
         boolean boosting;
         double boost;                // 지금 활공 속도
-        double height;
+        boolean over;                // 최대 높이를 넘어 비행 권한을 거둔 상태
         int hungerCount;
         long lastFly;
         long nextThrow;
@@ -180,6 +184,7 @@ public class Ability88_PalmWine extends WingAbility {
         s.sneakHeld = true;
         s.boosting = false;
         s.boost = 0;
+        s.over = false;
         wear(p);
         PlayerSpeed.set(p, SPEED_SOURCE, MOVE_MULT, MOVE_MULT, false);
         p.setAllowFlight(true);
@@ -194,8 +199,8 @@ public class Ability88_PalmWine extends WingAbility {
     private void stow(Player p) {
         if (!worn(p.getUniqueId())) return;
         land(p);
-        unwear(p.getUniqueId());
         plugin.getAbilityManager().setCooldown(p, Cool.AB, RECALL_COOLDOWN);
+        foldAway(p, (int) Math.ceil(plugin.getAbilityManager().get(p, Cool.AB) * 20));
         plugin.getAbilityManager().showActionBar(p);
     }
 
@@ -207,7 +212,10 @@ public class Ability88_PalmWine extends WingAbility {
         if (survival(p)) {
             p.setFlying(false);
             p.setAllowFlight(s.prevAllowFlight);
+        } else {
+            p.setAllowFlight(true);
         }
+        s.over = false;
         p.setFallDistance(0);
         s.takeoff = 0;
         s.fallSafeUntil = System.currentTimeMillis() + FALL_SAFE_MS;
@@ -221,6 +229,17 @@ public class Ability88_PalmWine extends WingAbility {
             return;
         }
         long now = System.currentTimeMillis();
+        double max = maxHeight(p);
+        if (s.over) {                                              // 최대 높이 안으로 들어올 때까지 떨어짐
+            p.setFallDistance(0);
+            if (heightAbove(p) > max) {
+                if (p.getAllowFlight()) p.setAllowFlight(false);
+                return;
+            }
+            s.over = false;
+            p.setAllowFlight(true);
+            if (!p.isOnGround() && !starving(p)) p.setFlying(true);
+        }
         if (!p.getAllowFlight()) p.setAllowFlight(true);           // 게임 모드가 바뀌면 풀림
         boolean key = p.getCurrentInput().isSprint();
         if (s.sneakHeld && !p.isSneaking()) s.sneakHeld = false;
@@ -232,7 +251,6 @@ public class Ability88_PalmWine extends WingAbility {
         boolean flying = p.isFlying() || s.boosting;
         if (!flying) {
             if (p.isSprinting()) p.setSprinting(false);
-            s.height = 0;
             return;
         }
         if (starving(p)) {
@@ -243,21 +261,24 @@ public class Ability88_PalmWine extends WingAbility {
             return;
         }
         p.setFallDistance(0);
-        s.height = heightAbove(p);
-        double max = maxHeight(p);
-
+        if (heightAbove(p) > max) {                                // 비행 권한 회수
+            endBoost(p, s, false);
+            s.over = true;
+            p.setFlying(false);
+            p.setAllowFlight(false);
+            return;
+        }
         if (key && !Root.isRooted(p) && !p.isInWater()) {
-            boost(p, s, max);
+            boost(p, s);
         } else {
             if (s.boosting) endBoost(p, s, true);
             if (p.isSprinting()) p.setSprinting(false);
-            if (s.height > max) p.setVelocity(p.getVelocity().setY(-Math.min(0.35, 0.06 + (s.height - max) * 0.1)));   // 넘은 만큼 부드럽게 내림
-            else if (s.sneakHeld) p.setVelocity(p.getVelocity().setY(0.12));     // 꺼낼 때 누른 앉기로 바로 내려가지 않게
+            if (s.sneakHeld) p.setVelocity(p.getVelocity().setY(0.12));     // 꺼낼 때 누른 앉기로 바로 내려가지 않게
         }
         hunger(p, s, now);
     }
 
-    private void boost(Player p, State s, double max) {
+    private void boost(Player p, State s) {
         if (!s.boosting) {
             s.boosting = true;
             s.boost = 0.35;
@@ -270,10 +291,7 @@ public class Ability88_PalmWine extends WingAbility {
         if (p.isFlying()) p.setFlying(false);
         if (!p.isGliding()) p.setGliding(true);
         s.boost += (BOOST_SPEED - s.boost) * 0.12;
-        Vector v = p.getEyeLocation().getDirection().multiply(s.boost);
-        double room = max - s.height;
-        if (v.getY() > room) v.setY(Math.max(-0.35, room));
-        p.setVelocity(v);
+        p.setVelocity(p.getEyeLocation().getDirection().multiply(s.boost));
         if (p.getTicksLived() % 2 == 0) p.getWorld().spawnParticle(Particle.DUST, p.getLocation().add(0, 0.4, 0), 2, 0.5, 0.2, 0.5, 0, WINE);
     }
 
@@ -349,7 +367,9 @@ public class Ability88_PalmWine extends WingAbility {
         s.nextThrow = now + AbilityUtil.attackInterval(p, THROW_MS);
         Volley v = new Volley();
         v.owner = p.getUniqueId();
-        v.damage = StatBridge.getAttackDamage(p) * DAMAGE;
+        double atk = StatBridge.getAttackDamage(p);
+        v.damage = atk * DAMAGE;
+        HealBan.attack(p, atk);
         Location eye = p.getEyeLocation();
         // 좌우 사선 = 내 시선의 위쪽 축을 기준으로 벌림 (위아래를 봐도 좌우로 퍼짐)
         Vector look = eye.getDirection(), up = look.clone().getCrossProduct(AbilityUtil.horizontalRight(p)).multiply(-1).normalize();
@@ -425,6 +445,7 @@ public class Ability88_PalmWine extends WingAbility {
 
     private void splash(Player owner, Volley v, LivingEntity t) {
         UUID id = t.getUniqueId();
+        HealBan.pauseRegen(t, REGEN_PAUSE_MS);
         if (HealBan.isBanned(t)) {
             if (!v.banned.contains(id)) hurt(owner, v, t);         // 방금 건 술잔 묶음은 피해 X
             return;
@@ -434,7 +455,7 @@ public class Ability88_PalmWine extends WingAbility {
             if (HealBan.apply(t, owner)) v.banned.add(id);
             return;
         }
-        boolean extend = v.extended.add(id);                       // 한 번 던진 것에서는 시간은 한 번만, 단계는 술잔마다
+        boolean extend = v.extended.add(id) && (cur == null || cur.getDuration() < REGEN_NO_EXTEND);                       // 한 번 던진 것에서는 시간은 한 번만, 단계는 술잔마다
         int amp = cur == null ? 0 : cur.getAmplifier() + 1;
         int ticks = cur == null ? REGEN_TICKS : cur.isInfinite() ? PotionEffect.INFINITE_DURATION : cur.getDuration() + (extend ? REGEN_TICKS : 0);
         t.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, ticks, amp));
@@ -448,6 +469,7 @@ public class Ability88_PalmWine extends WingAbility {
     /** 한 번 던질 때 대상마다 한 번만 */
     private void hurt(Player owner, Volley v, LivingEntity t) {
         if (!v.damaged.add(t.getUniqueId())) return;
+        HealBan.glassHit(t);
         t.setNoDamageTicks(0);
         AbilityUtil.abilityDamage(t, v.damage, owner);
         t.getWorld().spawnParticle(Particle.CRIT, t.getLocation().add(0, t.getHeight() / 2, 0), 10, 0.3, 0.4, 0.3, 0.2);
@@ -459,14 +481,12 @@ public class Ability88_PalmWine extends WingAbility {
     public Component actionBar(Player p, AbilityManager manager) {
         if (worn(p.getUniqueId())) {
             State s = state(p);
-            Component c = Component.text("높이 " + (int) s.height + "/" + (int) maxHeight(p) + "m", PINK);
-            if (starving(p)) return c.append(Component.text("  |  ", NamedTextColor.DARK_GRAY)).append(Component.text("배고파서 날 수 없음", NamedTextColor.RED));
-            return c.append(Component.text("  |  ", NamedTextColor.DARK_GRAY))
-                    .append(s.boosting ? Component.text("활공!", NamedTextColor.LIGHT_PURPLE)
-                            : p.isFlying() || s.takeoff > 0 ? Component.text("달리기 - 활공", NamedTextColor.WHITE) : Component.text("점프 두 번 - 비행", NamedTextColor.WHITE));
+            if (starving(p)) return Component.text("배고파서 날 수 없음", NamedTextColor.RED);
+            return s.boosting ? Component.text("활공!", PINK)
+                    : p.isFlying() || s.takeoff > 0 ? Component.text("달리기 - 활공", NamedTextColor.WHITE)
+                    : s.over ? null : Component.text("점프 두 번 - 비행", NamedTextColor.WHITE);
         }
-        double cd = manager.get(p, Cool.AB);
-        return cd > 0 ? Component.text("날개 " + Cool.format(cd) + "s", NamedTextColor.GRAY) : null;
+        return null;                                               // 쿨타임은 날개 접는 모션으로
     }
 
     @Override
