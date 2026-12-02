@@ -458,6 +458,15 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-02 (40) — 작성: Claude (Claude Code) — 날개 두껍게 (88 · 89)
+- 대상: tools/WingModels.java (새, wings_rp.py · light_wing_C.png 대신), tools/DrawWings.java (GPT 시안 C 소스, 깃털을 골라 그리게 texture(variant, mask, body) 추가), tools/demon_wing.png (검은 B), Wings.java 는 주석만
+- 요청: 날개가 납작함 → 둘 다 두껍게
+- 빛 : 몸통 앞 · 뒤 2장 + 깃털 3층을 앞뒤로 띄움 (어깨 전체 두께 약 0.32블록 → 끝은 거의 0), 앞 가장자리 · 어깨에 흰 입체 막대
+- 악마 : 막은 뒤로 휘게, 팔뼈 · 손가락뼈 3개 · 발톱은 입체 막대 (시안 B 의 뼈 곡선). 시안은 사용자가 안 골라서 B
+- 확인한 것 (26.3 코드) : 반투명 아이템 면은 거리순 정렬, 요소 회전은 x · y · z 자유 각도 (Rz·Ry·Rx), 좌표는 -16~32
+- 미리보기 : java tools/WingModels.java <팩 폴더> <그림.png> → 서 있는 자세를 6각도에서 그림
+- 시험 팩 .minecraft/resourcepacks/wings_3d.zip (둘 다 들어 있음). 서버 리소스팩은 v41 그대로 (올리지 않음)
+
 ### 2026-12-02 (39) — 작성: Claude (Claude Code) — 88 악마 날개 · 89 빛의 날개 시안 C
 - 대상: ability/WingAbility.java (새, 공통), Wings.java (Style : 모델 · 크기 · 가로 배율 · 들어 올림 · 날갯짓), Ability88_DemonWings (WingCape 겉날개 방식 삭제), Ability89_WingModel, tools/wings_rp.py (WingTextures.java 대신), tools/light_wing_C.png · demon_wing.png
 - 요청: 89 = 시안 C / 88 = 악마 컨셉 날개, 89보다 작게

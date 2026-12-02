@@ -4,6 +4,7 @@ import java.awt.image.*;
 import java.nio.file.*;
 import javax.imageio.ImageIO;
 
+/** GPT (Codex) source for the light wing art, variant C picked by the user. */
 public class DrawWings {
     static final int SIZE = 1024, SS = 3;
     static final double STRETCH = 1.3;
@@ -128,6 +129,11 @@ public class DrawWings {
     }
 
     static BufferedImage texture(int variant) {
+        return texture(variant, -1, true);
+    }
+
+    /** mask = which feathers to draw (bit per index), body = shoulder fill and edge. Split for layered 3D wings (Claude). */
+    static BufferedImage texture(int variant, int mask, boolean drawBody) {
         BufferedImage high = new BufferedImage(SIZE*SS,SIZE*SS,BufferedImage.TYPE_INT_ARGB_PRE);
         Graphics2D g = high.createGraphics();
         quality(g);
@@ -141,9 +147,10 @@ public class DrawWings {
         Shape originalClip = g.getClip();
         g.clip(featherClip);
         for (int i = 0; i < FEATHERS[variant].length; i++)
-            drawFeather(g,FEATHERS[variant][i],variant,i);
+            if ((mask >> i & 1) == 1) drawFeather(g,FEATHERS[variant][i],variant,i);
 
         g.setClip(originalClip);
+        if (drawBody) {
         Path2D body = (Path2D) upper.clone();
         body.append(curve(LOWER[variant]),true);
         body.closePath();
@@ -176,6 +183,7 @@ public class DrawWings {
         stroke(g,upper,grade(41,512,tip,512,new float[]{0,.15f,.42f,.83f,1},
                 c(237,252,255,198),c(243,254,255,243),c(240,254,255,255),
                 c(224,248,255,229),c(232,251,255,168)),3.5f);
+        }
         g.dispose();
 
         // Alpha-weighted area downsampling preserves thin white edges and avoids dark fringes.

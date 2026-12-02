@@ -18,12 +18,12 @@ import org.joml.Vector3f;
  * 입체 날개 (2026-12-02) : 플레이어 등에 다는 거대한 빛의 날개 한 쌍. 매 틱 tick() 을 부르면 자세에 맞춰 움직임
  *   한쪽 = 세로로 자른 세 조각 (어깨 · 가운데 · 끝) 의 아이템 디스플레이, 플레이어에 태워서 위치가 안 밀림
  *   접히지 않고 늘 양옆으로 펼침. 달 때 작은 날개가 양옆으로 커지며 펼쳐짐. 조각은 앞뒤로만 휨 (겹치지 않아 이음매 X)
- *   방향 = 클라이언트와 같은 계산의 몸통 방향 (turnBody). 그림 · 모델 = tools/wings_rp.py
+ *   방향 = 클라이언트와 같은 계산의 몸통 방향 (turnBody). 그림 · 모델 = tools/WingModels.java
  *   몸 기준 좌표 : +x = 왼쪽, +y = 위, +z = 앞
  */
 public final class Wings {
 
-    private static final float[] CUT = {0f, 0.80f, 1.70f};       // 조각이 시작하는 자리 (블록, 크기 1 기준) — wings_rp.py 의 CUT 과 같게
+    private static final float[] CUT = {0f, 0.80f, 1.70f};       // 조각이 시작하는 자리 (블록, 크기 1 기준) — WingModels 의 CUT 과 같게
     private static final int SEG = CUT.length;
     private static final float MODEL_SCALE = 2f;                 // 모델이 절반 크기
     /** 날개 종류 : 아이템 모델 앞말 (auric:<model>_<0|1|2>_<l|r>) · 크기 · 가로로만 더 늘이는 배율 · 평소 더 들어 올리는 각도 · 날갯짓 배율 */
