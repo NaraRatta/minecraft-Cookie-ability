@@ -18,16 +18,21 @@ import org.joml.Vector3f;
  * 입체 날개 (2026-12-02) : 플레이어 등에 다는 거대한 빛의 날개 한 쌍. 매 틱 tick() 을 부르면 자세에 맞춰 움직임
  *   한쪽 = 세로로 자른 세 조각 (어깨 · 가운데 · 끝) 의 아이템 디스플레이, 플레이어에 태워서 위치가 안 밀림
  *   접히지 않고 늘 양옆으로 펼침. 달 때 작은 날개가 양옆으로 커지며 펼쳐짐. 조각은 앞뒤로만 휨 (겹치지 않아 이음매 X)
- *   방향 = 클라이언트와 같은 계산의 몸통 방향 (turnBody). 그림 · 모델 = tools/WingTextures.java (auric:wing_<0|1|2>_<l|r>)
+ *   방향 = 클라이언트와 같은 계산의 몸통 방향 (turnBody). 그림 · 모델 = tools/wings_rp.py
  *   몸 기준 좌표 : +x = 왼쪽, +y = 위, +z = 앞
  */
 public final class Wings {
 
-    private static final float[] CUT = {0f, 0.80f, 1.70f};       // 조각이 시작하는 자리 (블록, 크기 1 기준) — WingTextures 의 CUT 과 같게
+    private static final float[] CUT = {0f, 0.80f, 1.70f};       // 조각이 시작하는 자리 (블록, 크기 1 기준) — wings_rp.py 의 CUT 과 같게
     private static final int SEG = CUT.length;
     private static final float MODEL_SCALE = 2f;                 // 모델이 절반 크기
-    private static final float SIZE = 1.9f;                      // 날개 크기 : WIDE 를 곱하기 전 한쪽 약 5.2블록 — 임의로 정한 값
-    private static final float WIDE = 1.3f;                      // 가로로만 더 늘이는 배율 (한쪽 약 6.8블록) — 임의로 정한 값
+    /** 날개 종류 : 아이템 모델 앞말 (auric:<model>_<0|1|2>_<l|r>) · 크기 · 가로로만 더 늘이는 배율 · 평소 더 들어 올리는 각도 · 날갯짓 배율 */
+    public record Style(String model, float size, float wide, float lift, float beat) { }
+
+    // — 크기 · 각도는 임의로 정한 값
+    public static final Style LIGHT = new Style("wing", 1.9f, 1.3f, 0, 1f);            // 89 : 한쪽 약 6.9블록
+    public static final Style DEMON = new Style("demon_wing", 1.35f, 1.05f, 6, 1.25f); // 88 : 한쪽 약 3.8블록
+
     private static final float SHOULDER_X = 0.08f;               // 등 가운데에서 좌우
     private static final float FOLLOW = 0.22f;                   // 자세가 바뀔 때 매 틱 따라가는 비율 (부드러움)
     private static final int SWING_TICKS = 6;                    // 팔을 휘두르는 동안 몸통 = 고개 방향 (바닐라)
@@ -46,6 +51,7 @@ public final class Wings {
     private static final Posture GLIDE = new Posture(5, 0, 1, 2, 0.1f, 1.05f);
     private static final Posture SWIM = new Posture(38, 0, 8, 5, 0.2f, 0.75f);
 
+    private final Style style;
     private final ItemDisplay[] parts = new ItemDisplay[SEG * 2];      // 왼쪽 세 조각 · 오른쪽 세 조각
     private float sweep = 60, lift = 8, curl = 10, beat, speed = 0.06f, scale = 0.05f, phase;   // 작게 나타나서 양옆으로 커짐
     private final Quaternionf body = new Quaternionf();
@@ -54,6 +60,10 @@ public final class Wings {
     private float bodyYaw;
     private int swing;
     private boolean placed;
+
+    public Wings(Style style) {
+        this.style = style;
+    }
 
     /** 팔을 휘두름 (몸통이 고개 쪽으로 돌아감) */
     public void swing() {
@@ -163,26 +173,26 @@ public final class Wings {
     private Transformation transform(Player p, int part) {
         boolean left = part < SEG;
         int seg = part % SEG;
-        float m = left ? 1 : -1, size = SIZE * scale;
+        float m = left ? 1 : -1, size = style.size() * scale, beat = this.beat * style.beat();
         // 어깨는 위아래 · 앞뒤로 같이 젓고, 바깥 조각일수록 늦게 앞뒤로 휨 → 끝이 채찍처럼 따라옴
         Quaternionf rot = new Quaternionf(body)
                 .rotateY((float) Math.toRadians(m * (sweep + beat * 0.6f * (float) Math.sin(phase + 0.6f))))
-                .rotateZ((float) Math.toRadians(m * (lift + beat * (float) Math.sin(phase))));
+                .rotateZ((float) Math.toRadians(m * (lift + style.lift() + beat * (float) Math.sin(phase))));
         Vector3f pos = new Vector3f(m * SHOULDER_X, 0, 0);
         body.transform(pos).add(shoulder).sub(0, (float) p.getHeight(), 0);      // 탄 자리 = 키 높이
         for (int i = 1; i <= seg; i++) {
-            pos.add(rot.transform(new Vector3f(m * (CUT[i] - CUT[i - 1]) * size * WIDE, 0, 0)));
+            pos.add(rot.transform(new Vector3f(m * (CUT[i] - CUT[i - 1]) * size * style.wide(), 0, 0)));
             rot.rotateY((float) Math.toRadians(m * (curl + beat * 0.6f * (float) Math.sin(phase - 0.8f * i))));
         }
         float k = MODEL_SCALE * size;
         // 아이템 디스플레이는 모델을 180도 돌려 그림 → 오른쪽 회전으로 되돌림
-        return new Transformation(pos, rot, new Vector3f(k * WIDE, k, k), new Quaternionf().rotateY((float) Math.PI));
+        return new Transformation(pos, rot, new Vector3f(k * style.wide(), k, k), new Quaternionf().rotateY((float) Math.PI));
     }
 
     private ItemDisplay spawn(Player p, int part) {
         ItemStack it = new ItemStack(Material.PAPER);
         ItemMeta meta = it.getItemMeta();
-        meta.setItemModel(new NamespacedKey("auric", "wing_" + part % SEG + (part < SEG ? "_l" : "_r")));
+        meta.setItemModel(new NamespacedKey("auric", style.model() + "_" + part % SEG + (part < SEG ? "_l" : "_r")));
         it.setItemMeta(meta);
         Location at = p.getLocation().add(0, p.getHeight(), 0);
         at.setYaw(bodyYaw);
