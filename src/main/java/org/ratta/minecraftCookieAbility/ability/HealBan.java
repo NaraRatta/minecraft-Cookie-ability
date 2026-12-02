@@ -52,7 +52,7 @@ public final class HealBan implements Listener {
     private static final double HEAL_PER_TARGET = 1, HEAL_CAP = 0.25;
     private static final int NAUSEA_TICKS = 100;
     private static final long DOT_AFTER_MS = 30_000, DOT_GAP_MS = 2_000;
-    private static final double DOT_MULT = 1.0;             // 공격력 100% — 임의로 정한 값
+    private static final double DOT_MULT = 0.25;            // 공격력 25% (2026-12-02 사용자 확인)
     private static final Particle.DustOptions PINK = new Particle.DustOptions(Color.fromRGB(255, 120, 185), 1.5f);
     private static final Particle.DustOptions PALE = new Particle.DustOptions(Color.fromRGB(255, 196, 226), 0.9f);
 
