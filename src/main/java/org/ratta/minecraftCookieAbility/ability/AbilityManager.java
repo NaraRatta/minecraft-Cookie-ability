@@ -96,7 +96,7 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability85_GrapeBongbon
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability86_Barbarian;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability87_Tamer;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability88_PalmWine;
-import org.ratta.minecraftCookieAbility.ability.abilities.Ability89_WingModel;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability89_LightWings;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -230,7 +230,7 @@ public class AbilityManager {
         register(new Ability86_Barbarian(plugin));   // 86번 - 야만인
         register(new Ability87_Tamer(plugin));   // 87번 - 조련사
         register(new Ability88_PalmWine(plugin));   // 88번 - Palm wine
-        register(new Ability89_WingModel(plugin));   // 89번 - 빛의 날개
+        register(new Ability89_LightWings(plugin));   // 89번 - 빛의 날개
     }
 
     private void register(Ability ability) {

@@ -112,7 +112,7 @@ public class Ability55_Judge implements Ability, Listener {
     private static final double DESCEND_COOLDOWN = 180.0;    // cool_ac
     // 소리
     private static final String SND_CHARGE = "auric:judge.charge";
-    private static final String SND_USE = "auric:judge.use";
+    static final String SND_USE = "auric:judge.use";
     private static final String SND_READY = "auric:judge.ready";
     private static final double SOUND_RANGE = 20.0;
 
@@ -524,7 +524,7 @@ public class Ability55_Judge implements Ability, Listener {
     }
 
     /** 수평 선분 a→b 와 몸통 상자 사이의 수평 거리 */
-    private static double horizontalDistance(Vector a, Vector b, BoundingBox box) {
+    static double horizontalDistance(Vector a, Vector b, BoundingBox box) {
         double cx = box.getCenterX(), cz = box.getCenterZ();
         double abx = b.getX() - a.getX(), abz = b.getZ() - a.getZ();
         double len = abx * abx + abz * abz;
@@ -536,7 +536,7 @@ public class Ability55_Judge implements Ability, Listener {
     }
 
     /** 빛기둥 바닥 효과 (기둥 줄기는 BeamFx 디스플레이) : 바닥 분출 · 반짝임 · 피해 범위 원 */
-    private static void drawBeam(World w, Vector base, double radius, boolean heat) {
+    static void drawBeam(World w, Vector base, double radius, boolean heat) {
         double x = base.getX(), y = base.getY(), z = base.getZ();
         Particle.DustOptions ring = heat ? BASE_BLUE : BASE_GOLD;
         int n = (int) Math.round(16 * radius);
@@ -554,7 +554,7 @@ public class Ability55_Judge implements Ability, Listener {
      * 안 = 흰 콘크리트 원통 (반지름 0.85), 밖 = 노란 색유리 원통 (판정 반지름과 같음) — 열의 상태면 하늘색 색유리.
      * 모두 밝기 15 (밤에도 빛남). 나타날 때 아래에서 위로 솟고, 끝날 때 가늘어지며 사라짐
      */
-    private static final class BeamFx {
+    static final class BeamFx {
         final ItemDisplay root;
         final List<BlockDisplay> core = new ArrayList<>();
         final List<BlockDisplay> shell = new ArrayList<>();
@@ -782,7 +782,7 @@ public class Ability55_Judge implements Ability, Listener {
     }
 
     /** (x, z) 에서 fromY 아래로 첫 바닥 윗면 (없으면 NaN) */
-    private static double surfaceBelow(World w, double x, double fromY, double z) {
+    static double surfaceBelow(World w, double x, double fromY, double z) {
         int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
         int start = (int) Math.floor(fromY);
         int bottom = Math.max(w.getMinHeight(), start - 96);

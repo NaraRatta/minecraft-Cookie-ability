@@ -173,7 +173,7 @@ public final class Wings {
         Vector3f s;
         if (p.isGliding() || prone(p)) {
             boolean swim = !p.isGliding();
-            float pitch = swim && !p.isInWater() ? 0 : p.getPitch();
+            float pitch = swim && !p.isInWater() && p.getPose() != Pose.SPIN_ATTACK ? 0 : p.getPitch();
             q.rotateX((float) Math.toRadians(90 + pitch));       // 머리 쪽 = 보는 방향, 등 = 위
             s = q.transform(new Vector3f(0, swim ? 0.25f : 1.2f, swim ? -0.40f : -0.15f));
         } else if (p.isSneaking()) {

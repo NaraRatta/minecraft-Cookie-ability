@@ -2,7 +2,6 @@ package org.ratta.minecraftCookieAbility;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -40,7 +39,7 @@ public class AbilityDescriptions {
         List<String> lines = sec.getStringList("lines");
 
         player.sendMessage(Component.text("━━━━━━━━━━━━━━━━━━━━", NamedTextColor.DARK_GRAY));
-        player.sendMessage(Component.text(id + "번 - " + name, NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
+        player.sendMessage(Component.text(id + "번 - " + name, NamedTextColor.GOLD));
         for (String line : lines) {
             NamedTextColor color;
             String trimmed = line.stripLeading();
