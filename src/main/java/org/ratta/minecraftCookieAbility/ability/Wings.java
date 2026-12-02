@@ -31,7 +31,7 @@ public final class Wings {
 
     // — 크기 · 각도는 임의로 정한 값
     public static final Style LIGHT = new Style("wing", 1.9f, 1.3f, 0, 1f);            // 89 : 한쪽 약 6.9블록
-    public static final Style DEMON = new Style("demon_wing", 1.35f, 1.05f, 6, 1.25f); // 88 : 한쪽 약 3.8블록
+    public static final Style DEMON = new Style("demon_wing", 1.35f, 0.8f, 6, 1.25f);  // 88 : 한쪽 약 2.9블록
 
     private static final float SHOULDER_X = 0.08f;               // 등 가운데에서 좌우
     private static final float FOLLOW = 0.22f;                   // 자세가 바뀔 때 매 틱 따라가는 비율 (부드러움)
