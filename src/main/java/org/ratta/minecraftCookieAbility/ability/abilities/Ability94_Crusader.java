@@ -82,7 +82,6 @@ public class Ability94_Crusader implements Ability, Listener {
     private static final double HEAVY_BACK = 140, HEAVY_TURN = 220;  // 강공격 : 뒤 아래 (140도) 에서 아래 → 앞 → 위로 220도 (사용자)
     private static final double HEAVY_SLANT = 35;                // 강공격 면 기울기 : 오른쪽 뒤 아래 → 왼쪽 위 (비스듬히) — 임의로 정한 값
     private static final double HEAVY_HIT_FROM = 40.0 / 220;     // 망치가 뒤 아래 (140도) 에서 100도 (바로 아래 조금 뒤) 를 지난 뒤부터 판정
-    private static final long HEAVY_AFTER_BASIC_MS = 200;        // 좌클릭 뒤 0.2초 동안 강공격 X, 그 뒤 좌클릭이 아직 움직이면 끊고 강공격 (사용자)
     private static final long HEAVY_COOLDOWN_MS = 4000;          // 강공격 자체 쿨타임 (사용자, 공격 속도 영향 X)
     private static final double HIT_PAD = 0.4, SAMPLE_STEP = 0.5; // 판정 : 궤적 위 점들 (0.5블록 간격) 이 몸 (+0.4) 에 닿으면 — 임의로 정한 값
     private static final double HEAVY_LAUNCH = 1.0;              // 맞으면 위로 (약 5블록, 사용자 "더 띄우기") — 임의로 정한 값
@@ -133,7 +132,6 @@ public class Ability94_Crusader implements Ability, Listener {
         double leapDist;
         ItemDisplay prop;
         long heavyReady;                 // 강공격 자체 쿨타임 끝
-        long heavyGate;                  // 좌클릭 뒤 강공격을 쓸 수 있는 때
         boolean handHidden;
         boolean restoreOnRespawn;
     }
@@ -307,7 +305,6 @@ public class Ability94_Crusader implements Ability, Listener {
         long now = System.currentTimeMillis();
         if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return true;
         s.nextAttack = now + AbilityUtil.attackInterval(p, BASIC_DELAY_MS);
-        s.heavyGate = now + HEAVY_AFTER_BASIC_MS;
         start(s, Move.BASIC, BASIC_TICKS);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 0.7f, 0.6f);
         return true;
@@ -321,7 +318,7 @@ public class Ability94_Crusader implements Ability, Listener {
 
     private void heavy(Player p, State s) {
         long now = System.currentTimeMillis();
-        if (s.move != Move.NONE && s.move != Move.BASIC || now < s.heavyGate || Root.isDisarmed(p)) return;   // 좌클릭 간격과 따로, 좌클릭 중이면 끊고 씀 (평캔)
+        if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return;   // 좌클릭 간격 (1.4초) 동안은 못 씀 — 사용자 2026-12-04
         if (now < s.heavyReady) {
             plugin.getAbilityManager().coolSound(p);
             return;
