@@ -101,6 +101,7 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability90_LightBulb;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability91_Newton;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability92_Pepero;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability93_Mundo;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability94_Crusader;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -239,6 +240,7 @@ public class AbilityManager {
         register(new Ability91_Newton(plugin));       // 91번 - 아이작 뉴턴
         register(new Ability92_Pepero(plugin));       // 92번 - 빼빼로
         register(new Ability93_Mundo(plugin));        // 93번 - 문도
+        register(new Ability94_Crusader(plugin));     // 94번 - 성전사
     }
 
     private void register(Ability ability) {

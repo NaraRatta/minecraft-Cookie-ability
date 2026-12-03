@@ -1,0 +1,758 @@
+package org.ratta.minecraftCookieAbility.ability.abilities;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.block.Block;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCreativeEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerItemDamageEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
+import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.CubeModel;
+import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
+import org.ratta.minecraftCookieAbility.ability.Root;
+import org.ratta.minecraftCookieAbility.ability.StatBridge;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 94번 - 성전사 (Claude, 2026-12-04)   [유틸: 앉기 + F]
+ *   [앉기 + F] 무장 : 오른손 망치 (리소스팩 duskforge:war_hammer), 왼손 방패 (진짜 방패, 우클릭 = 막기). 이동 속도 +25%.
+ *              휠 · 숫자 키로 칸을 바꾸면 해제 (원래 아이템이 돌아옴). 피해 = 무장 직전 들고 있던 무기 공격력
+ *   방패 : 10초 동안 안 쓰면 (막기 · 들기 X) 내구도 초당 3 회복. 부서지지 않고 1 남으면 5초 못 듦 — 임의로 정한 값
+ *   누적 : 방패로 막은 피해 × 2 를 쌓음 (최대 공격력 200%) → F 강공격에 모두 씀
+ *   좌클릭 = 오른쪽 → 왼쪽 긋기 0.4초 (오른쪽 대상부터), 공격력 175%, 사거리 × 1.75 반원 광역, 약한 넉백. 간격 = 검의 2배 (공격속도 적용)
+ *   F = 강공격 : 망치를 오른쪽 땅에 떨군 뒤 왼쪽으로 크게 긋기 0.6초, 사거리 × 2, 175% + 누적 피해 (대상마다). 좌클릭과 간격 공유
+ *   Q = 도약 (쿨타임 24초, cool_ab) : 바라보는 쪽으로 8m + 마법 5당 0.5m 날아가 착지 지점 앞에 망치를 내려꽂음, 반지름 3m 300%
+ */
+public class Ability94_Crusader implements Ability, Listener {
+
+    private static final long SWORD_MS = 625;                    // 검 (1.6) 기준 공격 간격
+    private static final double BASIC_SLOW = 2;                  // 검보다 2배 느림
+    private static final int BASIC_TICKS = 8, HEAVY_TICKS = 12, HEAVY_DROP = 4;   // 0.4초 · 0.6초 (처음 0.2초 = 망치를 땅에 떨굼 — 임의로 정한 값)
+    private static final double BASIC_RATIO = 1.75, BASIC_REACH = 1.75, HEAVY_REACH = 2;
+    private static final double ARC = 90;                        // 오른쪽 90도 → 왼쪽 90도 (반원) — 임의로 정한 값
+    private static final double BASIC_KNOCK = 0.35, HEAVY_KNOCK = 0.6, KNOCK_UP = 0.2;   // — 임의로 정한 값
+    private static final double HIT_DOWN = 1.5, HIT_UP = 3;      // 발 기준 위아래 판정 — 임의로 정한 값
+    private static final double STORE_MULT = 2, STORE_CAP = 2;   // 막은 피해 × 2, 최대 공격력 200%
+    private static final double WALK = 1.25;
+    // Q
+    private static final double LEAP_COOLDOWN = 24, LEAP_DIST = 8, LEAP_PER_5AP = 0.5;
+    private static final int LEAP_TICKS = 16, LEAP_WAIT = 60;    // 0.8초에 걸쳐 날아감, 착지 기다리기 최대 3초 — 임의로 정한 값
+    private static final double LEAP_HEIGHT = 2.5;               // — 임의로 정한 값
+    private static final double SLAM_RATIO = 3, SLAM_RADIUS = 3, SLAM_FORWARD = 1.5;
+    // 방패
+    private static final long SHIELD_IDLE_MS = 10_000;
+    private static final int SHIELD_REGEN = 3, SHIELD_BROKEN_TICKS = 100;
+    private static final long GUI_DROP_WINDOW_MS = 100;
+    // 모습
+    private static final float PROP_SCALE = 0.6f;
+    private static final float GRIP = -1.0f;                     // 모델 중심에서 손잡이 잡는 곳 (블록, 모델 +Y = 머리) — 임의로 정한 값
+    private static final NamespacedKey HAMMER_MODEL = new NamespacedKey("duskforge", "war_hammer");
+    private static final String SOURCE = "crusader";
+    private static final TextColor GOLD = TextColor.color(0xD8A845), STEEL = TextColor.color(0xA8B4C0);
+    private static final Particle.DustOptions SPARK = new Particle.DustOptions(Color.fromRGB(0xC8C8D0), 1.2f);
+
+    private enum Move { NONE, BASIC, HEAVY, LEAP, SLAM }
+
+    private static final class State {
+        boolean on;
+        int slot;                        // 망치가 든 칸
+        ItemStack main, off;             // 무장 전 주 손 · 왼손 (해제할 때 돌려줌)
+        double atk, reach = 3, stored;
+        long nextAttack, shieldUsed;
+        Move move = Move.NONE;
+        int t, total;
+        double heavyBonus;
+        final Set<UUID> hit = new HashSet<>();
+        // 도약
+        Vector leapFrom, leapDir;
+        double leapDist;
+        ItemDisplay prop;
+        boolean handHidden;
+        boolean restoreOnRespawn;
+    }
+
+    private final MinecraftCookieAbility plugin;
+    private final NamespacedKey itemKey, savedMain, savedOff, savedSlot;
+    private final Map<UUID, State> states = new HashMap<>();
+    private final Map<UUID, Long> lastInventoryClick = new HashMap<>();
+
+    public Ability94_Crusader(MinecraftCookieAbility plugin) {
+        this.plugin = plugin;
+        itemKey = new NamespacedKey(plugin, "crusader_item");
+        savedMain = new NamespacedKey(plugin, "crusader_saved_main");
+        savedOff = new NamespacedKey(plugin, "crusader_saved_off");
+        savedSlot = new NamespacedKey(plugin, "crusader_saved_slot");
+        PlayerSpeed.init(plugin);
+        Root.init(plugin);
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::tickAll, 1L, 1L);
+    }
+
+    @Override
+    public int id() {
+        return 94;
+    }
+
+    @Override
+    public String name() {
+        return "성전사";
+    }
+
+    private State state(UUID id) {
+        return states.computeIfAbsent(id, k -> new State());
+    }
+
+    private boolean owns(Player p) {
+        return plugin.getAbilityManager() != null && plugin.getAbilityManager().getAbility(p) == this;
+    }
+
+    private boolean equipped(Player p) {
+        State s = states.get(p.getUniqueId());
+        return s != null && s.on;
+    }
+
+    private boolean ours(ItemStack it) {
+        return it != null && it.hasItemMeta() && it.getItemMeta().getPersistentDataContainer().has(itemKey, PersistentDataType.STRING);
+    }
+
+    // =========================================================================
+    // 무장 · 해제
+    // =========================================================================
+
+    @Override
+    public boolean onSwapHand(Player p, AbilityManager manager) {
+        State s = states.get(p.getUniqueId());
+        if (s != null && s.on) {
+            heavy(p, s);
+            return true;
+        }
+        if (!AbilityUtil.isUtilCombo(p)) return false;
+        equip(p, state(p.getUniqueId()));
+        return true;
+    }
+
+    private void equip(Player p, State s) {
+        PlayerInventory inv = p.getInventory();
+        s.slot = inv.getHeldItemSlot();
+        s.main = cloneOrNull(inv.getItem(s.slot));
+        s.off = cloneOrNull(inv.getItemInOffHand());
+        s.atk = StatBridge.getAttackDamage(p);                    // 무장 직전 무기 기준 (아이템을 바꾸기 전에)
+        AttributeInstance reach = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
+        s.reach = reach == null ? 3 : reach.getValue();
+        PersistentDataContainer pdc = p.getPersistentDataContainer();    // 서버가 갑자기 꺼져도 돌려받게
+        if (s.main != null) pdc.set(savedMain, PersistentDataType.BYTE_ARRAY, s.main.serializeAsBytes());
+        if (s.off != null) pdc.set(savedOff, PersistentDataType.BYTE_ARRAY, s.off.serializeAsBytes());
+        pdc.set(savedSlot, PersistentDataType.INTEGER, s.slot);
+        inv.setItem(s.slot, hammerItem());
+        inv.setItemInOffHand(shieldItem());
+        AbilityUtil.setStanceWeapon(p.getUniqueId(), s.main);      // 무기 효과 · 공격속도 · 내구도 = 무장 직전 무기
+        AbilityUtil.setStashed(p.getUniqueId(), true);
+        PlayerSpeed.set(p, SOURCE, WALK, 1, false);
+        s.on = true;
+        s.move = Move.NONE;
+        s.shieldUsed = 0;
+        s.handHidden = false;
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 1f, 0.8f);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_SHIELD_BLOCK, 0.6f, 0.7f);
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    /** 해제 : 망치 · 방패를 지우고 원래 아이템을 돌려줌 (slot = 망치가 있던 칸) */
+    private void unequip(Player p, State s) {
+        if (!s.on) return;
+        s.on = false;
+        endMove(p, s);
+        PlayerInventory inv = p.getInventory();
+        for (int i = 0; i < inv.getSize(); i++) if (ours(inv.getItem(i))) inv.setItem(i, null);
+        if (ours(inv.getItemInOffHand())) inv.setItemInOffHand(null);
+        put(p, s.slot, s.main);
+        if (s.off != null && !s.off.getType().isAir()) {
+            if (inv.getItemInOffHand().getType().isAir()) inv.setItemInOffHand(s.off);
+            else giveOrDrop(p, s.off);
+        }
+        s.main = s.off = null;
+        clearSaved(p);
+        AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
+        AbilityUtil.setStashed(p.getUniqueId(), false);
+        PlayerSpeed.clear(p, SOURCE);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_IRON, 0.8f, 1.2f);
+    }
+
+    private static void put(Player p, int slot, ItemStack it) {
+        if (it == null || it.getType().isAir() || it.getAmount() <= 0) return;
+        PlayerInventory inv = p.getInventory();
+        ItemStack cur = inv.getItem(slot);
+        if (cur == null || cur.getType().isAir()) inv.setItem(slot, it);
+        else giveOrDrop(p, it);
+    }
+
+    private static void giveOrDrop(Player p, ItemStack it) {
+        for (ItemStack left : p.getInventory().addItem(it).values()) p.getWorld().dropItemNaturally(p.getLocation(), left);
+    }
+
+    private void clearSaved(Player p) {
+        PersistentDataContainer pdc = p.getPersistentDataContainer();
+        pdc.remove(savedMain);
+        pdc.remove(savedOff);
+        pdc.remove(savedSlot);
+    }
+
+    private static ItemStack cloneOrNull(ItemStack it) {
+        return it == null || it.getType().isAir() ? null : it.clone();
+    }
+
+    private ItemStack hammerItem() {
+        ItemStack it = new ItemStack(Material.STICK);
+        ItemMeta meta = it.getItemMeta();
+        meta.customName(Component.text("성전사의 망치", GOLD).decoration(TextDecoration.ITALIC, false));
+        meta.setItemModel(HAMMER_MODEL);
+        meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, "hammer");
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    private ItemStack shieldItem() {
+        ItemStack it = new ItemStack(Material.SHIELD);
+        ItemMeta meta = it.getItemMeta();
+        meta.customName(Component.text("성전사의 방패", STEEL).decoration(TextDecoration.ITALIC, false));
+        meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, "shield");
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    /** 휠 · 숫자 키로 칸을 바꾸면 해제 */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHeld(PlayerItemHeldEvent event) {
+        Player p = event.getPlayer();
+        State s = states.get(p.getUniqueId());
+        if (s != null && s.on) unequip(p, s);
+    }
+
+    // =========================================================================
+    // 좌클릭 · F
+    // =========================================================================
+
+    @Override
+    public boolean onLeftClick(Player p, AbilityManager manager) {
+        State s = states.get(p.getUniqueId());
+        if (s == null || !s.on) return false;
+        long now = System.currentTimeMillis();
+        if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return true;
+        s.nextAttack = now + AbilityUtil.attackInterval(p, Math.round(SWORD_MS * BASIC_SLOW));
+        start(s, Move.BASIC, BASIC_TICKS);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, 0.6f);
+        return true;
+    }
+
+    /** 우클릭 = 방패 막기 (바닐라) */
+    @Override
+    public boolean onRightClick(Player p, AbilityManager manager) {
+        return false;
+    }
+
+    private void heavy(Player p, State s) {
+        long now = System.currentTimeMillis();
+        if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return;
+        s.nextAttack = now + AbilityUtil.attackInterval(p, Math.round(SWORD_MS * BASIC_SLOW));
+        s.heavyBonus = s.stored;                                   // 누적 피해를 모두 씀
+        s.stored = 0;
+        start(s, Move.HEAVY, HEAVY_TICKS);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_MACE_SMASH_AIR, 1f, 0.7f);
+    }
+
+    private static void start(State s, Move m, int ticks) {
+        s.move = m;
+        s.t = 0;
+        s.total = ticks;
+        s.hit.clear();
+    }
+
+    /** 긋기 한 틱 : 이번 틱에 망치가 지나간 각도 (오른쪽 = +) 안의 대상 */
+    private void sweep(Player p, State s, double from, double to, double reach, double dmg, double knock) {
+        Location c = p.getLocation();
+        Vector fwd = AbilityUtil.horizontalForward(p), right = AbilityUtil.horizontalRight(p);
+        World w = p.getWorld();
+        for (LivingEntity e : w.getNearbyLivingEntities(c, reach + 2, HIT_UP + 1, reach + 2)) {
+            if (!AbilityUtil.canHit(p, e) || s.hit.contains(e.getUniqueId())) continue;
+            double y = e.getLocation().getY() - c.getY();
+            if (y < -HIT_DOWN || y > HIT_UP) continue;
+            Vector rel = e.getLocation().toVector().subtract(c.toVector()).setY(0);
+            double dist = Math.max(0, rel.length() - e.getWidth() / 2);
+            if (dist > reach) continue;
+            double ang = rel.lengthSquared() < 0.25 ? (from + to) / 2 : Math.toDegrees(Math.atan2(rel.dot(right), rel.dot(fwd)));
+            if (ang > from || ang < to) continue;
+            s.hit.add(e.getUniqueId());
+            e.setNoDamageTicks(0);
+            AbilityUtil.abilityDamage(e, dmg, p);
+            Vector kb = rel.lengthSquared() < 1e-4 ? fwd.clone() : rel.clone().normalize();
+            e.setVelocity(e.getVelocity().add(kb.multiply(knock).setY(KNOCK_UP)));
+            Location at = e.getLocation().add(0, e.getHeight() / 2, 0);
+            w.spawnParticle(Particle.DUST, at, 8, 0.25, 0.3, 0.25, 0, SPARK);
+            w.playSound(at, Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1f, 0.6f);
+        }
+        // 지나간 자리 (끝 쪽에 먼지)
+        double mid = Math.toRadians((from + to) / 2);
+        Vector tip = fwd.clone().multiply(Math.cos(mid) * reach * 0.8).add(right.clone().multiply(Math.sin(mid) * reach * 0.8));
+        w.spawnParticle(Particle.SWEEP_ATTACK, c.clone().add(tip).add(0, 1, 0), 1, 0, 0, 0, 0);
+    }
+
+    // =========================================================================
+    // Q 도약
+    // =========================================================================
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInvClick(InventoryClickEvent event) {
+        lastInventoryClick.put(event.getWhoClicked().getUniqueId(), System.currentTimeMillis());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInvDrag(InventoryDragEvent event) {
+        lastInventoryClick.put(event.getWhoClicked().getUniqueId(), System.currentTimeMillis());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onCreative(InventoryCreativeEvent event) {
+        lastInventoryClick.put(event.getWhoClicked().getUniqueId(), System.currentTimeMillis());
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onDrop(PlayerDropItemEvent event) {
+        Player p = event.getPlayer();
+        if (!ours(event.getItemDrop().getItemStack())) return;
+        event.setCancelled(true);                                  // 망치 · 방패는 못 버림
+        State s = states.get(p.getUniqueId());
+        if (s == null || !s.on || !owns(p)) return;
+        if (System.currentTimeMillis() - lastInventoryClick.getOrDefault(p.getUniqueId(), 0L) <= GUI_DROP_WINDOW_MS) return;
+        if (AbilityUtil.isSilenced(p)) return;
+        AbilityManager m = plugin.getAbilityManager();
+        if (s.move != Move.NONE || Root.isRooted(p) || Root.isDisarmed(p)) return;
+        if (!m.isReady(p, Cool.AB)) {
+            m.coolSound(p);
+            return;
+        }
+        m.setCooldown(p, Cool.AB, LEAP_COOLDOWN);
+        s.leapFrom = p.getLocation().toVector();
+        s.leapDir = AbilityUtil.horizontalForward(p);
+        s.leapDist = LEAP_DIST + Math.floor(StatBridge.getMagic(p) / 5) * LEAP_PER_5AP;
+        start(s, Move.LEAP, LEAP_TICKS);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 0.7f, 1.4f);
+        p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.2, 0), 15, 0.4, 0.1, 0.4, 0.05);
+    }
+
+    /** 정해 둔 포물선을 따라 날아감 (벽에 막히면 그 자리에서 떨어짐) → 땅에 닿으면 내려꽂기 */
+    private void tickLeap(Player p, State s) {
+        p.setFallDistance(0);
+        if (s.t <= LEAP_TICKS) {
+            double k = s.t / (double) LEAP_TICKS;
+            Vector want = s.leapFrom.clone().add(s.leapDir.clone().multiply(s.leapDist * k)).add(new Vector(0, 4 * LEAP_HEIGHT * k * (1 - k), 0));
+            Vector step = want.subtract(p.getLocation().toVector());
+            if (step.lengthSquared() > 9) step.normalize().multiply(3);
+            if (!AbilityUtil.canFit(p.getWorld(), p.getBoundingBox(), step.clone().setY(Math.max(0, step.getY())))) {
+                s.t = LEAP_TICKS + 1;                              // 막힘 → 떨어지기
+                p.setVelocity(new Vector(0, Math.min(0, p.getVelocity().getY()), 0));
+            } else {
+                p.setVelocity(step);
+            }
+            if (s.t % 2 == 0) p.getWorld().spawnParticle(Particle.DUST, p.getLocation().add(0, 1, 0), 3, 0.2, 0.3, 0.2, 0, SPARK);
+            return;
+        }
+        if (p.isOnGround() || s.t > LEAP_TICKS + LEAP_WAIT) {
+            start(s, Move.SLAM, 4);
+            slam(p, s);
+        }
+    }
+
+    private void slam(Player p, State s) {
+        Location c = p.getLocation().add(AbilityUtil.horizontalForward(p).multiply(SLAM_FORWARD));
+        World w = p.getWorld();
+        double dmg = s.atk * SLAM_RATIO;
+        for (LivingEntity e : w.getNearbyLivingEntities(c, SLAM_RADIUS + 2, 3, SLAM_RADIUS + 2)) {
+            if (!AbilityUtil.canHit(p, e)) continue;
+            if (AbilityUtil.distanceToBody(c.toVector().add(new Vector(0, 0.5, 0)), e) > SLAM_RADIUS) continue;
+            e.setNoDamageTicks(0);
+            AbilityUtil.abilityDamage(e, dmg, p);
+        }
+        Block ground = c.clone().subtract(0, 0.5, 0).getBlock();
+        if (!ground.getType().isAir())
+            w.spawnParticle(Particle.BLOCK, c.clone().add(0, 0.1, 0), 60, SLAM_RADIUS * 0.5, 0.1, SLAM_RADIUS * 0.5, 0.1, ground.getBlockData());
+        w.spawnParticle(Particle.EXPLOSION, c.clone().add(0, 0.3, 0), 2, 0.5, 0.1, 0.5, 0);
+        AbilityUtil.ring(c.clone().add(0, 0.1, 0), SLAM_RADIUS, SPARK, 40);
+        w.playSound(c, Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.2f, 0.8f);
+        w.playSound(c, Sound.BLOCK_ANVIL_LAND, 0.7f, 0.6f);
+    }
+
+    // =========================================================================
+    // 틱
+    // =========================================================================
+
+    private void tickAll() {
+        long now = System.currentTimeMillis();
+        for (Map.Entry<UUID, State> en : states.entrySet()) {
+            State s = en.getValue();
+            if (!s.on) continue;
+            Player p = Bukkit.getPlayer(en.getKey());
+            if (p == null) continue;
+            if (!owns(p) || p.isDead()) {
+                unequip(p, s);
+                continue;
+            }
+            tickShield(p, s, now);
+            tickMove(p, s);
+            tickLook(p, s);
+        }
+    }
+
+    private void tickMove(Player p, State s) {
+        if (s.move == Move.NONE) return;
+        s.t++;
+        switch (s.move) {
+            case BASIC -> {
+                double from = ARC - 2 * ARC * (s.t - 1) / BASIC_TICKS, to = ARC - 2 * ARC * s.t / BASIC_TICKS;
+                sweep(p, s, from + (s.t == 1 ? 30 : 0), to, s.reach * BASIC_REACH, s.atk * BASIC_RATIO, BASIC_KNOCK);
+            }
+            case HEAVY -> {
+                if (s.t == HEAVY_DROP) {                           // 망치가 땅에 닿음
+                    Location at = p.getLocation().add(AbilityUtil.horizontalRight(p).multiply(1.2));
+                    Block b = at.clone().subtract(0, 0.5, 0).getBlock();
+                    if (!b.getType().isAir()) p.getWorld().spawnParticle(Particle.BLOCK, at, 15, 0.3, 0.1, 0.3, 0.1, b.getBlockData());
+                    p.getWorld().playSound(at, Sound.BLOCK_ANVIL_PLACE, 0.6f, 0.7f);
+                }
+                if (s.t > HEAVY_DROP) {
+                    int n = HEAVY_TICKS - HEAVY_DROP, i = s.t - HEAVY_DROP;
+                    double from = ARC - 2 * ARC * (i - 1) / n, to = ARC - 2 * ARC * i / n;
+                    sweep(p, s, from + (i == 1 ? 30 : 0), to, s.reach * HEAVY_REACH, s.atk * BASIC_RATIO + s.heavyBonus, HEAVY_KNOCK);
+                }
+            }
+            case LEAP -> {
+                tickLeap(p, s);
+                return;
+            }
+            default -> {
+            }
+        }
+        if (s.t >= s.total) s.move = Move.NONE;
+    }
+
+    /** 방패 : 쓰면 시간 기록, 10초 안 쓰면 초당 3 회복 */
+    private void tickShield(Player p, State s, long now) {
+        if (p.isBlocking() || p.isHandRaised()) s.shieldUsed = now;
+        if (now - s.shieldUsed < SHIELD_IDLE_MS || p.getTicksLived() % 20 != 0) return;
+        ItemStack sh = p.getInventory().getItemInOffHand();
+        if (!ours(sh) || !(sh.getItemMeta() instanceof Damageable dm) || dm.getDamage() <= 0) return;
+        dm.setDamage(Math.max(0, dm.getDamage() - SHIELD_REGEN));
+        sh.setItemMeta(dm);
+        p.getInventory().setItemInOffHand(sh);
+    }
+
+    // =========================================================================
+    // 모습 : 평소 = 손의 망치, 휘두르는 · 날아가는 동안 = ItemDisplay (손의 망치는 숨김)
+    // =========================================================================
+
+    private void tickLook(Player p, State s) {
+        boolean prop = s.move != Move.NONE;
+        hideHand(p, s, prop);
+        if (!prop) {
+            removeProp(s);
+            return;
+        }
+        // a = 망치 방향 (오른쪽 +, 도), dip = 아래로 숙인 각도 (0 = 수평, + = 아래)
+        double a, dip, right = 0.35, down = 0.55, forward = 0.25;
+        double k = Math.min(1, s.t / (double) Math.max(1, s.total));
+        switch (s.move) {
+            case BASIC -> {
+                a = ARC + 20 - (2 * ARC + 20) * k;
+                dip = 15;
+            }
+            case HEAVY -> {
+                if (s.t <= HEAVY_DROP) {
+                    double d = s.t / (double) HEAVY_DROP;
+                    a = 60 + 45 * d;
+                    dip = 15 + 45 * d;                             // 오른쪽 땅으로 떨굼 (손잡이는 잡은 채)
+                    down = 0.55 + 0.25 * d;
+                } else {
+                    double d = (s.t - HEAVY_DROP) / (double) (HEAVY_TICKS - HEAVY_DROP);
+                    a = 105 - (105 + ARC) * d;
+                    dip = 60 - 45 * d;
+                    down = 0.8 - 0.25 * d;
+                }
+            }
+            case LEAP -> {                                         // 머리 위로 치켜듦
+                a = 0;
+                dip = -75;
+                down = 0.1;
+                forward = 0.1;
+            }
+            default -> {                                           // 내려꽂기
+                double d = Math.min(1, s.t / 3.0);
+                a = 0;
+                dip = -75 + 140 * d;
+                down = 0.1 + 0.6 * d;
+                forward = 0.1 + 0.5 * d;
+            }
+        }
+        Location eye = p.getEyeLocation();
+        Quaternionf look = CubeModel.look(eye.getYaw(), 0);
+        Vector3f off = look.transform(new Vector3f((float) -right, (float) -down, (float) forward));
+        Location at = eye.clone().add(off.x, off.y, off.z);
+        at.setYaw(0);
+        at.setPitch(0);
+        Quaternionf rot = new Quaternionf(look).rotateY((float) Math.toRadians(-a)).rotateX((float) Math.toRadians(90 + dip));     // 모델 +Y = 망치 머리
+        Transformation tr = new Transformation(rot.transform(new Vector3f(0, -GRIP * PROP_SCALE, 0)), rot, new Vector3f(PROP_SCALE), new Quaternionf());
+        if (s.prop != null && (!s.prop.isValid() || s.prop.getWorld() != p.getWorld())) removeProp(s);
+        if (s.prop == null) {
+            ItemStack it = new ItemStack(Material.STICK);
+            ItemMeta meta = it.getItemMeta();
+            meta.setItemModel(HAMMER_MODEL);
+            it.setItemMeta(meta);
+            s.prop = p.getWorld().spawn(at, ItemDisplay.class, d -> {
+                d.setPersistent(false);
+                d.setItemStack(it);
+                d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+                d.setTeleportDuration(1);
+                d.setTransformation(tr);
+            });
+            return;
+        }
+        s.prop.teleport(at);
+        s.prop.setInterpolationDelay(0);
+        s.prop.setInterpolationDuration(1);
+        s.prop.setTransformation(tr);
+    }
+
+    private void hideHand(Player p, State s, boolean hide) {
+        if (s.handHidden == hide) return;
+        ItemStack it = p.getInventory().getItem(s.slot);
+        if (!ours(it)) return;
+        s.handHidden = hide;
+        ItemMeta meta = it.getItemMeta();
+        meta.setItemModel(hide ? NamespacedKey.minecraft("air") : HAMMER_MODEL);
+        it.setItemMeta(meta);
+        p.getInventory().setItem(s.slot, it);
+    }
+
+    private static void removeProp(State s) {
+        if (s.prop != null) s.prop.remove();
+        s.prop = null;
+    }
+
+    private void endMove(Player p, State s) {
+        s.move = Move.NONE;
+        removeProp(s);
+        if (p != null && s.on) hideHand(p, s, false);
+    }
+
+    // =========================================================================
+    // 방패 : 누적 · 부서지지 않게
+    // =========================================================================
+
+    @SuppressWarnings("deprecation")
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBlocked(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player p)) return;
+        State s = states.get(p.getUniqueId());
+        if (s == null || !s.on) return;
+        double blocked = 0;
+        if (event.isApplicable(EntityDamageEvent.DamageModifier.BLOCKING)) blocked = -event.getDamage(EntityDamageEvent.DamageModifier.BLOCKING);
+        if (blocked <= 0) return;
+        s.shieldUsed = System.currentTimeMillis();
+        double before = s.stored;
+        s.stored = Math.min(s.atk * STORE_CAP, s.stored + blocked * STORE_MULT);
+        if (s.stored > before) p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.6f, 0.8f + (float) (s.stored / Math.max(1, s.atk * STORE_CAP)));
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onShieldWear(PlayerItemDamageEvent event) {
+        ItemStack it = event.getItem();
+        if (!ours(it) || it.getType() != Material.SHIELD || !(it.getItemMeta() instanceof Damageable dm)) return;
+        int max = it.getType().getMaxDurability(), left = max - dm.getDamage();
+        if (event.getDamage() < left) return;
+        event.setDamage(Math.max(0, left - 1));                   // 부서지지 않고 1 남김 → 5초 못 듦
+        event.getPlayer().setCooldown(Material.SHIELD, SHIELD_BROKEN_TICKS);
+        event.getPlayer().playSound(event.getPlayer().getLocation(), Sound.ITEM_SHIELD_BREAK, 1f, 0.8f);
+    }
+
+    // =========================================================================
+    // 아이템 보호 · 죽음 · 접속
+    // =========================================================================
+
+    @EventHandler(ignoreCancelled = true)
+    public void onClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player p)) return;
+        boolean on = equipped(p);
+        if (ours(event.getCurrentItem()) || ours(event.getCursor())) event.setCancelled(true);
+        else if (event.getHotbarButton() >= 0 && ours(p.getInventory().getItem(event.getHotbarButton()))) event.setCancelled(true);
+        else if (on && event.getClick() == ClickType.SWAP_OFFHAND) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDrag(InventoryDragEvent event) {
+        if (ours(event.getOldCursor())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onDeath(PlayerDeathEvent event) {
+        Player p = event.getEntity();
+        event.getDrops().removeIf(this::ours);
+        State s = states.get(p.getUniqueId());
+        if (s == null || !s.on) return;
+        if (event.getKeepInventory()) {
+            s.restoreOnRespawn = true;
+            return;
+        }
+        s.on = false;
+        endMove(p, s);
+        if (s.main != null) event.getDrops().add(s.main);
+        if (s.off != null) event.getDrops().add(s.off);
+        s.main = s.off = null;
+        PlayerInventory inv = p.getInventory();
+        for (int i = 0; i < inv.getSize(); i++) if (ours(inv.getItem(i))) inv.setItem(i, null);
+        clearSaved(p);
+        AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
+        AbilityUtil.setStashed(p.getUniqueId(), false);
+        PlayerSpeed.clear(p, SOURCE);
+    }
+
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent event) {
+        Player p = event.getPlayer();
+        State s = states.get(p.getUniqueId());
+        if (s == null || !s.restoreOnRespawn) return;
+        s.restoreOnRespawn = false;
+        Bukkit.getScheduler().runTask(plugin, () -> unequip(p, s));
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onQuitEvent(PlayerQuitEvent event) {
+        Player p = event.getPlayer();
+        State s = states.get(p.getUniqueId());
+        if (s != null && s.on) unequip(p, s);                       // 저장되기 전에 원래 아이템으로
+        lastInventoryClick.remove(p.getUniqueId());
+    }
+
+    /** 서버가 갑자기 꺼졌던 경우 : 남은 망치 · 방패를 지우고 원래 아이템을 돌려줌 */
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Player p = event.getPlayer();
+        PersistentDataContainer pdc = p.getPersistentDataContainer();
+        PlayerInventory inv = p.getInventory();
+        for (int i = 0; i < inv.getSize(); i++) if (ours(inv.getItem(i))) inv.setItem(i, null);
+        if (ours(inv.getItemInOffHand())) inv.setItemInOffHand(null);
+        if (!pdc.has(savedSlot, PersistentDataType.INTEGER)) return;
+        int slot = pdc.getOrDefault(savedSlot, PersistentDataType.INTEGER, 0);
+        byte[] main = pdc.get(savedMain, PersistentDataType.BYTE_ARRAY), off = pdc.get(savedOff, PersistentDataType.BYTE_ARRAY);
+        if (main != null) put(p, slot, ItemStack.deserializeBytes(main));
+        if (off != null) {
+            ItemStack o = ItemStack.deserializeBytes(off);
+            if (inv.getItemInOffHand().getType().isAir()) inv.setItemInOffHand(o);
+            else giveOrDrop(p, o);
+        }
+        clearSaved(p);
+    }
+
+    @EventHandler
+    public void onDisable(PluginDisableEvent event) {
+        if (event.getPlugin() != plugin) return;
+        for (Map.Entry<UUID, State> en : states.entrySet()) {
+            Player p = Bukkit.getPlayer(en.getKey());
+            if (p != null) unequip(p, en.getValue());
+            removeProp(en.getValue());
+        }
+        states.clear();
+    }
+
+    // =========================================================================
+    // 액션바 · 정리
+    // =========================================================================
+
+    @Override
+    public Component actionBar(Player p, AbilityManager manager) {
+        State s = states.get(p.getUniqueId());
+        if (s == null || !s.on) return null;
+        List<Component> parts = new ArrayList<>();
+        double cap = s.atk * STORE_CAP;
+        parts.add(Component.text("누적 " + Math.round(s.stored * 10) / 10.0 + "/" + Math.round(cap * 10) / 10.0,
+                s.stored >= cap - 1e-6 && cap > 0 ? GOLD : NamedTextColor.WHITE));
+        parts.add(Component.text("F - 강공격", NamedTextColor.WHITE));
+        double ab = manager.get(p, Cool.AB);
+        parts.add(ab > 0 ? Component.text("도약 " + Cool.format(ab) + "s", NamedTextColor.GRAY) : Component.text("Q - 도약", NamedTextColor.WHITE));
+        Component out = parts.get(0);
+        for (int i = 1; i < parts.size(); i++) out = out.append(Component.text("  |  ", NamedTextColor.DARK_GRAY)).append(parts.get(i));
+        return out;
+    }
+
+    @Override
+    public void clear(UUID uuid) {
+        State s = states.get(uuid);
+        if (s == null) return;
+        Player p = Bukkit.getPlayer(uuid);
+        if (p != null) unequip(p, s);
+        removeProp(s);
+        states.remove(uuid);
+    }
+
+    @Override
+    public void onQuit(UUID uuid) {
+        State s = states.get(uuid);
+        if (s == null) return;
+        Player p = Bukkit.getPlayer(uuid);
+        if (p != null) unequip(p, s);
+        removeProp(s);
+        s.stored = 0;
+    }
+
+    /** 경직 = 하던 공격 · 도약만 끊김 (무장은 그대로) */
+    @Override
+    public void interrupt(Player p) {
+        State s = states.get(p.getUniqueId());
+        if (s != null) endMove(p, s);
+    }
+}
