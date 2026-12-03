@@ -125,7 +125,7 @@
 - `Root`: 속박 · 나를 묶기 공용 (4-1 "이동 · 시야" 참고) — 속박은 반드시 이걸로
 - `AbilityUtil`: `mainHand`, `isSword/isAxe/isHoe`, `isCtrl`, `isUtilCombo`, `isAttackCombo`, `horizontalForward/Right`,
   `knockback(방향, 거리, 띄움)` (거리 ≈ 속도×8), `canFit`, `distanceToBody`, `distanceToSegment`, `findFloor`, `groundBelow`,
-  `canHit` (맞는 대상 — 판정은 반드시 이걸로), `own` (소환물 주인 표시), `ring`, `outlineBlock`, `spawnClone` (내 모습 마네킹), `abilityDamage` (기술 피해 — 반드시 이걸로. 마지막 인자 `Kind` : PROJECTILE 날아가는 것 / HITSCAN 즉시 명중 / EXTRA 지속 피해 · 소환물 = 내구도 X), `wear` (무기 내구도 1, abilityDamage 는 자동), `isDealingAbilityDamage`
+  `canHit` (맞는 대상 — 판정은 반드시 이걸로), `own` (소환물 주인 표시), `ring`, `outlineBlock`, `spawnClone` (내 모습 마네킹), `abilityDamage` (기술 피해 — 반드시 이걸로. 마지막 인자 `Kind` : PROJECTILE 날아가는 것 / HITSCAN 즉시 명중 / EXTRA 지속 피해 · 소환물 = 내구도 X), `withKnockback(배율, 피해)` (넉백 배율, 0 = 없음), `wear` (무기 내구도 1, abilityDamage 는 자동), `isDealingAbilityDamage`
 - `StatBridge`: `getMagic`, `getSkillHaste`, `getAttackDamage` (무기 포함), `getWeaponAttack`, `getPureAttack`
 - `AbilityManager`: `isFreshRightClick`, `isHoldingRightClick`, `showActionBar`, `flash`, `flashError`, `getAbility`
 
@@ -352,6 +352,7 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
+- [ ] 9 투척 초속 +7m / 70 로켓 160% · 샷건 넉백 / 80 · 88 넉백 X · 판정 0.1 / 84 기술 150%
 - [ ] 13 골드 카드 경직 1초 + 마법 1당 0.1초 (플레이어 · 몹)
 - [ ] 92 돌진 토글 (우클릭 = 준비 · 취소 · 멈춤 · 다시 가속), 벽에 박은 뒤 다시 켜지는지 (울타리 · 문 앞 포함)
 - [ ] 원거리 피해 종류 (2026-12-04) — 엔더맨이 투사체를 피하고 히트스캔은 맞는지, 발사체로부터 보호, 무기 시리즈 효과가 그대로인지
@@ -480,6 +481,13 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-04 (62) — 작성: Claude (Claude Code) — 9 · 70 · 80 · 84 · 88 조정
+- 9 : 던지는 속도 초속 +7m (상 · 하한을 적용한 뒤 더함, 차징과 무관). 중력은 그대로 — 빨라진 만큼 덜 휘어짐 (해석). 돌아오는 속도 그대로
+- 70 : 로켓 80 → 160%, 샷건에 맞은 대상의 넉백 ×0.4
+- 80 : 화살 · 관통 강사 지속 피해 · 차량 폭발 넉백 X (로드킬은 기획된 밀어내기만 남김). 화살 판정 여유 0.2 → 0.1 (양옆이라 폭으로는 0.4 였음)
+- 88 : 넉백 X, 술잔 판정 여유 0.3 → 0.1. 84 : 총 · 채찍 · 병 (웅덩이) · 화염방사기 (불) 200 → 150% (발광 +50%, 30초 안 재피격 ×1.5 는 그대로)
+- 새 공용 `AbilityUtil.withKnockback` (AbilityListener.onKnockback 이 적용). 게임 확인 X
 
 ### 2026-12-04 (61) — 작성: Claude (Claude Code) — 13 골드 카드 = 경직
 - 자체 기절 (속성 -100%) 삭제 → Root.stagger, 시간 = 1초 + 마법 1당 0.1초. 전에는 기본 시간이 없어서 마법이 낮으면 거의 안 걸렸고, 수평 속도를 멈추지 않아 밀려났고, 겹치면 오류가 날 수 있었음 (코드로 추정)
