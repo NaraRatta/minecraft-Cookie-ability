@@ -77,6 +77,7 @@ import java.util.UUID;
 public class Ability94_Crusader implements Ability, Listener {
 
     private static final long BASIC_DELAY_MS = 1400, HEAVY_DELAY_MS = 1200;   // 다음 공격까지 (검 공격 속도 기준, 공격 속도 영향) — 사용자 2026-12-04
+    private static final int BASIC_WIND = 4;                     // 좌클릭 선딜 0.2초 : 망치는 바로 오른쪽 뒤로 움직이지만 판정은 그 뒤부터 (사용자)
     private static final int BASIC_TICKS = 10, HEAVY_TICKS = 12, HEAVY_DROP = 4;   // 0.5초 · 0.6초 (처음 0.2초 = 망치를 뒤로 젖힘 — 임의로 정한 값)
     private static final double BASIC_RATIO = 2.25, HEAVY_RATIO = 1, BASIC_REACH = 1.75, HEAVY_REACH = 2;
     private static final double HEAVY_BACK = 140, HEAVY_TURN = 220;  // 강공격 : 뒤 아래 (140도) 에서 아래 → 앞 → 위로 220도 (사용자)
@@ -305,7 +306,7 @@ public class Ability94_Crusader implements Ability, Listener {
         long now = System.currentTimeMillis();
         if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return true;
         s.nextAttack = now + AbilityUtil.attackInterval(p, BASIC_DELAY_MS);
-        start(s, Move.BASIC, BASIC_TICKS);
+        start(s, Move.BASIC, BASIC_WIND + BASIC_TICKS);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 0.7f, 0.6f);
         return true;
     }
@@ -535,9 +536,10 @@ public class Ability94_Crusader implements Ability, Listener {
         s.t++;
         switch (s.move) {
             case BASIC -> {
-                arc(p, s, Ability94_Crusader::basicDir, (s.t - 1) / (double) BASIC_TICKS, s.t / (double) BASIC_TICKS,
+                int i = s.t - BASIC_WIND;
+                if (i > 0) arc(p, s, Ability94_Crusader::basicDir, (i - 1) / (double) BASIC_TICKS, i / (double) BASIC_TICKS,
                         s.reach * BASIC_REACH, s.atk * BASIC_RATIO, BASIC_KNOCK, false, TRAIL);
-                if (s.t == BASIC_TICKS / 2 - 2) p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_THROW, 0.9f, 0.5f);
+                if (i == 1) p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_THROW, 0.9f, 0.5f);
             }
             case HEAVY -> {
                 if (s.t == HEAVY_DROP) {                           // 뒤로 젖힌 망치가 땅에 닿음
@@ -595,7 +597,12 @@ public class Ability94_Crusader implements Ability, Listener {
         double k = Math.min(1, s.t / (double) Math.max(1, s.total));
         switch (s.move) {
             case BASIC -> {
-                dir = basicDir(k);
+                if (s.t <= BASIC_WIND) {                           // 선딜 : 평소 자세 → 오른쪽 뒤 (긋기 시작 자리)
+                    double d = s.t / (double) BASIC_WIND, a = 20 + (ARC + 20 - 20) * d;
+                    dir = sph(a, 15 + (rise(a) - 15) * d);
+                } else {
+                    dir = basicDir((s.t - BASIC_WIND) / (double) BASIC_TICKS);
+                }
                 down = 0.55 - 0.15 * dir.y / Math.sin(Math.toRadians(RISE));
             }
             case HEAVY -> {
