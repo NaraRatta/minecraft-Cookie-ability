@@ -71,7 +71,7 @@ import java.util.UUID;
  *   누적 : 방패로 막은 피해 × 2.5 를 쌓음 (최대 공격력 300%) → F 강공격에 모두 씀
  *   좌클릭 = 오른쪽 아래 → 왼쪽 위 긋기 0.5초 (오른쪽 대상부터), 225%, 사거리 × 1.75, 약한 넉백. 다음 공격까지 1.4초 (공격속도 적용)
  *   F = 강공격 (자체 쿨타임 4초) : 뒤로 젖혔다 비스듬히 올려 치기 0.6초, 사거리 × 2, 100% + 누적 피해, 띄우기 + 속박. 다음 공격까지 2.5초
- *   판정 = 궤적 : 망치가 지나간 면 (중심 → 사거리, 시선 위아래 따라 기울어짐) 의 점이 몸에 닿으면. 공격 중 받는 피해 -75%, 휘두르는 중 이동 -50%
+ *   판정 = 궤적 : 망치가 지나간 면 (중심 → 사거리, 시선 위아래 따라 기울어짐) 의 점이 몸에 닿으면. 공격 중 받는 피해 -75%
  *   Q = 도약 (쿨타임 24초, cool_ab) : 바라보는 쪽으로 8m + 마법 5당 0.5m 날아가 착지 지점 앞에 망치를 내려꽂음, 반지름 3m 300%
  */
 public class Ability94_Crusader implements Ability, Listener {
@@ -87,8 +87,6 @@ public class Ability94_Crusader implements Ability, Listener {
     private static final double HIT_PAD = 0.4, SAMPLE_STEP = 0.5; // 판정 : 궤적 위 점들 (0.5블록 간격) 이 몸 (+0.4) 에 닿으면 — 임의로 정한 값
     private static final double HEAVY_LAUNCH = 1.0;              // 맞으면 위로 (약 5블록, 사용자 "더 띄우기") — 임의로 정한 값
     private static final long HEAVY_ROOT_MS = 1500;              // 맞으면 속박 1.5초 — 임의로 정한 값
-    private static final double ATTACK_SLOW = 0.5;               // 좌클릭 · F 동작 중 이동 속도 (공중 포함) -50% (사용자)
-    private static final String SOURCE_ATK = "crusader_attack";
     private static final double ATTACK_TAKEN = 0.25;             // 공격 중 받는 피해 -75% (사용자)
     private static final double RISE = 25;                       // 오른쪽 아래 → 왼쪽 위로 25도 올라가며 긋기 (사용자)
     private static final double ARC = 90;                        // 오른쪽 90도 → 왼쪽 90도 (반원) — 임의로 정한 값
@@ -241,7 +239,6 @@ public class Ability94_Crusader implements Ability, Listener {
         AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
         AbilityUtil.setStashed(p.getUniqueId(), false);
         PlayerSpeed.clear(p, SOURCE);
-        PlayerSpeed.clear(p, SOURCE_ATK);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 0.8f, 0.9f);
     }
 
@@ -521,11 +518,6 @@ public class Ability94_Crusader implements Ability, Listener {
                 continue;
             }
             tickShield(p, s, now);
-            boolean swinging = s.move == Move.BASIC || s.move == Move.HEAVY;
-            if (swinging != PlayerSpeed.has(p, SOURCE_ATK)) {          // 휘두르는 동안 이동 -50% (공중 포함)
-                if (swinging) PlayerSpeed.slow(p, SOURCE_ATK, ATTACK_SLOW);
-                else PlayerSpeed.clear(p, SOURCE_ATK);
-            }
             tickMove(p, s);
             tickLook(p, s);
         }
@@ -776,7 +768,6 @@ public class Ability94_Crusader implements Ability, Listener {
         AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
         AbilityUtil.setStashed(p.getUniqueId(), false);
         PlayerSpeed.clear(p, SOURCE);
-        PlayerSpeed.clear(p, SOURCE_ATK);
     }
 
     @EventHandler
