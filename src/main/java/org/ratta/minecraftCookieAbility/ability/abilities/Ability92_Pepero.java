@@ -72,9 +72,9 @@ import java.util.concurrent.ThreadLocalRandom;
  *       F = 분신 5명 20초 (체력 50%, 배고픔 −1). 일반 빼빼로로 때린 대상을 쫓아가 50% 피해. 쿨타임 70초 (쓴 때부터), 분신이 죽을 때마다 +5초
  *   2 아몬드 빼빼로 : 30m 안 다른 엔티티가 피해를 입으면 초콜릿 3개 (10초, 언제나). 우클릭 = 4m 안 초콜릿 끌어오기. 3개마다 배고픔 +1, 30개 = F 해금
  *       F = 40초 강화 : 크기 +20% (2초에 걸쳐), 이동 +10%, 점프력 +50%, 1칸 오르기
- *       강화 중 우클릭 꾹 = 선딜 1.7초 뒤 돌진 (속도 100 → 200%, 초당 60도), 놓으면 1초에 걸쳐 멈춤. 구조물에 부딪히면 0.3초 경직. 돌진 10초마다 배고픔 −1
- *       돌진 중 땅에서 좌클릭 = 내려찍기 : 사거리 × 3 안 225%, 강화 시간 −6초
- *   3 초코필드 빼빼로 : 우클릭 꾹 2.4초 차지 + 좌클릭 = 다트 (안 보이는 화살, 초속 20m, 40%, 간격 = 공격속도 간격 × 1.3)
+ *       강화 중 우클릭 꾹 = 선딜 2초 뒤 돌진 (속도 100 → 200%, 초당 60도), 놓으면 1초에 걸쳐 멈춤. 구조물에 부딪히면 끝 + 0.3초 경직. 돌진 10초마다 배고픔 −1
+ *       돌진 중 땅에서 좌클릭 = 내려찍기 : 사거리 × 3 안 225%, 강화 시간 −6초, 돌진 끝
+ *   3 초코필드 빼빼로 : 우클릭 꾹 2.1초 차지 + 좌클릭 = 다트 (안 보이는 화살, 초속 20m, 40%, 간격 = 공격속도 간격 × 1.3)
  *   모습 : 평소 = 손에 든 리소스팩 아이템 (pepero:*), 돌진 준비 · 돌진 · 내려찍기 · 다트 차지 · 사격 중에만 ItemDisplay (손 아이템은 숨김). 분신 = 손에 든 아이템
  *       F = 1.2초 뒤 히트스캔 60m (피해 X) : 맞은 대상 발광 5초, 나는 이동 속도 +40% (신속 II) 5초. 쿨타임 60초
  */
@@ -98,15 +98,15 @@ public class Ability92_Pepero extends CombatStance {
     // 2 아몬드
     private static final double CHOCO_RANGE = 30, CHOCO_NEAR = 4, CHOCO_PULL = 4, CHOCO_SPEED = 0.6;
     private static final int CHOCO_DROP = 3, CHOCO_MAX = 30, CHOCO_TICKS = 200, CHOCO_FEED = 3, CHOCO_UNLOCK = 30;
-    private static final long CHOCO_GAP_MS = 5000;
+    private static final long CHOCO_GAP_MS = 1000;
     private static final int BUFF_TICKS = 800, GROW_TICKS = 40, SLAM_COST = 120;
     private static final double BUFF_SCALE = 0.2, BUFF_WALK = 1.1, BUFF_JUMP = 0.5, BUFF_STEP = 0.5;
-    private static final double WIND_TICKS = 34, RAMP_TICKS = 60;          // 최고 속도까지 3초 — 임의로 정한 값
+    private static final double WIND_TICKS = 40, RAMP_TICKS = 60;          // 최고 속도까지 3초 — 임의로 정한 값
     private static final int FADE_TICKS = 20, STUN_TICKS = 6, CHARGE_HUNGER = 200;
     private static final double WALK_BPT = 0.2159, TURN_PER_TICK = 3.0;    // 걷기 초속 4.3m, 초당 60도
     private static final double SLAM_RATIO = 2.25, SLAM_REACH = 3;
     // 3 초코필드
-    private static final double DART_TICKS = 48, DART_GAP = 1.3, DART_SPEED = 1.0, DART_RATIO = 0.40;
+    private static final double DART_TICKS = 42, DART_GAP = 1.3, DART_SPEED = 1.0, DART_RATIO = 0.40;
     private static final double DART_GRAVITY = 0.08;                       // 첫 5블록에 1블록 내려감
     private static final int DART_LIFE = 100;
     private static final double SNIPE_TICKS = 24, SNIPE_RANGE = 60, SNIPE_COOLDOWN = 60, SNIPE_SPEED = 1.4;
@@ -136,7 +136,7 @@ public class Ability92_Pepero extends CombatStance {
         int choco, feed;
         int buffLeft, buffAge;
         double wind, ramp;
-        boolean charging;
+        boolean charging, release;       // release = 우클릭을 한 번 떼야 다시 돌진 준비
         int fade, stun, chargeTicks;
         float chargeYaw, stunYaw, stunPitch;
         double vy;
@@ -835,6 +835,7 @@ public class Ability92_Pepero extends CombatStance {
             p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_BURP, 0.8f, 0.7f);
             return;
         }
+        if (!hold) x.release = false;
         if (x.stun > 0) {                                          // 구조물에 부딪힘 : 이동 · 화면 전환 X
             p.setVelocity(new Vector(0, Math.min(0, x.vy), 0));
             p.setRotation(x.stunYaw, x.stunPitch);
@@ -846,7 +847,7 @@ public class Ability92_Pepero extends CombatStance {
             return;
         }
         if (!x.charging) {
-            x.wind = hold ? x.wind + 1 / (WIND_TICKS * AbilityUtil.attackIntervalMult(p)) : 0;
+            x.wind = hold && !x.release ? x.wind + 1 / (WIND_TICKS * AbilityUtil.attackIntervalMult(p)) : 0;
             if (x.wind < 1) return;
             x.wind = 1;
             x.charging = true;
@@ -871,8 +872,9 @@ public class Ability92_Pepero extends CombatStance {
         BoundingBox body = p.getBoundingBox();
         Vector off = dir.clone().multiply(Math.max(0.15, speed));
         if (!AbilityUtil.canFit(w, body, off.clone().setY(0.05)) && !AbilityUtil.canFit(w, body, off.clone().setY(1.1))) {
+            resetCharge(p, x);                                     // 부딪히면 돌진 끝
+            x.release = true;
             x.stun = STUN_TICKS;
-            x.ramp = 0;
             x.stunYaw = p.getYaw();
             x.stunPitch = p.getPitch();
             PlayerSpeed.lock(p, STUN_SOURCE);
@@ -911,6 +913,8 @@ public class Ability92_Pepero extends CombatStance {
         if (!p.isOnGround() || now < x.nextAttack) return;
         x.nextAttack = now + AbilityUtil.attackInterval(p, SWORD_MS);
         swing(p, x, 8, true);
+        resetCharge(p, x);                                         // 내려찍으면 돌진 끝
+        x.release = true;
         x.buffLeft = Math.max(1, x.buffLeft - SLAM_COST);
         World w = p.getWorld();
         Location c = p.getLocation().add(0, 0.5, 0);

@@ -15,7 +15,7 @@
 - 빌드 : `& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.1-bin\4ticwg1pgcbps2hj28r8so764\gradle-9.6.1\bin\gradle.bat" jar` → jar 가 바로 `D:\Plugin-mc` 로 나감 (서버는 다시 켜야 적용)
 - 코드 저장소 : https://github.com/NaraRatta/minecraft-Cookie-ability (공개, main). 작업 끝날 때마다 커밋 + push (gh 로그인 = NaraRatta, 이 PC 에 저장됨)
 - 리소스팩 : `Downloads\auric_rp_3D_vNN.zip` → https://github.com/NaraRatta/minecraft-server-datapack 의 **`auric_rp_3D.zip` 이름 그대로 교체** →
-  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v42 = `550e5d423c2591fb5f9c7ef0aecd4e6e14473cfd`** (v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
+  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v43 = `4d77df18b31d375a8ce38aa86c9eda4402f56d77`** (v42 + 빼빼로 3종. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
 - 데이터팩 (오릭 장검 등 레시피) : `Downloads\auric_datapack_vNN.zip` → 서버 world/datapacks 에 넣고 /reload. **지금 v16 (장검 조정)**
 - 피해 계산표 페이지 : https://claude.ai/artifact/2CqHzowSjJWSY4nPYFAQby — `python -I tools/damage_table.py src/main/resources/ability-descriptions.yml HANDOFF.md <out.json> <out.html>` 로 다시 만들어 같은 주소에 publish
 
@@ -476,11 +476,16 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-03 (52) — 작성: Claude (Claude Code) — 92 돌진 끝내기, 선딜, 초콜릿 간격, 리소스팩 v43 업로드
+- 돌진 : 구조물 충돌 · 내려찍기 = 바로 끝, 우클릭을 뗐다가 눌러야 다시 준비. 원인 = 벽 앞에서 경직 → 돌진이 되풀이되고, 우클릭을 떼도 멈추는 시간이 경직 사이에만 줄던 것 (코드로 추정)
+- (51) 의 선딜 −0.3초는 3번 다트 차지였음 → 돌진 2초로 되돌림, 다트 차지 2.4 → 2.1초
+- 초콜릿 : 대상마다 5초 → 1초에 한 번 (맵 최대 30개 · 4m 안 X 그대로). 리소스팩 v43 을 datapack 저장소에 올림
+
 ### 2026-12-03 (51) — 작성: Claude (Claude Code) — 92 사용자 모델 (리소스팩 v43 준비), 선딜, 분신 어그로
 - 대상: Ability92, CombatStance.hideSwing (훅), tools/pepero_rp.py (새), yml. models/pepero_plain · almond · filled.txt 삭제 (pepero_choco.txt 는 초콜릿용으로 남음)
 - 사용자 자료 Downloads/Pepero_3Ways_FULL_26_3.zip : 평소 = 손에 든 아이템 (item_model pepero:*), 돌진 준비 · 돌진 · 내려찍기 · 다트 차지 · 사격 중에만 ItemDisplay (손 아이템은 air). 분신도 아이템을 듦
   1 = strawberry_pepero_staff (길이 2 · 3 = _2 · _3, 세로 120 · 140%), 2 = almond_pepero_club (강화 중 _big 130%), 3 = nude_pepero
-- 리소스팩 v43 = v42 + 빼빼로, Downloads/auric_rp_3D_v43.zip, SHA-1 4d77df18b31d375a8ce38aa86c9eda4402f56d77. **아직 저장소에 올리지 않음** → 올리면 서버 resource-pack-sha1 도 바꿀 것. 안 올리면 92 무기가 깨진 모양 (보라 · 검정) 으로 보임
+- 리소스팩 v43 = v42 + 빼빼로, Downloads/auric_rp_3D_v43.zip, SHA-1 4d77df18b31d375a8ce38aa86c9eda4402f56d77. (52) 에서 저장소에 올림. 서버 resource-pack-sha1 을 안 바꾸면 92 무기가 깨진 모양 (보라 · 검정) 으로 보임
 - 강화 돌진 선딜 2 → 1.7초 ("우클릭 선딜" = 돌진으로 해석). 드는 각도 (임의) : 돌진 준비 = 오른쪽 어깨에 멤 (125°, 바깥 25°), 다트 = 머리 옆에서 앞을 겨눔
 - 분신에게 맞은 몹 (Enemy 또는 공격력 속성) 은 그 분신을 노림. 게임 확인 X
 
