@@ -43,6 +43,7 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
+import org.bukkit.util.BoundingBox;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
@@ -68,25 +69,28 @@ import java.util.UUID;
  *   [앉기 + F] 무장 : 오른손 망치 (리소스팩 duskforge:war_hammer), 왼손 방패 (진짜 방패, 우클릭 = 막기). 이동 속도 +25%.
  *              휠 · 숫자 키로 칸을 바꾸면 해제 (원래 아이템이 돌아옴). 피해 = 무장 직전 들고 있던 무기 공격력
  *   방패 : 10초 동안 안 쓰면 (막기 · 들기 X) 내구도 초당 3 회복. 부서지지 않고 1 남으면 5초 못 듦 — 임의로 정한 값
- *   누적 : 방패로 막은 피해 × 2 를 쌓음 (최대 공격력 200%) → F 강공격에 모두 씀
- *   좌클릭 = 오른쪽 → 왼쪽 긋기 0.4초 (오른쪽 대상부터), 공격력 175%, 사거리 × 1.75 반원 광역, 약한 넉백. 간격 = 검의 2배 (공격속도 적용)
- *   F = 강공격 : 망치를 오른쪽 땅에 떨군 뒤 왼쪽으로 크게 긋기 0.6초, 사거리 × 2, 175% + 누적 피해 (대상마다). 좌클릭과 간격 공유
+ *   누적 : 방패로 막은 피해 × 2.5 를 쌓음 (최대 공격력 300%) → F 강공격에 모두 씀
+ *   좌클릭 = 오른쪽 아래 → 왼쪽 위 긋기 0.5초 (오른쪽 대상부터), 225%, 사거리 × 1.75, 약한 넉백. 다음 공격까지 1.4초 (공격속도 적용)
+ *   F = 강공격 (자체 쿨타임 4초) : 뒤로 젖혔다 비스듬히 올려 치기 0.6초, 사거리 × 2, 100% + 누적 피해, 띄우기 + 속박. 다음 공격까지 2.5초
+ *   판정 = 궤적 : 망치가 지나간 면 (중심 → 사거리) 의 점이 몸에 닿으면. 공격 중 받는 피해 -75%, 달리기 X
  *   Q = 도약 (쿨타임 24초, cool_ab) : 바라보는 쪽으로 8m + 마법 5당 0.5m 날아가 착지 지점 앞에 망치를 내려꽂음, 반지름 3m 300%
  */
 public class Ability94_Crusader implements Ability, Listener {
 
     private static final long BASIC_DELAY_MS = 1400, HEAVY_DELAY_MS = 2500;   // 다음 공격까지 (검 공격 속도 기준, 공격 속도 영향) — 사용자 2026-12-04
-    private static final int BASIC_TICKS = 16, HEAVY_TICKS = 12, HEAVY_DROP = 4;   // 0.8초 · 0.6초 (처음 0.2초 = 망치를 뒤로 젖힘 — 임의로 정한 값)
+    private static final int BASIC_TICKS = 10, HEAVY_TICKS = 12, HEAVY_DROP = 4;   // 0.5초 · 0.6초 (처음 0.2초 = 망치를 뒤로 젖힘 — 임의로 정한 값)
     private static final double BASIC_RATIO = 2.25, HEAVY_RATIO = 1, BASIC_REACH = 1.75, HEAVY_REACH = 2;
     private static final double HEAVY_BACK = 140, HEAVY_TURN = 220;  // 강공격 : 뒤 아래 (140도) 에서 아래 → 앞 → 위로 220도 (사용자)
-    private static final double HEAVY_HIT_LOW = 80, HEAVY_HIT_TOP = -40, HEAVY_CONE = 60;   // 망치가 앞 (아래 80도 ~ 위 40도) 을 지날 때, 정면 ±60도 — 임의로 정한 값
+    private static final double HEAVY_SLANT = 35;                // 강공격 면 기울기 : 오른쪽 뒤 아래 → 왼쪽 위 (비스듬히) — 임의로 정한 값
+    private static final double HEAVY_HIT_FROM = 40.0 / 220;     // 망치가 뒤 아래 (140도) 에서 100도 (바로 아래 조금 뒤) 를 지난 뒤부터 판정
+    private static final long HEAVY_COOLDOWN_MS = 4000;          // 강공격 자체 쿨타임 (사용자, 공격 속도 영향 X)
+    private static final double HIT_PAD = 0.4, SAMPLE_STEP = 0.5; // 판정 : 궤적 위 점들 (0.5블록 간격) 이 몸 (+0.4) 에 닿으면 — 임의로 정한 값
     private static final double HEAVY_LAUNCH = 0.7;              // 맞으면 위로 (약 2.5블록) — 임의로 정한 값
     private static final long HEAVY_ROOT_MS = 1500;              // 맞으면 속박 1.5초 — 임의로 정한 값
     private static final double ATTACK_TAKEN = 0.25;             // 공격 중 받는 피해 -75% (사용자)
     private static final double RISE = 25;                       // 오른쪽 아래 → 왼쪽 위로 25도 올라가며 긋기 (사용자)
     private static final double ARC = 90;                        // 오른쪽 90도 → 왼쪽 90도 (반원) — 임의로 정한 값
     private static final double BASIC_KNOCK = 0.35, HEAVY_KNOCK = 0.6, KNOCK_UP = 0.2;   // — 임의로 정한 값
-    private static final double HIT_DOWN = 1.5, HIT_UP = 3;      // 발 기준 위아래 판정 — 임의로 정한 값
     private static final double STORE_MULT = 2.5, STORE_CAP = 3;   // 막은 피해 × 2 × 1.25, 최대 공격력 300%
     private static final double WALK = 1.25;
     // Q
@@ -107,7 +111,7 @@ public class Ability94_Crusader implements Ability, Listener {
     private static final TextColor GOLD = TextColor.color(0xD8A845), STEEL = TextColor.color(0xA8B4C0);
     private static final Particle.DustOptions SPARK = new Particle.DustOptions(Color.fromRGB(0xC8C8D0), 1.2f);
     private static final Particle.DustTransition TRAIL = new Particle.DustTransition(Color.fromRGB(0xB8C0CC), Color.fromRGB(0x2A2D33), 1.4f);
-    private static final double[] HEAD_R = {1.01, 1.24, 1.46};   // 손에서 망치 머리 (모델 y 19 · 25 · 31) 까지 거리, PROP_SCALE 기준
+    private static final double[] TRAIL_R = {0.55, 0.8, 1};      // 궤적 = 실제 판정 사거리의 55 · 80 · 100% 자리
 
     private enum Move { NONE, BASIC, HEAVY, LEAP, SLAM }
 
@@ -125,7 +129,7 @@ public class Ability94_Crusader implements Ability, Listener {
         Vector leapFrom, leapDir;
         double leapDist;
         ItemDisplay prop;
-        Vector lastHand, lastDir;        // 궤적 : 지난 틱 손 · 망치 방향
+        long heavyReady;                 // 강공격 자체 쿨타임 끝
         boolean handHidden;
         boolean restoreOnRespawn;
     }
@@ -312,6 +316,11 @@ public class Ability94_Crusader implements Ability, Listener {
     private void heavy(Player p, State s) {
         long now = System.currentTimeMillis();
         if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return;
+        if (now < s.heavyReady) {
+            plugin.getAbilityManager().coolSound(p);
+            return;
+        }
+        s.heavyReady = now + HEAVY_COOLDOWN_MS;
         s.nextAttack = now + AbilityUtil.attackInterval(p, HEAVY_DELAY_MS);
         s.heavyBonus = s.stored;                                   // 누적 피해를 모두 씀
         s.stored = 0;
@@ -324,28 +333,67 @@ public class Ability94_Crusader implements Ability, Listener {
         s.t = 0;
         s.total = ticks;
         s.hit.clear();
-        s.lastHand = s.lastDir = null;
     }
 
-    /** 긋기 한 틱 : 이번 틱에 망치가 지나간 각도 (오른쪽 = +) 안의 대상 */
-    private void sweep(Player p, State s, double from, double to, double reach, double dmg, double knock, boolean launch) {
-        Location c = p.getLocation();
-        Vector fwd = AbilityUtil.horizontalForward(p), right = AbilityUtil.horizontalRight(p);
+    /** 좌클릭 망치 방향 (k = 0 ~ 1) */
+    private static Vector3f basicDir(double k) {
+        double a = ARC + 20 - (2 * ARC + 20) * k;
+        return sph(a, rise(a));                                    // 오른쪽 아래 → 왼쪽 위
+    }
+
+    /** 강공격 : dip (앞 = 0, 아래 = 90, 뒤 = 180) 을 HEAVY_SLANT 만큼 기운 면에서 — 아래쪽은 오른쪽, 위쪽은 왼쪽 */
+    private static Vector3f heavyDir(double dip) {
+        double d = Math.toRadians(dip), sl = Math.toRadians(HEAVY_SLANT);
+        return new Vector3f((float) (-Math.sin(d) * Math.sin(sl)), (float) (-Math.sin(d) * Math.cos(sl)), (float) Math.cos(d));
+    }
+
+    /** 시선 기준 (+X 왼쪽, +Y 위, +Z 앞) : a = 오른쪽 +, dip = 아래 + */
+    private static Vector3f sph(double a, double dip) {
+        double ar = Math.toRadians(a), dr = Math.toRadians(dip);
+        return new Vector3f((float) (-Math.cos(dr) * Math.sin(ar)), (float) -Math.sin(dr), (float) (Math.cos(dr) * Math.cos(ar)));
+    }
+
+    /** 휘두르는 중심 (오른쪽 어깨 아래) */
+    private static Location swingCenter(Player p, Quaternionf look) {
+        Vector3f off = look.transform(new Vector3f(-0.35f, -0.5f, 0.2f));
+        return p.getEyeLocation().add(off.x, off.y, off.z);
+    }
+
+    /** 이번 틱에 망치가 지나간 면 (k0 → k1) : 궤적 = 판정 사거리 그대로, 그 면의 점에 닿은 대상 */
+    private void arc(Player p, State s, java.util.function.DoubleFunction<Vector3f> dirAt, double k0, double k1,
+                     double reach, double dmg, double knock, boolean launch) {
+        if (k1 <= k0) return;
         World w = p.getWorld();
+        Quaternionf look = CubeModel.look(p.getEyeLocation().getYaw(), 0);
+        Location c = swingCenter(p, look);
+        Vector cv = c.toVector();
+        int steps = 6;
+        List<Vector> pts = new ArrayList<>();
+        for (int j = 0; j <= steps; j++) {
+            Vector3f d3 = look.transform(dirAt.apply(k0 + (k1 - k0) * j / steps));
+            Vector d = new Vector(d3.x, d3.y, d3.z);
+            for (double r = SAMPLE_STEP; r <= reach + 1e-6; r += SAMPLE_STEP) pts.add(cv.clone().add(d.clone().multiply(r)));
+            if (j > 0) for (double f : TRAIL_R) {
+                Vector q = cv.clone().add(d.clone().multiply(reach * f));
+                w.spawnParticle(Particle.DUST_COLOR_TRANSITION, q.getX(), q.getY(), q.getZ(), 1, 0, 0, 0, 0, TRAIL);
+            }
+        }
+        Vector fwd = AbilityUtil.horizontalForward(p);
         boolean any = false;
-        for (LivingEntity e : w.getNearbyLivingEntities(c, reach + 2, HIT_UP + 1, reach + 2)) {
+        for (LivingEntity e : w.getNearbyLivingEntities(c, reach + 2)) {
             if (!AbilityUtil.canHit(p, e) || s.hit.contains(e.getUniqueId())) continue;
-            double y = e.getLocation().getY() - c.getY();
-            if (y < -HIT_DOWN || y > HIT_UP) continue;
-            Vector rel = e.getLocation().toVector().subtract(c.toVector()).setY(0);
-            double dist = Math.max(0, rel.length() - e.getWidth() / 2);
-            if (dist > reach) continue;
-            double ang = rel.lengthSquared() < 0.25 ? (from + to) / 2 : Math.toDegrees(Math.atan2(rel.dot(right), rel.dot(fwd)));
-            if (ang > from || ang < to) continue;
+            BoundingBox box = e.getBoundingBox().expand(HIT_PAD);
+            boolean touched = false;
+            for (Vector q : pts) if (box.contains(q)) {
+                touched = true;
+                break;
+            }
+            if (!touched) continue;
             s.hit.add(e.getUniqueId());
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, dmg, p);
-            Vector kb = rel.lengthSquared() < 1e-4 ? fwd.clone() : rel.clone().normalize();
+            Vector rel = e.getLocation().toVector().subtract(p.getLocation().toVector()).setY(0);
+            Vector kb = rel.lengthSquared() < 1e-4 ? fwd.clone() : rel.normalize();
             if (launch) {                                          // 강공격 : 띄우고 속박 (뜨는 건 허용)
                 Root.apply(e, HEAVY_ROOT_MS, Particle.WITCH, true);
                 e.setVelocity(kb.multiply(0.15).setY(HEAVY_LAUNCH));
@@ -361,23 +409,6 @@ public class Ability94_Crusader implements Ability, Listener {
                 w.playSound(at, Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 0.5f);
             }
         }
-    }
-
-    /** 궤적 : 지난 틱 → 이번 틱 망치 머리가 지나간 자리 (손 · 방향을 나눠 이음) */
-    private static void trail(World w, State s, Vector hand, Vector dir) {
-        if (s.lastHand != null) {
-            for (int i = 1; i <= 4; i++) {
-                double k = i / 4.0;
-                Vector h = s.lastHand.clone().multiply(1 - k).add(hand.clone().multiply(k));
-                Vector d = s.lastDir.clone().multiply(1 - k).add(dir.clone().multiply(k)).normalize();
-                for (double r : HEAD_R) {
-                    Vector q = h.clone().add(d.clone().multiply(r));
-                    w.spawnParticle(Particle.DUST_COLOR_TRANSITION, q.getX(), q.getY(), q.getZ(), 1, 0, 0, 0, 0, TRAIL);
-                }
-            }
-        }
-        s.lastHand = hand;
-        s.lastDir = dir;
     }
 
     // =========================================================================
@@ -497,8 +528,8 @@ public class Ability94_Crusader implements Ability, Listener {
         s.t++;
         switch (s.move) {
             case BASIC -> {
-                double from = ARC - 2 * ARC * (s.t - 1) / BASIC_TICKS, to = ARC - 2 * ARC * s.t / BASIC_TICKS;
-                sweep(p, s, from + (s.t == 1 ? 30 : 0), to, s.reach * BASIC_REACH, s.atk * BASIC_RATIO, BASIC_KNOCK, false);
+                arc(p, s, Ability94_Crusader::basicDir, (s.t - 1) / (double) BASIC_TICKS, s.t / (double) BASIC_TICKS,
+                        s.reach * BASIC_REACH, s.atk * BASIC_RATIO, BASIC_KNOCK, false);
                 if (s.t == BASIC_TICKS / 2 - 2) p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_THROW, 0.9f, 0.5f);
             }
             case HEAVY -> {
@@ -511,9 +542,8 @@ public class Ability94_Crusader implements Ability, Listener {
                 }
                 if (s.t > HEAVY_DROP) {
                     int n = HEAVY_TICKS - HEAVY_DROP, i = s.t - HEAVY_DROP;
-                    double prev = heavyDip((i - 1) / (double) n), now = heavyDip(i / (double) n);
-                    if (prev >= HEAVY_HIT_TOP && now <= HEAVY_HIT_LOW)
-                        sweep(p, s, HEAVY_CONE, -HEAVY_CONE, s.reach * HEAVY_REACH, s.atk * HEAVY_RATIO + s.heavyBonus, HEAVY_KNOCK, true);
+                    arc(p, s, k -> heavyDir(heavyDip(k)), Math.max(HEAVY_HIT_FROM, (i - 1) / (double) n), i / (double) n,
+                            s.reach * HEAVY_REACH, s.atk * HEAVY_RATIO + s.heavyBonus, HEAVY_KNOCK, true);
                     if (i == 1) p.getWorld().playSound(p.getLocation(), Sound.ITEM_MACE_SMASH_AIR, 1f, 0.6f);
                 }
             }
@@ -552,46 +582,42 @@ public class Ability94_Crusader implements Ability, Listener {
             removeProp(s);
             return;
         }
-        // a = 망치 방향 (오른쪽 +, 도), dip = 아래로 숙인 각도 (0 = 수평, + = 아래)
-        double a, dip, right = 0.35, down = 0.55, forward = 0.25;
+        // dir = 망치 방향 (시선 기준 +X 왼쪽, +Y 위, +Z 앞)
+        Vector3f dir;
+        double right = 0.35, down = 0.55, forward = 0.25;
         double k = Math.min(1, s.t / (double) Math.max(1, s.total));
         switch (s.move) {
             case BASIC -> {
-                a = ARC + 20 - (2 * ARC + 20) * k;
-                dip = rise(a);                                     // 오른쪽 아래 → 왼쪽 위
-                down = 0.55 + 0.15 * Math.sin(Math.toRadians(a));
+                dir = basicDir(k);
+                down = 0.55 - 0.15 * dir.y / Math.sin(Math.toRadians(RISE));
             }
             case HEAVY -> {
                 if (s.t <= HEAVY_DROP) {
                     double d = s.t / (double) HEAVY_DROP;
-                    a = 10 * (1 - d);
-                    dip = 15 + (HEAVY_BACK - 15) * d;              // 뒤 아래로 젖힘 (손잡이는 잡은 채)
+                    dir = heavyDir(15 + (HEAVY_BACK - 15) * d);     // 오른쪽 뒤 아래로 젖힘 (손잡이는 잡은 채)
                     down = 0.55 - 0.15 * d;
                     forward = 0.25 - 0.35 * d;
                 } else {
                     double d = (s.t - HEAVY_DROP) / (double) (HEAVY_TICKS - HEAVY_DROP);
-                    a = 0;
-                    dip = heavyDip(d);                             // 아래 → 앞 → 위로 올려 침
+                    dir = heavyDir(heavyDip(d));                   // 아래 → 앞 → 왼쪽 위로 비스듬히 올려 침
                     down = 0.4;
                     forward = -0.1 + 0.5 * d;
                 }
             }
             case LEAP -> {                                         // 머리 위로 치켜듦
-                a = 0;
-                dip = -75;
+                dir = sph(0, -75);
                 down = 0.1;
                 forward = 0.1;
             }
             default -> {                                           // 내려치기 : 머리 뒤로 더 젖혔다가 앞 땅바닥으로
                 double d = Math.min(1, s.t / (double) SLAM_HIT);
-                a = 0;
                 if (d < 0.4) {
-                    dip = -75 - 35 * (d / 0.4);
+                    dir = sph(0, -75 - 35 * (d / 0.4));
                     down = 0.1;
                     forward = 0.1;
                 } else {
                     double e = (d - 0.4) / 0.6;
-                    dip = -110 + 180 * e * e;                       // 점점 빨라지게
+                    dir = sph(0, -110 + 180 * e * e);              // 점점 빨라지게
                     down = 0.1 + 0.6 * e;
                     forward = 0.1 + 0.5 * e;
                 }
@@ -603,12 +629,9 @@ public class Ability94_Crusader implements Ability, Listener {
         Location at = eye.clone().add(off.x, off.y, off.z);
         at.setYaw(0);
         at.setPitch(0);
-        Quaternionf rot = new Quaternionf(look).rotateY((float) Math.toRadians(-a)).rotateX((float) Math.toRadians(90 + dip));     // 모델 +Y = 망치 머리
+        dir.normalize();
+        Quaternionf rot = new Quaternionf(look).mul(new Quaternionf().rotationTo(0, 1, 0, dir.x, dir.y, dir.z));     // 모델 +Y = 망치 머리
         Transformation tr = new Transformation(rot.transform(new Vector3f(0, -GRIP * PROP_SCALE, 0)), rot, new Vector3f(PROP_SCALE), new Quaternionf());
-        if (s.move == Move.BASIC || s.move == Move.HEAVY && s.t > HEAVY_DROP) {
-            Vector3f hv = rot.transform(new Vector3f(0, 1, 0));
-            trail(p.getWorld(), s, at.toVector(), new Vector(hv.x, hv.y, hv.z));
-        }
         if (s.prop != null && (!s.prop.isValid() || s.prop.getWorld() != p.getWorld())) removeProp(s);
         if (s.prop == null) {
             ItemStack it = new ItemStack(Material.STICK);
@@ -808,7 +831,8 @@ public class Ability94_Crusader implements Ability, Listener {
         double cap = s.atk * STORE_CAP;
         parts.add(Component.text("누적 " + Math.round(s.stored * 10) / 10.0 + "/" + Math.round(cap * 10) / 10.0,
                 s.stored >= cap - 1e-6 && cap > 0 ? GOLD : NamedTextColor.WHITE));
-        parts.add(Component.text("F - 강공격", NamedTextColor.WHITE));
+        long heavyLeft = s.heavyReady - System.currentTimeMillis();
+        parts.add(heavyLeft > 0 ? Component.text("강공격 " + Cool.format(heavyLeft / 1000.0) + "s", NamedTextColor.GRAY) : Component.text("F - 강공격", NamedTextColor.WHITE));
         double ab = manager.get(p, Cool.AB);
         parts.add(ab > 0 ? Component.text("도약 " + Cool.format(ab) + "s", NamedTextColor.GRAY) : Component.text("Q - 도약", NamedTextColor.WHITE));
         Component out = parts.get(0);
