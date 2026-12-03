@@ -3,7 +3,6 @@ package org.ratta.minecraftCookieAbility.ability.abilities;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
@@ -227,8 +226,7 @@ public class Ability68_MirrorFlower implements Ability, Listener {
         double cosLimit = Math.cos(HIT_HALF_ANGLE);
         boolean any = false;
         for (Entity e : p.getWorld().getNearbyEntities(eye, RANGE + 1, RANGE + 1, RANGE + 1)) {
-            if (!(e instanceof LivingEntity le) || le.isDead() || e == p) continue;
-            if (e instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) continue;
+            if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, e)) continue;
             BoundingBox box = le.getBoundingBox();
             if (box.getMaxY() < eye.getY() - HIT_DOWN || box.getMinY() > eye.getY() + HIT_UP) continue;
             Vector to = box.getCenter().subtract(eye.toVector()).setY(0);

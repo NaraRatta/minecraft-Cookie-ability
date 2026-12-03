@@ -279,7 +279,7 @@ public class Ability25_SonicBoom implements Ability, Listener {
         double attack = StatBridge.getAttackDamage(owner) * ATTACK_RATIO;
         Vector mid = from.clone().add(to).multiply(0.5);
         for (LivingEntity e : world.getNearbyLivingEntities(mid.toLocation(world), length / 2 + 2)) {
-            if (e == owner || e instanceof Mannequin || e.isDead()) continue;
+            if (!AbilityUtil.canHit(owner, e)) continue;
             if (AbilityUtil.distanceToSegment(from, to, e) > BEAM_WIDTH) continue;
             if (!isHeard(owner, e)) continue; // 감지되지 않은 대상은 피해 없음
             AttributeInstance armor = e.getAttribute(Attribute.ARMOR);
@@ -304,7 +304,7 @@ public class Ability25_SonicBoom implements Ability, Listener {
 
         World world = player.getWorld();
         for (LivingEntity e : world.getNearbyLivingEntities(player.getLocation(), BLIND_RADIUS)) {
-            if (e == player || e instanceof Mannequin || !isHeard(player, e)) continue;
+            if (!AbilityUtil.canHit(player, e) || !isHeard(player, e)) continue;
             e.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, BLIND_TICKS, 0));
             e.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, BLIND_TICKS, 0));
         }

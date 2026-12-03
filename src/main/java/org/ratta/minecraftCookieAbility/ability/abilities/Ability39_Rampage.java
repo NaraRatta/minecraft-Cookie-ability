@@ -710,7 +710,7 @@ public class Ability39_Rampage implements Ability, Listener {
     // =========================================================================
 
     private static boolean isTarget(Player owner, LivingEntity e) {
-        return e != owner && !e.isDead() && !(e instanceof Mannequin);
+        return AbilityUtil.canHit(owner, e);
     }
 
     private void applyWither(Player owner, LivingEntity e) {

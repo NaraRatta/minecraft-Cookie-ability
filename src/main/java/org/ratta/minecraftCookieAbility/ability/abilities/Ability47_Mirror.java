@@ -492,7 +492,7 @@ public class Ability47_Mirror implements Ability, Listener {
         LivingEntity best = null;
         double bestDist = Double.MAX_VALUE;
         for (LivingEntity e : a.clone.getWorld().getNearbyLivingEntities(eye, reach + 2)) {
-            if (e == p || e == a.clone || e.isDead()) continue;
+            if (!AbilityUtil.canHit(p, e) || e == a.clone) continue;
             Vector center = e.getBoundingBox().getCenter();
             Vector to = center.clone().subtract(eye.toVector());
             double dist = AbilityUtil.distanceToBody(eye.toVector(), e);

@@ -14,7 +14,6 @@ import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
@@ -396,8 +395,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
         // 엔티티 적중 → 멈추고 피해
         Vector front = p.getLocation().toVector().add(new Vector(0, 0.9, 0)).add(d.dir.clone().multiply(0.6));
         for (LivingEntity e : w.getNearbyLivingEntities(front.toLocation(w), 2.0)) {
-            if (e == p || e.isDead() || e instanceof Mannequin) continue;
-            if (e instanceof Player pl && (pl.getGameMode() == org.bukkit.GameMode.SPECTATOR || pl.getGameMode() == org.bukkit.GameMode.CREATIVE)) continue;
+            if (!AbilityUtil.canHit(p, e)) continue;
             if (AbilityUtil.distanceToBody(front, e) > HIT_RANGE + speed * 0.5) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * (d.od ? DAMAGE_OD : DAMAGE), p);

@@ -529,8 +529,7 @@ public class Ability81_SlotMachine extends CombatStance {
         Location eye = p.getEyeLocation();
         org.bukkit.util.Vector dir = eye.getDirection().normalize();
         org.bukkit.util.RayTraceResult hit = w.rayTrace(eye, dir, ROUL_RANGE, org.bukkit.FluidCollisionMode.NEVER, true, 0.1,
-                e -> e != p && e instanceof org.bukkit.entity.LivingEntity le && !le.isDead() && !(e instanceof org.bukkit.entity.ArmorStand)
-                        && !(e instanceof Player pp && (pp.getGameMode() == org.bukkit.GameMode.SPECTATOR || pp.getGameMode() == org.bukkit.GameMode.CREATIVE)));
+                e -> AbilityUtil.canHit(p, e));
         Location from = muzzle(p, weaponAt(3), 0.9);
         org.bukkit.util.Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(ROUL_RANGE));
         org.bukkit.util.Vector seg = end.clone().subtract(from.toVector());

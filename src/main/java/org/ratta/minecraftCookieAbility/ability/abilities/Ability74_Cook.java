@@ -15,12 +15,10 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -400,9 +398,7 @@ public class Ability74_Cook implements Ability, Listener {
             double len = pr.vel.length();
             Vector dir = pr.vel.clone().normalize();
             RayTraceResult hit = w.rayTrace(pr.pos, dir, len, FluidCollisionMode.NEVER, true, HIT_RADIUS,
-                    e -> e instanceof LivingEntity le && le != owner && le.isValid() && !le.isDead()
-                            && !(le instanceof ArmorStand) && !(le instanceof Mannequin)
-                            && !(le instanceof Player pl && (pl.getGameMode() == org.bukkit.GameMode.SPECTATOR || pl.getGameMode() == org.bukkit.GameMode.CREATIVE)));
+                    e -> e.isValid() && AbilityUtil.canHit(owner, e));
             if (hit != null) {
                 Location at = hit.getHitPosition().toLocation(w);
                 if (hit.getHitEntity() instanceof LivingEntity target) {

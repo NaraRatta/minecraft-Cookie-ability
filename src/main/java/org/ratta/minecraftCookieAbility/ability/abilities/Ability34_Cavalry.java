@@ -13,7 +13,6 @@ import org.bukkit.entity.Creeper;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Horse;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.TNTPrimed;
@@ -176,6 +175,7 @@ public class Ability34_Cavalry implements Ability, Listener {
         Ride ride = new Ride();
         ride.until = System.currentTimeMillis() + (long) ((DURATION_BASE + Math.floor(ap / DURATION_PER_AP)) * 1000);
         ride.horse = player.getWorld().spawn(player.getLocation(), Horse.class, h -> {
+            AbilityUtil.own(h, player);
             h.setPersistent(false);
             h.setAdult();
             h.setTamed(true);
@@ -272,7 +272,7 @@ public class Ability34_Cavalry implements Ability, Listener {
                 tnt.remove();
             } else if (e instanceof Creeper c && (c.isIgnited() || c.getFuseTicks() > 0)) { // 터지려는 크리퍼 즉사
                 c.setHealth(0);
-            } else if (e instanceof LivingEntity le && !(e instanceof Mannequin) && !le.isDead()) {
+            } else if (e instanceof LivingEntity le && AbilityUtil.canHit(p, e)) {
                 le.setNoDamageTicks(0);
                 AbilityUtil.abilityDamage(le, damage, p);
             }
@@ -390,7 +390,7 @@ public class Ability34_Cavalry implements Ability, Listener {
                     h.setRotation(yaw, 0);
                     for (Entity pass : h.getPassengers()) pass.setRotation(yaw, 0);
                     for (LivingEntity e : h.getWorld().getNearbyLivingEntities(h.getLocation(), 1.6, 2, 1.6)) {
-                        if (e == q || e == q.getVehicle() || summoned.contains(e.getUniqueId()) || e instanceof Mannequin) continue;
+                        if (!AbilityUtil.canHit(q, e) || e == q.getVehicle() || summoned.contains(e.getUniqueId())) continue;
                         if (!hit.add(e.getUniqueId())) continue;
                         e.setNoDamageTicks(0);
                         AbilityUtil.abilityDamage(e, damage, q);

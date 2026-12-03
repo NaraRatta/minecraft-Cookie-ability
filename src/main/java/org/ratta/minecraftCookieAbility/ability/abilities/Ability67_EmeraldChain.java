@@ -3,7 +3,6 @@ package org.ratta.minecraftCookieAbility.ability.abilities;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -362,8 +361,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
                 double best = Double.MAX_VALUE;
                 Location mid = g.tip.clone().midpoint(next).toLocation(g.world);
                 for (Entity e : g.world.getNearbyEntities(mid, step / 2 + 2, step / 2 + 2, step / 2 + 2)) {
-                    if (!(e instanceof LivingEntity le) || le.isDead() || e == p) continue;
-                    if (e instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) continue;
+                    if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, e)) continue;
                     if (AbilityUtil.distanceToSegment(g.tip, next, le) > HIT_RADIUS) continue;
                     double d = le.getLocation().toVector().distanceSquared(g.tip);
                     if (d < best) {

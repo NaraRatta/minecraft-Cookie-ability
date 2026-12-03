@@ -147,7 +147,7 @@ public class Ability17_Blight implements Ability, Listener {
         World w = player.getWorld();
         double damage = StatBridge.getAttackDamage(player) * SLASH_RATIO;
         for (LivingEntity e : w.getNearbyLivingEntities(at, radius)) {
-            if (e == player || e.isDead() || AbilityUtil.distanceToBody(at.toVector(), e) > radius) continue;
+            if (!AbilityUtil.canHit(player, e) || AbilityUtil.distanceToBody(at.toVector(), e) > radius) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, player);
         }

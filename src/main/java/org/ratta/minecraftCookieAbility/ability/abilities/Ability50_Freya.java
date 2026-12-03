@@ -17,7 +17,6 @@ import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -401,7 +400,7 @@ public class Ability50_Freya implements Ability, Listener {
             if (!shot.stuck) {
                 RayTraceResult hit = shot.world.rayTrace(shot.pos.toLocation(shot.world), shot.dir, shot.step,
                         FluidCollisionMode.NEVER, true, 0.2,
-                        e -> e instanceof LivingEntity && !e.getUniqueId().equals(shot.owner) && !e.isDead() && !(e instanceof Mannequin));
+                        e -> AbilityUtil.canHit(shot.owner, e));
                 if (hit != null) {
                     shot.pos = hit.getHitPosition();
                     shot.stuck = true;
@@ -468,7 +467,7 @@ public class Ability50_Freya implements Ability, Listener {
                 AbilityUtil.bowDamage(shot.host, shot.base * EXPLODE_HIT_RATIO, owner, shot.weapon);
             }
             for (LivingEntity e : w.getNearbyLivingEntities(c, EXPLODE_RADIUS + 1)) {
-                if (e == shot.host || e.isDead() || e instanceof Mannequin) continue;
+                if (e == shot.host || e.isDead() || e != owner && !AbilityUtil.canHit(owner, e)) continue;
                 if (AbilityUtil.distanceToBody(c.toVector(), e) > EXPLODE_RADIUS) continue;
                 e.setNoDamageTicks(0);
                 if (e == owner) owner.damage(shot.base * EXPLODE_SELF_RATIO);

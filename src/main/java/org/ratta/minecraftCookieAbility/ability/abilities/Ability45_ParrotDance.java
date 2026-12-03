@@ -12,7 +12,6 @@ import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Parrot;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -395,9 +394,8 @@ public class Ability45_ParrotDance implements Ability, Listener {
         LivingEntity best = null;
         double bestDist = Double.MAX_VALUE;
         for (LivingEntity e : world.getNearbyLivingEntities(mid.toLocation(world), reach)) {
-            if (e == b.parrot || e.isDead() || e instanceof Parrot || e instanceof Mannequin) continue;
+            if (!AbilityUtil.canHit(b.owner, e) || e == b.parrot || e instanceof Parrot) continue;
             if (e.getUniqueId().equals(b.owner)) continue;                     // 나에게는 붙지 않음
-            if (e instanceof Player pl && pl.getGameMode() == GameMode.SPECTATOR) continue;
             if (AbilityUtil.distanceToSegment(from, to, e) > ATTACH_RANGE) continue;
             double d = e.getLocation().toVector().distanceSquared(from);
             if (d < bestDist) {

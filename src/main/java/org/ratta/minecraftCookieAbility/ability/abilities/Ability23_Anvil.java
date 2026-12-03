@@ -9,7 +9,6 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Transformation;
@@ -153,7 +152,7 @@ public class Ability23_Anvil implements Ability {
         double damage = StatBridge.getAttackDamage(owner) * ATTACK_RATIO + Math.max(0, fallHeight) * DAMAGE_PER_METER;
         if (owner.isOnline()) {
             for (LivingEntity e : world.getNearbyLivingEntities(at.clone().add(0, 1, 0), RADIUS + 1, 1.5, RADIUS + 1)) {
-                if (e == owner || e instanceof Mannequin || e.isDead()) continue;
+                if (!AbilityUtil.canHit(owner, e)) continue;
                 if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.5, 0)), e) > RADIUS) continue;
                 AbilityUtil.abilityDamage(e, damage, owner);
             }
@@ -189,7 +188,7 @@ public class Ability23_Anvil implements Ability {
         world.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f);
 
         for (LivingEntity e : world.getNearbyLivingEntities(at, CANNON_RADIUS + 1)) {
-            if (e == player || e instanceof Mannequin) continue;
+            if (!AbilityUtil.canHit(player, e)) continue;
             if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 1, 0)), e) > CANNON_RADIUS) continue;
             e.setVelocity(velocity);
         }

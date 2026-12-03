@@ -7,7 +7,6 @@ import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Ageable;
 import org.bukkit.entity.Bogged;
@@ -121,6 +120,7 @@ public class Ability41_Jiangshi implements Ability, Listener {
         Ride r = new Ride();
         Class<? extends Mob> type = TYPES.get(ThreadLocalRandom.current().nextInt(TYPES.size()));
         r.zombie = world.spawn(loc, type, z -> {
+            AbilityUtil.own(z, p);
             z.setAware(false);              // 생각(길찾기·공격)은 안 하고 물리(점프·중력)는 그대로 → 직접 움직일 수 있음
             if (z instanceof Ageable a) a.setAdult();
             z.setPersistent(false);
@@ -185,7 +185,7 @@ public class Ability41_Jiangshi implements Ability, Listener {
         Location at = z.getLocation();
         double damage = StatBridge.getAttackDamage(owner) * LAND_RATIO;
         for (LivingEntity e : at.getWorld().getNearbyLivingEntities(at, LAND_RADIUS + 1, 2, LAND_RADIUS + 1)) {
-            if (e == owner || e == z || e.isDead() || e instanceof Mannequin) continue;
+            if (!AbilityUtil.canHit(owner, e) || e == z) continue;
             if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.5, 0)), e) > LAND_RADIUS) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, owner);

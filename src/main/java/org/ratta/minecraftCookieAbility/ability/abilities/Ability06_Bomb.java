@@ -136,7 +136,7 @@ public class Ability06_Bomb implements Ability {
         }
 
         for (LivingEntity target : world.getNearbyLivingEntities(center, radius + 2)) {
-            if (target == shooter) continue;
+            if (!AbilityUtil.canHit(shooter, target)) continue;
             if (AbilityUtil.distanceToBody(c, target) > radius) continue;
 
             AbilityUtil.abilityDamage(target, damage, shooter);

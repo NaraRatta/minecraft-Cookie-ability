@@ -877,9 +877,7 @@ public class Ability58_Seolha implements Ability, Listener {
     // =========================================================================
 
     private static boolean targetable(Entity e, Player owner) {
-        if (!(e instanceof LivingEntity le) || le == owner || le.isDead() || !le.isValid()) return false;
-        if (le instanceof Player pl && (pl.getGameMode() == GameMode.SPECTATOR || pl.getGameMode() == GameMode.CREATIVE)) return false;
-        return !le.isInvulnerable();
+        return e.isValid() && AbilityUtil.canHit(owner, e);
     }
 
     private static double attack(Player p) {

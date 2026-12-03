@@ -510,7 +510,7 @@ public class Ability73_Detective implements Ability, Listener {
             Vector s1 = mid.clone().subtract(dir), s2 = mid.clone().add(dir);
             drawLine(s1.toLocation(p.getWorld()), s2.toLocation(p.getWorld()));
             for (Entity e : p.getWorld().getNearbyEntities(mid.toLocation(p.getWorld()), 3, 3, 3)) {
-                if (!(e instanceof LivingEntity le) || le == p || isPast(le) || le instanceof ArmorStand || le instanceof Mannequin) continue;
+                if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le) || isPast(le)) continue;
                 if (AbilityUtil.distanceToSegment(s1, s2, le) > LINE_WIDTH / 2) continue;
                 le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, CHASE_GLOW_TICKS, 0, false, false, true));
                 Root.apply(le, ROOT_MS);

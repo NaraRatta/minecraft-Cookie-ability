@@ -4,13 +4,10 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
-import org.bukkit.GameMode;
 import org.bukkit.Material;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.server.PluginDisableEvent;
@@ -277,8 +274,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
     }
 
     private static boolean target(Player p, Entity e) {
-        if (!(e instanceof LivingEntity le) || e == p || le.isDead() || e instanceof Mannequin || e instanceof ArmorStand) return false;
-        return !(e instanceof Player o) || o.getGameMode() != GameMode.CREATIVE && o.getGameMode() != GameMode.SPECTATOR;
+        return AbilityUtil.canHit(p, e);
     }
 
     /** 활을 당겨 쏠 때 : 추적 폭죽이 준비됐으면 화살 대신 폭죽, 염화 중이면 소모 없음 + 지속 피해 화살 */
@@ -615,7 +611,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         World world = at.getWorld();
         double damage = StatBridge.getBowAttack(player) * BURST_RATIO;
         for (LivingEntity e : world.getNearbyLivingEntities(at, BURST_RADIUS)) {
-            if (e == player || AbilityUtil.distanceToBody(at.toVector(), e) > BURST_RADIUS) continue;
+            if (!AbilityUtil.canHit(player, e) || AbilityUtil.distanceToBody(at.toVector(), e) > BURST_RADIUS) continue;
             AbilityUtil.abilityDamage(e, damage, player);
             burn(e, player, damage / BURST_RATIO, BURN_SECONDS_BURST);
         }

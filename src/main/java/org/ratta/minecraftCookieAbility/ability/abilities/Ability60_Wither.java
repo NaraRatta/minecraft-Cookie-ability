@@ -337,7 +337,7 @@ public class Ability60_Wither implements Ability, Listener {
                 // 이동 구간에 엔티티가 닿으면 폭발
                 for (Entity e : world.getNearbyEntities(pos.toLocation(world).add(dir.clone().multiply(SKULL_SPEED / 2)),
                         SKULL_SPEED + 1.5, SKULL_SPEED + 1.5, SKULL_SPEED + 1.5)) {
-                    if (!(e instanceof LivingEntity le) || e.equals(owner) || e instanceof org.bukkit.entity.ArmorStand) continue;
+                    if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(owner, e)) continue;
                     if (le.isDead()) continue;
                     if (AbilityUtil.distanceToSegment(pos, end, le) <= SKULL_HIT_RADIUS) {
                         explode(owner, pos.clone(), damage);
@@ -375,7 +375,7 @@ public class Ability60_Wither implements Ability, Listener {
         world.spawnParticle(Particle.SMOKE, loc, 25, 0.6, 0.6, 0.6, 0.03);
         world.playSound(loc, Sound.ENTITY_GENERIC_EXPLODE, 0.8f, 1.3f);
         for (LivingEntity le : world.getNearbyLivingEntities(loc, EXPLOSION_RADIUS + 2)) {
-            if (le.equals(owner) || le instanceof org.bukkit.entity.ArmorStand) continue;
+            if (!AbilityUtil.canHit(owner, le)) continue;
             if (AbilityUtil.distanceToBody(at, le) <= EXPLOSION_RADIUS) {
                 AbilityUtil.abilityDamage(le, damage, owner);
             }

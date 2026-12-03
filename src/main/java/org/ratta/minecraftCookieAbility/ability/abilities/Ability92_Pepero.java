@@ -344,15 +344,8 @@ public class Ability92_Pepero extends CombatStance {
         x.slam = slam;
     }
 
-    private static boolean target(Entity e) {
-        if (!(e instanceof LivingEntity le) || le.isDead() || e instanceof ArmorStand || e instanceof Mannequin && e.isInvulnerable()) return false;
-        return !(e instanceof Player o) || o.getGameMode() != GameMode.SPECTATOR && o.getGameMode() != GameMode.CREATIVE;
-    }
-
     private static boolean enemy(Player p, Extra x, Entity e) {
-        if (e == p || !target(e)) return false;
-        for (Clone c : x.clones) if (c.body == e) return false;
-        return true;
+        return AbilityUtil.canHit(p, e);
     }
 
     // =========================================================================

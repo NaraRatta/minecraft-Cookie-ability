@@ -7,7 +7,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.EntityEffect;
 import org.bukkit.FluidCollisionMode;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
@@ -15,11 +14,9 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -140,8 +137,7 @@ public class Ability93_Mundo implements Ability, Listener {
     }
 
     private static boolean target(Player p, Entity e) {
-        if (!(e instanceof LivingEntity le) || e == p || le.isDead() || e instanceof ArmorStand || e instanceof Mannequin && e.isInvulnerable()) return false;
-        return !(e instanceof Player o) || o.getGameMode() != GameMode.SPECTATOR && o.getGameMode() != GameMode.CREATIVE;
+        return AbilityUtil.canHit(p, e);
     }
 
     // =========================================================================

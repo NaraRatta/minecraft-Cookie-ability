@@ -229,8 +229,7 @@ public class Ability53_Survivor implements Ability, Listener {
             Vector dir = fwd.clone().add(side.clone().multiply(Math.cos(a) * rr)).add(up.clone().multiply(Math.sin(a) * rr)).normalize();
 
             RayTraceResult hit = w.rayTrace(eye, dir, PELLET_RANGE, FluidCollisionMode.NEVER, true, 0.1,
-                    e -> e instanceof LivingEntity le && e != p && !le.isDead()
-                            && !(e instanceof Player pl && pl.getGameMode() == org.bukkit.GameMode.SPECTATOR));
+                    e -> AbilityUtil.canHit(p, e));
             double dist = hit == null ? PELLET_RANGE : hit.getHitPosition().distance(eye.toVector());
             trail(w, eye.toVector(), dir, dist);
             if (hit == null) continue;

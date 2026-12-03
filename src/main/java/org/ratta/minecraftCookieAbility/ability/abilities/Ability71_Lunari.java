@@ -6,7 +6,6 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -658,7 +657,7 @@ public class Ability71_Lunari implements Ability, Listener {
                 Vector next = pos.toVector().add(dir.clone().multiply(go));
                 boolean burst = block != null;
                 for (Entity e : w.getNearbyEntities(pos.clone().add(dir.clone().multiply(go / 2)), go / 2 + 1.5, go / 2 + 1.5, go / 2 + 1.5)) {
-                    if (!(e instanceof LivingEntity le) || e == o || le.isDead() || hit.contains(e.getUniqueId()) || !hittable(e)) continue;
+                    if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(o, le) || hit.contains(e.getUniqueId())) continue;
                     if (AbilityUtil.distanceToSegment(pos.toVector(), next, le) > 0.6) continue;
                     hit.add(e.getUniqueId());
                     if (o != null) hitBasic(o, states.get(owner), le, FIRE_DMG, W.FIRE);
@@ -710,7 +709,7 @@ public class Ability71_Lunari implements Ability, Listener {
         State s = states.get(p.getUniqueId());
         double cosH = Math.cos(half);
         for (Entity e : w.getNearbyEntities(from, len + 1, len + 1, len + 1)) {
-            if (!(e instanceof LivingEntity le) || e == p || le.isDead() || !hittable(e)) continue;
+            if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le)) continue;
             if (skip != null && skip.contains(e.getUniqueId())) continue;
             Vector c = le.getLocation().add(0, le.getHeight() / 2, 0).toVector().subtract(from.toVector());
             Vector flat = c.clone().setY(0);
@@ -779,7 +778,7 @@ public class Ability71_Lunari implements Ability, Listener {
                 // 관통 X : 나가는 중 처음 맞은 대상 하나만 맞히고 바로 돌아옴 (돌아올 때는 안 맞힘)
                 if (!back) {
                     for (Entity e : w.getNearbyEntities(pos, 1.2, 1.2, 1.2)) {
-                        if (!(e instanceof LivingEntity le) || e == o || le.isDead() || !hittable(e)) continue;
+                        if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(o, le)) continue;
                         if (AbilityUtil.distanceToBody(pos.toVector(), le) > 0.7) continue;
                         double dist = le.getLocation().distance(o.getLocation());
                         double ratio = Math.max(0, HALF_DMG - dist * HALF_FALLOFF);
@@ -851,7 +850,7 @@ public class Ability71_Lunari implements Ability, Listener {
                 World w = pos.getWorld();
                 double step = Math.min(speed, range - traveled);
                 RayTraceResult hit = w.rayTrace(pos, dir, Math.max(0.01, step), FluidCollisionMode.NEVER, true, radius,
-                        e -> e != o && e instanceof LivingEntity le && !le.isDead() && hittable(e));
+                        e -> AbilityUtil.canHit(o, e));
                 Vector next = hit != null ? hit.getHitPosition() : pos.toVector().add(dir.clone().multiply(step));
                 line(w, pos.toVector(), next, color, bright ? 1.0 : 0.6, dust);
                 traveled += pos.toVector().distance(next);
@@ -887,12 +886,8 @@ public class Ability71_Lunari implements Ability, Listener {
     /** 바라보는 곳의 대상 (range 안, 블록에 막힘) */
     private LivingEntity lookTarget(Player p, double range) {
         RayTraceResult r = p.getWorld().rayTrace(p.getEyeLocation(), p.getEyeLocation().getDirection(), range,
-                FluidCollisionMode.NEVER, true, 0.5, e -> e != p && e instanceof LivingEntity le && !le.isDead() && hittable(e));
+                FluidCollisionMode.NEVER, true, 0.5, e -> AbilityUtil.canHit(p, e));
         return r != null && r.getHitEntity() instanceof LivingEntity le ? le : null;
-    }
-
-    private static boolean hittable(Entity e) {
-        return !(e instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE));
     }
 
     // =========================================================================
@@ -1131,8 +1126,7 @@ public class Ability71_Lunari implements Ability, Listener {
         LivingEntity best = null;
         double bd = Double.MAX_VALUE;
         for (Entity e : p.getNearbyEntities(range, range, range)) {
-            if (!(e instanceof LivingEntity le) || le.isDead() || !hittable(e)) continue;
-            if (e instanceof org.bukkit.entity.ArmorStand) continue;
+            if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le)) continue;
             double d = e.getLocation().distanceSquared(p.getLocation());
             if (d > range * range || d >= bd) continue;
             if (!p.hasLineOfSight(e)) continue;
@@ -1221,7 +1215,7 @@ public class Ability71_Lunari implements Ability, Listener {
             LivingEntity target = null;
             double bd = Double.MAX_VALUE;
             for (Entity e : eye.getWorld().getNearbyEntities(eye, TURRET_RADIUS, TURRET_RADIUS, TURRET_RADIUS)) {
-                if (!(e instanceof LivingEntity le) || e == o || le.isDead() || !hittable(e)) continue;
+                if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(o, le)) continue;
                 double d = e.getLocation().distanceSquared(eye);
                 if (d > TURRET_RADIUS * TURRET_RADIUS || d >= bd) continue;
                 bd = d;

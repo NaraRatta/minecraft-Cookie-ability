@@ -159,7 +159,7 @@ public class Ability11_Fissure implements Ability, Listener {
                     f.getPersistentDataContainer().set(fangKey, PersistentDataType.BYTE, (byte) 1);
                 });
                 for (LivingEntity target : world.getNearbyLivingEntities(at, HIT_RADIUS, 2.0, HIT_RADIUS)) {
-                    if (target == p || !hit.add(target.getUniqueId())) continue;
+                    if (!AbilityUtil.canHit(p, target) || !hit.add(target.getUniqueId())) continue;
                     AbilityUtil.abilityDamage(target, damage, p);
                 }
 

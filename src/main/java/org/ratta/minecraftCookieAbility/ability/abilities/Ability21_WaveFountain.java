@@ -10,7 +10,6 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -188,7 +187,7 @@ public class Ability21_WaveFountain implements Ability, Listener {
                 world.spawnParticle(Particle.BUBBLE_POP, pos.getX(), pos.getY(), pos.getZ(), 8, 0.15, 0.15, 0.15, 0.01);
                 if (t <= DROP_BACK_TICKS) return;
                 for (LivingEntity e : world.getNearbyLivingEntities(pos.toLocation(world), DROP_HIT_RADIUS + 1.5)) {
-                    if (e == owner || e instanceof Mannequin || e.isDead()) continue;
+                    if (!AbilityUtil.canHit(owner, e)) continue;
                     if (AbilityUtil.distanceToSegment(from, pos, e) > DROP_HIT_RADIUS || !hit.add(e.getUniqueId())) continue;
                     AbilityUtil.abilityDamage(e, damage, owner);
                     e.setVelocity(AbilityUtil.knockback(dir, DROP_KNOCKBACK, 0.3));
@@ -249,7 +248,7 @@ public class Ability21_WaveFountain implements Ability, Listener {
                     }
                     world.spawnParticle(Particle.SPLASH, at.clone().add(0, 0.3, 0), 6, 0.5, 0.2, 0.5, 0.05);
                     for (LivingEntity e : world.getNearbyLivingEntities(at.clone().add(0, 1, 0), WAVE_RADIUS + 0.5, 1.5, WAVE_RADIUS + 0.5)) {
-                        if (e == owner || e instanceof Mannequin || e.isDead() || !hit.add(e.getUniqueId())) continue;
+                        if (!AbilityUtil.canHit(owner, e) || !hit.add(e.getUniqueId())) continue;
                         AbilityUtil.abilityDamage(e, damage, owner);
                         e.setVelocity(AbilityUtil.knockback(forward, WAVE_KNOCKBACK, 0.45));
                     }

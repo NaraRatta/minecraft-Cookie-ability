@@ -20,14 +20,12 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.type.Leaves;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Cow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
@@ -824,9 +822,7 @@ public class Ability91_Newton implements Ability, Listener {
     // =========================================================================
 
     private static boolean enemy(Player owner, Entity e) {
-        if (!(e instanceof LivingEntity le) || e == owner || le.isDead() || e instanceof ArmorStand || e instanceof Mannequin
-                || e.getScoreboardTags().contains(TREE_TAG)) return false;
-        return !(e instanceof Player o) || o.getGameMode() != GameMode.CREATIVE && o.getGameMode() != GameMode.SPECTATOR;
+        return AbilityUtil.canHit(owner, e) && !e.getScoreboardTags().contains(TREE_TAG);
     }
 
     private void lift(LivingEntity e, Apple ap) {

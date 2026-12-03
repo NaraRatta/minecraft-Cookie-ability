@@ -509,8 +509,7 @@ public class Ability66_RockPillar implements Ability, Listener {
 
         double damage = StatBridge.getAttackDamage(owner) * DAMAGE_RATIO;
         for (Entity e : pl.world.getNearbyEntities(new Location(pl.world, cx, cy + PULSE_HEIGHT / 2, cz), cur + 1, PULSE_HEIGHT / 2 + 1, cur + 1)) {
-            if (!(e instanceof LivingEntity le) || le.isDead() || e == owner) continue;
-            if (e instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) continue;
+            if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(owner, e)) continue;
             if (pl.pulseHit.contains(e.getUniqueId())) continue;
             BoundingBox box = le.getBoundingBox();
             if (box.getMaxY() < cy - 0.5 || box.getMinY() > cy + PULSE_HEIGHT) continue;
@@ -845,8 +844,7 @@ public class Ability66_RockPillar implements Ability, Listener {
 
         Player owner = plugin.getServer().getPlayer(ownerId);
         for (Entity e : w.getNearbyEntities(target, radius + 1, radius + 2, radius + 1)) {
-            if (!(e instanceof LivingEntity le) || le.isDead() || e.getUniqueId().equals(ownerId)) continue;
-            if (e instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) continue;
+            if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(ownerId, e)) continue;
             if (AbilityUtil.distanceToBody(target.toVector(), le) > radius) continue;
             if (owner != null) AbilityUtil.abilityDamage(le, damage, owner);
             if (!le.isDead()) Root.apply(le, METEOR_ROOT_MS, Particle.FLAME, false);

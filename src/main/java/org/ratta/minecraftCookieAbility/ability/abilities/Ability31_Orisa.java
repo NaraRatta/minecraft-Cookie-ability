@@ -13,7 +13,6 @@ import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -280,7 +279,7 @@ public class Ability31_Orisa implements Ability, Listener {
         if (dir.lengthSquared() < 1e-6) dir = AbilityUtil.horizontalForward(owner);
         double knock = KNOCKBACK + Math.floor(StatBridge.getMagic(owner) / KNOCKBACK_PER_AP);
         for (LivingEntity e : world.getNearbyLivingEntities(mid.toLocation(world), reach)) {
-            if (e == owner || e instanceof Mannequin || e.isDead()) continue;
+            if (!AbilityUtil.canHit(owner, e)) continue;
             if (AbilityUtil.distanceToSegment(from, to, e) > HIT_RADIUS) continue;
             if (!j.hit.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0);

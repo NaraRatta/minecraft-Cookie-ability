@@ -9,7 +9,6 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
@@ -313,7 +312,7 @@ public class Ability61_Bomber implements Ability {
         LivingEntity best = null;
         double bestD = Double.MAX_VALUE;
         for (Entity e : w.getNearbyEntities(mid, r, r, r)) {
-            if (!(e instanceof LivingEntity le) || e.equals(owner) || e instanceof ArmorStand || le.isDead()) continue;
+            if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(owner, le)) continue;
             double d = AbilityUtil.distanceToSegment(from, to, le);
             if (d <= HIT_RADIUS && d < bestD) {
                 best = le;
@@ -332,7 +331,7 @@ public class Ability61_Bomber implements Ability {
 
         if (direct != null && direct.isValid()) AbilityUtil.abilityDamage(direct, damage, owner);
         for (LivingEntity le : world.getNearbyLivingEntities(loc, EXPLOSION_RADIUS + 2)) {
-            if (le.equals(direct) || le instanceof ArmorStand) continue;
+            if (le.equals(direct) || le != owner && !AbilityUtil.canHit(owner, le)) continue;
             if (AbilityUtil.distanceToBody(at, le) > EXPLOSION_RADIUS) continue;
             if (le.equals(owner)) {
                 // 로켓 점프 : 피해 없이 넉백

@@ -7,7 +7,6 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
-import org.bukkit.GameMode;
 import org.bukkit.Input;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -19,7 +18,6 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.BlockFace;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
@@ -2034,8 +2032,7 @@ public class Ability80_Cowboy extends CombatStance {
         Location mid = c.pos.toLocation(c.world).add(0, height / 2, 0);
         double reach = Math.max(FRONT, REAR) + 1;
         for (LivingEntity le : c.world.getNearbyLivingEntities(mid, reach, height, reach)) {
-            if (le == p || ridesCar(c, le) || le.isDead() || le instanceof ArmorStand) continue;
-            if (le instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) continue;
+            if (!AbilityUtil.canHit(p, le) || ridesCar(c, le)) continue;
             Long last = c.roadkill.get(le.getUniqueId());
             if (last != null && now - last < ROADKILL_GAP_MS) continue;
             BoundingBox box = le.getBoundingBox();

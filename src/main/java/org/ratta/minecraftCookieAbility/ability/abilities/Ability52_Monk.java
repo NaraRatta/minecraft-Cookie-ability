@@ -399,8 +399,7 @@ public class Ability52_Monk implements Ability, Listener {
 
         // 대상에 맞으면 묶기
         RayTraceResult hitE = w.rayTraceEntities(from, dir, speed, 0.35,
-                e -> e instanceof LivingEntity le && e != q && e != c.body && !le.isDead() && !(e instanceof Mannequin)
-                        && !(e instanceof Player pl && pl.getGameMode() == org.bukkit.GameMode.SPECTATOR));
+                e -> e != c.body && AbilityUtil.canHit(q, e));
         RayTraceResult hitB = w.rayTraceBlocks(from, dir, speed, FluidCollisionMode.NEVER, true);
         double dE = hitE == null ? Double.MAX_VALUE : hitE.getHitPosition().distance(c.head);
         double dB = hitB == null ? Double.MAX_VALUE : hitB.getHitPosition().distance(c.head);

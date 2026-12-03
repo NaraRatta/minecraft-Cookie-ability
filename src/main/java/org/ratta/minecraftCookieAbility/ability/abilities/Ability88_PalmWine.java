@@ -5,14 +5,12 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -200,8 +198,7 @@ public class Ability88_PalmWine extends WingFlight {
             }
             double len = g.vel.length();
             RayTraceResult hit = w.rayTrace(g.pos, g.vel.clone().normalize(), len, FluidCollisionMode.NEVER, true, HIT_RADIUS,
-                    e -> e instanceof LivingEntity le && le != owner && le.isValid() && !le.isDead() && !(le instanceof ArmorStand)
-                            && !(le instanceof Player pl && (pl.getGameMode() == GameMode.SPECTATOR || pl.getGameMode() == GameMode.CREATIVE)));
+                    e -> e.isValid() && AbilityUtil.canHit(owner, e));
             if (hit != null) {
                 Location at = hit.getHitPosition().toLocation(w);
                 w.playSound(at, Sound.BLOCK_GLASS_BREAK, 0.8f, 1.3f);

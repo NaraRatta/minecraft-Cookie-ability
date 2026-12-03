@@ -1095,7 +1095,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
         Location eye = p.getEyeLocation();
         // 벽(블록)을 때려도 적용 : 블록은 무시하고 엔티티만 찾음
         RayTraceResult hit = p.getWorld().rayTraceEntities(eye, eye.getDirection(), reach, 0.3,
-                e -> e != p && e instanceof LivingEntity le && !le.isDead() && isGlowing(le));
+                e -> e instanceof LivingEntity le && AbilityUtil.canHit(p, e) && isGlowing(le));
         if (hit == null || !(hit.getHitEntity() instanceof LivingEntity target)) return;
 
         // 발광 3초 감소

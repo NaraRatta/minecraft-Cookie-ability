@@ -4,7 +4,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -341,8 +340,7 @@ public class Ability78_Shooter extends CombatStance {
     private static final double[] MUZZLE = {0.69, 1.58, 1.3, 1.3};      // 손잡이 → 총구 거리 (블록)
 
     private Predicate<Entity> targets(Player p) {
-        return e -> e != p && e instanceof LivingEntity le && !le.isDead()
-                && !(e instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE));
+        return e -> AbilityUtil.canHit(p, e);
     }
 
     private void hurt(Player p, LivingEntity le, double dmg) {

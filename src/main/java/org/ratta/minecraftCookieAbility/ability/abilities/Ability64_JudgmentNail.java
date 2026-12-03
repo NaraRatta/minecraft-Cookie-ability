@@ -16,7 +16,6 @@ import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
@@ -436,7 +435,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
     private static Vector secondPoint(Player p) {
         Location eye = p.getEyeLocation();
         RayTraceResult r = p.getWorld().rayTrace(eye, eye.getDirection(), SECOND_RANGE, FluidCollisionMode.NEVER, true, 0.2,
-                e -> e != p && e instanceof LivingEntity && !(e instanceof ArmorStand));
+                e -> AbilityUtil.canHit(p, e));
         return r == null ? null : r.getHitPosition();
     }
 
@@ -737,7 +736,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
         double bestAlong = Double.MAX_VALUE;
         Vector d = to.clone().subtract(from);
         for (Entity e : w.getNearbyEntities(mid, r, r, r)) {
-            if (!(e instanceof LivingEntity le) || e.getUniqueId().equals(ownerId) || e instanceof ArmorStand || le.isDead()) continue;
+            if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(ownerId, le)) continue;
             if (AbilityUtil.distanceToSegment(from, to, le) > HIT_RADIUS) continue;
             double along = le.getBoundingBox().getCenter().subtract(from).dot(d);
             if (along < bestAlong) {
@@ -783,7 +782,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
         }
         if (owner == null) return;
         for (LivingEntity le : w.getNearbyLivingEntities(loc, radius + 2)) {
-            if (le.equals(owner) || le instanceof ArmorStand || le.isDead()) continue;
+            if (!AbilityUtil.canHit(owner, le)) continue;
             if (AbilityUtil.distanceToBody(at, le) > radius) continue;
             AbilityUtil.abilityDamage(le, damage, owner);
             le.setVelocity(le.getVelocity().setY(Math.max(le.getVelocity().getY(), LIFT)));

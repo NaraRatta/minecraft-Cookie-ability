@@ -497,7 +497,7 @@ public class Ability48_Doctor implements Ability, Listener {
                 q.setFallDistance(0);
 
                 for (LivingEntity e : q.getWorld().getNearbyLivingEntities(at, DASH_HIT_RADIUS + 1.5)) {
-                    if (e == q || e.isDead() || hit.contains(e.getUniqueId()) || e instanceof Mannequin) continue;
+                    if (!AbilityUtil.canHit(q, e) || hit.contains(e.getUniqueId())) continue;
                     if (AbilityUtil.distanceToBody(q.getBoundingBox().getCenter(), e) > DASH_HIT_RADIUS) continue;
                     hit.add(e.getUniqueId());
                     hitNoKnockback(q, e, StatBridge.getAttackDamage(q) * DASH_RATIO);
@@ -635,7 +635,7 @@ public class Ability48_Doctor implements Ability, Listener {
         World w = p.getWorld();
         double damage = StatBridge.getAttackDamage(p) * DASH_RATIO;
         for (LivingEntity e : w.getNearbyLivingEntities(c, SLAM_HALF + 1, 3, SLAM_HALF + 1)) {
-            if (e == p || e.isDead() || e instanceof Mannequin) continue;
+            if (!AbilityUtil.canHit(p, e)) continue;
             Location l = e.getLocation();
             if (Math.abs(l.getX() - c.getX()) > SLAM_HALF || Math.abs(l.getZ() - c.getZ()) > SLAM_HALF) continue;
             if (l.getY() < c.getY() - 1.5 || l.getY() > c.getY() + 2.5) continue;
@@ -780,7 +780,7 @@ public class Ability48_Doctor implements Ability, Listener {
         Location mid = s.chargeOrigin.clone().add(f.clone().multiply(len / 2));
         double reach = Math.sqrt(len * len / 4 + half * half) + 1;
         for (LivingEntity e : w.getNearbyLivingEntities(mid, reach, 4, reach)) {
-            if (e == p || e == s.body || e.isDead() || e instanceof Mannequin) continue;
+            if (!AbilityUtil.canHit(p, e) || e == s.body) continue;
             Vector rel = e.getLocation().toVector().subtract(o);
             double along = rel.dot(f), across = Math.abs(rel.dot(r));
             if (along < 0 || along > len || across > half + e.getWidth() / 2) continue;

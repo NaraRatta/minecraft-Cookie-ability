@@ -1,12 +1,10 @@
 package org.ratta.minecraftCookieAbility.ability;
 
 import org.bukkit.FluidCollisionMode;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -29,8 +27,7 @@ public final class Hitscan {
     }
 
     public static Predicate<Entity> targets(Player p) {
-        return e -> e != p && e instanceof LivingEntity le && !le.isDead() && !(e instanceof ArmorStand)
-                && !(e instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE));
+        return e -> AbilityUtil.canHit(p, e);
     }
 
     /** dir 주변으로 amount 만큼 무작위로 퍼짐 */

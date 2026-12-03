@@ -17,7 +17,6 @@ import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -279,7 +278,7 @@ public class Ability38_Lich implements Ability, Listener {
                         return;
                     }
                     RayTraceResult hit = world.rayTrace(pos.toLocation(world), dir, SKULL_SPEED, FluidCollisionMode.NEVER, true, 0.4,
-                            e -> e instanceof LivingEntity && e != owner && !(e instanceof Mannequin) && !e.isDead());
+                            e -> AbilityUtil.canHit(owner, e));
                     if (hit != null) {
                         if (hit.getHitEntity() instanceof LivingEntity target) {
                             target.setNoDamageTicks(0);
@@ -342,7 +341,7 @@ public class Ability38_Lich implements Ability, Listener {
                 }
                 world.spawnParticle(Particle.END_ROD, pos.toLocation(world), 4, ORB_RADIUS * 0.4, ORB_RADIUS * 0.4, ORB_RADIUS * 0.4, 0.01);
                 for (LivingEntity e : world.getNearbyLivingEntities(pos.toLocation(world), ORB_RADIUS + 1)) {
-                    if (e == owner || e instanceof Mannequin || e.isDead() || !hit.add(e.getUniqueId())) continue;
+                    if (!AbilityUtil.canHit(owner, e) || !hit.add(e.getUniqueId())) continue;
                     if (AbilityUtil.distanceToBody(pos, e) > ORB_RADIUS) {
                         hit.remove(e.getUniqueId());
                         continue;
@@ -443,7 +442,7 @@ public class Ability38_Lich implements Ability, Listener {
                 }
                 cancel();
                 for (LivingEntity e : world.getNearbyLivingEntities(ground, SLAM_RADIUS + 1, 2.5, SLAM_RADIUS + 1)) {
-                    if (e == owner || e instanceof Mannequin || e.isDead()) continue;
+                    if (!AbilityUtil.canHit(owner, e)) continue;
                     if (AbilityUtil.distanceToBody(ground.toVector().add(new Vector(0, 0.5, 0)), e) > SLAM_RADIUS) continue;
                     e.setNoDamageTicks(0);
                     AbilityUtil.abilityDamage(e, swordDamage(owner, sword, e), owner);

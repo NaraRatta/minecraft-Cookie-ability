@@ -193,7 +193,7 @@ public class Ability07_Rope implements Ability, Listener {
         // 생성 순간 1회: 줄 위에 있던 엔티티 모두 공격
         BoundingBox area = BoundingBox.of(a, b).expand(HIT_RADIUS + 1.0);
         for (var entity : world.getNearbyEntities(area)) {
-            if (!(entity instanceof LivingEntity target) || entity == player) continue;
+            if (!(entity instanceof LivingEntity target) || !AbilityUtil.canHit(player, entity)) continue;
             if (AbilityUtil.distanceToSegment(a, b, target) > HIT_RADIUS) continue;
             AbilityUtil.abilityDamage(target, damage, player);
             world.spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0), 10, 0.3, 0.4, 0.3, 0.1);

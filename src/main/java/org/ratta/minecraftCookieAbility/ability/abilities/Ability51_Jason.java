@@ -296,7 +296,7 @@ public class Ability51_Jason implements Ability, Listener {
                 double step = sp.vel.length();
                 RayTraceResult hit = sp.world.rayTrace(sp.pos.toLocation(sp.world), sp.vel.clone().normalize(), step,
                         FluidCollisionMode.NEVER, true, 0.3,
-                        e -> e instanceof LivingEntity && !e.getUniqueId().equals(sp.owner) && !e.isDead() && !(e instanceof Mannequin));
+                        e -> AbilityUtil.canHit(sp.owner, e));
                 if (hit != null) {
                     sp.pos = hit.getHitPosition();
                     sp.stuck = true;

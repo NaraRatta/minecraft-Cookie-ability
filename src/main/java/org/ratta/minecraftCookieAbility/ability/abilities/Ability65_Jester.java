@@ -572,8 +572,7 @@ public class Ability65_Jester implements Ability, Listener {
             Player owner = plugin.getServer().getPlayer(b.owner);
             List<LivingEntity> caught = new ArrayList<>();
             for (Entity e : b.center.getWorld().getNearbyEntities(b.center, BOX_RADIUS + 1, BOX_RADIUS + 1, BOX_RADIUS + 1)) {
-                if (!(e instanceof LivingEntity le) || le.isDead() || e.getUniqueId().equals(b.owner)) continue;
-                if (e instanceof Player pl && (pl.getGameMode() == org.bukkit.GameMode.SPECTATOR || pl.getGameMode() == org.bukkit.GameMode.CREATIVE)) continue;
+                if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(b.owner, e)) continue;
                 State os = states.get(b.owner);
                 if (os != null && e == os.clone) continue;
                 if (AbilityUtil.distanceToBody(b.center.toVector(), le) > BOX_RADIUS) continue;

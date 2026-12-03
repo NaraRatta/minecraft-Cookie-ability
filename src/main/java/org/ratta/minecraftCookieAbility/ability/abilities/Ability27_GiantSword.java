@@ -12,7 +12,6 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -300,7 +299,7 @@ public class Ability27_GiantSword implements Ability, Listener {
         Location mid = c.clone();
         mid.setY((top + bottom) / 2);
         for (LivingEntity e : world.getNearbyLivingEntities(mid, PATH_RADIUS + 1, (top - bottom) / 2 + 2, PATH_RADIUS + 1)) {
-            if (e == owner || e instanceof Mannequin || e.isDead()) continue;
+            if (!AbilityUtil.canHit(owner, e)) continue;
             double dx = e.getLocation().getX() - c.getX(), dz = e.getLocation().getZ() - c.getZ();
             if (Math.sqrt(dx * dx + dz * dz) > PATH_RADIUS + e.getWidth() / 2) continue;
             double y = e.getLocation().getY();
@@ -313,7 +312,7 @@ public class Ability27_GiantSword implements Ability, Listener {
         World world = owner.getWorld();
         Location at = new Location(world, b.pos.getX(), groundY, b.pos.getZ());
         for (LivingEntity e : world.getNearbyLivingEntities(at.clone().add(0, 1, 0), IMPACT_RADIUS + 1, 2, IMPACT_RADIUS + 1)) {
-            if (e == owner || e instanceof Mannequin || e.isDead()) continue;
+            if (!AbilityUtil.canHit(owner, e)) continue;
             if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.3, 0)), e) > IMPACT_RADIUS) continue;
             Vector out = e.getLocation().toVector().subtract(at.toVector()).setY(0);
             hit(owner, b, e, out.lengthSquared() < 1e-6 ? new Vector(1, 0, 0) : out);

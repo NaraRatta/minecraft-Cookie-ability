@@ -10,11 +10,9 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Dolphin;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Pose;
 import org.bukkit.event.EventHandler;
@@ -370,9 +368,7 @@ public class Ability77_Fish implements Ability, Listener {
             f.travelled += DOLPHIN_SPEED;
             boolean hitSomething = false;
             for (Entity e : w.getNearbyEntities(next.clone().add(0, 0.3, 0), 1.2, 1.2, 1.2)) {
-                if (!(e instanceof LivingEntity le) || le == p || le.isDead() || e.getPersistentDataContainer().has(tagKey, PersistentDataType.BYTE)) continue;
-                if (le instanceof ArmorStand || le instanceof Mannequin) continue;
-                if (le instanceof Player pl && (pl.getGameMode() == GameMode.SPECTATOR || pl.getGameMode() == GameMode.CREATIVE)) continue;
+                if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le) || e.getPersistentDataContainer().has(tagKey, PersistentDataType.BYTE)) continue;
                 if (!d.getBoundingBox().clone().expand(0.3).overlaps(le.getBoundingBox()) || f.hit.contains(le.getUniqueId())) continue;
                 f.hit.add(le.getUniqueId());
                 le.setNoDamageTicks(0);

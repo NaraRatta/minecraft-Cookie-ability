@@ -6,7 +6,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
-import org.bukkit.GameMode;
 import org.bukkit.Input;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -325,8 +324,7 @@ public class Ability72_Auric extends CombatStance {
         Location eye = p.getEyeLocation();
         World w = p.getWorld();
         RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1,
-                e -> e != p && e instanceof LivingEntity le && !le.isDead()
-                        && !(e instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)));
+                e -> AbilityUtil.canHit(p, e));
         Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
         lastShotEnd = end.clone();
         Vector seg = end.clone().subtract(from.toVector());

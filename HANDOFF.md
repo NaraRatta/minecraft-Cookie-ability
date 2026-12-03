@@ -125,7 +125,7 @@
 - `Root`: 속박 · 나를 묶기 공용 (4-1 "이동 · 시야" 참고) — 속박은 반드시 이걸로
 - `AbilityUtil`: `mainHand`, `isSword/isAxe/isHoe`, `isCtrl`, `isUtilCombo`, `isAttackCombo`, `horizontalForward/Right`,
   `knockback(방향, 거리, 띄움)` (거리 ≈ 속도×8), `canFit`, `distanceToBody`, `distanceToSegment`, `findFloor`, `groundBelow`,
-  `ring`, `outlineBlock`, `spawnClone` (내 모습 마네킹), `abilityDamage` (기술 피해 — 반드시 이걸로), `isDealingAbilityDamage`
+  `canHit` (맞는 대상 — 판정은 반드시 이걸로), `own` (소환물 주인 표시), `ring`, `outlineBlock`, `spawnClone` (내 모습 마네킹), `abilityDamage` (기술 피해 — 반드시 이걸로), `isDealingAbilityDamage`
 - `StatBridge`: `getMagic`, `getSkillHaste`, `getAttackDamage` (무기 포함), `getWeaponAttack`, `getPureAttack`
 - `AbilityManager`: `isFreshRightClick`, `isHoldingRightClick`, `showActionBar`, `flash`, `flashError`, `getAbility`
 
@@ -352,6 +352,7 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
+- [ ] 대상 판정 통일 (2026-12-04) — 갑옷 거치대 · 크리에이티브 안 맞음, 내 소환물 · 분신 안 맞음, 남의 분신 (92 · 65 · 51 · 52) 은 맞음
 - [ ] 92 빼빼로 — 리소스팩 v43 (손 아이템 · 길이 · 강화 크기), 기술 중 디스플레이 각도, 몹이 분신 노림, 길이별 이동 속도 (점프 포함), 분신 5종 움직임 · 공격 · 죽음 (+5초), 초콜릿 모양 · 끌어오기, 강화 크기 · 돌진 속도 · 회전 · 벽 경직 · 점프, 내려찍기, 다트 궤적, 발광 사격, 배고픔 공격력
 - [ ] 93 문도 — Q 던지기 모습 · 흡혈, 피해 쌓기 (체력 1), 폭발 회복, 부활, 정화 (포션 · CC)
 - [ ] 89 기술 6개 (연속 입력 · 범위 · 돌진 무적 · 성흔 순간이동), 91 사과 개수 · 4m · 6초 뒤 사라짐 · 공중 피해, 80 관통활 점프 감속
@@ -475,6 +476,12 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-04 (57) — 작성: Claude (Claude Code) — 맞는 대상 판정 통일 (1단계)
+- `AbilityUtil.canHit(주인, 대상)` 하나로 통일 (새 능력도 이걸로). 안 맞음 = 나 · 죽은 대상 · 관전자 · 크리에이티브 · 갑옷 거치대 · 무적인 엔티티 · 내 소환물과 분신
+- 소환물은 `AbilityUtil.own(엔티티, 주인)` 으로 표시 (15 · 24 · 34 · 41 · 57 · 82 · 84 · 86 · 87), `spawnClone` 은 자동. 무적이 아닌 남의 분신 (43 · 51 · 52 · 57 · 65 · 73 과거의 모습 · 92) 은 이제 모든 능력에 맞음
+- 그대로 둔 것 : 발광 · 감지 · 숨김 · 순간이동 대상 찾기 (13 · 18 · 25 감지 · 46 발광 · 51 · 54 · 73 추리), 44 불 장판, 66 기둥 밀기, 58 벽 밀기, 79 덫 · 자동 포탑, 82 남의 오리 제외, 33 번개 사슬 (적대 몹만), 바닐라 화살 · 투척물
+- 안 한 것 (2~4단계, 표를 보여주고 정할 것) : 거리 재는 법 · 조준 여유 (추천 즉시 명중 0.1 / 투사체 0.3 / 근접 0.2) · 벽 뒤 판정. 게임 확인 X
 
 ### 2026-12-03 (56) — 작성: Claude (Claude Code) — 92 강화 후딜
 - 아몬드 강화 시간이 끝나면 후딜 1초 (공격 · 기술 X, 이동 50%, 크기가 서서히 돌아옴, 액션바 "후딜 n.ns"). 길이 · 이동은 임의. 무장 해제 · 죽음으로 끝나면 후딜 X. 게임 확인 X

@@ -71,7 +71,7 @@ public class Ability08_GoAway implements Ability {
 
         // 1) 전방 엔티티 밀쳐내기
         for (LivingEntity target : world.getNearbyLivingEntities(origin, RANGE + 1.5)) {
-            if (target == player) continue;
+            if (!AbilityUtil.canHit(player, target)) continue;
             Vector to = target.getLocation().toVector().subtract(origin.toVector()).setY(0);
             if (AbilityUtil.distanceToBody(origin.toVector().add(new Vector(0, 1, 0)), target) > RANGE) continue;
             if (to.lengthSquared() > 1e-4 && to.clone().normalize().dot(forward) < CONE_COS) continue; // 앞쪽만

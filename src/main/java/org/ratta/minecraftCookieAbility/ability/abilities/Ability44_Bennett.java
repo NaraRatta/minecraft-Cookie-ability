@@ -119,7 +119,7 @@ public class Ability44_Bennett implements Ability, Listener {
             world.spawnParticle(Particle.FLAME, at, 4, 0.2, 0.15, 0.2, 0.02);
         }
         for (LivingEntity e : world.getNearbyLivingEntities(center, SLASH_RANGE + 1)) {
-            if (e == player || e.isDead()) continue;
+            if (!AbilityUtil.canHit(player, e)) continue;
             if (AbilityUtil.distanceToBody(center.toVector(), e) > SLASH_RANGE) continue;
             Vector to = e.getLocation().toVector().subtract(player.getLocation().toVector()).setY(0);
             if (to.lengthSquared() > 1e-4 && Math.toDegrees(to.angle(fwd)) > SLASH_HALF_ANGLE) continue;

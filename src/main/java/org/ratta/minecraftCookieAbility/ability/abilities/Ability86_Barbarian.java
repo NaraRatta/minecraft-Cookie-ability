@@ -4,7 +4,6 @@ import io.papermc.paper.entity.TeleportFlag;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
 import org.bukkit.Input;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -13,7 +12,6 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Pig;
@@ -176,6 +174,7 @@ public class Ability86_Barbarian implements Ability, Listener {
         AttributeInstance mh = p.getAttribute(Attribute.MAX_HEALTH);
         double hp = (mh == null ? 20 : mh.getValue()) * PIG_HP_MULT;
         r.pig = p.getWorld().spawn(at, Pig.class, pig -> {
+            AbilityUtil.own(pig, p);
             pig.setAware(false);                     // 스스로 안 움직임 (물리는 바닐라 → 부드럽게 보임)
             pig.setPersistent(false);
             AttributeInstance st = pig.getAttribute(Attribute.STEP_HEIGHT);
@@ -370,8 +369,7 @@ public class Ability86_Barbarian implements Ability, Listener {
         if (r.carried == null && r.dashLeft > 0) {
             BoundingBox hit = box(r).clone().expand(0.6, 0.6, 0.6).shift(r.dashDir.clone().multiply(0.6));
             for (Entity e : w.getNearbyEntities(hit)) {
-                if (!(e instanceof LivingEntity le) || le == p || le == r.pig || le.isDead() || le instanceof ArmorStand) continue;
-                if (le instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) continue;
+                if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le) || le == r.pig) continue;
                 if (le.getPersistentDataContainer().has(pigKey, PersistentDataType.STRING)) continue;
                 r.carried = le;
                 le.setNoDamageTicks(0);

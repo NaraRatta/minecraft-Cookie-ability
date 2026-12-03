@@ -227,7 +227,7 @@ public class Ability33_Seongsin implements Ability, Listener {
         World w = m.at.getWorld();
         double damage = StatBridge.getAttackDamage(p) * BURST_RATIO;
         for (LivingEntity e : w.getNearbyLivingEntities(m.at, BURST_RADIUS)) {
-            if (e == p || e.isDead() || AbilityUtil.distanceToBody(m.at.toVector(), e) > BURST_RADIUS) continue;
+            if (!AbilityUtil.canHit(p, e) || AbilityUtil.distanceToBody(m.at.toVector(), e) > BURST_RADIUS) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, p);
         }

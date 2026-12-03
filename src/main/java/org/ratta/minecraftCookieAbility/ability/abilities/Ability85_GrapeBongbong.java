@@ -6,7 +6,6 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -382,7 +381,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
                     selfHit = true;
                     continue;
                 }
-                if (le instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) continue;
+                if (!AbilityUtil.canHit(owner, le)) continue;
                 if (!done.add(le.getUniqueId())) continue;            // 여러 폭탄에 겹쳐도 한 번만
                 le.setNoDamageTicks(0);
                 AbilityUtil.abilityDamage(le, atk * DAMAGE, owner);

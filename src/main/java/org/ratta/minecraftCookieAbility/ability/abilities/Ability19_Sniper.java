@@ -103,8 +103,7 @@ public class Ability19_Sniper implements Ability, Listener {
         Vector dir = eye.getDirection();
         World world = player.getWorld();
         RayTraceResult hit = world.rayTrace(eye, dir, SHOT_RANGE, FluidCollisionMode.NEVER, true, 0.2,
-                e -> e != player && e instanceof LivingEntity && !(e instanceof org.bukkit.entity.Mannequin)
-                        && !e.isDead());
+                e -> AbilityUtil.canHit(player, e));
         Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(SHOT_RANGE));
 
         // 탄도 이펙트

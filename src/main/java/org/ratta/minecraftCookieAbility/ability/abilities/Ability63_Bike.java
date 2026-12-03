@@ -15,7 +15,6 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
@@ -610,7 +609,7 @@ public class Ability63_Bike implements Ability, Listener {
         Location mid = r.pos.toLocation(r.world).add(0, LAUNCH_HEIGHT / 2, 0);
         double reach = Math.max(NOSE, TAIL) * SCALE + 2;
         for (LivingEntity le : r.world.getNearbyLivingEntities(mid, reach, LAUNCH_HEIGHT, reach)) {
-            if (le.getUniqueId().equals(r.owner) || le instanceof ArmorStand || le.isDead()) continue;
+            if (!AbilityUtil.canHit(r.owner, le)) continue;
             if (r.hit.contains(le.getUniqueId())) continue;
             BoundingBox box = le.getBoundingBox();
             Vector rel = box.getCenter().subtract(r.pos);
@@ -637,8 +636,7 @@ public class Ability63_Bike implements Ability, Listener {
         double k = Math.max(0, Math.min(1, (sp - RAM_SPEED) / (MAX_SPEED - RAM_SPEED)));
         double dmg = StatBridge.getAttackDamage(p) * (RAM_MIN + (RAM_MAX - RAM_MIN) * k);
         for (LivingEntity le : r.world.getNearbyLivingEntities(mid, reach, LAUNCH_HEIGHT, reach)) {
-            if (le == p || le.getVehicle() == r.seat || le instanceof ArmorStand || le.isDead()) continue;
-            if (le instanceof Player pp && (pp.getGameMode() == org.bukkit.GameMode.SPECTATOR || pp.getGameMode() == org.bukkit.GameMode.CREATIVE)) continue;
+            if (!AbilityUtil.canHit(p, le) || le.getVehicle() == r.seat) continue;
             Long last = r.rammed.get(le.getUniqueId());
             if (last != null && now - last < RAM_GAP_MS) continue;
             BoundingBox box = le.getBoundingBox();

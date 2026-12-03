@@ -207,7 +207,7 @@ public class Ability16_Destruction implements Ability, Listener {
         boolean hitAny = false;
         for (LivingEntity e : world.getNearbyLivingEntities(target.clone().add(0, PILLAR_HEIGHT / 2, 0),
                 PILLAR_RADIUS + 1, PILLAR_HEIGHT / 2 + 0.5, PILLAR_RADIUS + 1)) {
-            if (e == player || e instanceof Mannequin) continue;
+            if (!AbilityUtil.canHit(player, e)) continue;
             double dx = e.getLocation().getX() - target.getX(), dz = e.getLocation().getZ() - target.getZ();
             if (Math.sqrt(dx * dx + dz * dz) > PILLAR_RADIUS + e.getWidth() / 2) continue;
             double y = e.getLocation().getY();
@@ -450,7 +450,7 @@ public class Ability16_Destruction implements Ability, Listener {
         double damage = damageFor(p, level);
         boolean hitAny = false;
         for (LivingEntity e : center.getWorld().getNearbyLivingEntities(center, MAX_RADIUS, 3, MAX_RADIUS)) {
-            if (e == p || e instanceof Mannequin) continue;
+            if (!AbilityUtil.canHit(p, e)) continue;
             double dx = e.getLocation().getX() - center.getX(), dz = e.getLocation().getZ() - center.getZ();
             if (Math.sqrt(dx * dx + dz * dz) > MAX_RADIUS) continue;
             AbilityUtil.abilityDamage(e, damage, p);

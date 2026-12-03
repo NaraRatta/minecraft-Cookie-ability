@@ -11,7 +11,6 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -193,7 +192,7 @@ public class Ability30_Wriothesley implements Ability, Listener {
         boolean hitAny = false;
 
         for (LivingEntity e : world.getNearbyLivingEntities(p.getLocation(), UPPER_RANGE + 1.5)) {
-            if (e == p || e instanceof Mannequin || e.isDead()) continue;
+            if (!AbilityUtil.canHit(p, e)) continue;
             Vector rel = e.getLocation().toVector().subtract(origin);
             double ahead = rel.dot(forward), side = Math.abs(rel.dot(right));
             if (ahead < 0 || ahead > UPPER_RANGE + e.getWidth() / 2) continue;
@@ -304,7 +303,7 @@ public class Ability30_Wriothesley implements Ability, Listener {
         double damage = StatBridge.getAttackDamage(p) * SLAM_RATIO;
 
         for (LivingEntity e : world.getNearbyLivingEntities(at, CONE_RADIUS + 1, 3, CONE_RADIUS + 1)) {
-            if (e == p || e instanceof Mannequin || e.isDead()) continue;
+            if (!AbilityUtil.canHit(p, e)) continue;
             Vector rel = e.getLocation().toVector().subtract(at.toVector()).setY(0);
             double dist = rel.length();
             if (dist > CONE_RADIUS + e.getWidth() / 2) continue;

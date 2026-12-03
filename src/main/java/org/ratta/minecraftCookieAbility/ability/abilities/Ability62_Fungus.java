@@ -15,7 +15,6 @@ import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
 import org.bukkit.enchantments.Enchantment;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.LivingEntity;
@@ -718,7 +717,7 @@ public class Ability62_Fungus implements Ability, Listener {
 
         Location center = a.c().clone().add(a.n().clone().multiply(ATTACK_HEIGHT / 2)).toLocation(w);
         for (LivingEntity le : w.getNearbyLivingEntities(center, 5)) {
-            if (le.equals(p) || le instanceof ArmorStand || le.isDead()) continue;
+            if (!AbilityUtil.canHit(p, le)) continue;
             if (!inBox(le, a)) continue;
             AbilityUtil.abilityDamage(le, s.dmg, p);
             if (s.fire > 0) le.setFireTicks(Math.max(le.getFireTicks(), 80 * s.fire));
@@ -923,7 +922,7 @@ public class Ability62_Fungus implements Ability, Listener {
             Location mid = wall.center.toLocation(w).add(0, WALL_HEIGHT / 2, 0);
             double reach = WALL_HALF_LEN + WALL_GLOW_RADIUS + 2;
             for (LivingEntity le : w.getNearbyLivingEntities(mid, reach, WALL_HEIGHT / 2 + WALL_GLOW_RADIUS + 2, reach)) {
-                if (le.getUniqueId().equals(wall.owner) || le instanceof ArmorStand) continue;
+                if (!AbilityUtil.canHit(wall.owner, le)) continue;
                 if (touchesWall(le, wall)) {
                     le.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, WALL_SLOW_TICKS, 2, false, true, true));
                 }

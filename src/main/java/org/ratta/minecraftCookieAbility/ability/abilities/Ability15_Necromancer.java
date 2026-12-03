@@ -186,6 +186,7 @@ public class Ability15_Necromancer implements Ability, Listener {
     }
 
     private Mob setup(Mob mob, Player owner, double ap) {
+        AbilityUtil.own(mob, owner);
         mob.getPersistentDataContainer().set(summonKey, PersistentDataType.STRING, owner.getUniqueId().toString());
         mob.setPersistent(false);   // 서버 재시작 시 사라짐
         mob.setRemoveWhenFarAway(false);

@@ -677,9 +677,8 @@ public class Ability79_Gunner extends CombatStance {
         return dir.clone().add(u.multiply(rad * Math.cos(th))).add(v.multiply(rad * Math.sin(th))).normalize();
     }
 
-    private static Predicate<Entity> targets(Set<UUID> ignore) {
-        return e -> e instanceof LivingEntity le && !le.isDead() && !ignore.contains(e.getUniqueId()) && !(e instanceof ArmorStand)
-                && !(e instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE));
+    private static Predicate<Entity> targets(UUID owner, Set<UUID> ignore) {
+        return e -> !ignore.contains(e.getUniqueId()) && AbilityUtil.canHit(owner, e);
     }
 
     private void tickBullets() {
@@ -691,7 +690,7 @@ public class Ability79_Gunner extends CombatStance {
                 it.remove();
                 continue;
             }
-            RayTraceResult hit = b.world.rayTrace(pos, b.dir, step, FluidCollisionMode.NEVER, true, 0.1, targets(b.ignore));
+            RayTraceResult hit = b.world.rayTrace(pos, b.dir, step, FluidCollisionMode.NEVER, true, 0.1, targets(b.owner, b.ignore));
             Vector end = hit != null ? hit.getHitPosition() : b.pos.clone().add(b.dir.clone().multiply(step));
             double moved = end.distance(b.pos);
             if (b.tracer) {
@@ -1406,7 +1405,7 @@ public class Ability79_Gunner extends CombatStance {
     private Vector turretAimDir(Truck t, Player p, Set<UUID> ignore) {
         Location eye = p.getEyeLocation();
         Vector look = eye.getDirection().normalize();
-        RayTraceResult hit = p.getWorld().rayTrace(eye, look, ODIN_RANGE, FluidCollisionMode.NEVER, true, 0.1, targets(ignore));
+        RayTraceResult hit = p.getWorld().rayTrace(eye, look, ODIN_RANGE, FluidCollisionMode.NEVER, true, 0.1, targets(p.getUniqueId(), ignore));
         Vector aim = hit != null ? hit.getHitPosition() : eye.toVector().add(look.clone().multiply(ODIN_RANGE));
         Vector d = aim.subtract(turretBase(t));
         return d.lengthSquared() < 1e-6 ? look : d.normalize();
@@ -1595,8 +1594,7 @@ public class Ability79_Gunner extends CombatStance {
         Location mid = t.pos.toLocation(t.world).add(0, height / 2, 0);
         double reach = Math.max(FRONT, REAR) + 1;
         for (LivingEntity le : t.world.getNearbyLivingEntities(mid, reach, height, reach)) {
-            if (riders.contains(le.getUniqueId()) || le.isDead() || le instanceof ArmorStand) continue;
-            if (le instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) continue;
+            if (!AbilityUtil.canHit(p, le) || riders.contains(le.getUniqueId())) continue;
             Long last = t.roadkill.get(le.getUniqueId());
             if (last != null && now - last < ROADKILL_GAP_MS) continue;
             BoundingBox box = le.getBoundingBox();

@@ -3,14 +3,12 @@ package org.ratta.minecraftCookieAbility.ability.abilities;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -163,8 +161,7 @@ public class Ability90_LightBulb implements Ability, Listener {
     // ----- 방전 -----
 
     private static boolean target(Player p, LivingEntity e) {
-        if (e == p || e.isDead() || e instanceof ArmorStand) return false;
-        return !(e instanceof Player o) || o.getGameMode() != GameMode.CREATIVE && o.getGameMode() != GameMode.SPECTATOR;
+        return AbilityUtil.canHit(p, e);
     }
 
     private static void shock(LivingEntity e, int glow) {

@@ -18,6 +18,7 @@ import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 
@@ -128,7 +129,7 @@ public class Ability01_Brave implements Ability {
         double radiusSq = radius * radius;
 
         for (LivingEntity entity : player.getWorld().getNearbyLivingEntities(center, radius)) {
-            if (entity == player) continue;
+            if (!AbilityUtil.canHit(player, entity)) continue;
             if (entity.getLocation().distanceSquared(center) > radiusSq) continue; // 정사각형 범위 → 원형 범위
 
             entity.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, weaknessTicks, 0));
@@ -219,7 +220,7 @@ public class Ability01_Brave implements Ability {
 
         double dealt = 0;
         for (var entity : player.getWorld().getNearbyEntities(path)) {
-            if (entity == player || !(entity instanceof LivingEntity target)) continue;
+            if (!(entity instanceof LivingEntity target) || !AbilityUtil.canHit(player, entity)) continue;
             if (!hit.add(target.getUniqueId())) continue;
 
             double before = target.getHealth() + target.getAbsorptionAmount();

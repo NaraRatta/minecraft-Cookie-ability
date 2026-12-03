@@ -141,6 +141,7 @@ public class Ability24_Chicken implements Ability, Listener {
         ride.until = System.currentTimeMillis() + (long) ((BASE_DURATION + ap * DURATION_PER_AP) * 1000);
         double health = Math.max(1.0, ap * MOUNT_HEALTH_RATIO);
         ride.chicken = player.getWorld().spawn(player.getLocation(), Chicken.class, c -> {
+            AbilityUtil.own(c, player);
             c.setPersistent(false);
             c.setAware(false);          // 스스로 돌아다니지 않음 (움직임은 직접 조종)
             c.setEggLayTime(Integer.MAX_VALUE);
@@ -286,6 +287,7 @@ public class Ability24_Chicken implements Ability, Listener {
         UUID ownerId = owner.getUniqueId();
         double health = Math.max(1.0, StatBridge.getMagic(owner) * CHICK_HEALTH_RATIO);
         Chicken chick = at.getWorld().spawn(at, Chicken.class, c -> {
+            AbilityUtil.own(c, owner);
             c.setBaby();
             c.setAgeLock(true);
             c.setPersistent(false);
@@ -350,7 +352,7 @@ public class Ability24_Chicken implements Ability, Listener {
         if (owner == null) return;
         double damage = StatBridge.getAttackDamage(owner) * CHICK_DAMAGE_RATIO;
         for (LivingEntity e : world.getNearbyLivingEntities(at, CHICK_BLAST_RADIUS)) {
-            if (e == owner || isOwnChicken(e, owner)) continue;
+            if (!AbilityUtil.canHit(owner, e) || isOwnChicken(e, owner)) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, owner);
         }

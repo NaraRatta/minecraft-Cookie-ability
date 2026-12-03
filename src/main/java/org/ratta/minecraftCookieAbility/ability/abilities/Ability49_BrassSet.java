@@ -13,7 +13,6 @@ import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -271,7 +270,7 @@ public class Ability49_BrassSet implements Ability, Listener {
         Vector f = AbilityUtil.horizontalForward(p), r = new Vector(-f.getZ(), 0, f.getX());
         Location origin = p.getLocation();
         for (LivingEntity e : w.getNearbyLivingEntities(origin.clone().add(f.clone().multiply(PUNCH_LENGTH / 2)), PUNCH_LENGTH / 2 + PUNCH_FAR_WIDTH, 3, PUNCH_LENGTH / 2 + PUNCH_FAR_WIDTH)) {
-            if (e == p || e.isDead() || e instanceof Mannequin) continue;
+            if (!AbilityUtil.canHit(p, e)) continue;
             Vector rel = e.getLocation().toVector().subtract(origin.toVector());
             double along = rel.dot(f), across = Math.abs(rel.dot(r));
             if (along < 0 || along > PUNCH_LENGTH || rel.getY() < -1.5 || rel.getY() > 3) continue;
@@ -358,7 +357,7 @@ public class Ability49_BrassSet implements Ability, Listener {
         List<LivingEntity> caught = new ArrayList<>();
         boolean front = false, back = false;
         for (LivingEntity e : w.getNearbyLivingEntities(origin, PULL_LENGTH + 1, 3, PULL_LENGTH + 1)) {
-            if (e == p || e.isDead() || e instanceof Mannequin) continue;
+            if (!AbilityUtil.canHit(p, e)) continue;
             Vector rel = e.getLocation().toVector().subtract(origin.toVector());
             double along = rel.dot(f), across = Math.abs(rel.dot(r));
             if (Math.abs(along) > PULL_LENGTH || across > PULL_WIDTH / 2 + e.getWidth() / 2) continue;
@@ -494,7 +493,7 @@ public class Ability49_BrassSet implements Ability, Listener {
         LivingEntity best = null;
         double bestScore = Double.MAX_VALUE;
         for (LivingEntity e : p.getWorld().getNearbyLivingEntities(p.getLocation(), KIDNAP_GRAB_RANGE + 1)) {
-            if (e == p || e.isDead() || e instanceof Mannequin) continue;
+            if (!AbilityUtil.canHit(p, e)) continue;
             double dist = AbilityUtil.distanceToBody(eye.toVector(), e);
             if (dist > KIDNAP_GRAB_RANGE) continue;
             Vector to = e.getBoundingBox().getCenter().subtract(eye.toVector());

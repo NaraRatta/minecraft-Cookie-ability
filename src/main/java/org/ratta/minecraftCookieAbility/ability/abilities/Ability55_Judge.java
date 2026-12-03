@@ -17,7 +17,6 @@ import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -508,7 +507,7 @@ public class Ability55_Judge implements Ability, Listener {
         double half = a.distance(b) / 2 + radius + 2;
         Location center = new Location(w, mid.getX(), mid.getY() + BEAM_HEIGHT / 2 - 20, mid.getZ());
         for (LivingEntity e : w.getNearbyLivingEntities(center, half, BEAM_HEIGHT / 2 + 20, half)) {
-            if (e == src || e.isDead() || e instanceof Mannequin || hit.contains(e.getUniqueId())) continue;
+            if (!AbilityUtil.canHit(src, e) || hit.contains(e.getUniqueId())) continue;
             BoundingBox box = e.getBoundingBox();
             if (box.getMaxY() < Math.min(a.getY(), b.getY()) - 1) continue;          // 기둥 바닥보다 아래
             if (horizontalDistance(a, b, box) > radius) continue;

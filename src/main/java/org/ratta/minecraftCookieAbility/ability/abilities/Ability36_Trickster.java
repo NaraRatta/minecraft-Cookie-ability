@@ -12,7 +12,6 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -469,7 +468,7 @@ public class Ability36_Trickster implements Ability, Listener {
         int r = (int) Math.ceil(BLAST_REACH);
         for (LivingEntity e : world.getNearbyLivingEntities(start.getLocation(), BLAST_HALF_WIDTH + r, BLAST_HALF_HEIGHT + r + 2,
                 BLAST_HALF_WIDTH + r)) {
-            if (e == owner || e instanceof Mannequin || e.isDead()) continue;
+            if (!AbilityUtil.canHit(owner, e)) continue;
             Location l = e.getLocation();
             boolean near = false;
             for (int dx = -r; dx <= r && !near; dx++) {

@@ -10,7 +10,6 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -366,7 +365,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
         Vector mid = from.clone().add(to).multiply(0.5);
         double reach = from.distance(to) / 2 + HIT_RADIUS + 1;
         for (LivingEntity e : world.getNearbyLivingEntities(mid.toLocation(world), reach)) {
-            if (e == owner || e instanceof Mannequin || e.isDead()) continue;
+            if (!AbilityUtil.canHit(owner, e)) continue;
             if (AbilityUtil.distanceToSegment(from, to, e) > HIT_RADIUS) continue;
             if (!s.hit.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0); // 무적시간 무시 → 여러 검이 연달아 맞아도 전부 들어감

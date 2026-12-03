@@ -298,7 +298,7 @@ public class Ability09_HandAxe implements Ability {
         if (len > 1e-4) {
             Vector dir = t.vel.clone().normalize();
             RayTraceResult hit = t.world.rayTrace(t.pos.toLocation(t.world), dir, len, FluidCollisionMode.NEVER, true, 0.3,
-                    e -> e instanceof LivingEntity && e != player && !e.isDead());
+                    e -> AbilityUtil.canHit(player, e));
             if (hit != null) {
                 Vector at = hit.getHitPosition();
                 if (hit.getHitEntity() instanceof LivingEntity victim) {
@@ -363,7 +363,7 @@ public class Ability09_HandAxe implements Ability {
         Vector mid = from.clone().add(to).multiply(0.5);
         double reach = from.distance(to) / 2 + RETURN_HIT_RADIUS + 1;
         for (LivingEntity e : t.world.getNearbyLivingEntities(mid.toLocation(t.world), reach)) {
-            if (e == owner || e.isDead() || e instanceof org.bukkit.entity.Mannequin) continue;
+            if (!AbilityUtil.canHit(owner, e)) continue;
             if (AbilityUtil.distanceToSegment(from, to, e) > RETURN_HIT_RADIUS) continue;
             if (!t.returnHits.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0);

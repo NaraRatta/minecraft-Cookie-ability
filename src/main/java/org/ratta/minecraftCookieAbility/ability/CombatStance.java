@@ -5,7 +5,6 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.FluidCollisionMode;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -734,9 +733,7 @@ public abstract class CombatStance implements Ability, Listener {
                 double step = Math.min(len, s.maxDist - s.traveled);
                 Location hitAt = null;
                 if (step > 1e-6) {
-                    RayTraceResult hit = w.rayTrace(s.pos, dir, step, FluidCollisionMode.NEVER, true, s.hitRadius,
-                            e -> e != s.owner && e instanceof LivingEntity le && !le.isDead()
-                                    && !(e instanceof Player pp && pp.getGameMode() == GameMode.SPECTATOR));
+                    RayTraceResult hit = w.rayTrace(s.pos, dir, step, FluidCollisionMode.NEVER, true, s.hitRadius, e -> AbilityUtil.canHit(s.owner, e));
                     if (hit != null) {
                         hitAt = hit.getHitPosition().toLocation(w);
                         if (hit.getHitBlockFace() != null) hitAt.add(hit.getHitBlockFace().getDirection().multiply(0.2));
@@ -778,8 +775,7 @@ public abstract class CombatStance implements Ability, Listener {
         selfBlast(owner, center, radius);
         int n = 0;
         for (Entity e : center.getWorld().getNearbyEntities(center, radius + 2, radius + 2, radius + 2)) {
-            if (!(e instanceof LivingEntity le) || le.isDead() || e == owner) continue;
-            if (e instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) continue;
+            if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(owner, e)) continue;
             double dist = AbilityUtil.distanceToBody(center.toVector(), le);
             if (dist > radius) continue;
             double dmg = damageOf.applyAsDouble(le, dist);

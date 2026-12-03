@@ -3,7 +3,6 @@ package org.ratta.minecraftCookieAbility.ability.abilities;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -13,11 +12,9 @@ import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -206,10 +203,7 @@ public class Ability75_Anran implements Ability, Listener {
     }
 
     private static boolean canHit(Player owner, Entity e) {
-        if (!(e instanceof LivingEntity le) || le == owner || !le.isValid() || le.isDead()) return false;
-        if (le instanceof ArmorStand || le instanceof Mannequin) return false;
-        if (le instanceof Player pl) return pl.getGameMode() == GameMode.SURVIVAL || pl.getGameMode() == GameMode.ADVENTURE;
-        return true;
+        return e.isValid() && AbilityUtil.canHit(owner, e);
     }
 
     // =========================================================================

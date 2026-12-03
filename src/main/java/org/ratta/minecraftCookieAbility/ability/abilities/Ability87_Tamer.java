@@ -5,7 +5,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -14,7 +13,6 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
@@ -212,6 +210,7 @@ public class Ability87_Tamer implements Ability, Listener {
         r.atk = StatBridge.getAttackDamage(p);
         Location at = p.getLocation();
         r.wolf = p.getWorld().spawn(at, Wolf.class, w -> {
+            AbilityUtil.own(w, p);
             w.setPersistent(false);
             w.setRemoveWhenFarAway(false);
             w.setOwner(p);
@@ -439,8 +438,7 @@ public class Ability87_Tamer implements Ability, Listener {
 
     private LivingEntity firstTouching(Player p, Run r, BoundingBox box) {
         for (Entity e : r.wolf.getWorld().getNearbyEntities(box)) {
-            if (!(e instanceof LivingEntity le) || le == p || le == r.wolf || le.isDead() || le instanceof ArmorStand) continue;
-            if (le instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) continue;
+            if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le) || le == r.wolf) continue;
             if (le.getPersistentDataContainer().has(wolfKey, PersistentDataType.STRING)) continue;
             if (AbilityUtil.isCcImmune(le)) continue;
             return le;

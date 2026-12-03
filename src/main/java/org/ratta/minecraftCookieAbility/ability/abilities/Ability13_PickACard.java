@@ -281,7 +281,7 @@ public class Ability13_PickACard implements Ability, Listener {
 
                 // 엔티티 적중
                 for (LivingEntity hit : world.getNearbyLivingEntities(pos.toLocation(world), 0.8)) {
-                    if (hit == owner || hit.isDead()) continue;
+                    if (!AbilityUtil.canHit(owner, hit)) continue;
                     if (AbilityUtil.distanceToBody(pos, hit) > 0.4) continue;
                     applyCard(owner, card, hit, manager);
                     finish();
@@ -315,7 +315,7 @@ public class Ability13_PickACard implements Ability, Listener {
         double bestAngle = Math.toRadians(TARGET_CONE_DEG);
         LivingEntity best = null;
         for (LivingEntity e : owner.getWorld().getNearbyLivingEntities(eye, CARD_RANGE)) {
-            if (e == owner || e.isDead()) continue;
+            if (!AbilityUtil.canHit(owner, e)) continue;
             Vector to = e.getBoundingBox().getCenter().subtract(eye.toVector());
             double angle = look.angle(to);
             if (angle < bestAngle && owner.hasLineOfSight(e)) {
@@ -335,7 +335,7 @@ public class Ability13_PickACard implements Ability, Listener {
             case RED -> {
                 Location c = hit.getLocation();
                 for (LivingEntity e : world.getNearbyLivingEntities(c, RED_RADIUS)) {
-                    if (e == owner || AbilityUtil.distanceToBody(c.toVector(), e) > RED_RADIUS) continue;
+                    if (!AbilityUtil.canHit(owner, e) || AbilityUtil.distanceToBody(c.toVector(), e) > RED_RADIUS) continue;
                     AbilityUtil.abilityDamage(e, attack + ap * RED_PER_AP, owner);
                     e.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, RED_SLOW_TICKS, 1));
                 }

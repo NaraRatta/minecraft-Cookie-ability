@@ -9,7 +9,6 @@ import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Parrot;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -144,8 +143,7 @@ public class Ability42_BirdLauncher implements Ability, Listener {
                 double step = speed(owner);
                 // 지형·엔티티 충돌
                 RayTraceResult hit = world.rayTrace(pos.toLocation(world), dir, step, FluidCollisionMode.NEVER, true, HIT_RADIUS,
-                        e -> e instanceof LivingEntity le && e != owner && e != bird && !birds.contains(e.getUniqueId())
-                                && !le.isDead() && !(e instanceof Mannequin));
+                        e -> AbilityUtil.canHit(owner, e) && e != bird && !birds.contains(e.getUniqueId()));
                 if (hit != null) {
                     finish(hit.getHitPosition().toLocation(world));
                     return;
@@ -187,7 +185,7 @@ public class Ability42_BirdLauncher implements Ability, Listener {
         double damage = StatBridge.getAttackDamage(owner) * EXPLODE_RATIO;
         boolean any = false;
         for (LivingEntity e : world.getNearbyLivingEntities(at, EXPLODE_RADIUS + 1)) {
-            if (e == owner || e.isDead() || e instanceof Mannequin || birds.contains(e.getUniqueId())) continue;
+            if (!AbilityUtil.canHit(owner, e) || birds.contains(e.getUniqueId())) continue;
             if (AbilityUtil.distanceToBody(at.toVector(), e) > EXPLODE_RADIUS) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, owner);

@@ -9,7 +9,6 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.RayTraceResult;
@@ -143,7 +142,7 @@ public class Ability37_Railgun implements Ability {
         double damage = StatBridge.getAttackDamage(p) * ATTACK_RATIO + StatBridge.getMagic(p) * AP_RATIO;
         Vector mid = from.clone().add(to).multiply(0.5);
         for (LivingEntity e : world.getNearbyLivingEntities(mid.toLocation(world), from.distance(to) / 2 + 2)) {
-            if (e == p || e instanceof Mannequin || e.isDead()) continue;
+            if (!AbilityUtil.canHit(p, e)) continue;
             if (AbilityUtil.distanceToSegment(from, to, e) > BEAM_WIDTH) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, p);

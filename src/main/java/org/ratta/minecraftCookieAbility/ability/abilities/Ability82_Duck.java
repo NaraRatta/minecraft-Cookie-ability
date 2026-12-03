@@ -420,6 +420,7 @@ public class Ability82_Duck implements Ability, Listener {
         l.setYaw(d.yaw);
         l.setPitch(0);
         d.body = at.getWorld().spawn(l, Chicken.class, c -> {
+            AbilityUtil.own(c, p);
             c.setPersistent(false);
             c.setInvisible(true);
             c.setSilent(true);
@@ -661,8 +662,7 @@ public class Ability82_Duck implements Ability, Listener {
         World w = at.getWorld();
         AbilityUtil.abilityDamage(t, dmg, p);
         for (LivingEntity e : w.getNearbyLivingEntities(at, BLAST_RADIUS + 2)) {
-            if (e == t || e == p || e.isDead() || isMine(s, e) || ownerOf(e) != null) continue;
-            if (e instanceof Player pl && (pl.getGameMode() == org.bukkit.GameMode.SPECTATOR || pl.getGameMode() == org.bukkit.GameMode.CREATIVE)) continue;
+            if (!AbilityUtil.canHit(p, e) || e == t || e == p || isMine(s, e) || ownerOf(e) != null) continue;
             if (AbilityUtil.distanceToBody(at.toVector(), e) > BLAST_RADIUS) continue;
             AbilityUtil.abilityDamage(e, dmg, p);
         }
@@ -831,7 +831,7 @@ public class Ability82_Duck implements Ability, Listener {
             double step = b.vel.length();
             RayTraceResult blk = w.rayTraceBlocks(b.pos, dir, step, FluidCollisionMode.NEVER, true);
             RayTraceResult ent = w.rayTraceEntities(b.pos, dir, step, 0.35,
-                    e -> e instanceof LivingEntity le && e != p && !le.isDead() && !isMine(s, e) && !(e instanceof Player pl && pl.getGameMode() == org.bukkit.GameMode.SPECTATOR));
+                    e -> AbilityUtil.canHit(p, e) && !isMine(s, e));
             double blkD = blk == null ? Double.MAX_VALUE : blk.getHitPosition().distance(b.pos.toVector());
             double entD = ent == null ? Double.MAX_VALUE : ent.getHitPosition().distance(b.pos.toVector());
             if (ent != null && entD <= blkD && ent.getHitEntity() instanceof LivingEntity t) {
@@ -933,8 +933,7 @@ public class Ability82_Duck implements Ability, Listener {
         double dmg = atk(p) * SLAM_ATK + stored * SLAM_STORED;
         long rootMs = (long) ((ROOT_BASE + Math.floor(StatBridge.getMagic(p) / 10) * ROOT_PER_10AP) * 1000);
         for (LivingEntity e : w.getNearbyLivingEntities(c, SLAM_RADIUS + 2)) {
-            if (e == p || e.isDead() || isMine(s, e) || ownerOf(e) != null) continue;
-            if (e instanceof Player pl && (pl.getGameMode() == org.bukkit.GameMode.SPECTATOR || pl.getGameMode() == org.bukkit.GameMode.CREATIVE)) continue;
+            if (!AbilityUtil.canHit(p, e) || isMine(s, e) || ownerOf(e) != null) continue;
             if (AbilityUtil.distanceToBody(c.toVector(), e) > SLAM_RADIUS) continue;
             AbilityUtil.abilityDamage(e, dmg, p);
             Root.apply(e, rootMs);
@@ -1028,6 +1027,7 @@ public class Ability82_Duck implements Ability, Listener {
         Ride r = new Ride();
         r.until = System.currentTimeMillis() + RIDE_MS;
         r.chicken = p.getWorld().spawn(at, Chicken.class, c -> {
+            AbilityUtil.own(c, p);
             c.setPersistent(false);
             c.setAware(false);
             c.setEggLayTime(Integer.MAX_VALUE);

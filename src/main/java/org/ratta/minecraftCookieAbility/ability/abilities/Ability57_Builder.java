@@ -1123,8 +1123,7 @@ public class Ability57_Builder implements Ability, Listener {
     private void designateTarget(Player p, State s) {
         Location eye = p.getEyeLocation();
         RayTraceResult r = p.getWorld().rayTrace(eye, eye.getDirection(), TARGET_RANGE, FluidCollisionMode.NEVER, true, 0.3,
-                e -> e instanceof LivingEntity le && e != p && !le.isDead() && !isWorker(e)
-                        && !(e instanceof Player pl && pl.getGameMode() == GameMode.SPECTATOR));
+                e -> AbilityUtil.canHit(p, e) && !isWorker(e));
         if (r == null || !(r.getHitEntity() instanceof LivingEntity target)) {
             plugin.getAbilityManager().flashError(p, "대상이 없습니다");
             return;
@@ -2715,6 +2714,7 @@ public class Ability57_Builder implements Ability, Listener {
     private Mannequin spawnWorker(Player owner, int slot, Location at) {
         World w = at.getWorld();
         Mannequin m = w.spawn(at, Mannequin.class, e -> {
+            AbilityUtil.own(e, owner);
             e.setProfile(io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile(owner.getPlayerProfile()));
             e.setDescription(Component.text("마네킹 " + (slot + 1), NamedTextColor.GRAY));
             e.setPersistent(false);

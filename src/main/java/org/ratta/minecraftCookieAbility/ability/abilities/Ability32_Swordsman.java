@@ -9,7 +9,6 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
@@ -146,7 +145,7 @@ public class Ability32_Swordsman implements Ability, Listener {
         double damage = blocked * (COUNTER_BLOCKED_RATIO + Math.floor(ap / 4) * COUNTER_PER_4AP)
                 + StatBridge.getAttackDamage(p) * COUNTER_ATTACK_RATIO;
         for (LivingEntity e : world.getNearbyLivingEntities(p.getLocation(), radius)) {
-            if (e == p || e instanceof Mannequin || e.isDead()) continue;
+            if (!AbilityUtil.canHit(p, e)) continue;
             if (AbilityUtil.distanceToBody(p.getLocation().toVector().add(new Vector(0, 1, 0)), e) > radius) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, p);
@@ -215,7 +214,7 @@ public class Ability32_Swordsman implements Ability, Listener {
                 if (t % 4 != 0) return;
                 double damage = StatBridge.getAttackDamage(p) * FIRE_RATIO;
                 for (LivingEntity e : world.getNearbyLivingEntities(trail.get(trail.size() / 2), 12)) {
-                    if (e == p || e instanceof Mannequin || e.isDead()) continue;
+                    if (!AbilityUtil.canHit(p, e)) continue;
                     Integer last = lastHit.get(e.getUniqueId());
                     if (last != null && t - last < 20) continue;
                     for (Location at : trail) {

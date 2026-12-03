@@ -251,8 +251,7 @@ public class Ability69_HeavyGunner extends CombatStance {
         double range = zoom ? ZOOM_GUN_RANGE : GUN_RANGE;
         World w = p.getWorld();
         RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1,
-                e -> e != p && e instanceof LivingEntity le && !le.isDead()
-                        && !(e instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)));
+                e -> AbilityUtil.canHit(p, e));
         Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
         // 총알 궤적 (총구 → 맞은 곳)
         Location from = muzzle(p, weaponAt(0), 0.9);
@@ -554,7 +553,7 @@ public class Ability69_HeavyGunner extends CombatStance {
         Location eye = p.getEyeLocation();
         Vector look = eye.getDirection().normalize();
         // 조준점 (화면 가운데가 가리키는 곳) 을 향해 총구에서
-        RayTraceResult aim = p.getWorld().rayTrace(eye, look, V4_RANGE, FluidCollisionMode.NEVER, true, 0.2, e -> e != p && e instanceof LivingEntity);
+        RayTraceResult aim = p.getWorld().rayTrace(eye, look, V4_RANGE, FluidCollisionMode.NEVER, true, 0.2, e -> AbilityUtil.canHit(p, e));
         Vector target = aim != null ? aim.getHitPosition() : eye.toVector().add(look.clone().multiply(V4_RANGE));
         Location mz = muzzle(p, v4Arm, 0.9);
         Vector dir = target.clone().subtract(mz.toVector());

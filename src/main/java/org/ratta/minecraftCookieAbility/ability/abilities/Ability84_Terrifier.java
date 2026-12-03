@@ -6,7 +6,6 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
-import org.bukkit.GameMode;
 import org.bukkit.Input;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -16,7 +15,6 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
@@ -290,9 +288,7 @@ public class Ability84_Terrifier implements Ability, Listener {
     }
 
     private boolean valid(Player p, Entity e) {
-        if (!(e instanceof LivingEntity le) || e == p || le.isDead() || e instanceof ArmorStand) return false;
-        if (e.getPersistentDataContainer().has(seatKey)) return false;
-        return !(e instanceof Player pl && (pl.getGameMode() == GameMode.SPECTATOR || pl.getGameMode() == GameMode.CREATIVE));
+        return AbilityUtil.canHit(p, e) && !e.getPersistentDataContainer().has(seatKey);
     }
 
     // =========================================================================
@@ -1036,6 +1032,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         Trike t = new Trike();
         t.yaw = at.getYaw();
         t.seat = p.getWorld().spawn(at, Pig.class, pig -> {
+            AbilityUtil.own(pig, p);
             pig.setPersistent(false);
             pig.setInvisible(true);
             pig.setSilent(true);

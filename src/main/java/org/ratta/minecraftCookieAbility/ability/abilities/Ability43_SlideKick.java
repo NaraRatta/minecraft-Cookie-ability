@@ -262,7 +262,7 @@ public class Ability43_SlideKick implements Ability, Listener {
         double distance = Math.floor(StatBridge.getMagic(owner) / LAUNCH_PER_AP) + attack * LAUNCH_PER_ATTACK;
         double launch = Math.min(MAX_LAUNCH_SPEED, launchSpeedFor(distance));
         for (LivingEntity e : at.getWorld().getNearbyLivingEntities(at, HIT_RADIUS + 1, 1.5, HIT_RADIUS + 1)) {
-            if (e == owner || e == s.body || e.isDead() || e instanceof Mannequin || s.hit.contains(e.getUniqueId())) continue;
+            if (!AbilityUtil.canHit(owner, e) || e == s.body || s.hit.contains(e.getUniqueId())) continue;
             if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.3, 0)), e) > HIT_RADIUS) continue;
             s.hit.add(e.getUniqueId());
             e.setNoDamageTicks(0);

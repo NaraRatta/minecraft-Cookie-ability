@@ -311,7 +311,7 @@ public class Ability54_Gambler implements Ability, Listener {
         p.setNoDamageTicks(0);
         p.damage(EXPLOSION_DAMAGE);
         for (LivingEntity e : w.getNearbyLivingEntities(at, EXPLOSION_RADIUS)) {
-            if (e == p || e.isDead() || e instanceof Mannequin) continue;
+            if (!AbilityUtil.canHit(p, e)) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, EXPLOSION_DAMAGE, p);
         }
