@@ -7,13 +7,9 @@ import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.attribute.Attribute;
-import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mannequin;
@@ -40,6 +36,7 @@ import org.ratta.minecraftCookieAbility.ability.Ability;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 
 import java.util.ArrayDeque;
@@ -57,7 +54,7 @@ import java.util.UUID;
  *   확정한 카드는 6초 동안 들고 있을 수 있고, 좌클릭하면 조준점에서 가장 가까운 엔티티에게 느리게 유도되는 카드를 던짐.
  *   (색 맞춘 양털을 50% 크기로, 지나간 자리에 0.6초 동안 색 이펙트, 벽에 막힘)
  *   - 레드 : 반경 3.5m 광역, 공격력 100% + 마법 1당 0.2, 구속 II 5초
- *   - 골드 : 공격력 100% + 기절 (마법 1당 0.1초)
+ *   - 골드 : 공격력 100% + 경직 (1초 + 마법 1당 0.1초)
  *   - 그린 : 공격력 100%, 가한 피해 × (마법 1당 1%) 회복
  *   - 블루 : 공격력 100% + 마법 1당 1, 맞추면 이 능력 쿨타임 2초 감소
  *   던지거나 6초가 지나면 쿨타임 cool_ab 8초
@@ -77,7 +74,7 @@ public class Ability13_PickACard implements Ability, Listener {
     private static final double RED_RADIUS = 3.5;           // 레드 광역 반경
     private static final double RED_PER_AP = 0.2;           // 레드: 마법 1당 +0.2
     private static final int RED_SLOW_TICKS = 5 * 20;       // 레드: 구속 II 5초
-    private static final double GOLD_STUN_PER_AP = 0.1;     // 골드: 마법 1당 기절 0.1초
+    private static final double GOLD_STAGGER = 1.0, GOLD_STAGGER_PER_AP = 0.1;     // 골드: 경직 1초 + 마법 1당 0.1초
     private static final double GREEN_HEAL_PER_AP = 0.01;   // 그린: 마법 1당 가한 피해의 1% 회복
     private static final double BLUE_PER_AP = 1.0;          // 블루: 마법 1당 +1
     private static final double BLUE_COOLDOWN_CUT = 2.0;    // 블루: 적중 시 쿨타임 -2초
@@ -118,7 +115,6 @@ public class Ability13_PickACard implements Ability, Listener {
     }
 
     private final MinecraftCookieAbility plugin;
-    private final NamespacedKey stunKey;
     private final Map<UUID, State> states = new HashMap<>();
     /** 속임수 중 (상호작용 불가) */
     private final Set<UUID> tricking = new HashSet<>();
@@ -128,7 +124,7 @@ public class Ability13_PickACard implements Ability, Listener {
 
     public Ability13_PickACard(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
-        this.stunKey = new NamespacedKey(plugin, "ability13_stun");
+        Root.init(plugin);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
 
@@ -344,7 +340,8 @@ public class Ability13_PickACard implements Ability, Listener {
             }
             case GOLD -> {
                 AbilityUtil.abilityDamage(hit, attack, owner, AbilityUtil.Kind.PROJECTILE);
-                stun(hit, (int) Math.round(ap * GOLD_STUN_PER_AP * 20));
+                Root.stagger(hit, Math.round((GOLD_STAGGER + ap * GOLD_STAGGER_PER_AP) * 1000));
+                world.spawnParticle(Particle.WAX_OFF, hit.getLocation().add(0, hit.getHeight() + 0.3, 0), 10, 0.3, 0.1, 0.3, 0);
                 world.playSound(hit.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.6f, 1.8f);
             }
             case GREEN -> {
@@ -363,19 +360,6 @@ public class Ability13_PickACard implements Ability, Listener {
         }
     }
 
-    /** 기절: 이동·점프 불가 */
-    private void stun(LivingEntity target, int ticks) {
-        if (ticks <= 0) return;
-        AttributeInstance speed = target.getAttribute(Attribute.MOVEMENT_SPEED);
-        AttributeInstance jump = target.getAttribute(Attribute.JUMP_STRENGTH);
-        if (speed != null) speed.addModifier(new AttributeModifier(stunKey, -1, AttributeModifier.Operation.MULTIPLY_SCALAR_1));
-        if (jump != null) jump.addModifier(new AttributeModifier(stunKey, -1, AttributeModifier.Operation.MULTIPLY_SCALAR_1));
-        target.getWorld().spawnParticle(Particle.WAX_OFF, target.getLocation().add(0, target.getHeight() + 0.3, 0), 10, 0.3, 0.1, 0.3, 0);
-        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-            if (speed != null) speed.removeModifier(stunKey);
-            if (jump != null) jump.removeModifier(stunKey);
-        }, ticks);
-    }
 
     // =========================================================================
     // 보조: 속임수
