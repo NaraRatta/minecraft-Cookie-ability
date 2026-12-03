@@ -299,7 +299,7 @@ public class Ability38_Lich implements Ability, Listener {
                 }
 
                 private void finish() {
-                    if (skull.isValid()) skull.remove();
+                    skull.remove();
                     cancel();
                 }
             }.runTaskTimer(plugin, 1L, 1L);
@@ -431,7 +431,7 @@ public class Ability38_Lich implements Ability, Listener {
             public void run() {
                 Player owner = plugin.getServer().getPlayer(uuid);
                 if (owner == null || !d.isValid()) {
-                    if (d.isValid()) d.remove();
+                    d.remove();
                     cancel();
                     return;
                 }
@@ -457,7 +457,7 @@ public class Ability38_Lich implements Ability, Listener {
                 world.spawnParticle(Particle.SWEEP_ATTACK, ground.clone().add(0, 0.5, 0), 4, 1, 0.2, 1, 0);
                 world.playSound(ground, Sound.BLOCK_ANVIL_LAND, 0.8f, 1.2f);
                 plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-                    if (d.isValid()) d.remove();
+                    d.remove();
                 }, 10L);
             }
         }.runTaskTimer(plugin, 0L, 1L);

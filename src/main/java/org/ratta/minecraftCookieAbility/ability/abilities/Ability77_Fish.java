@@ -250,12 +250,12 @@ public class Ability77_Fish implements Ability, Listener {
         if (sw == null) return;
         s.swim = null;
         if (p == null) {
-            if (sw.body != null && sw.body.isValid()) sw.body.remove();
+            if (sw.body != null) sw.body.remove();
             return;
         }
         p.setFlying(false);
         p.setAllowFlight(sw.prevAllowFlight || p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR);
-        if (sw.body != null && sw.body.isValid()) sw.body.remove();
+        if (sw.body != null) sw.body.remove();
         PlayerSpeed.clear(p, "fish_swim");
         for (Player o : plugin.getServer().getOnlinePlayers()) if (o != p) o.showPlayer(plugin, p);
         s.noFallUntil = System.currentTimeMillis() + NO_FALL_MS;
@@ -473,9 +473,9 @@ public class Ability77_Fish implements Ability, Listener {
             if (p != null) endSwim(p, s);
             else s.swim = null;
         }
-        for (Dolphin d : s.dolphins) if (d.isValid()) d.remove();
+        for (Dolphin d : s.dolphins) d.remove();
         s.dolphins.clear();
-        for (Fly f : s.flying) if (f.d.isValid()) f.d.remove();
+        for (Fly f : s.flying) f.d.remove();
         s.flying.clear();
     }
 

@@ -293,8 +293,8 @@ public class Ability55_Judge implements Ability, Listener {
     }
 
     private static void removeLines(Cast c) {
-        if (c.marker != null && c.marker.isValid()) c.marker.remove();
-        if (c.dirLine != null && c.dirLine.isValid()) c.dirLine.remove();
+        if (c.marker != null) c.marker.remove();
+        if (c.dirLine != null) c.dirLine.remove();
     }
 
     /** 내가 보는 지점 (시선이 닿는 블록, 없으면 표시선 높이의 평면, 위를 보면 아주 먼 수평 지점) */
@@ -394,7 +394,7 @@ public class Ability55_Judge implements Ability, Listener {
         Cast c = s.cast;
         s.cast = null;
         if (c.task != null) c.task.cancel();
-        if (c.dirLine != null && c.dirLine.isValid()) c.dirLine.remove();
+        if (c.dirLine != null) c.dirLine.remove();
         boolean heatNow = System.currentTimeMillis() < s.heatUntil;
         if (c.marker != null && c.marker.isValid()) {             // 표시선이 빛기둥 색으로
             c.marker.setBlock((heatNow ? Material.BLUE_CONCRETE : Material.YELLOW_CONCRETE).createBlockData());
@@ -438,7 +438,7 @@ public class Ability55_Judge implements Ability, Listener {
             public void run() {
                 if (wait > 0) {
                     if (--wait > 0) return;
-                    if (marker != null && marker.isValid()) marker.remove();
+                    if (marker != null) marker.remove();
                     fx = new BeamFx(w, start, radius, heat);
                     beams.add(fx);
                     return;
@@ -634,9 +634,9 @@ public class Ability55_Judge implements Ability, Listener {
         }
 
         void remove() {
-            for (BlockDisplay d : core) if (d.isValid()) d.remove();
-            for (BlockDisplay d : shell) if (d.isValid()) d.remove();
-            if (root.isValid()) root.remove();
+            for (BlockDisplay d : core) d.remove();
+            for (BlockDisplay d : shell) d.remove();
+            root.remove();
         }
     }
 

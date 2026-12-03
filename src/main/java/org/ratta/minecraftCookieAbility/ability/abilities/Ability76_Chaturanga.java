@@ -349,7 +349,7 @@ public class Ability76_Chaturanga implements Ability, Listener {
 
     private void stopAim(Player p, State s) {
         s.aiming = false;
-        if (s.area != null && s.area.isValid()) s.area.remove();
+        if (s.area != null) s.area.remove();
         s.area = null;
         s.aim = null;
         clearDice(s);
@@ -535,7 +535,7 @@ public class Ability76_Chaturanga implements Ability, Listener {
     /** 도착 지점 표시 (나에게만, 고개를 돌리면 실시간) */
     private void updateGoal(Player p, State s) {
         if (s.diceSum <= 0 || s.diceTick >= 0 || s.dash != null) {
-            if (s.goal != null && s.goal.isValid()) s.goal.remove();
+            if (s.goal != null) s.goal.remove();
             s.goal = null;
             return;
         }
@@ -618,7 +618,7 @@ public class Ability76_Chaturanga implements Ability, Listener {
         s.dice.clear();
         s.diceTick = -1;
         s.diceSum = 0;
-        if (s.goal != null && s.goal.isValid()) s.goal.remove();
+        if (s.goal != null) s.goal.remove();
         s.goal = null;
     }
 

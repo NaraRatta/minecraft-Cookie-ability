@@ -294,7 +294,7 @@ public class Ability87_Tamer implements Ability, Listener {
             if (poof) r.wolf.getWorld().spawnParticle(Particle.CLOUD, r.wolf.getLocation().add(0, 0.4, 0), 10, 0.3, 0.2, 0.3, 0.02);
             r.wolf.remove();
         }
-        for (Bone b : r.allBones) if (b.item != null && b.item.isValid()) b.item.remove();
+        for (Bone b : r.allBones) if (b.item != null) b.item.remove();
         r.allBones.clear();
         r.bones.clear();
         if (p != null) {
@@ -653,7 +653,7 @@ public class Ability87_Tamer implements Ability, Listener {
             endHotbar(p, r);
             release(r);
             if (r.wolf != null && r.wolf.isValid()) r.wolf.remove();
-            for (Bone b : r.allBones) if (b.item != null && b.item.isValid()) b.item.remove();
+            for (Bone b : r.allBones) if (b.item != null) b.item.remove();
         }
     }
 

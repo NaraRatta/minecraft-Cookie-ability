@@ -672,8 +672,8 @@ public class Ability64_JudgmentNail implements Ability, Listener {
             }
 
             private void finish() {
-                for (Display d : parts) if (d.isValid()) d.remove();
-                if (root.isValid()) root.remove();
+                for (Display d : parts) d.remove();
+                root.remove();
                 closeCircle(circle);
                 if (self != null) closeCircle(self);
                 if (!released) {
@@ -843,7 +843,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
     }
 
     private static void closeCircle(Circle c) {
-        for (TextDisplay d : c.runes) if (d.isValid()) d.remove();
+        for (TextDisplay d : c.runes) d.remove();
         c.runes.clear();
         c.scale = 0;
     }

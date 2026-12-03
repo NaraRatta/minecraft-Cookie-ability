@@ -23,6 +23,8 @@ public final class MinecraftCookieAbility extends JavaPlugin {
         this.abilityManager.start();
         getServer().getPluginManager().registerEvents(new AbilityListener(abilityManager), this);
 
+        new org.ratta.minecraftCookieAbility.ability.DisplayGuard(this);
+
         // Auric 데이터팩 무기의 낫 · 시리즈 공용 효과
         this.auricGear = new AuricGear(this);
         this.auricGear.start();

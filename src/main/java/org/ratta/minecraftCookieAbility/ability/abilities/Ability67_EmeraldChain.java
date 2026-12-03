@@ -575,12 +575,12 @@ public class Ability67_EmeraldChain implements Ability, Listener {
         }
         if (g.task != null) g.task.cancel();
         g.task = null;
-        for (BlockDisplay d : g.links) if (d.isValid()) d.remove();
+        for (BlockDisplay d : g.links) d.remove();
         g.links.clear();
-        for (BlockDisplay d : g.hookParts) if (d.isValid()) d.remove();
+        for (BlockDisplay d : g.hookParts) d.remove();
         g.hookParts.clear();
-        if (g.chainRoot != null && g.chainRoot.isValid()) g.chainRoot.remove();
-        if (g.hookRoot != null && g.hookRoot.isValid()) g.hookRoot.remove();
+        if (g.chainRoot != null) g.chainRoot.remove();
+        if (g.hookRoot != null) g.hookRoot.remove();
     }
 
     // =========================================================================

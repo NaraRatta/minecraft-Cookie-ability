@@ -494,8 +494,8 @@ public class Ability39_Rampage implements Ability, Listener {
             private void end() {
                 cancel();
                 swinging.remove(uuid);
-                if (head.isValid()) head.remove();
-                if (stick.isValid()) stick.remove();
+                head.remove();
+                stick.remove();
             }
         }.runTaskTimer(plugin, 1L, 1L);
     }
@@ -701,7 +701,7 @@ public class Ability39_Rampage implements Ability, Listener {
 
     private void discardSword(UUID uuid, Thrown t) {
         if (t.task != null) t.task.cancel();
-        if (t.display != null && t.display.isValid()) t.display.remove();
+        if (t.display != null) t.display.remove();
         if (swords.get(uuid) == t) swords.remove(uuid);
     }
 
@@ -902,11 +902,11 @@ public class Ability39_Rampage implements Ability, Listener {
             showEquipment(p);
         }
         for (int i = 0; i < 3; i++) {
-            if (r.heads[i] != null && r.heads[i].isValid()) r.heads[i].remove();
-            if (r.sticks[i] != null && r.sticks[i].isValid()) r.sticks[i].remove();
+            if (r.heads[i] != null) r.heads[i].remove();
+            if (r.sticks[i] != null) r.sticks[i].remove();
         }
-        if (r.body != null && r.body.isValid()) r.body.remove();
-        if (r.camera != null && r.camera.isValid()) r.camera.remove();
+        if (r.body != null) r.body.remove();
+        if (r.camera != null) r.camera.remove();
     }
 
     /** 돌진 중에는 카메라에서 내릴 수 없음 */

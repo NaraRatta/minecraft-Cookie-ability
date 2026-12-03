@@ -105,6 +105,11 @@ public abstract class WingFlight extends WingAbility {
         return false;
     }
 
+    /** 액션바의 우클릭 항목 (null = 없음) */
+    protected Component rightBar(Player p) {
+        return Component.text("우클릭 - " + rightText, NamedTextColor.WHITE);
+    }
+
     private static boolean survival(Player p) {
         return p.getGameMode() == GameMode.SURVIVAL || p.getGameMode() == GameMode.ADVENTURE;
     }
@@ -379,7 +384,7 @@ public abstract class WingFlight extends WingAbility {
         if (!worn(p.getUniqueId())) return null;                   // 쿨타임은 날개 접는 모션으로
         if (starving(p)) return Component.text("배고파서 날 수 없음", NamedTextColor.RED);
         Flight s = flight(p);
-        Component right = canRightClick(p) ? Component.text("우클릭 - " + rightText, NamedTextColor.WHITE) : null;
+        Component right = canRightClick(p) ? rightBar(p) : null;
         Component glide = s.over ? null : s.boosting ? Component.text("활공!", color) : Component.text("달리기 - 활공", NamedTextColor.WHITE);
         if (right == null) return glide;
         return glide == null ? right : right.append(Component.text("  |  ", NamedTextColor.DARK_GRAY)).append(glide);

@@ -302,7 +302,7 @@ public class Ability13_PickACard implements Ability, Listener {
             }
 
             private void finish() {
-                if (display.isValid()) display.remove();
+                display.remove();
                 cancel();
             }
         }.runTaskTimer(plugin, 1L, 1L);
@@ -442,7 +442,7 @@ public class Ability13_PickACard implements Ability, Listener {
         BukkitRunnable task = trickTasks.remove(uuid);
         if (task != null) task.cancel();
         Mannequin clone = clones.remove(uuid);
-        if (clone != null && clone.isValid()) clone.remove();
+        if (clone != null) clone.remove();
 
         Player player = plugin.getServer().getPlayer(uuid);
         if (player == null) {

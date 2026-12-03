@@ -741,7 +741,7 @@ public class Ability81_SlotMachine extends CombatStance {
 
     private static void destroy(Machine mc) {
         if (mc == null) return;
-        for (Entity e : mc.parts) if (e.isValid()) e.remove();
+        for (Entity e : mc.parts) e.remove();
         mc.parts.clear();
     }
 

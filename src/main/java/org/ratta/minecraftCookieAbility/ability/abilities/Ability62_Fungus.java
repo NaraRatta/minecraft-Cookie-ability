@@ -426,7 +426,7 @@ public class Ability62_Fungus implements Ability, Listener {
     }
 
     private static void removeDisplay(Display d) {
-        if (d != null && d.isValid()) d.remove();
+        if (d != null) d.remove();
     }
 
     // =========================================================================

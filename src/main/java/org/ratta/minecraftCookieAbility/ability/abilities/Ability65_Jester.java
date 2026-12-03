@@ -595,8 +595,8 @@ public class Ability65_Jester implements Ability, Listener {
     }
 
     private void removeBox(Box b) {
-        if (b.body != null && b.body.isValid()) b.body.remove();
-        if (b.lid != null && b.lid.isValid()) b.lid.remove();
+        if (b.body != null) b.body.remove();
+        if (b.lid != null) b.lid.remove();
     }
 
     // =========================================================================
@@ -844,7 +844,7 @@ public class Ability65_Jester implements Ability, Listener {
         // 능력을 바꿀 때 쿨타임을 걸지 않도록 분신은 먼저 정리
         if (s.cloneTask != null) s.cloneTask.cancel();
         s.cloneTask = null;
-        if (s.clone != null && s.clone.isValid()) s.clone.remove();
+        if (s.clone != null) s.clone.remove();
         s.clone = null;
         s.cloneAt = 0;
         stopActive(uuid, s);

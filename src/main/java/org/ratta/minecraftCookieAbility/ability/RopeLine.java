@@ -43,6 +43,6 @@ public final class RopeLine {
     }
 
     public void remove() {
-        if (d.isValid()) d.remove();
+        d.remove();
     }
 }

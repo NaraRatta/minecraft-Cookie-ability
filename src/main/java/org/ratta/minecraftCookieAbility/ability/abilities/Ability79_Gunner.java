@@ -944,7 +944,7 @@ public class Ability79_Gunner extends CombatStance {
             t.world.playSound(t.at, Sound.ENTITY_ITEM_BREAK, 1.0f, 0.7f);
         }
         if (t.model != null) t.model.remove();
-        if (t.hitbox != null && t.hitbox.isValid()) t.hitbox.remove();
+        if (t.hitbox != null) t.hitbox.remove();
     }
 
     /** 덫 근접 공격 : 8대 또는 설치자 최대 체력 50% 만큼 맞으면 부서짐 */
@@ -1168,7 +1168,7 @@ public class Ability79_Gunner extends CombatStance {
             t.driverSeat.eject();
             t.driverSeat.remove();
         }
-        for (Interaction b : t.hitboxes) if (b.isValid()) b.remove();
+        for (Interaction b : t.hitboxes) b.remove();
         t.hitboxes.clear();
         clearLights(t);
         if (effect && t.world.isChunkLoaded(t.pos.getBlockX() >> 4, t.pos.getBlockZ() >> 4)) {

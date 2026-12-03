@@ -479,7 +479,7 @@ public class Ability83_Shield implements Ability, Listener {
 
     private static void removeThrown(State s) {
         if (s.thrown == null) return;
-        if (s.thrown.disp.isValid()) s.thrown.disp.remove();
+        s.thrown.disp.remove();
         s.thrown = null;
     }
 

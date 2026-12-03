@@ -166,7 +166,7 @@ public class Ability19_Sniper implements Ability, Listener {
                     arrow.getPersistentDataContainer().set(rainKey, PersistentDataType.INTEGER, volley);
                     arrow.setPersistent(false);
                     plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-                        if (arrow.isValid()) arrow.remove();
+                        arrow.remove();
                     }, ARROW_LIFETIME);
                 }
             }

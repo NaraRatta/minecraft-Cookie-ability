@@ -135,7 +135,7 @@ public class Ability35_Perfumer implements Ability, Listener {
         for (PotionEffect e : now) player.removePotionEffect(e.getType());
         for (PotionEffect e : m.effects) player.addPotionEffect(e);
         giveShield(player);
-        if (m.clone != null && m.clone.isValid()) m.clone.remove();
+        if (m.clone != null) m.clone.remove();
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1.0f, 1.2f);
         player.getWorld().spawnParticle(Particle.WITCH, player.getLocation().add(0, 1, 0), 30, 0.4, 0.6, 0.4, 0.02);
         return true;
@@ -185,7 +185,7 @@ public class Ability35_Perfumer implements Ability, Listener {
         if (m != null) {
             if (now >= m.until) {
                 marks.remove(uuid);
-                if (m.clone != null && m.clone.isValid()) m.clone.remove();
+                if (m.clone != null) m.clone.remove();
             } else {
                 manager.showActionBar(player);
             }
@@ -233,7 +233,7 @@ public class Ability35_Perfumer implements Ability, Listener {
     @Override
     public void clear(UUID uuid) {
         Mark m = marks.remove(uuid);
-        if (m != null && m.clone != null && m.clone.isValid()) m.clone.remove();
+        if (m != null && m.clone != null) m.clone.remove();
         history.remove(uuid);
     }
 }

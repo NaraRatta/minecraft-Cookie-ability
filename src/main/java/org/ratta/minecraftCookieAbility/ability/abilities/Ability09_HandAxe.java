@@ -354,7 +354,7 @@ public class Ability09_HandAxe implements Ability {
 
     private void discard(State s, Thrown t) {
         if (t.task != null) t.task.cancel();
-        if (t.display != null && t.display.isValid()) t.display.remove();
+        if (t.display != null) t.display.remove();
         if (s.axe == t) s.axe = null;
     }
 

@@ -339,7 +339,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
 
     private void removeBomb(Bomb b) {
         if (b.model != null) b.model.remove();
-        if (b.label != null && b.label.isValid()) b.label.remove();
+        if (b.label != null) b.label.remove();
     }
 
     // =========================================================================

@@ -165,7 +165,7 @@ public class Ability42_BirdLauncher implements Ability, Listener {
             private void finish(Location explodeAt) {
                 cancel();
                 birds.remove(bird.getUniqueId());
-                if (bird.isValid()) bird.remove();
+                bird.remove();
                 Player owner = plugin.getServer().getPlayer(ownerId);
                 if (explodeAt != null && owner != null) explode(owner, explodeAt);
             }

@@ -460,9 +460,9 @@ public class Ability63_Bike implements Ability, Listener {
             r.world.spawnParticle(Particle.LARGE_SMOKE, at, 20, 1.0, 0.5, 1.0, 0.02);
             r.world.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.2f);
         }
-        for (BlockDisplay d : r.parts) if (d.isValid()) d.remove();
-        if (r.root != null && r.root.isValid()) r.root.remove();
-        if (r.seat != null && r.seat.isValid()) r.seat.remove();
+        for (BlockDisplay d : r.parts) d.remove();
+        if (r.root != null) r.root.remove();
+        if (r.seat != null) r.seat.remove();
     }
 
     private void addCameraDistance(Player p) {

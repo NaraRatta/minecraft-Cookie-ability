@@ -378,7 +378,7 @@ public class Ability36_Trickster implements Ability, Listener {
 
     private void discard(State s, Pick k) {
         if (k.task != null) k.task.cancel();
-        if (k.display != null && k.display.isValid()) k.display.remove();
+        if (k.display != null) k.display.remove();
         if (s.pick == k) s.pick = null;
     }
 

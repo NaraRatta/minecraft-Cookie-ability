@@ -485,7 +485,7 @@ public class Ability50_Freya implements Ability, Listener {
         shots.remove(shot);
         if (shot.arrow != null) {
             ourArrows.remove(shot.arrow.getUniqueId());
-            if (shot.arrow.isValid()) shot.arrow.remove();
+            shot.arrow.remove();
         }
     }
 

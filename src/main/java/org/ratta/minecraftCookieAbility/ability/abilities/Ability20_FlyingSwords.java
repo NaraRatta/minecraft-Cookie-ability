@@ -537,7 +537,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
         Volley v = volleys.remove(uuid);
         if (v == null) return;
         if (v.task != null) v.task.cancel();
-        for (Sword s : v.swords) if (s.display != null && s.display.isValid()) s.display.remove();
+        for (Sword s : v.swords) if (s.display != null) s.display.remove();
         Player p = plugin.getServer().getPlayer(uuid);
         if (p == null) return;
         if (v.ride != null) {

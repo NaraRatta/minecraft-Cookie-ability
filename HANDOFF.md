@@ -118,6 +118,8 @@
 - 토큰(충전) 방식 능력은 자체 State 에 개수·다음 충전 시각을 들고 `onTick` 에서 처리 (43, 45번 참고)
 
 ### 자주 쓰는 도구
+- ⚠ 디스플레이를 지울 때 `isValid()` 를 확인하지 말 것 (로딩 안 된 청크에서는 거짓 → 안 지워지고 나중에 다시 나타남). 공용 `DisplayGuard` 가 한 번 더 정리
+- `AbilityUtil.pierceDamage` = 방어 불가 + 시전자가 때린 피해, `AuricGear.withoutEffects` = 그 안의 피해는 무기 효과 X
 - `WingFlight`: 날개 비행 공통 규칙 (88 · 89, 2026-12-02) — 항상 나는 상태 · 최대 높이 · 활공 · 배고픔 · 액션바. 새 날개 능력은 이것을 상속하고 우클릭만 만들 것
 - `HealBan`: 치유금지 공용 (88번, 2026-12-02) — 재생이 끝날 때까지 재생 회복 · 새 재생 X, 다른 치유는 피해로, 건 사람은 대상당 초당 1 회복. 치유를 막는 능력은 반드시 이걸로
 - `Root`: 속박 · 나를 묶기 공용 (4-1 "이동 · 시야" 참고) — 속박은 반드시 이걸로
@@ -466,6 +468,12 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-03 (48) — 작성: Claude (Claude Code) — 88 조정, 로딩 안 된 청크의 디스플레이
+- 대상: DisplayGuard (새), 디스플레이 정리 코드 약 120곳 (`isValid()` 확인 뺌), HealBan, WingFlight.rightBar (훅), Ability88, AbilityUtil.pierceDamage, AuricGear.withoutEffects, yml
+- 88 : 막은 치유 → 피해 100% → 25% (최소 1, 방어력 무시) / 위더 피해 = 건 사람이 때린 피해 + 방어 불가 (무기 효과 X 그대로) / 9번 던지기, 2.5초 안 던지면 전부 충전 (액션바 n/9)
+- 디스플레이 : 로딩 안 된 청크로 들어가면 isValid() 가 거짓이라 안 지워지던 것 (코드로 추정, 게임 확인 X)
+- 같은 요청의 89 · 91 · 92 빼빼로 · 93 문도 · 80 점프 막기 = 질문에 답을 받은 뒤 구현 (아직 X)
 
 ### 2026-12-03 (47) — 작성: Claude (Claude Code) — 활 공격력 통일, 80 강사 딜레이
 - 대상: AuricGear.arrowDamage · StatBridge.getBowAttack (새), Ability14 · 19 · 28 · 50 · 80, CombatStance.stanceAttack (훅), yml

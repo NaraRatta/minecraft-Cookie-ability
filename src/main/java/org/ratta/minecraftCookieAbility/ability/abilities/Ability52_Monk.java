@@ -549,8 +549,8 @@ public class Ability52_Monk implements Ability, Listener {
         if (c.task != null) c.task.cancel();
         Location back = c.body != null && c.body.isValid() ? c.body.getLocation() : c.origin;
         p.leaveVehicle();
-        if (c.camera != null && c.camera.isValid()) c.camera.remove();
-        if (c.body != null && c.body.isValid()) c.body.remove();
+        if (c.camera != null) c.camera.remove();
+        if (c.body != null) c.body.remove();
         p.removePotionEffect(PotionEffectType.INVISIBILITY);
         if (c.prevInvis != null) p.addPotionEffect(c.prevInvis);
         showEquipment(p);
@@ -710,8 +710,8 @@ public class Ability52_Monk implements Ability, Listener {
                 states.remove(uuid);
             } else {
                 if (s.cast.task != null) s.cast.task.cancel();
-                if (s.cast.body != null && s.cast.body.isValid()) s.cast.body.remove();
-                if (s.cast.camera != null && s.cast.camera.isValid()) s.cast.camera.remove();
+                if (s.cast.body != null) s.cast.body.remove();
+                if (s.cast.camera != null) s.cast.camera.remove();
             }
         }
     }

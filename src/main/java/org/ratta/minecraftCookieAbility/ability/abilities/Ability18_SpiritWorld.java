@@ -316,6 +316,6 @@ public class Ability18_SpiritWorld implements Ability, Listener {
         Walk walk = walks.remove(uuid);
         Player player = plugin.getServer().getPlayer(uuid);
         if (walk != null && player != null) restore(player, walk);
-        else if (walk != null && walk.clone != null && walk.clone.isValid()) walk.clone.remove();
+        else if (walk != null && walk.clone != null) walk.clone.remove();
     }
 }

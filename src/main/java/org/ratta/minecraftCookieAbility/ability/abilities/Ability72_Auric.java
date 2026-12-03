@@ -719,7 +719,7 @@ public class Ability72_Auric extends CombatStance {
 
     private void removeDevice(Extra x) {
         if (x.device != null) untrackModel(x.device);
-        if (x.deviceHit != null && x.deviceHit.isValid()) x.deviceHit.remove();
+        if (x.deviceHit != null) x.deviceHit.remove();
         x.device = null;
         x.deviceHit = null;
         x.deviceAt = null;

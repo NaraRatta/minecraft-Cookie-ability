@@ -940,7 +940,7 @@ public class Ability80_Cowboy extends CombatStance {
 
     /** 화살 하나 끝 (맞음 · 사거리 · 주인 없음). 확산 묶음이면 다 끝났을 때 대상마다 합계 피해 */
     private void finish(Arrow a, Map<UUID, Map<LivingEntity, Double>> pending) {
-        if (a.view.isValid()) a.view.remove();
+        a.view.remove();
         a.done = true;
         Volley v = a.volley;
         if (v == null || !v.sumAtEnd) return;
@@ -1073,8 +1073,8 @@ public class Ability80_Cowboy extends CombatStance {
         }
 
         void remove() {
-            if (shaft.isValid()) shaft.remove();
-            if (head.isValid()) head.remove();
+            shaft.remove();
+            head.remove();
         }
     }
 
@@ -1743,7 +1743,7 @@ public class Ability80_Cowboy extends CombatStance {
             c.driverSeat.eject();
             c.driverSeat.remove();
         }
-        for (Interaction b : c.hitboxes) if (b.isValid()) b.remove();
+        for (Interaction b : c.hitboxes) b.remove();
         c.hitboxes.clear();
         clearLights(c);
         if (effect && c.world.isChunkLoaded(c.pos.getBlockX() >> 4, c.pos.getBlockZ() >> 4)) {
@@ -2269,7 +2269,7 @@ public class Ability80_Cowboy extends CombatStance {
         }
         for (Whip wh : whips) wh.rope.remove();
         whips.clear();
-        for (Arrow a : arrows) if (a.view.isValid()) a.view.remove();
+        for (Arrow a : arrows) a.view.remove();
         arrows.clear();
         dots.clear();
     }

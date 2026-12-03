@@ -725,7 +725,7 @@ public class Ability82_Duck implements Ability, Listener {
             at.getWorld().spawnParticle(Particle.ITEM, at.clone().add(0, 0.3, 0), 6, 0.2, 0.2, 0.2, 0.05, new ItemStack(Material.FEATHER));
             at.getWorld().playSound(at, Sound.ENTITY_CHICKEN_DEATH, 0.8f, 1.6f);
         }
-        if (d.body.isValid()) d.body.remove();
+        d.body.remove();
         d.model.remove();
     }
 
@@ -921,7 +921,7 @@ public class Ability82_Duck implements Ability, Listener {
         Spin sp = s.spin;
         if (sp == null) return;
         s.spin = null;
-        if (sp.weapon.isValid()) sp.weapon.remove();
+        sp.weapon.remove();
         PlayerSpeed.clear(p, "duck_spin");
         plugin.getAbilityManager().setCooldown(p, Cool.AC, SPIN_COOLDOWN);
         if (slam) slam(p, s, sp.stored);
@@ -1227,7 +1227,7 @@ public class Ability82_Duck implements Ability, Listener {
         for (Bell b : s.bells) b.model.remove();
         s.bells.clear();
         if (s.spin != null) {
-            if (s.spin.weapon.isValid()) s.spin.weapon.remove();
+            s.spin.weapon.remove();
             s.spin = null;
             if (p != null) PlayerSpeed.clear(p, "duck_spin");
         }

@@ -516,8 +516,8 @@ public class Ability84_Terrifier implements Ability, Listener {
         if (b == null) return;
         s.bag = null;
         for (CubeModel.Instance i : new CubeModel.Instance[]{b.bag, b.mLeft, b.mRight}) if (i != null) i.remove();
-        if (b.tLeft != null && b.tLeft.isValid()) b.tLeft.remove();
-        if (b.tRight != null && b.tRight.isValid()) b.tRight.remove();
+        if (b.tLeft != null) b.tLeft.remove();
+        if (b.tRight != null) b.tRight.remove();
     }
 
     private void choose(Player p, State s, Kind k) {

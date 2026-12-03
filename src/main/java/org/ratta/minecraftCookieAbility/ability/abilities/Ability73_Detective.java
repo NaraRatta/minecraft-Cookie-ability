@@ -924,7 +924,7 @@ public class Ability73_Detective implements Ability, Listener {
         s.suspects.clear();
         s.noSprintUntil = 0;
         if (p != null) endChase(p, s, false);
-        else if (s.decoy != null && s.decoy.isValid()) s.decoy.remove();
+        else if (s.decoy != null) s.decoy.remove();
         s.chasing = false;
         s.decoy = null;
         s.hideUntil = 0;

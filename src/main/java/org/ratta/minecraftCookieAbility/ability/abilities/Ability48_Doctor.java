@@ -368,7 +368,7 @@ public class Ability48_Doctor implements Ability, Listener {
     }
 
     private void removeSword(Player p, State s) {
-        if (s.sword != null && s.sword.isValid()) s.sword.remove();
+        if (s.sword != null) s.sword.remove();
         s.sword = null;
         if (p != null && s.handHidden) {
             showHand(p);
@@ -820,7 +820,7 @@ public class Ability48_Doctor implements Ability, Listener {
             s.camera.remove();
         }
         s.camera = null;
-        if (s.body != null && s.body.isValid()) s.body.remove();
+        if (s.body != null) s.body.remove();
         s.body = null;
         if (back != null) {
             back.setYaw(p.getLocation().getYaw());
@@ -1062,8 +1062,8 @@ public class Ability48_Doctor implements Ability, Listener {
             Root.clear(p);
             removeHighEffects(p, s);
         } else {
-            if (s.camera != null && s.camera.isValid()) s.camera.remove();
-            if (s.body != null && s.body.isValid()) s.body.remove();
+            if (s.camera != null) s.camera.remove();
+            if (s.body != null) s.body.remove();
         }
         removeSword(p, s);
     }

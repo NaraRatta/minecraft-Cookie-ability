@@ -543,6 +543,17 @@ public final class AuricGear implements Listener {
         }
     }
 
+    /** 무기 효과 없이 피해 주기 */
+    public static void withoutEffects(Runnable damage) {
+        boolean before = instance != null && instance.internal;
+        if (instance != null) instance.internal = true;
+        try {
+            damage.run();
+        } finally {
+            if (instance != null) instance.internal = before;
+        }
+    }
+
     /** 무기 효과 : 피해 배율 (방어 계산 전) */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onAttack(EntityDamageByEntityEvent e) {

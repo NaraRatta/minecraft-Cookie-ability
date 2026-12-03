@@ -323,8 +323,8 @@ public class Ability74_Cook implements Ability, Listener {
     }
 
     private void removeDisplays(State s) {
-        if (s.bowl != null && s.bowl.isValid()) s.bowl.remove();
-        if (s.food != null && s.food.isValid()) s.food.remove();
+        if (s.bowl != null) s.bowl.remove();
+        if (s.food != null) s.food.remove();
         s.bowl = null;
         s.food = null;
     }

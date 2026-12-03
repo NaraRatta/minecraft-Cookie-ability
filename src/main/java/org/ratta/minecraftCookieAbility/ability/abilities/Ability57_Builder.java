@@ -1461,7 +1461,7 @@ public class Ability57_Builder implements Ability, Listener {
     }
 
     private static void removeDirDisplay(Sel sel) {
-        if (sel.dirDisplay != null && sel.dirDisplay.isValid()) sel.dirDisplay.remove();
+        if (sel.dirDisplay != null) sel.dirDisplay.remove();
         sel.dirDisplay = null;
     }
 
@@ -1473,7 +1473,7 @@ public class Ability57_Builder implements Ability, Listener {
         removeDirDisplay(sel);
         p.clearTitle();
         Location back = sel.decoy != null && sel.decoy.isValid() ? sel.decoy.getLocation() : sel.anchor;
-        if (sel.decoy != null && sel.decoy.isValid()) sel.decoy.remove();
+        if (sel.decoy != null) sel.decoy.remove();
         p.removePotionEffect(PotionEffectType.INVISIBILITY);
         if (sel.prevInvis != null) p.addPotionEffect(sel.prevInvis);
         for (Player o : Bukkit.getOnlinePlayers()) {
@@ -1576,7 +1576,7 @@ public class Ability57_Builder implements Ability, Listener {
         }
         while (sel.cells.size() > n) {
             BlockDisplay d = sel.cells.remove(sel.cells.size() - 1);
-            if (d.isValid()) d.remove();
+            d.remove();
         }
     }
 
@@ -1639,7 +1639,7 @@ public class Ability57_Builder implements Ability, Listener {
     private void tickCursor(Player p, Sel sel, boolean show, boolean place) {
         int[] hit = show ? pickBlock(p, place) : null;
         if (hit == null) {
-            if (sel.cursor != null && sel.cursor.isValid()) sel.cursor.remove();
+            if (sel.cursor != null) sel.cursor.remove();
             sel.cursor = null;
             return;
         }
@@ -1663,9 +1663,9 @@ public class Ability57_Builder implements Ability, Listener {
     }
 
     private static void hideCells(Sel sel) {
-        if (sel.cursor != null && sel.cursor.isValid()) sel.cursor.remove();
+        if (sel.cursor != null) sel.cursor.remove();
         sel.cursor = null;
-        for (BlockDisplay d : sel.cells) if (d.isValid()) d.remove();
+        for (BlockDisplay d : sel.cells) d.remove();
         sel.cells.clear();
         sel.previewKey = null;
     }

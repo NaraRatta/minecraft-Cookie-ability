@@ -321,8 +321,8 @@ public class Ability43_SlideKick implements Ability, Listener {
                 });
             }
         }
-        if (s.body != null && s.body.isValid()) s.body.remove();
-        if (s.camera != null && s.camera.isValid()) s.camera.remove();
+        if (s.body != null) s.body.remove();
+        if (s.camera != null) s.camera.remove();
     }
 
     /** 내 점프 높이 (점프력 속성 + 점프 강화 포함) */

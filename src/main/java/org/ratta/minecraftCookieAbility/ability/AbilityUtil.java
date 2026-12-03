@@ -266,6 +266,18 @@ public final class AbilityUtil {
         }
     }
 
+    /** 방어 불가 (갑옷 · 방패 무시, 갑옷 내구도 X, 넉백 X) 이지만 시전자가 때린 피해 (2026-12-03, 88번 위더 피해) */
+    public static void pierceDamage(LivingEntity target, double amount, Player source) {
+        var b = org.bukkit.damage.DamageSource.builder(org.bukkit.damage.DamageType.WITHER);
+        if (source != null && source != target) b.withCausingEntity(source).withDirectEntity(source);
+        dealingAbilityDamage = true;
+        try {
+            target.damage(amount, b.build());
+        } finally {
+            dealingAbilityDamage = false;
+        }
+    }
+
     public static boolean isDealingAbilityDamage() {
         return dealingAbilityDamage;
     }

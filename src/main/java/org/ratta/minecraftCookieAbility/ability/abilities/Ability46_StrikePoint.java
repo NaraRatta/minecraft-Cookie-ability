@@ -521,7 +521,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
     }
 
     private void removePattern(Pattern b) {
-        for (TextDisplay d : b.counters) if (d.isValid()) d.remove();
+        for (TextDisplay d : b.counters) d.remove();
         patterns.remove(b);
         State s = states.get(b.owner);
         if (s != null) {
@@ -1026,8 +1026,8 @@ public class Ability46_StrikePoint implements Ability, Listener {
 
     private static void cleanupRoll(Roll r) {
         if (r.task != null) r.task.cancel();
-        if (r.head != null && r.head.isValid()) r.head.remove();
-        if (r.camera != null && r.camera.isValid()) r.camera.remove();
+        if (r.head != null) r.head.remove();
+        if (r.camera != null) r.camera.remove();
     }
 
     /** 몸이 들어갈 수 있는 자리 (제자리 → 위로 조금 → 3m 안에서 가까운 순) */

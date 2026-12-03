@@ -345,7 +345,7 @@ public class Ability16_Destruction implements Ability, Listener {
             public void run() {
                 Player p = plugin.getServer().getPlayer(uuid);
                 if (p == null || !p.isOnline() || p.isDead()) {
-                    if (clone != null && clone.isValid()) clone.remove();
+                    if (clone != null) clone.remove();
                     finish(uuid, false);
                     return;
                 }
@@ -409,7 +409,7 @@ public class Ability16_Destruction implements Ability, Listener {
             @Override
             public void run() {
                 if (!clone.isValid() || t++ >= 20) {
-                    if (clone.isValid()) clone.remove();
+                    clone.remove();
                     cancel();
                     return;
                 }

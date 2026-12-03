@@ -190,7 +190,7 @@ public class Ability31_Orisa implements Ability, Listener {
             public void run() {
                 Player p = plugin.getServer().getPlayer(uuid);
                 if (p == null || !j.display.isValid()) {
-                    if (j.display.isValid()) j.display.remove();
+                    j.display.remove();
                     cancel();
                     return;
                 }
@@ -349,7 +349,7 @@ public class Ability31_Orisa implements Ability, Listener {
 
     private void finishReturn(Player owner, Javelin j) {
         if (j.task != null) j.task.cancel();
-        if (j.display.isValid()) j.display.remove();
+        j.display.remove();
         javelins.remove(owner.getUniqueId());
         restoreSpear(owner, j.item);
         owner.playSound(owner.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 1.0f, 1.2f);
@@ -490,7 +490,7 @@ public class Ability31_Orisa implements Ability, Listener {
         Javelin j = javelins.remove(uuid);
         if (j != null) {
             if (j.task != null) j.task.cancel();
-            if (j.display.isValid()) j.display.remove();
+            j.display.remove();
         }
         offlineReturn.remove(uuid);
     }
@@ -569,7 +569,7 @@ public class Ability31_Orisa implements Ability, Listener {
         Player p = plugin.getServer().getPlayer(uuid);
         if (j != null) {
             if (j.task != null) j.task.cancel();
-            if (j.display.isValid()) j.display.remove(); // 맵에 꽂힌 창 제거
+            j.display.remove(); // 맵에 꽂힌 창 제거
             // 나가는 게 아니라 능력이 바뀐 경우에는 창을 바로 돌려줌 (나간 경우에는 다시 들어오면 18초 뒤 돌아옴)
             if (p != null && !quitting.contains(uuid)) restoreSpear(p, j.item);
         } else if (p != null && !quitting.contains(uuid) && offlineReturn.containsKey(uuid)) {

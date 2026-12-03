@@ -272,7 +272,7 @@ public class Ability22_SpiritBlink implements Ability, Listener {
 
     private void removeMarker(UUID uuid) {
         ItemDisplay d = markers.remove(uuid);
-        if (d != null && d.isValid()) d.remove();
+        if (d != null) d.remove();
     }
 
     private void release(Player player, Charge charge, AbilityManager manager) {

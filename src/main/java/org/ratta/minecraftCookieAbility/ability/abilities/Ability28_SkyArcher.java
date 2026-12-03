@@ -245,7 +245,7 @@ public class Ability28_SkyArcher implements Ability, Listener {
             public void run() {
                 Player p = plugin.getServer().getPlayer(uuid);
                 if (p == null || !display.isValid()) {
-                    if (display.isValid()) display.remove();
+                    display.remove();
                     cancel();
                     return;
                 }
@@ -276,7 +276,7 @@ public class Ability28_SkyArcher implements Ability, Listener {
                 StatBridge.getBowAttack(owner) * ARROW_DAMAGE_RATIO);
         owner.getWorld().playSound(from, Sound.ENTITY_ARROW_SHOOT, 1.0f, 1.2f);
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-            if (arrow.isValid()) arrow.remove();
+            arrow.remove();
         }, ARROW_LIFETIME);
     }
 

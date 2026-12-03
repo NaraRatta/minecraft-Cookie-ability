@@ -151,9 +151,9 @@ public final class CubeModel {
         }
 
         public void remove() {
-            for (BlockDisplay d : parts) if (d.isValid()) d.remove();
+            for (BlockDisplay d : parts) d.remove();
             parts.clear();
-            if (root.isValid()) root.remove();
+            root.remove();
         }
 
         public Location location() {
@@ -210,7 +210,7 @@ public final class CubeModel {
     public static final Quaternionf NEG_X_TO_Z = new Quaternionf().rotateY((float) Math.toRadians(90));
 
     public static void removeAll(List<? extends Entity> list) {
-        for (Entity e : list) if (e.isValid()) e.remove();
+        for (Entity e : list) e.remove();
         list.clear();
     }
 }

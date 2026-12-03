@@ -7,8 +7,6 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.damage.DamageSource;
-import org.bukkit.damage.DamageType;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -42,7 +40,7 @@ import java.util.UUID;
  *
  * 걸린 동안
  *   - 재생 버프로는 체력이 차지 않음. 새 재생 · 연장 X (누가 주든)
- *   - 재생이 아닌 치유 (즉시 치유 · 배고픔 회복 · 능력이 setHealth 로 채우는 것) 는 같은 양의 피해로 바뀜
+ *   - 재생이 아닌 치유 (즉시 치유 · 배고픔 회복 · 능력이 setHealth 로 채우는 것) 는 그 양의 25% (최소 1) 피해로 바뀜 (방어력 무시)
  *   - 표시 = 피해 없는 위더 디버프 (재생이 남은 시간). 다른 위더 디버프 · 위더 효과 피해는 무시. 분홍 방울이 몸 둘레를 돎
  *   - 30초 동안 술병 피해를 안 받으면 2초마다 위더 피해 (방어력 무시 · 갑옷 내구도 X · 무기 효과 X)
  *   - 건 사람 : 치유금지 대상 한 명당 초당 1 회복, 합계는 초당 최대 체력 25% 까지 (건 사람도 치유금지면 X)
@@ -50,6 +48,7 @@ import java.util.UUID;
 public final class HealBan implements Listener {
 
     private static final double HEAL_PER_TARGET = 1, HEAL_CAP = 0.25;
+    private static final double CONVERT = 0.25, CONVERT_MIN = 1;   // 막은 치유 → 피해 (2026-12-03 : 100% → 25%, 최소 1)
     private static final int NAUSEA_TICKS = 100;
     private static final long DOT_AFTER_MS = 30_000, DOT_GAP_MS = 2_000;
     private static final double DOT_MULT = 0.25;            // 공격력 25% (2026-12-02 사용자 확인)
@@ -162,7 +161,7 @@ public final class HealBan implements Listener {
             if (b.pending > 0) {
                 double dmg = b.pending;
                 b.pending = 0;
-                hurt(b, dmg);
+                hurt(b, Math.max(CONVERT_MIN, dmg * CONVERT));
             }
             if (!e.isDead() && now >= b.nextDot) {
                 b.nextDot = now + DOT_GAP_MS;
@@ -185,17 +184,16 @@ public final class HealBan implements Listener {
         }
     }
 
-    /** 위더 종류 피해 : 방어력 무시, 갑옷 내구도 X, 때린 사람이 없는 피해라 무기 효과 X. 무적 시간은 건드리지 않음 */
+    /** 건 사람이 때린 피해 (2026-12-03) : 방어력 무시, 갑옷 내구도 X, 무기 효과 X. 무적 시간은 건드리지 않음 */
     private static void hurt(Ban b, double dmg) {
         LivingEntity e = b.target;
         int ticks = e.getNoDamageTicks();
         double last = e.getLastDamage();
         Player o = Bukkit.getPlayer(b.owner);
-        if (o != null && o != e) e.setKiller(o);             // 처치 기록만
         ours = true;
         try {
             e.setNoDamageTicks(0);
-            e.damage(dmg, DamageSource.builder(DamageType.WITHER).build());
+            org.ratta.minecraftCookieAbility.auric.AuricGear.withoutEffects(() -> AbilityUtil.pierceDamage(e, dmg, o));
         } finally {
             ours = false;
         }

@@ -516,7 +516,7 @@ public class Ability51_Jason implements Ability, Listener {
             if (e != null) p.showEntity(plugin, e);
         }
         h.hidden.clear();
-        if (h.body != null && h.body.isValid()) h.body.remove();
+        if (h.body != null) h.body.remove();
         p.removePotionEffect(PotionEffectType.INVISIBILITY);
         if (h.prevInvis != null) p.addPotionEffect(h.prevInvis);
         showArmor(p);
@@ -704,10 +704,10 @@ public class Ability51_Jason implements Ability, Listener {
             if (p != null) endHop(p, s, s.hop.origin.clone(), false);
             else {
                 if (s.hop.task != null) s.hop.task.cancel();
-                if (s.hop.body != null && s.hop.body.isValid()) s.hop.body.remove();
+                if (s.hop.body != null) s.hop.body.remove();
             }
         }
-        if (s.spear != null && s.spear.display != null && s.spear.display.isValid()) s.spear.display.remove();
+        if (s.spear != null && s.spear.display != null) s.spear.display.remove();
     }
 
     /** 나갈 때 : 진행 중인 것만 정리하고 투척 후딜 (lockUntil) 은 남김. 날아간 창이 있었으면 그 남은 시간만큼 후딜로 */

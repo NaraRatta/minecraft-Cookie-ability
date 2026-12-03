@@ -431,7 +431,7 @@ public class Ability45_ParrotDance implements Ability, Listener {
 
     private void removeBird(Bird b) {
         if (b.task != null) b.task.cancel();
-        if (b.parrot != null && b.parrot.isValid()) b.parrot.remove();
+        if (b.parrot != null) b.parrot.remove();
         birds.remove(b);
         for (State s : states.values()) if (s.target == b) s.target = null;
     }

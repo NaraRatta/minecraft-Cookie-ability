@@ -239,7 +239,7 @@ public class Ability66_RockPillar implements Ability, Listener {
     }
 
     private static void removeAll(List<? extends Entity> list) {
-        for (Entity e : list) if (e.isValid()) e.remove();
+        for (Entity e : list) e.remove();
         list.clear();
     }
 
@@ -631,7 +631,7 @@ public class Ability66_RockPillar implements Ability, Listener {
         s.shield = null;
         if (sh.task != null) sh.task.cancel();
         removeAll(sh.parts);
-        if (sh.root != null && sh.root.isValid()) sh.root.remove();
+        if (sh.root != null) sh.root.remove();
         if (effect && p != null) {
             p.getWorld().spawnParticle(Particle.WAX_OFF, p.getLocation().add(0, 1, 0), 25, 0.5, 0.8, 0.5, 0.5);
             p.getWorld().playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_BREAK, 1.0f, 0.8f);

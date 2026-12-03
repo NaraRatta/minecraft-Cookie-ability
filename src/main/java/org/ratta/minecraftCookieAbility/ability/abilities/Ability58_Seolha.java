@@ -1279,7 +1279,7 @@ public class Ability58_Seolha implements Ability, Listener {
         void removeTiles() {
             for (BlockDisplay[] side : tiles) {
                 for (int i = 0; i < side.length; i++) {
-                    if (side[i] != null && side[i].isValid()) side[i].remove();
+                    if (side[i] != null) side[i].remove();
                     side[i] = null;
                 }
             }
@@ -1321,7 +1321,7 @@ public class Ability58_Seolha implements Ability, Listener {
             }
         }, 1L);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            for (BlockDisplay d : shards) if (d.isValid()) d.remove();
+            for (BlockDisplay d : shards) d.remove();
         }, 14L);
     }
 
@@ -1854,7 +1854,7 @@ public class Ability58_Seolha implements Ability, Listener {
         void pop(boolean effect) {
             if (popped) return;
             popped = true;
-            for (BlockDisplay d : parts) if (d.isValid()) d.remove();
+            for (BlockDisplay d : parts) d.remove();
             parts.clear();
             Location at = c.toLocation(w);
             w.spawnParticle(Particle.BLOCK, at, 80, BALL_R * 0.6, BALL_R * 0.6, BALL_R * 0.6, 0.1, Material.SNOW_BLOCK.createBlockData());
@@ -2321,7 +2321,7 @@ public class Ability58_Seolha implements Ability, Listener {
         /** 기둥 폭발 : 3×3 · 바닥에서 위로 2칸 안 → 공격력 35% (기둥마다 따로, 겹치면 여러 번) */
         private void explode(Spike s) {
             s.exploded = true;
-            for (BlockDisplay d : s.parts) if (d.isValid()) d.remove();
+            for (BlockDisplay d : s.parts) d.remove();
             s.parts.clear();
             Location c = new Location(w, s.x + 0.5, s.baseY + 1, s.z + 0.5);
             w.spawnParticle(Particle.BLOCK, c.clone().add(0, 1, 0), 40, 0.4, 1.4, 0.4, 0, s.mat.createBlockData());
@@ -2341,7 +2341,7 @@ public class Ability58_Seolha implements Ability, Listener {
         @Override
         void stop(boolean early) {
             for (Spike s : spikes) {
-                for (BlockDisplay d : s.parts) if (d.isValid()) d.remove();
+                for (BlockDisplay d : s.parts) d.remove();
                 s.parts.clear();
             }
         }

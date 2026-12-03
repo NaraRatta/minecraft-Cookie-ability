@@ -386,7 +386,7 @@ public class Ability27_GiantSword implements Ability, Listener {
         Blade b = blades.remove(uuid);
         if (b == null) return;
         if (b.task != null) b.task.cancel();
-        if (b.display != null && b.display.isValid()) b.display.remove();
+        if (b.display != null) b.display.remove();
         Player p = plugin.getServer().getPlayer(uuid);
         if (p != null && cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
     }

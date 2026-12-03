@@ -823,7 +823,7 @@ public class Ability71_Lunari implements Ability, Listener {
     }
 
     private void removeEntity(Entity e) {
-        if (e != null && e.isValid()) e.remove();
+        if (e != null) e.remove();
         liveEntities.remove(e);
     }
 
@@ -1320,7 +1320,7 @@ public class Ability71_Lunari implements Ability, Listener {
         }
         for (BukkitRunnable r : new ArrayList<>(liveTasks)) r.cancel();
         liveTasks.clear();
-        for (Entity e : new ArrayList<>(liveEntities)) if (e.isValid()) e.remove();
+        for (Entity e : new ArrayList<>(liveEntities)) e.remove();
         liveEntities.clear();
         for (CubeModel.Instance m : new ArrayList<>(liveModels)) m.remove();
         liveModels.clear();

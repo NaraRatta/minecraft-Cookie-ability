@@ -1,5 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
@@ -48,6 +50,7 @@ import java.util.UUID;
  * 88번 - Palm wine (Claude, 2026-12-02)
  *   [앉기 + F] 검은 날개 꺼내기 · 넣기, 비행 · 활공 · 배고픔 = 공통 규칙 (WingFlight)
  *   [날개를 꺼낸 채 무기 들고 우클릭] 술잔 3개 (정면 + 좌우 사선), 간격 = 내 공격속도, 초속 40m 곡사
+ *        9번 던질 수 있고 (한 번에 1 감소) 2.5초 동안 안 던지면 바로 9 (2026-12-03)
  *        맞은 대상 = 재생 20초. 또 맞으면 +20초 (한 번 던진 것에서는 한 번만, 이미 60초 이상이면 X) · 술잔마다 한 단계 ↑ (최대 VI). VI 에서 또 맞으면 치유금지 (HealBan, 재생이 끝날 때까지)
  *        치유금지인 대상에게 맞히면 공격력 150% (한 번 던질 때 대상마다 한 번). 맞은 대상은 30초간 재생으로 체력이 차지 않음
  *        치유금지 대상 한 명당 나는 초당 1 회복, 30초 동안 술병 피해를 안 받으면 2초마다 위더 피해 (HealBan)
@@ -56,6 +59,8 @@ public class Ability88_PalmWine extends WingFlight {
 
     // 술잔
     private static final long THROW_MS = 625;                    // 검 (공격속도 1.6) 기준 간격 = 1초 ÷ 공격속도
+    private static final int CUPS = 9;                           // 던질 수 있는 횟수 (한 번 = 3개)
+    private static final long REFILL_MS = 2500;                  // 안 던지면 한꺼번에 다 참
     private static final double SPEED = 2.0, GRAVITY = 0.05;     // 초속 40m, 중력은 임의로 정한 값
     private static final double SIDE_DEG = 15;                   // 사선 각도 — 임의로 정한 값
     private static final double HIT_RADIUS = 0.3, RANGE = 60;    // — 임의로 정한 값
@@ -67,7 +72,8 @@ public class Ability88_PalmWine extends WingFlight {
     private static final Particle.DustOptions WINE = new Particle.DustOptions(Color.fromRGB(240, 110, 160), 1.0f);
 
     private static final class State {
-        long nextThrow;
+        long nextThrow, lastThrow;
+        int cups = CUPS;
     }
 
     /** 한 번에 던진 술잔 3개가 같이 쓰는 기록 */
@@ -118,6 +124,13 @@ public class Ability88_PalmWine extends WingFlight {
         State s = state(p);
         long now = System.currentTimeMillis();
         if (now < s.nextThrow || Root.isDisarmed(p)) return true;
+        refill(s, now);
+        if (s.cups <= 0) {
+            manager.coolSound(p);
+            return true;
+        }
+        s.cups--;
+        s.lastThrow = now;
         s.nextThrow = now + AbilityUtil.attackInterval(p, THROW_MS);
         Volley v = new Volley();
         v.owner = p.getUniqueId();
@@ -133,6 +146,17 @@ public class Ability88_PalmWine extends WingFlight {
         p.getWorld().playSound(eye, Sound.ENTITY_SPLASH_POTION_THROW, 0.8f, 0.9f);
         p.getWorld().playSound(eye, Sound.BLOCK_GLASS_HIT, 0.5f, 1.6f);
         return true;
+    }
+
+    private static void refill(State s, long now) {
+        if (s.cups < CUPS && now - s.lastThrow >= REFILL_MS) s.cups = CUPS;
+    }
+
+    @Override
+    protected Component rightBar(Player p) {
+        State s = state(p);
+        refill(s, System.currentTimeMillis());
+        return Component.text("우클릭 - 한잔해! " + s.cups + "/" + CUPS, s.cups > 0 ? NamedTextColor.WHITE : NamedTextColor.GRAY);
     }
 
     private void launch(Player p, Volley v, Location eye, Vector dir) {

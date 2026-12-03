@@ -333,7 +333,7 @@ public class Ability47_Mirror implements Ability, Listener {
 
     private static void removeMirror(Mirror m) {
         if (m == null) return;
-        for (BlockDisplay d : m.parts) if (d.isValid()) d.remove();
+        for (BlockDisplay d : m.parts) d.remove();
         m.parts.clear();
     }
 
@@ -766,7 +766,7 @@ public class Ability47_Mirror implements Ability, Listener {
                 Active a = s.active;
                 s.active = null;
                 if (a.task != null) a.task.cancel();
-                if (a.clone != null && a.clone.isValid()) a.clone.remove();
+                if (a.clone != null) a.clone.remove();
                 removeMirror(a.mirror);
             }
         }
