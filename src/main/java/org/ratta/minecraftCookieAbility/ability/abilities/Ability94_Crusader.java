@@ -104,7 +104,7 @@ public class Ability94_Crusader implements Ability, Listener {
     // 방패
     private static final long SHIELD_IDLE_MS = 10_000;
     private static final int SHIELD_REGEN = 3;
-    private static final int SHIELD_AFTER_BASIC = 4;            // 좌클릭 동작 (선딜 포함 0.7초) + 0.2초 동안 방패 X (사용자)
+    private static final long SHIELD_AFTER_MS = 200;             // 좌클릭 · F 뒤 다음 공격까지 (간격) + 0.2초 동안 방패 X (사용자)
     private static final long SHIELD_BROKEN_MS = 180_000;        // 내구도를 다 쓰면 3분 동안 못 듦 (사용자)
     private static final long GUI_DROP_WINDOW_MS = 100;
     // 모습
@@ -328,9 +328,7 @@ public class Ability94_Crusader implements Ability, Listener {
         if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return true;
         s.nextAttack = now + AbilityUtil.attackInterval(p, BASIC_DELAY_MS);
         start(s, Move.BASIC, BASIC_WIND + BASIC_TICKS);
-        int lock = BASIC_WIND + BASIC_TICKS + SHIELD_AFTER_BASIC;
-        if (p.getCooldown(Material.SHIELD) < lock) p.setCooldown(Material.SHIELD, lock);   // 3분 잠금보다 짧으면 덮지 않음
-        if (p.isHandRaised()) p.clearActiveItem();                  // 막던 중이면 내림
+        lockShield(p, s.nextAttack - now);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 0.7f, 0.6f);
         return true;
     }
@@ -350,10 +348,18 @@ public class Ability94_Crusader implements Ability, Listener {
         }
         s.heavyReady = now + HEAVY_COOLDOWN_MS;
         s.nextAttack = now + AbilityUtil.attackInterval(p, HEAVY_DELAY_MS);
+        lockShield(p, s.nextAttack - now);
         s.heavyBonus = s.stored;                                   // 누적 피해를 모두 씀
         s.stored = 0;
         start(s, Move.HEAVY, HEAVY_TICKS);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 0.9f, 0.5f);
+    }
+
+    /** 공격 간격 + 0.2초 동안 방패 X (3분 잠금이 더 길면 그대로), 막던 중이면 내림 */
+    private static void lockShield(Player p, long intervalMs) {
+        int lock = (int) Math.ceil((intervalMs + SHIELD_AFTER_MS) / 50.0);
+        if (p.getCooldown(Material.SHIELD) < lock) p.setCooldown(Material.SHIELD, lock);
+        if (p.isHandRaised()) p.clearActiveItem();
     }
 
     private static void start(State s, Move m, int ticks) {
