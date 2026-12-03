@@ -1046,7 +1046,7 @@ public class Ability80_Cowboy extends CombatStance {
             }
             if (d.wait-- > 0) continue;
             d.target.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(d.target, d.each, p, AbilityUtil.Kind.PROJECTILE_EXTRA);
+            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(d.target, d.each, p, AbilityUtil.Kind.PROJECTILE_EXTRA));
             d.target.getWorld().spawnParticle(Particle.CRIT, d.target.getLocation().add(0, d.target.getHeight() * 0.6, 0), 3, 0.2, 0.2, 0.2, 0.05);
             d.wait = PIERCE_DOT_GAP - 1;
             if (--d.left <= 0) {
@@ -1081,7 +1081,7 @@ public class Ability80_Cowboy extends CombatStance {
             Vector cur = a.pos.clone();
             double rest = len;
             while (rest > 1e-6) {
-                RayTraceResult eh = a.world.rayTraceEntities(cur.toLocation(a.world), dir, rest, 0.2, filter);
+                RayTraceResult eh = a.world.rayTraceEntities(cur.toLocation(a.world), dir, rest, 0.1, filter);
                 if (eh == null || !(eh.getHitEntity() instanceof LivingEntity le)) break;
                 a.hit.add(le.getUniqueId());
                 double dmg = a.dmg;
@@ -1145,7 +1145,7 @@ public class Ability80_Cowboy extends CombatStance {
                 LivingEntity le = h.getKey();
                 if (le.isDead()) continue;
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, h.getValue(), p, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, h.getValue(), p, AbilityUtil.Kind.PROJECTILE));
                 p.playSound(p.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);
             }
         }
@@ -1660,11 +1660,11 @@ public class Ability80_Cowboy extends CombatStance {
             for (LivingEntity le : riding) {
                 if (le == owner || le.isDead()) continue;
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, dmgAtk * ratio, owner);
+                AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, dmgAtk * ratio, owner));
             }
             selfBlast(owner, at, BOOM_RADIUS);
         } else {
-            damageArea(owner, at, BOOM_RADIUS, (le, dist) -> dmgAtk * ratio);
+            AbilityUtil.withKnockback(0, () -> damageArea(owner, at, BOOM_RADIUS, (le, dist) -> dmgAtk * ratio));
         }
     }
 
@@ -1992,7 +1992,7 @@ public class Ability80_Cowboy extends CombatStance {
             le.setNoDamageTicks(0);
             double sp = Math.abs(c.speed);
             double k = Math.max(0, Math.min(1, (sp - ROADKILL_SPEED) / (CAR_MAX - ROADKILL_SPEED)));
-            AbilityUtil.abilityDamage(le, c.atk * (ROADKILL_MIN + (ROADKILL_MAX - ROADKILL_MIN) * k), p);
+            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, c.atk * (ROADKILL_MIN + (ROADKILL_MAX - ROADKILL_MIN) * k), p));
             le.setVelocity(le.getVelocity().add(h.clone().multiply(Math.signum(c.speed) * sp * ROADKILL_KNOCK / 20.0).setY(0.35)));
             c.world.playSound(le.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 0.7f);
             c.world.playSound(le.getLocation(), Sound.BLOCK_WOOD_BREAK, 1.0f, 0.6f);

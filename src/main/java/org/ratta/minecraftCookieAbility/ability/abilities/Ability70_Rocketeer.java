@@ -27,8 +27,8 @@ import java.util.UUID;
  * 70번 - 로켓병 (이름은 임의로 정함)
  *   [앉기 + F] 전투태세 (69번과 같은 공통 틀 : 9번 칸 = 취소, 줌 없음, 피해는 태세 직전 들고 있던 무기 공격력 기준)
  *   1번 쌍열 로켓런처 (석궁 자세) : 탄약 12, 좌클릭 = 로켓 한 발 (1.2초마다), 초당 25m 일직선 (곡사 X)
- *     → 닿거나 50m 가면 그 자리에서 폭발, 반지름 1.5m 공격력 80%. Q = 재장전 4초
- *   2번 샷건 (2026-11-30, 80번 김바상 클래식에서 옮김) : 좌클릭 = 10알 (탄퍼짐 5%, 알당 20%, 10m 넘으면 1m 당 1% 감소, 한 대상에 맞은 알은 합쳐서 한 번에), 5초마다
+ *     → 닿거나 50m 가면 그 자리에서 폭발, 반지름 1.5m 공격력 160%. Q = 재장전 4초
+ *   2번 샷건 (2026-11-30, 80번 김바상 클래식에서 옮김) : 좌클릭 = 10알 (탄퍼짐 5%, 알당 20%, 10m 넘으면 1m 당 1% 감소, 한 대상에 맞은 알은 합쳐서 한 번에, 넉백 −60%), 5초마다
  *     우클릭 = 그랩 (공용 Grapple — 80번 채찍 우클릭과 같은 기술, cool_ac 25초)
  */
 public class Ability70_Rocketeer extends CombatStance {
@@ -38,7 +38,7 @@ public class Ability70_Rocketeer extends CombatStance {
     private static final double SPEED = 25.0 / 20.0;
     private static final double RANGE = 50;
     private static final double RADIUS = 1.5;
-    private static final double DAMAGE = 0.8;
+    private static final double DAMAGE = 1.6;
 
     private final List<Weapon> weapons;
     private final CubeModel rocketModel;

@@ -61,7 +61,7 @@ public class Ability88_PalmWine extends WingFlight {
     private static final long REFILL_MS = 2500;                  // 안 던지면 한꺼번에 다 참
     private static final double SPEED = 2.0, GRAVITY = 0.05;     // 초속 40m, 중력은 임의로 정한 값
     private static final double SIDE_DEG = 15;                   // 사선 각도 — 임의로 정한 값
-    private static final double HIT_RADIUS = 0.3, RANGE = 60;    // — 임의로 정한 값
+    private static final double HIT_RADIUS = 0.1, RANGE = 60;    // — 임의로 정한 값
     private static final float GLASS_SCALE = 0.5f;               // — 임의로 정한 값
     private static final int REGEN_TICKS = 400, REGEN_MAX_AMP = 5;
     private static final int REGEN_NO_EXTEND = 1200;             // 재생이 60초 이상 남았으면 연장 X
@@ -247,7 +247,7 @@ public class Ability88_PalmWine extends WingFlight {
         if (!v.damaged.add(t.getUniqueId())) return;
         HealBan.glassHit(t);
         t.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(t, v.damage, owner, v.weapon, AbilityUtil.Kind.PROJECTILE);
+        AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(t, v.damage, owner, v.weapon, AbilityUtil.Kind.PROJECTILE));
         t.getWorld().spawnParticle(Particle.CRIT, t.getLocation().add(0, t.getHeight() / 2, 0), 10, 0.3, 0.4, 0.3, 0.2);
     }
 

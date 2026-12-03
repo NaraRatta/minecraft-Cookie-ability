@@ -76,6 +76,7 @@ public final class Hitscan {
 
     // ===== 샷건 (80번 → 70번 로켓병 2번 칸) =====
     public static final int SG_PELLETS = 10;
+    private static final double SG_KNOCK = 0.4;                 // 맞은 대상 넉백 −60%
     public static final long SG_GAP_MS = 5000;
     public static final double SG_SPREAD = 0.05, SG_DMG = 0.20;
     public static final double SG_FALL_START = 10, SG_FALL_PER_M = 0.01, SG_RANGE = 60;
@@ -92,7 +93,7 @@ public final class Hitscan {
             LivingEntity le = en.getKey();
             if (le.isDead()) continue;
             le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, en.getValue(), p, AbilityUtil.Kind.HITSCAN);
+            AbilityUtil.withKnockback(SG_KNOCK, () -> AbilityUtil.abilityDamage(le, en.getValue(), p, AbilityUtil.Kind.HITSCAN));
         }
         World w = p.getWorld();
         w.spawnParticle(Particle.SMOKE, from, 10, 0.08, 0.08, 0.08, 0.04);

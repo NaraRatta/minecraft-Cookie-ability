@@ -87,6 +87,14 @@ public class AbilityListener implements Listener {
         if (ability != null && ability.onLeftClick(player, manager)) event.setCancelled(true);
     }
 
+    /** 넉백 배율 (AbilityUtil.withKnockback) */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onKnockback(io.papermc.paper.event.entity.EntityKnockbackEvent event) {
+        double mult = AbilityUtil.knockMult();
+        if (mult <= 0) event.setCancelled(true);
+        else if (mult != 1) event.setKnockback(event.getKnockback().multiply(mult));
+    }
+
     /** 능력이 던진 투사체가 맞았을 때 */
     @EventHandler
     public void onProjectileHit(ProjectileHitEvent event) {

@@ -376,6 +376,24 @@ public final class AbilityUtil {
         }
     }
 
+    // ===== 넉백 배율 (2026-12-04) =====
+    private static double knockMult = 1;
+
+    /** hit 안에서 주는 피해의 넉백을 mult 배로 (0 = 없음). 실제 적용은 AbilityListener.onKnockback */
+    public static void withKnockback(double mult, Runnable hit) {
+        double before = knockMult;
+        knockMult = mult;
+        try {
+            hit.run();
+        } finally {
+            knockMult = before;
+        }
+    }
+
+    static double knockMult() {
+        return knockMult;
+    }
+
     public static boolean isDealingAbilityDamage() {
         return dealingAbilityDamage;
     }

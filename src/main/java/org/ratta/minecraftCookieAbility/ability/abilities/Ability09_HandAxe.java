@@ -37,7 +37,7 @@ import java.util.UUID;
  *                         피해 = 공격력 × 15% × 차징한 초 (1초마다 15%, 최대 5초 = 75%)
  *                         맞은 대상은 5m + 마법 10당 1m 넉백되고, 도끼가 꽂힌 채로 따라다님.
  *                         날아가는 길에 흰색 궤적 + 도끼 재질 색 반짝임 (인챈트가 있으면 마법 문양, 발화면 불꽃)
- *                         던지는 속도 = (순수 공격력 × 30% + 무기 공격력 × 20%) × 차징 비율
+ *                         던지는 속도 = (순수 공격력 × 30% + 무기 공격력 × 20%) × 차징 비율 + 초속 7m
  * [도끼가 나가 있을 때 우클릭] 회수. 돌아오는 길에 닿은 엔티티에게도 같은 피해 + 구속 II 3초.
  *                         도끼는 꽂힌 뒤 최대 5초 동안만 남아 있고, 그 뒤엔 자동으로 돌아옴.
  * 회수가 끝나면 쿨타임: cool_ab 3초
@@ -58,6 +58,7 @@ public class Ability09_HandAxe implements Ability {
     private static final double WEAPON_SPEED_RATIO = 0.2;    // 던지는 속도: 무기 공격력의 20%
     private static final double MIN_SPEED = 0.5;             // 던지는 속도 하한 (블록/틱)
     private static final double MAX_SPEED = 3.5;             // 던지는 속도 상한 (블록/틱)
+    private static final double BONUS_SPEED = 7.0 / 20;      // 초속 +7m (2026-12-04, 빨라진 만큼 덜 휘어짐)
     private static final double GRAVITY = 0.05;              // 곡선 (틱당 아래로 당기는 힘)
     private static final double DRAG = 0.99;                 // 공기저항
     private static final double MAX_TRAVEL = 150.0;          // 최대 비행 거리 (m)
@@ -221,7 +222,7 @@ public class Ability09_HandAxe implements Ability {
         double chargeRatio = MIN_CHARGE_SPEED + (1 - MIN_CHARGE_SPEED) * Math.max(0, charge - MIN_CHARGE) / (MAX_CHARGE - MIN_CHARGE);
         double baseSpeed = StatBridge.getPureAttack(player) * PURE_SPEED_RATIO
                 + StatBridge.getWeaponAttack(player) * WEAPON_SPEED_RATIO;
-        double speed = Math.max(MIN_SPEED, Math.min(MAX_SPEED, baseSpeed * chargeRatio));
+        double speed = Math.max(MIN_SPEED, Math.min(MAX_SPEED, baseSpeed * chargeRatio)) + BONUS_SPEED;
 
         ItemStack look = AbilityUtil.mainHand(player).clone();
         look.setAmount(1);

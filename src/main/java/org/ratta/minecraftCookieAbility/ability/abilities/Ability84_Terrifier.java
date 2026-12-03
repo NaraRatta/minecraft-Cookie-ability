@@ -71,19 +71,19 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * 84번 - 테리파이어   [유틸: 앉기 + F] [달리기 + F]
  *
- * 패시브 : 발광 상태 대상에게 주는 피해 +50% (평타 등은 ×1.5, 이 능력의 기술은 배율에 +50% 합연산 = 200% → 250%)
+ * 패시브 : 발광 상태 대상에게 주는 피해 +50% (평타 등은 ×1.5, 이 능력의 기술은 배율에 +50% 합연산 = 150% → 200%)
  *
  * [앉기 + F] 검은 봉투 : 눈앞에 봉투 + 무작위 아이템 2개 → 좌클릭 = 왼쪽 아이템 / 우클릭 = 오른쪽 아이템 (스스로 취소 X, 그동안 공격 X)
  *   고르는 순간 쿨타임 8초 (cool_ab, 사용과 무관). 왼손에 듦 (왼손에 다른 아이템이 있으면 X)
  *   아이템은 우클릭을 누르고 있어 차지 → 다 차면 우클릭을 누른 채 좌클릭으로 사용 (5가지 모두, 우클릭을 떼면 취소 → 다시 차지) → 뒤로 곡사로 던져 버림 (3초 뒤 사라짐) + 후딜 0.75초 (그동안 못 꺼냄)
  *   차지 중 (다 차기 전) 우클릭을 떼면 취소 + 후딜 0.3초. 들고 있는 중에도 다시 꺼낼 수 있음 (기존 아이템은 던져 버림)
- *   총 : 차지 0.85초, 이동 -65%, 석궁 자세. 즉시 명중 100m, 200%
- *   채찍 : 차지 0.4초, 이동 -10%, 차지 중 머리 위로 돌림. 앞으로 길이 7m · 폭 3m 를 내리침, 200%. 아래쪽 대상 = 내 발보다 1m 낮을 때마다 앞 사거리 1m 감소
- *   병 : 차지 0.5초, 이동 -20%. 곡사 (초속 25m), 엔티티나 땅에 닿으면 2m 범위 200% (유리 깨지는 효과)
- *        → 액체가 그 아래 땅으로 떨어져 1.5초 웅덩이 (반지름 1.5m) 200%. 폭발로 이미 맞은 대상은 X (대상마다 1번)
- *   화염방사기 : 차지 0.75초, 이동 -40%. 1초 동안 불꽃 발사, 맞은 대상 200% (발사 한 번에 대상마다 1번)
+ *   총 : 차지 0.85초, 이동 -65%, 석궁 자세. 즉시 명중 100m, 150%
+ *   채찍 : 차지 0.4초, 이동 -10%, 차지 중 머리 위로 돌림. 앞으로 길이 7m · 폭 3m 를 내리침, 150%. 아래쪽 대상 = 내 발보다 1m 낮을 때마다 앞 사거리 1m 감소
+ *   병 : 차지 0.5초, 이동 -20%. 곡사 (초속 25m), 엔티티나 땅에 닿으면 2m 범위 150% (유리 깨지는 효과)
+ *        → 액체가 그 아래 땅으로 떨어져 1.5초 웅덩이 (반지름 1.5m) 150%. 폭발로 이미 맞은 대상은 X (대상마다 1번)
+ *   화염방사기 : 차지 0.75초, 이동 -40%. 1초 동안 불꽃 발사, 맞은 대상 150% (발사 한 번에 대상마다 1번)
  *               불꽃은 곡사로 떨어지며 낙하 포함 50m 이동하면 사라짐
- *               불꽃이 땅 · 벽 · 천장에 닿으면 6초 남는 불 → 닿은 대상도 200% (발사 한 번의 불 전체에서 대상마다 1번 — 해석)
+ *               불꽃이 땅 · 벽 · 천장에 닿으면 6초 남는 불 → 닿은 대상도 150% (발사 한 번의 불 전체에서 대상마다 1번 — 해석)
  *   경적 : 차지 0.2초, 이동 감소 X. 바라보는 쪽 30m · 폭 3m (벽 통과) 안의 모든 대상 발광 10초. 0.5초 뒤 이동 속도 +100% 3초
  *
  * 연속 피해 : 기술로 맞힌 대상을 30초 안에 기술로 또 맞히면 피해 ×1.5 (맞힐 때마다 30초 갱신)
@@ -101,10 +101,10 @@ public class Ability84_Terrifier implements Ability, Listener {
     private static final long JUNK_MS = 3000;
     private static final double GLOW_BONUS = 0.5;
 
-    private static final double GUN_DMG = 2.0, GUN_RANGE = 100;
-    private static final double WHIP_DMG = 2.0, WHIP_LEN = 7, WHIP_HALF = 1.5;          // 길이 7m · 폭 3m
-    private static final double BOTTLE_DMG = 2.0, BOTTLE_SPEED = 25.0 / 20, BOTTLE_GRAVITY = 0.05, BOTTLE_R = 2;   // 중력 — 임의로 정한 값
-    private static final double FLAME_DMG = 2.0, FLAME_SPEED = 0.9, FLAME_SPREAD = 0.08;  // — 임의로 정한 값
+    private static final double GUN_DMG = 1.5, GUN_RANGE = 100;
+    private static final double WHIP_DMG = 1.5, WHIP_LEN = 7, WHIP_HALF = 1.5;          // 길이 7m · 폭 3m
+    private static final double BOTTLE_DMG = 1.5, BOTTLE_SPEED = 25.0 / 20, BOTTLE_GRAVITY = 0.05, BOTTLE_R = 2;   // 중력 — 임의로 정한 값
+    private static final double FLAME_DMG = 1.5, FLAME_SPEED = 0.9, FLAME_SPREAD = 0.08;  // — 임의로 정한 값
     private static final double FLAME_GRAVITY = 0.03, FLAME_MAX = 50;                    // 곡사 (중력 — 임의로 정한 값), 낙하 포함 50m 이동하면 사라짐
     private static final int FLAME_TICKS = 20, FLAME_LIFE = 200, FLAME_PER_TICK = 3;
     private static final long PATCH_MS = 6000;
