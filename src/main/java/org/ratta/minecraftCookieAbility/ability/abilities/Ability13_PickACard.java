@@ -343,20 +343,20 @@ public class Ability13_PickACard implements Ability, Listener {
                 world.playSound(c, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.5f);
             }
             case GOLD -> {
-                AbilityUtil.abilityDamage(hit, attack, owner);
+                AbilityUtil.abilityDamage(hit, attack, owner, AbilityUtil.Kind.PROJECTILE);
                 stun(hit, (int) Math.round(ap * GOLD_STUN_PER_AP * 20));
                 world.playSound(hit.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.6f, 1.8f);
             }
             case GREEN -> {
                 double before = hit.getHealth() + hit.getAbsorptionAmount();
-                AbilityUtil.abilityDamage(hit, attack, owner);
+                AbilityUtil.abilityDamage(hit, attack, owner, AbilityUtil.Kind.PROJECTILE);
                 double after = hit.isDead() ? 0 : hit.getHealth() + hit.getAbsorptionAmount();
                 double heal = Math.max(0, before - after) * ap * GREEN_HEAL_PER_AP;
                 if (heal > 0) owner.heal(heal);
                 world.playSound(hit.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.5f, 2.0f);
             }
             case BLUE -> {
-                AbilityUtil.abilityDamage(hit, attack + ap * BLUE_PER_AP, owner);
+                AbilityUtil.abilityDamage(hit, attack + ap * BLUE_PER_AP, owner, AbilityUtil.Kind.PROJECTILE);
                 manager.set(owner, Cool.AB, Math.max(0, manager.get(owner, Cool.AB) - BLUE_COOLDOWN_CUT));
                 world.playSound(hit.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, 1.2f);
             }

@@ -521,7 +521,7 @@ public class Ability87_Tamer implements Ability, Listener {
         if (now >= r.nextBite) {                                // 2초마다 물기 피해
             r.nextBite = now + BITE_GAP_MS;
             le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, r.atk * BITE_DMG, p);
+            AbilityUtil.abilityDamage(le, r.atk * BITE_DMG, p, AbilityUtil.Kind.EXTRA);
             r.wolf.getWorld().playSound(le.getLocation(), Sound.ENTITY_WOLF_GROWL, 1.0f, 1.2f);
         }
         if (now % 500 < 50) r.wolf.getWorld().spawnParticle(Particle.DAMAGE_INDICATOR, le.getLocation().add(0, le.getHeight(), 0), 1, 0.1, 0.1, 0.1, 0);

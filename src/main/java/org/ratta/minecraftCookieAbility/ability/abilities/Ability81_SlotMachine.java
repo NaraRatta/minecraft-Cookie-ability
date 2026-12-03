@@ -540,7 +540,7 @@ public class Ability81_SlotMachine extends CombatStance {
         }
         if (hit != null && hit.getHitEntity() instanceof org.bukkit.entity.LivingEntity le) {
             le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, atk(p) * ROUL_DMG, p);
+            AbilityUtil.abilityDamage(le, atk(p) * ROUL_DMG, p, AbilityUtil.Kind.HITSCAN);
             w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 10, 0.15, 0.15, 0.15, 0.2);
         } else if (hit != null && hit.getHitBlock() != null) {
             w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 5, 0.05, 0.05, 0.05, 0, hit.getHitBlock().getBlockData());

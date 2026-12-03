@@ -41,6 +41,7 @@ public final class HotbarStash {
         PlayerInventory inv = p.getInventory();
         PersistentDataContainer pdc = p.getPersistentDataContainer();
         ItemStack[] saved = new ItemStack[9];
+        AbilityUtil.stashed.add(p.getUniqueId());
         for (int i = 0; i < 9; i++) {
             ItemStack it = inv.getItem(i);
             saved[i] = it == null ? null : it.clone();
@@ -102,6 +103,7 @@ public final class HotbarStash {
     }
 
     public void clearPdc(Player p) {
+        AbilityUtil.stashed.remove(p.getUniqueId());
         PersistentDataContainer pdc = p.getPersistentDataContainer();
         for (NamespacedKey k : savedKeys) pdc.remove(k);
         pdc.remove(heldKey);

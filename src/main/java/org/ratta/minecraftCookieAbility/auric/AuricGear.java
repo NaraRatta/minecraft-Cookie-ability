@@ -312,7 +312,8 @@ public final class AuricGear implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onShoot(EntityShootBowEvent e) {
-        if (!(e.getEntity() instanceof Player)) return;
+        if (!(e.getEntity() instanceof Player shooter)) return;
+        refreshNumbers(shooter);
         var pdc = e.getProjectile().getPersistentDataContainer();
         pdc.set(projShotKey, PersistentDataType.BYTE, (byte) 1);
         // 끝까지 당겼는지는 쏠 때 기록 : 데이터팩 (bow/roll) 이 다음 틱에 화살의 치명타 표시를 지움 (2026-12-03)
@@ -420,12 +421,12 @@ public final class AuricGear implements Listener {
     }
 
     /** 청금석 갑옷 : 보호 인챈트 (EPF) 효과를 mul 배로 했을 때의 피해 배율 */
-    private static double lapisArmorFactor(Player p, EntityDamageEvent.DamageCause c, double mul) {
+    private static double lapisArmorFactor(Player p, EntityDamageEvent.DamageCause c, boolean projectile, double mul) {
         int epf = 0;
         boolean fire = c == EntityDamageEvent.DamageCause.FIRE || c == EntityDamageEvent.DamageCause.FIRE_TICK
                 || c == EntityDamageEvent.DamageCause.LAVA || c == EntityDamageEvent.DamageCause.HOT_FLOOR;
         boolean blast = c == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION || c == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION;
-        boolean proj = c == EntityDamageEvent.DamageCause.PROJECTILE;
+        boolean proj = projectile || c == EntityDamageEvent.DamageCause.PROJECTILE;
         boolean fall = c == EntityDamageEvent.DamageCause.FALL;
         boolean none = c == EntityDamageEvent.DamageCause.VOID || c == EntityDamageEvent.DamageCause.STARVATION
                 || c == EntityDamageEvent.DamageCause.KILL || c == EntityDamageEvent.DamageCause.SUICIDE;
@@ -531,13 +532,13 @@ public final class AuricGear implements Listener {
     /** 무기 효과 없는 피해 (능력의 지속 피해) — 때린 사람은 by 로 남음 */
     public static void plainDamage(LivingEntity v, double amount, Player by) {
         if (instance == null) {
-            org.ratta.minecraftCookieAbility.ability.AbilityUtil.abilityDamage(v, amount, by);
+            org.ratta.minecraftCookieAbility.ability.AbilityUtil.abilityDamage(v, amount, by, org.ratta.minecraftCookieAbility.ability.AbilityUtil.Kind.EXTRA);
             return;
         }
         boolean before = instance.internal;
         instance.internal = true;
         try {
-            org.ratta.minecraftCookieAbility.ability.AbilityUtil.abilityDamage(v, amount, by);
+            org.ratta.minecraftCookieAbility.ability.AbilityUtil.abilityDamage(v, amount, by, org.ratta.minecraftCookieAbility.ability.AbilityUtil.Kind.EXTRA);
         } finally {
             instance.internal = before;
         }
@@ -896,7 +897,7 @@ public final class AuricGear implements Listener {
                 case "lapis" -> {
                     // 20스택이면 보호 인챈트 효과 × (1.5 ~ 착용 4개면 2), 스택 0
                     if (a.tokens >= 20) {
-                        mult *= lapisArmorFactor(p, e.getCause(), 1.5 + (n - 1) / 6.0);
+                        mult *= lapisArmorFactor(p, e.getCause(), e.getDamageSource().getDamageType() == org.bukkit.damage.DamageType.ARROW, 1.5 + (n - 1) / 6.0);
                         a.tokens = 0;
                         p.getWorld().spawnParticle(Particle.ENCHANT, p.getLocation().add(0, 1, 0), 30, 0.4, 0.6, 0.4, 0.5);
                     }
@@ -954,6 +955,16 @@ public final class AuricGear implements Listener {
         });
         p.getWorld().spawnParticle(Particle.ITEM_SLIME, p.getLocation(), 20, 0.4, 0.1, 0.4, 0.1);
         p.playSound(p.getLocation(), org.bukkit.Sound.BLOCK_SLIME_BLOCK_FALL, 1f, 1f);
+    }
+
+    /** 활 · 석궁 : 내구도가 절반 속도로 닳음 (2026-12-04, 바닐라로 쏠 때도) */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBowWear(PlayerItemDamageEvent e) {
+        Material m = e.getItem().getType();
+        if (m != Material.BOW && m != Material.CROSSBOW) return;
+        int d = e.getDamage(), half = d / 2 + (d % 2 == 1 && ThreadLocalRandom.current().nextBoolean() ? 1 : 0);
+        if (half <= 0) e.setCancelled(true);
+        else e.setDamage(half);
     }
 
     /** 당근 갑옷 : 내구도 3배로 닳음 */
@@ -1435,7 +1446,7 @@ public final class AuricGear implements Listener {
 
     // ===== 한 시리즈만 =====
 
-    // ===== 스택 숫자 (슬롯 아이콘 오른쪽 아래, 2026-11-17) =====
+    // ===== 스택 숫자 (슬롯 아이콘 왼쪽 위, 2026-12-04 — 내구도 막대에 가려서 오른쪽 아래에서 옮김) =====
     // 리소스팩 (tools/stack_number_rp.py) 이 GUI 에서 custom_model_data floats[0] 를 숫자 그림으로 겹쳐 그림. 0 = 안 보임.
     // 스택 값이 바뀌었을 때와 1초마다 인벤토리 (0~35 + 왼손) 의 시리즈 무기 · 도구에 적음 (값이 같으면 건드리지 않음).
 
@@ -1449,6 +1460,22 @@ public final class AuricGear implements Listener {
             default -> t.stacks;
         };
         return Math.max(0, Math.min(25, n));
+    }
+
+    /** 활을 당기는 동안 바뀐 스택이 칸에 안 보여서, 쏘거나 놓은 다음 틱에 다시 적고 인벤토리를 새로 보냄 (2026-12-04) */
+    private void refreshNumbers(Player p) {
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!p.isOnline()) return;
+            State s = st(p);
+            s.numKey = Integer.MIN_VALUE;
+            updateNumbers(p, s);
+            p.updateInventory();
+        });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onStopDraw(io.papermc.paper.event.player.PlayerStopUsingItemEvent e) {
+        if (e.getItem().getType() == Material.BOW && isToolItem(e.getItem())) refreshNumbers(e.getPlayer());
     }
 
     private void updateNumbers(Player p, State s) {

@@ -369,7 +369,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
             if (AbilityUtil.distanceToSegment(from, to, e) > HIT_RADIUS) continue;
             if (!s.hit.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0); // 무적시간 무시 → 여러 검이 연달아 맞아도 전부 들어감
-            AbilityUtil.abilityDamage(e, swordDamage(owner, s.item, e), owner);
+            AbilityUtil.abilityDamage(e, swordDamage(owner, s.item, e), owner, AbilityUtil.Kind.PROJECTILE);
             applyEnchantEffects(s.item, e, to.clone().subtract(from));
             world.spawnParticle(Particle.SWEEP_ATTACK, e.getLocation().add(0, 1, 0), 1);
         }

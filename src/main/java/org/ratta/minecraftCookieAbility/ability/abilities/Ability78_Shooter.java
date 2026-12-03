@@ -343,10 +343,10 @@ public class Ability78_Shooter extends CombatStance {
         return e -> AbilityUtil.canHit(p, e);
     }
 
-    private void hurt(Player p, LivingEntity le, double dmg) {
+    private void hurt(Player p, LivingEntity le, double dmg, AbilityUtil.Kind kind) {
         if (dmg <= 0) return;
         le.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(le, dmg, p);
+        AbilityUtil.abilityDamage(le, dmg, p, kind);
     }
 
     /** 바라보는 방향 (이동 중이면 원뿔 안에서 무작위로 퍼짐) */
@@ -407,7 +407,7 @@ public class Ability78_Shooter extends CombatStance {
                 if (hit != null) {
                     if (hit.getHitEntity() instanceof LivingEntity le) {
                         double mult = Math.max(0, 1 - Math.max(0, traveled - fallStart) * fallPerM);
-                        hurt(p, le, atk * ratio * mult);
+                        hurt(p, le, atk * ratio * mult, AbilityUtil.Kind.PROJECTILE);
                         w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 4, 0.1, 0.1, 0.1, 0.1);
                     } else if (hit.getHitBlock() != null) {
                         w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 4, 0.05, 0.05, 0.05, 0, hit.getHitBlock().getBlockData());
@@ -475,7 +475,7 @@ public class Ability78_Shooter extends CombatStance {
         }
         if (hit == null) return;
         if (hit.getHitEntity() instanceof LivingEntity le) {
-            hurt(p, le, atk(p) * ratio);
+            hurt(p, le, atk(p) * ratio, AbilityUtil.Kind.HITSCAN);
             w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 4, 0.1, 0.1, 0.1, 0.1);
         } else if (hit.getHitBlock() != null) {
             w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 4, 0.05, 0.05, 0.05, 0, hit.getHitBlock().getBlockData());

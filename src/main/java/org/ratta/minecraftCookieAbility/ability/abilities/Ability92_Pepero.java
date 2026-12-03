@@ -1119,6 +1119,7 @@ public class Ability92_Pepero extends CombatStance {
             exhaust(d.clone);
             return;
         }
+        AbilityUtil.wear(p, null);
         Extra x = extra(p);
         charge(p, x);                                              // 맞힐 때마다 2번 초콜릿 +1 (분신 것은 X)
         if (x.cloneKind != S_PLAIN) x.cloneTarget = le;

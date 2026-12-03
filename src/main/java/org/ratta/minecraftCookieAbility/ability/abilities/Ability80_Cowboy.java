@@ -237,7 +237,7 @@ public class Ability80_Cowboy extends CombatStance {
         Vector origin;               // 쏜 자리 (거리 감소용)
         double fallPer2m;            // 2m 당 피해 감소 비율
         Volley volley;
-        ArrowView view;
+        org.bukkit.entity.Arrow view;
         Particle.DustOptions trail;
         final Set<UUID> hit = new HashSet<>();
 
@@ -922,10 +922,7 @@ public class Ability80_Cowboy extends CombatStance {
         a.left = range;
         a.dmg = dmg;
         a.trail = TRAIL[Math.max(0, Math.min(3, p.getInventory().getHeldItemSlot()))];
-        Location at = from.clone();
-        at.setYaw(0);
-        at.setPitch(0);
-        a.view = new ArrowView(at, vel, HEAD[Math.max(0, Math.min(3, p.getInventory().getHeldItemSlot()))]);
+        a.view = spawnArrow(p, from, vel);
         arrows.add(a);
         return a;
     }
@@ -1008,72 +1005,19 @@ public class Ability80_Cowboy extends CombatStance {
         stackTicks.clear();
     }
 
-    /** 화살촉 색 (연사 · 확산 · 관통 · 중사) — 임의로 정한 값 */
-    private static final Material[] HEAD = {Material.IRON_BLOCK, Material.GOLD_BLOCK, Material.EMERALD_BLOCK, Material.AMETHYST_BLOCK};
-
-    /**
-     * 날아가는 화살 모습 (2026-12-01) : 블록 디스플레이 2개 = 화살대 (가늘고 긴 막대, 뒤로) + 촉 (작은 정육면체, 앞).
-     * 아이템 화살 그림은 렌더 방향 때문에 위를 보고 날아가서 바꿈. 위치 = 촉, 방향 = 속도 (lookAlong, 줄과 같은 방식)
-     */
-    private static final class ArrowView {
-        static final float LEN = 0.75f, W = 0.06f, HEAD_S = 0.13f;
-        final org.bukkit.entity.BlockDisplay shaft, head;
-
-        ArrowView(Location at, Vector vel, Material headMat) {
-            // 처음부터 화살 크기로 만들어 보냄 (만든 뒤 줄이면 1칸짜리 블록이 한 번 보였음, 2026-12-01)
-            shaft = spawnPart(at, Material.STRIPPED_SPRUCE_WOOD, shaftT(vel));
-            head = spawnPart(at, headMat, headT(vel));
-        }
-
-        private static org.bukkit.entity.BlockDisplay spawnPart(Location at, Material m, Transformation t) {
-            return at.getWorld().spawn(at, org.bukkit.entity.BlockDisplay.class, e -> {
-                e.setBlock(m.createBlockData());
-                e.setPersistent(false);
-                e.setTeleportDuration(1);
-                e.setViewRange(2f);
-                e.setBrightness(new org.bukkit.entity.Display.Brightness(15, 15));
-                e.setInterpolationDuration(0);
-                e.setTransformation(t);
-            });
-        }
-
-        private static Transformation shaftT(Vector vel) {
-            Quaternionf q = CubeModel.lookAlong(vel);
-            return new Transformation(q.transform(new Vector3f(-W / 2, -W / 2, -LEN)), q, new Vector3f(W, W, LEN), new Quaternionf());
-        }
-
-        private static Transformation headT(Vector vel) {
-            Quaternionf q = CubeModel.lookAlong(vel);
-            return new Transformation(q.transform(new Vector3f(-HEAD_S / 2, -HEAD_S / 2, -HEAD_S / 2)), q, new Vector3f(HEAD_S), new Quaternionf());
-        }
-
-        void pose(Vector vel, int interp) {
-            for (org.bukkit.entity.BlockDisplay d : new org.bukkit.entity.BlockDisplay[]{shaft, head}) {
-                if (!d.isValid()) continue;
-                d.setInterpolationDelay(0);
-                d.setInterpolationDuration(interp);
-            }
-            if (shaft.isValid()) shaft.setTransformation(shaftT(vel));
-            if (head.isValid()) head.setTransformation(headT(vel));
-        }
-
-        void moveTo(Location l, Vector vel) {
-            Location at = l.clone();
-            at.setYaw(0);
-            at.setPitch(0);
-            if (shaft.isValid()) shaft.teleport(at);
-            if (head.isValid()) head.teleport(at);
-            pose(vel, 1);
-        }
-
-        boolean isValid() {
-            return shaft.isValid() || head.isValid();
-        }
-
-        void remove() {
-            shaft.remove();
-            head.remove();
-        }
+    /** 날아가는 화살 = 안 보이는 진짜 화살 (2026-12-04, 궤적 입자만 보임). 맞는 판정은 tickArrows 가 직접, 줍기 X */
+    private static org.bukkit.entity.Arrow spawnArrow(Player p, Location at, Vector vel) {
+        return at.getWorld().spawn(at, org.bukkit.entity.Arrow.class, e -> {
+            e.setVisibleByDefault(false);
+            e.setPersistent(false);
+            e.setSilent(true);
+            e.setGravity(false);
+            e.setNoPhysics(true);
+            e.setShooter(p);
+            e.setDamage(0);
+            e.setPickupStatus(org.bukkit.entity.AbstractArrow.PickupStatus.DISALLOWED);
+            e.setVelocity(vel);
+        });
     }
 
     /** 관통 강사 지속 피해 한 갈래 (0.2초 간격 3번) */
@@ -1102,7 +1046,7 @@ public class Ability80_Cowboy extends CombatStance {
             }
             if (d.wait-- > 0) continue;
             d.target.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(d.target, d.each, p);
+            AbilityUtil.abilityDamage(d.target, d.each, p, AbilityUtil.Kind.PROJECTILE_EXTRA);
             d.target.getWorld().spawnParticle(Particle.CRIT, d.target.getLocation().add(0, d.target.getHeight() * 0.6, 0), 3, 0.2, 0.2, 0.2, 0.05);
             d.wait = PIERCE_DOT_GAP - 1;
             if (--d.left <= 0) {
@@ -1119,7 +1063,8 @@ public class Ability80_Cowboy extends CombatStance {
         for (Iterator<Arrow> it = arrows.iterator(); it.hasNext(); ) {
             Arrow a = it.next();
             Player p = Bukkit.getPlayer(a.owner);
-            if (p == null || p.getWorld() != a.world || a.left <= 0) {
+            if (p == null || p.getWorld() != a.world || a.left <= 0
+                    || a.view.isDead() && a.world.isChunkLoaded(a.pos.getBlockX() >> 4, a.pos.getBlockZ() >> 4)) {      // 화살이 부서짐 (34번 등)
                 finish(a, pending);
                 it.remove();
                 continue;
@@ -1187,7 +1132,10 @@ public class Ability80_Cowboy extends CombatStance {
                 it.remove();
                 continue;
             }
-            if (a.view.isValid()) a.view.moveTo(end.toLocation(a.world), a.vel);
+            if (a.view.isValid()) {
+                a.view.teleport(end.toLocation(a.world));
+                a.view.setVelocity(a.vel);
+            }
         }
         settleReady(pending);                                  // 더 맞을 알이 없는 대상은 바로
         for (Map.Entry<UUID, Map<LivingEntity, Double>> en : pending.entrySet()) {
@@ -1197,7 +1145,7 @@ public class Ability80_Cowboy extends CombatStance {
                 LivingEntity le = h.getKey();
                 if (le.isDead()) continue;
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, h.getValue(), p);
+                AbilityUtil.abilityDamage(le, h.getValue(), p, AbilityUtil.Kind.PROJECTILE);
                 p.playSound(p.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);
             }
         }

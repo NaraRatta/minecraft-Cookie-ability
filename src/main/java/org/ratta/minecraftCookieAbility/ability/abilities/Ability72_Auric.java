@@ -348,7 +348,7 @@ public class Ability72_Auric extends CombatStance {
                     pending.merge(le, dmg, Double::sum);
                 } else {
                     le.setNoDamageTicks(0);
-                    AbilityUtil.abilityDamage(le, dmg, p);
+                    AbilityUtil.abilityDamage(le, dmg, p, AbilityUtil.Kind.HITSCAN);
                 }
             }
             w.spawnParticle(Particle.CRIT, hit.getHitPosition().toLocation(w), 3, 0.1, 0.1, 0.1, 0.1, null, sniper);
@@ -429,7 +429,7 @@ public class Ability72_Auric extends CombatStance {
             LivingEntity le = en.getKey();
             if (le.isDead()) continue;
             le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, en.getValue(), p);
+            AbilityUtil.abilityDamage(le, en.getValue(), p, AbilityUtil.Kind.HITSCAN);
         }
     }
 

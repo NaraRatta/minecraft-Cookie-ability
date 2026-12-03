@@ -290,8 +290,12 @@ public class Ability75_Anran implements Ability, Listener {
 
     /** 기술 피해 (맞힌 횟수로 셈) */
     private void skillHit(Player owner, LivingEntity target, double dmg) {
+        skillHit(owner, target, dmg, AbilityUtil.Kind.ATTACK);
+    }
+
+    private void skillHit(Player owner, LivingEntity target, double dmg, AbilityUtil.Kind kind) {
         target.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(target, dmg, owner);
+        AbilityUtil.abilityDamage(target, dmg, owner, kind);
         registerHit(owner, target, dmg);
     }
 
@@ -340,7 +344,7 @@ public class Ability75_Anran implements Ability, Listener {
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (!target.isValid() || target.isDead() || !owner.isOnline()) return;
             target.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(target, extra, owner);
+            AbilityUtil.abilityDamage(target, extra, owner, AbilityUtil.Kind.EXTRA);
             target.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, target.getLocation().add(0, target.getHeight() / 2, 0),
                     6, 0.25, 0.3, 0.25, 0.02);
         });
@@ -383,7 +387,7 @@ public class Ability75_Anran implements Ability, Listener {
             if (hit != null) {
                 Location at = hit.getHitPosition().toLocation(w);
                 if (hit.getHitEntity() instanceof LivingEntity target) {
-                    skillHit(owner, target, sh.damage);
+                    skillHit(owner, target, sh.damage, AbilityUtil.Kind.PROJECTILE);
                     w.spawnParticle(sh.blue ? Particle.SOUL_FIRE_FLAME : Particle.FLAME, at, 10, 0.15, 0.15, 0.15, 0.04);
                     w.playSound(at, Sound.ENTITY_BLAZE_HURT, 0.4f, sh.blue ? 1.8f : 1.4f);
                 } else {

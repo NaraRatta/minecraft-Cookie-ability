@@ -277,6 +277,10 @@ public class Ability84_Terrifier implements Ability, Listener {
 
     /** 기술 피해 : 발광이면 배율 +50% (합연산), 30초 안에 기술로 또 맞히면 ×1.5 (맞힐 때마다 30초 갱신) */
     private void skillDamage(Player p, LivingEntity e, double ratio) {
+        skillDamage(p, e, ratio, AbilityUtil.Kind.ATTACK);
+    }
+
+    private void skillDamage(Player p, LivingEntity e, double ratio, AbilityUtil.Kind kind) {
         double r = ratio + (glowing(e) ? GLOW_BONUS : 0);
         long now = System.currentTimeMillis();
         Map<UUID, Long> recent = state(p).recent;
@@ -284,7 +288,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         if (recent.containsKey(e.getUniqueId())) r *= REHIT_MULT;
         recent.put(e.getUniqueId(), now);
         e.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(e, atk(p) * r, p);
+        AbilityUtil.abilityDamage(e, atk(p) * r, p, kind);
     }
 
     private boolean valid(Player p, Entity e) {
@@ -718,7 +722,7 @@ public class Ability84_Terrifier implements Ability, Listener {
             w.spawnParticle(Particle.DUST, pt.getX(), pt.getY(), pt.getZ(), 1, 0, 0, 0, 0, dust);
         }
         if (hit != null && hit.getHitEntity() instanceof LivingEntity le) {
-            skillDamage(p, le, GUN_DMG);
+            skillDamage(p, le, GUN_DMG, AbilityUtil.Kind.HITSCAN);
             w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 10, 0.15, 0.15, 0.15, 0.2);
         } else if (hit != null && hit.getHitBlock() != null) {
             w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 5, 0.05, 0.05, 0.05, 0, hit.getHitBlock().getBlockData());

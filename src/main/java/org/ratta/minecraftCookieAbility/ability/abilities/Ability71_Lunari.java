@@ -540,7 +540,11 @@ public class Ability71_Lunari implements Ability, Listener {
 
     /** 평타가 맞음 : 피해 + 표식이 있으면 만월 1회 */
     private void hitBasic(Player p, State s, LivingEntity t, double ratio, W w) {
-        damage(p, t, atk(p) * ratio);
+        damage(p, t, atk(p) * ratio, switch (w) {
+            case MOON, GRAV, HALF -> AbilityUtil.Kind.PROJECTILE;
+            case CUT -> AbilityUtil.Kind.HITSCAN;
+            default -> AbilityUtil.Kind.ATTACK;
+        });
         consumeMark(p, t);
     }
 
@@ -555,9 +559,13 @@ public class Ability71_Lunari implements Ability, Listener {
     }
 
     private void damage(Player p, LivingEntity t, double amount) {
+        damage(p, t, amount, AbilityUtil.Kind.ATTACK);
+    }
+
+    private void damage(Player p, LivingEntity t, double amount, AbilityUtil.Kind kind) {
         if (amount <= 0 || t.isDead()) return;
         t.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(t, amount, p);
+        AbilityUtil.abilityDamage(t, amount, p, kind);
     }
 
     // ----- 절단 : 30m 안 바라보는 대상 바로 -----
@@ -980,7 +988,7 @@ public class Ability71_Lunari implements Ability, Listener {
                 double d = to.length();
                 double speed = 1.4;
                 if (d <= speed + 0.4) {
-                    damage(o, target, atk(o) * HALF_TRAIT_DMG);
+                    damage(o, target, atk(o) * HALF_TRAIT_DMG, AbilityUtil.Kind.PROJECTILE);
                     target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, target.getHeight() / 2, 0), 5, 0.2, 0.2, 0.2, 0.1);
                     end();
                     return;
@@ -1071,7 +1079,7 @@ public class Ability71_Lunari implements Ability, Listener {
             if (q == null || !s.active) return;
             Location from = q.getEyeLocation();
             shoot(q, MOON_SKILL_SPEED, MOON_RANGE, 0.5, true, Color.fromRGB(230, 245, 255), (t, at) -> {
-                damage(q, t, atk(q) * MOON_SKILL_DMG);
+                damage(q, t, atk(q) * MOON_SKILL_DMG, AbilityUtil.Kind.PROJECTILE);
                 applyTrait(q, s, off, t, from);
             });
             q.getWorld().playSound(from, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.2f, 1.6f);

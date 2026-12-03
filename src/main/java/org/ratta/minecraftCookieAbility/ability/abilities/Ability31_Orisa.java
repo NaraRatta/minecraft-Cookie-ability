@@ -283,7 +283,10 @@ public class Ability31_Orisa implements Ability, Listener {
             if (AbilityUtil.distanceToSegment(from, to, e) > HIT_RADIUS) continue;
             if (!j.hit.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, javelinDamage(owner, j.item, e), owner);
+            AbilityUtil.abilityDamage(e, javelinDamage(owner, j.item, e), owner, AbilityUtil.Kind.PROJECTILE_EXTRA);
+            // 던진 창 자체의 내구도 (한 번 던질 때 1, 날아가는 중에 부서지지는 않음)
+            if (j.hit.size() == 1 && j.item.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable dm
+                    && dm.getDamage() + 1 < (dm.hasMaxDamage() ? dm.getMaxDamage() : j.item.getType().getMaxDurability())) j.item = j.item.damage(1, owner);
             int fire = j.item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.FIRE_ASPECT);
             if (fire > 0) e.setFireTicks(Math.max(e.getFireTicks(), 80 * fire));
             Vector knockDir = dir.clone().normalize();

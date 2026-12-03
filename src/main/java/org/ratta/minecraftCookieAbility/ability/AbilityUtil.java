@@ -273,17 +273,90 @@ public final class AbilityUtil {
     // 능력 피해
     // =========================================================================
 
+    /**
+     * 피해 종류 (2026-12-04)
+     * PROJECTILE = 날아가는 것 : 발사체로부터 보호가 먹고 엔더맨이 피함 / HITSCAN = 즉시 명중 : 발사체로부터 보호만 (엔더맨은 맞음)
+     * EXTRA · PROJECTILE_EXTRA = 지속 피해 · 딸린 피해 · 소환물 공격 : 무기 내구도를 쓰지 않음
+     */
+    public enum Kind { ATTACK, PROJECTILE, HITSCAN, EXTRA, PROJECTILE_EXTRA }
+
+    private static org.bukkit.damage.DamageType damageType(LivingEntity target, Kind kind) {
+        return switch (kind) {
+            case PROJECTILE, PROJECTILE_EXTRA -> org.bukkit.damage.DamageType.ARROW;
+            case HITSCAN -> target instanceof org.bukkit.entity.Enderman ? org.bukkit.damage.DamageType.PLAYER_ATTACK : org.bukkit.damage.DamageType.ARROW;
+            default -> org.bukkit.damage.DamageType.PLAYER_ATTACK;
+        };
+    }
+
+    // ===== 무기 내구도 (2026-12-04) =====
+    // 능력으로 때릴 때마다 그 공격에 쓴 무기의 내구도 1 (내구성 인챈트 적용). 같은 틱에 여럿을 때려도 1, 연사는 0.25초에 한 번까지
+    private static final int WEAR_GAP_TICKS = 5;
+    private static final java.util.Map<java.util.UUID, Integer> wornAt = new java.util.HashMap<>();
+    /** 핫바를 능력 아이템으로 바꿔 둔 플레이어 (HotbarStash) : 손에 든 것은 진짜 무기가 아님 */
+    static final java.util.Set<java.util.UUID> stashed = new java.util.HashSet<>();
+
+    /** weapon = 이 공격에 쓴 무기 (복사본이어도 됨, null = 무장 직전 무기 · 주 손) */
+    public static void wear(Player p, ItemStack weapon) {
+        if (p.getGameMode() == org.bukkit.GameMode.CREATIVE) return;
+        int now = org.bukkit.Bukkit.getCurrentTick();
+        Integer last = wornAt.get(p.getUniqueId());
+        if (last != null && now - last < WEAR_GAP_TICKS) return;
+        ItemStack stance = stanceWeapons.get(p.getUniqueId());
+        boolean stash = stashed.contains(p.getUniqueId());
+        org.bukkit.inventory.PlayerInventory inv = p.getInventory();
+        if (weapon == null) weapon = stance != null ? stance : stash ? null : inv.getItemInMainHand();
+        if (!wears(weapon)) return;
+        if (stash && stance != null && sameWeapon(stance, weapon)) {          // 보관 중인 무기 (핫바를 되돌릴 때 같이 돌아감)
+            ItemStack after = stance.damage(1, p);
+            if (after.getType().isAir() || after.getAmount() <= 0) {
+                stance.setAmount(0);
+                stanceWeapons.remove(p.getUniqueId());
+            } else if (after != stance) stance.setItemMeta(after.getItemMeta());
+            wornAt.put(p.getUniqueId(), now);
+            return;
+        }
+        int slot = !stash && sameWeapon(inv.getItemInMainHand(), weapon) ? inv.getHeldItemSlot() : -1;
+        for (int i = stash ? 9 : 0; slot < 0 && i <= 40; i++) if (sameWeapon(inv.getItem(i), weapon)) slot = i;
+        if (slot < 0) return;                                                  // 던져서 손을 떠난 무기 등
+        ItemStack it = inv.getItem(slot);
+        ItemStack after = it.damage(1, p);
+        inv.setItem(slot, after.getType().isAir() || after.getAmount() <= 0 ? null : after);
+        wornAt.put(p.getUniqueId(), now);
+    }
+
+    private static boolean wears(ItemStack it) {
+        return it != null && !it.getType().isAir() && it.hasData(io.papermc.paper.datacomponent.DataComponentTypes.MAX_DAMAGE)
+                && (it.hasData(io.papermc.paper.datacomponent.DataComponentTypes.WEAPON)
+                || it.getType() == Material.BOW || it.getType() == Material.CROSSBOW);
+    }
+
+    /** 내구도 · 스택 숫자만 다른 같은 무기인지 */
+    private static boolean sameWeapon(ItemStack a, ItemStack b) {
+        return a != null && a.getType() == b.getType() && a.getEnchantments().equals(b.getEnchantments())
+                && java.util.Objects.equals(a.getData(io.papermc.paper.datacomponent.DataComponentTypes.ITEM_MODEL),
+                b.getData(io.papermc.paper.datacomponent.DataComponentTypes.ITEM_MODEL));
+    }
+
     private static boolean dealingAbilityDamage = false;
 
     /** 능력 피해를 줄 때 사용 — 이 피해가 "좌클릭 공격"으로 잘못 처리되지 않도록 표시해 둡니다. */
     public static void abilityDamage(LivingEntity target, double amount, Player source) {
+        abilityDamage(target, amount, source, Kind.ATTACK);
+    }
+
+    public static void abilityDamage(LivingEntity target, double amount, Player source, Kind kind) {
+        hit(target, amount, source, kind);
+        if (source != null && source != target && kind != Kind.EXTRA && kind != Kind.PROJECTILE_EXTRA) wear(source, null);
+    }
+
+    private static void hit(LivingEntity target, double amount, Player source, Kind kind) {
         dealingAbilityDamage = true;
         try {
             if (source == null) {
                 target.damage(amount);
             } else {
                 // 피해 원인을 '플레이어 공격' (때린 사람 = 직접 원인 = 시전자) 으로 확실히 → 무기 효과 · 피해 표시 등이 시전자의 공격으로 봄 (2026-11-25)
-                target.damage(amount, org.bukkit.damage.DamageSource.builder(org.bukkit.damage.DamageType.PLAYER_ATTACK)
+                target.damage(amount, org.bukkit.damage.DamageSource.builder(damageType(target, kind))
                         .withCausingEntity(source).withDirectEntity(source).build());
             }
         } finally {
@@ -319,24 +392,29 @@ public final class AbilityUtil {
 
     /** 늦게 맞는 기술 (투사체 · 선딜) : 쓸 때 들고 있던 무기 weapon 으로 때린 것으로 침 → 맞기 전에 무기를 바꿔도 그 무기의 시리즈 효과 */
     public static void abilityDamage(LivingEntity target, double amount, Player source, ItemStack weapon) {
+        abilityDamage(target, amount, source, weapon, Kind.ATTACK);
+    }
+
+    public static void abilityDamage(LivingEntity target, double amount, Player source, ItemStack weapon, Kind kind) {
         java.util.UUID id = source.getUniqueId();
         ItemStack before = stanceWeapons.get(id);
         setStanceWeapon(id, weapon);
         try {
-            abilityDamage(target, amount, source);
+            hit(target, amount, source, kind);
         } finally {
             setStanceWeapon(id, before);
         }
+        if (source != target && kind != Kind.EXTRA && kind != Kind.PROJECTILE_EXTRA) wear(source, weapon);
     }
 
     private static boolean fullHit = false;
 
     /** 활 · 석궁 기술 (14 · 50번) : 무적시간 무시 + 그 무기 효과 + "공격 쿨타임이 다 찬 타격" 으로 침 (자수정 · 슬라임) */
-    public static void bowDamage(LivingEntity target, double amount, Player source, ItemStack weapon) {
+    public static void bowDamage(LivingEntity target, double amount, Player source, ItemStack weapon, Kind kind) {
         fullHit = true;
         try {
             target.setNoDamageTicks(0);
-            abilityDamage(target, amount, source, weapon);
+            abilityDamage(target, amount, source, weapon, kind);
             target.setNoDamageTicks(0);
         } finally {
             fullHit = false;

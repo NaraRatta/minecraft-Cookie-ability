@@ -518,7 +518,7 @@ public class Ability66_RockPillar implements Ability, Listener {
             double near = Math.max(dx, dz);
             if (near > cur || near < prev - 0.6) continue;
             pl.pulseHit.add(e.getUniqueId());
-            AbilityUtil.abilityDamage(le, damage, owner);
+            AbilityUtil.abilityDamage(le, damage, owner, AbilityUtil.Kind.EXTRA);
             pl.world.spawnParticle(Particle.FLAME, le.getLocation().add(0, le.getHeight() / 2, 0), 8, 0.2, 0.3, 0.2, 0.03);
         }
     }

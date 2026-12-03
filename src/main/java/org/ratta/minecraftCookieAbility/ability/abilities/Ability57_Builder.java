@@ -1278,7 +1278,7 @@ public class Ability57_Builder implements Ability, Listener {
         w.cooldown = attackInterval(owner, hand);                // 공격속도 = 내 순수 공격속도 + 마네킹 무기
         m.swingMainHand();
         w.target.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(w.target, workerDamage(owner, hand), owner);   // 피해 = 내 순수 공격력 + 마네킹 무기 공격력
+        AbilityUtil.abilityDamage(w.target, workerDamage(owner, hand), owner, AbilityUtil.Kind.EXTRA);   // 피해 = 내 순수 공격력 + 마네킹 무기 공격력
         m.getWorld().playSound(m.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 1f);
         if (w.target instanceof org.bukkit.entity.Mob mob && w.target instanceof org.bukkit.entity.Enemy) mob.setTarget(m);   // 적대 몹은 마네킹에게 반격
         if (weapon >= 0) wearTool(owner, s, weapon);

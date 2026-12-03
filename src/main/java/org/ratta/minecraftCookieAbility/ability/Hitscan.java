@@ -66,7 +66,7 @@ public final class Hitscan {
                 if (dmg > 0) sum.merge(le, dmg, Double::sum);
             } else if (dmg > 0) {
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, dmg, p);
+                AbilityUtil.abilityDamage(le, dmg, p, AbilityUtil.Kind.HITSCAN);
             }
             w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 4, 0.1, 0.1, 0.1, 0.1);
         } else if (hit.getHitBlock() != null) {
@@ -92,7 +92,7 @@ public final class Hitscan {
             LivingEntity le = en.getKey();
             if (le.isDead()) continue;
             le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, en.getValue(), p);
+            AbilityUtil.abilityDamage(le, en.getValue(), p, AbilityUtil.Kind.HITSCAN);
         }
         World w = p.getWorld();
         w.spawnParticle(Particle.SMOKE, from, 10, 0.08, 0.08, 0.08, 0.04);

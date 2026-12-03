@@ -1,8 +1,8 @@
 """
-Auric 스택 숫자 (슬롯 아이콘 오른쪽 아래) 리소스팩 부분 (Claude, 2026-11-17)
+Auric 스택 숫자 (슬롯 아이콘 왼쪽 위, 2026-12-04) 리소스팩 부분 (Claude, 2026-11-17)
 사용법 : python -I stack_number_rp.py <리소스팩 폴더>   (여러 번 돌려도 같은 결과)
 
-- 숫자 그림 1~25 : assets/auric/textures/item/stack_<n>.png (16x16, 흰 3x5 숫자 + 1칸 그림자, 오른쪽 아래)
+- 숫자 그림 1~25 : assets/auric/textures/item/stack_<n>.png (16x16, 흰 3x5 숫자 + 1칸 그림자, 왼쪽 위)
   모델 auric:item/stack_<n> (item/generated, GUI 에서 살짝 앞으로 → 무기 그림 위에 그려짐)
 - 시리즈 무기 · 도구 아이템 정의를 감쌈 :
     GUI (인벤토리 · 슬롯바) 일 때만 composite [원래 모델, 숫자] / 그 밖 (손 · 땅 등) 은 원래 모델 그대로
@@ -48,7 +48,7 @@ M = os.path.join(A, 'models', 'item')
 for n in range(1, MAXN + 1):
     txt = str(n)
     img = [[None] * 16 for _ in range(16)]
-    x0, y0 = 15 - 4 * len(txt), 10          # 숫자 오른쪽 끝 x=14, 그림자 x=15 · y=11~15
+    x0, y0 = 0, 0                           # 왼쪽 위 (내구도 막대 = 아래쪽이라 안 겹침)
     for layer, col in ((1, (63, 63, 63, 255)), (0, (255, 255, 255, 255))):
         dx = x0
         for c in txt:

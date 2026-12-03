@@ -221,7 +221,7 @@ public class Ability32_Swordsman implements Ability, Listener {
                         if (e.getLocation().distanceSquared(at) <= FIRE_RADIUS * FIRE_RADIUS + 0.5) {
                             lastHit.put(e.getUniqueId(), t);
                             e.setNoDamageTicks(0);
-                            AbilityUtil.abilityDamage(e, damage, p);
+                            AbilityUtil.abilityDamage(e, damage, p, AbilityUtil.Kind.EXTRA);
                             break;
                         }
                     }

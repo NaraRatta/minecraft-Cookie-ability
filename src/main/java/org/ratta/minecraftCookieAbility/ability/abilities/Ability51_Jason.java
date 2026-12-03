@@ -305,7 +305,7 @@ public class Ability51_Jason implements Ability, Listener {
                         sp.hostOffset = sp.pos.clone().subtract(le.getLocation().toVector());
                         if (owner != null) {
                             le.setNoDamageTicks(0);
-                            AbilityUtil.abilityDamage(le, sp.damage, owner);
+                            AbilityUtil.abilityDamage(le, sp.damage, owner, AbilityUtil.Kind.PROJECTILE);
                             Vector kb = AbilityUtil.knockback(sp.vel, SPEAR_KNOCKBACK, 0.45);
                             plugin.getServer().getScheduler().runTask(plugin, () -> {
                                 if (le.isValid() && !le.isDead()) le.setVelocity(kb);

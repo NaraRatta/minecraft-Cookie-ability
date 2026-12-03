@@ -113,7 +113,31 @@ public class Ability50_Freya implements Ability, Listener {
     private static final Particle.DustOptions FUSE = new Particle.DustOptions(Color.fromRGB(0xFFD24A), 0.9f);
     private static final float[] FUSE_PITCH = {0.8f, 1.0f, 1.25f, 1.5f, 1.9f};
 
+    /** 한 번에 쏜 화살 묶음 : 같은 대상에게 두 번째 꽂힘 · 폭발부터는 20% */
+    private static final class Volley {
+        final Set<UUID> hit = new HashSet<>(), blast = new HashSet<>();
+        boolean worn;
+
+        double hitMult(LivingEntity e) {
+            return hit.add(e.getUniqueId()) ? 1 : REPEAT_RATIO;
+        }
+
+        double blastMult(LivingEntity e) {
+            return blast.add(e.getUniqueId()) ? 1 : REPEAT_RATIO;
+        }
+
+        /** 한 번 쏘면 석궁 내구도는 한 번만 */
+        AbilityUtil.Kind kind(AbilityUtil.Kind first, AbilityUtil.Kind later) {
+            if (worn) return later;
+            worn = true;
+            return first;
+        }
+    }
+
+    private static final double REPEAT_RATIO = 0.2, MULTI_ANGLE = Math.toRadians(10);      // 다중 발사 (각도 = 바닐라)
+
     private static final class Shot {
+        Volley volley;
         UUID owner;
         Arrow arrow;
         World world;
@@ -361,13 +385,32 @@ public class Ability50_Freya implements Ability, Listener {
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
+        ItemStack weapon = p.getInventory().getItem(slot).clone();
+        double base = StatBridge.getBowAttack(p, p.getInventory().getItem(slot));
+        Volley volley = new Volley();
+        launch(p, dir, base, weapon, volley);
+        if (weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.MULTISHOT) > 0) {     // 다중 발사 = 3발
+            Location up = eye.clone();
+            up.setPitch(eye.getPitch() - 90);
+            Vector axis = up.getDirection();
+            launch(p, dir.clone().rotateAroundAxis(axis, MULTI_ANGLE), base, weapon, volley);
+            launch(p, dir.clone().rotateAroundAxis(axis, -MULTI_ANGLE), base, weapon, volley);
+        }
+        w.playSound(eye, Sound.ITEM_CROSSBOW_SHOOT, 1.0f, 1.3f);
+        p.swingMainHand();
+    }
+
+    private void launch(Player p, Vector dir, double base, ItemStack weapon, Volley volley) {
+        World w = p.getWorld();
+        Location eye = p.getEyeLocation();
         Shot shot = new Shot();
+        shot.volley = volley;
         shot.owner = p.getUniqueId();
         shot.world = w;
         shot.dir = dir;
         shot.pos = eye.toVector().add(dir.clone().multiply(0.4));
-        shot.base = StatBridge.getBowAttack(p, p.getInventory().getItem(slot));
-        shot.weapon = p.getInventory().getItem(slot).clone();
+        shot.base = base;
+        shot.weapon = weapon;
         shot.step = (ARROW_SPEED + Math.floor(StatBridge.getMagic(p)) * ARROW_SPEED_PER_AP) / 20.0;
         Location at = arrowFacing(shot.pos.toLocation(w), dir);
         shot.arrow = w.spawn(at, Arrow.class, a -> {
@@ -381,8 +424,6 @@ public class Ability50_Freya implements Ability, Listener {
         });
         ourArrows.add(shot.arrow.getUniqueId());
         shots.add(shot);
-        w.playSound(eye, Sound.ITEM_CROSSBOW_SHOOT, 1.0f, 1.3f);
-        p.swingMainHand();
     }
 
     // =========================================================================
@@ -409,7 +450,8 @@ public class Ability50_Freya implements Ability, Listener {
                         shot.host = le;
                         shot.hostOffset = shot.pos.clone().subtract(le.getLocation().toVector());
                         if (owner != null) {
-                            AbilityUtil.bowDamage(le, shot.base * HIT_RATIO, owner, shot.weapon);
+                            AbilityUtil.bowDamage(le, shot.base * HIT_RATIO * shot.volley.hitMult(le), owner, shot.weapon,
+                                    shot.volley.kind(AbilityUtil.Kind.PROJECTILE, AbilityUtil.Kind.PROJECTILE_EXTRA));
                         }
                         shot.world.playSound(shot.pos.toLocation(shot.world), Sound.ENTITY_ARROW_HIT, 1.0f, 1.2f);
                     } else {
@@ -464,14 +506,16 @@ public class Ability50_Freya implements Ability, Listener {
         World w = shot.world;
         if (owner != null) {
             if (shot.host != null && shot.host.isValid() && !shot.host.isDead()) {
-                AbilityUtil.bowDamage(shot.host, shot.base * EXPLODE_HIT_RATIO, owner, shot.weapon);
+                AbilityUtil.bowDamage(shot.host, shot.base * EXPLODE_HIT_RATIO * shot.volley.blastMult(shot.host), owner, shot.weapon,
+                        shot.volley.kind(AbilityUtil.Kind.ATTACK, AbilityUtil.Kind.EXTRA));
             }
             for (LivingEntity e : w.getNearbyLivingEntities(c, EXPLODE_RADIUS + 1)) {
                 if (e == shot.host || e.isDead() || e != owner && !AbilityUtil.canHit(owner, e)) continue;
                 if (AbilityUtil.distanceToBody(c.toVector(), e) > EXPLODE_RADIUS) continue;
                 e.setNoDamageTicks(0);
-                if (e == owner) owner.damage(shot.base * EXPLODE_SELF_RATIO);
-                else AbilityUtil.bowDamage(e, shot.base * EXPLODE_AREA_RATIO, owner, shot.weapon);
+                double mult = shot.volley.blastMult(e);
+                if (e == owner) owner.damage(shot.base * EXPLODE_SELF_RATIO * mult);
+                else AbilityUtil.bowDamage(e, shot.base * EXPLODE_AREA_RATIO * mult, owner, shot.weapon, shot.volley.kind(AbilityUtil.Kind.ATTACK, AbilityUtil.Kind.EXTRA));
             }
         }
         w.spawnParticle(Particle.EXPLOSION, c, 1, 0, 0, 0, 0);

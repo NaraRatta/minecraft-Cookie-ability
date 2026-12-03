@@ -225,6 +225,7 @@ public class Ability01_Brave implements Ability {
 
             double before = target.getHealth() + target.getAbsorptionAmount();
             target.damage(damage, player);
+            AbilityUtil.wear(player, null);
             double after = target.isDead() ? 0 : target.getHealth() + target.getAbsorptionAmount();
             dealt += Math.max(0, before - after);
 

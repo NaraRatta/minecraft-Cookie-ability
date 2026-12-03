@@ -291,6 +291,7 @@ public class Ability28_SkyArcher implements Ability, Listener {
             return;
         }
         event.setDamage(damage);
+        if (arrow.getShooter() instanceof Player owner) AbilityUtil.wear(owner, null);
     }
 
     // =========================================================================

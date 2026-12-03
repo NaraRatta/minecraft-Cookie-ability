@@ -302,7 +302,7 @@ public class Ability09_HandAxe implements Ability {
             if (hit != null) {
                 Vector at = hit.getHitPosition();
                 if (hit.getHitEntity() instanceof LivingEntity victim) {
-                    if (t.damage > 0) AbilityUtil.abilityDamage(victim, t.damage, player);
+                    if (t.damage > 0) AbilityUtil.abilityDamage(victim, t.damage, player, AbilityUtil.Kind.PROJECTILE);
                     victim.setVelocity(AbilityUtil.knockback(dir, t.knockback, 0.35));
                     t.hitTarget = victim;
                     t.stuckEntity = victim;
@@ -367,7 +367,7 @@ public class Ability09_HandAxe implements Ability {
             if (AbilityUtil.distanceToSegment(from, to, e) > RETURN_HIT_RADIUS) continue;
             if (!t.returnHits.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0);
-            if (t.damage > 0) AbilityUtil.abilityDamage(e, t.damage, owner);
+            if (t.damage > 0) AbilityUtil.abilityDamage(e, t.damage, owner, AbilityUtil.Kind.PROJECTILE);
             e.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOWNESS, RETURN_SLOW_TICKS, 1));
             t.world.playSound(e.getLocation(), Sound.ITEM_TRIDENT_HIT, 0.8f, 1.3f);
         }

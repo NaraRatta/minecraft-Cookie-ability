@@ -265,7 +265,7 @@ public class Ability24_Chicken implements Ability, Listener {
         Location at = event.getEntity().getLocation();
         if (event.getHitEntity() instanceof LivingEntity target && target != shooter && !isOwnChicken(target, shooter)) {
             target.setNoDamageTicks(0); // 산탄이 한꺼번에 맞아도 전부 들어가게
-            AbilityUtil.abilityDamage(target, StatBridge.getAttackDamage(shooter) * EGG_DAMAGE_RATIO, shooter);
+            AbilityUtil.abilityDamage(target, StatBridge.getAttackDamage(shooter) * EGG_DAMAGE_RATIO, shooter, AbilityUtil.Kind.PROJECTILE);
             target.getWorld().spawnParticle(Particle.ITEM, target.getLocation().add(0, 1, 0), 6, 0.2, 0.2, 0.2, 0.05,
                     new ItemStack(Material.EGG));
             if (ride != null) ride.eggHits.add(target.getUniqueId());

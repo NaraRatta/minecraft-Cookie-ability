@@ -708,7 +708,7 @@ public class Ability79_Gunner extends CombatStance {
                     if (dmg > 0) {
                         le.setNoDamageTicks(0);
                         Player owner = Bukkit.getPlayer(b.owner);
-                        if (owner != null) AbilityUtil.abilityDamage(le, dmg, owner);
+                        if (owner != null) AbilityUtil.abilityDamage(le, dmg, owner, AbilityUtil.Kind.PROJECTILE);
                         else le.damage(dmg);
                     }
                     b.world.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 2, 0.1, 0.1, 0.1, 0.1);

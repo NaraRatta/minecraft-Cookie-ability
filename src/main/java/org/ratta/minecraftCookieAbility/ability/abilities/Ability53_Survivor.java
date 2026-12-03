@@ -239,7 +239,7 @@ public class Ability53_Survivor implements Ability, Listener {
                 target.setNoDamageTicks(0);                  // 여러 발 전부 들어가게
                 firingPellet = true;
                 try {
-                    AbilityUtil.abilityDamage(target, attack * ratio, p);
+                    AbilityUtil.abilityDamage(target, attack * ratio, p, AbilityUtil.Kind.HITSCAN);
                 } finally {
                     firingPellet = false;
                 }

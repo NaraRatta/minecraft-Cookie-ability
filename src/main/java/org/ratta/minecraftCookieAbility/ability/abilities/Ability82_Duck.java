@@ -660,11 +660,11 @@ public class Ability82_Duck implements Ability, Listener {
         double dmg = atk(p) * (DUCK_DMG + DUCK_DMG_PER_TOKEN * s.tokens);
         Location at = d.body.getLocation().add(0, 0.3, 0);
         World w = at.getWorld();
-        AbilityUtil.abilityDamage(t, dmg, p);
+        AbilityUtil.abilityDamage(t, dmg, p, AbilityUtil.Kind.EXTRA);
         for (LivingEntity e : w.getNearbyLivingEntities(at, BLAST_RADIUS + 2)) {
             if (!AbilityUtil.canHit(p, e) || e == t || e == p || isMine(s, e) || ownerOf(e) != null) continue;
             if (AbilityUtil.distanceToBody(at.toVector(), e) > BLAST_RADIUS) continue;
-            AbilityUtil.abilityDamage(e, dmg, p);
+            AbilityUtil.abilityDamage(e, dmg, p, AbilityUtil.Kind.EXTRA);
         }
         w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.6f);
         w.playSound(at, Sound.ENTITY_CHICKEN_HURT, 1.0f, 1.8f);
@@ -835,7 +835,7 @@ public class Ability82_Duck implements Ability, Listener {
             double blkD = blk == null ? Double.MAX_VALUE : blk.getHitPosition().distance(b.pos.toVector());
             double entD = ent == null ? Double.MAX_VALUE : ent.getHitPosition().distance(b.pos.toVector());
             if (ent != null && entD <= blkD && ent.getHitEntity() instanceof LivingEntity t) {
-                AbilityUtil.abilityDamage(t, b.damage, p);
+                AbilityUtil.abilityDamage(t, b.damage, p, AbilityUtil.Kind.PROJECTILE);
                 Location at = ent.getHitPosition().toLocation(w);
                 w.playSound(at, Sound.BLOCK_ANVIL_LAND, 0.6f, 1.6f);
                 w.spawnParticle(Particle.CRIT, at, 12, 0.2, 0.2, 0.2, 0.2);

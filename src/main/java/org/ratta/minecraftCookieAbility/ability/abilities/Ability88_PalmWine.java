@@ -247,7 +247,7 @@ public class Ability88_PalmWine extends WingFlight {
         if (!v.damaged.add(t.getUniqueId())) return;
         HealBan.glassHit(t);
         t.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(t, v.damage, owner, v.weapon);
+        AbilityUtil.abilityDamage(t, v.damage, owner, v.weapon, AbilityUtil.Kind.PROJECTILE);
         t.getWorld().spawnParticle(Particle.CRIT, t.getLocation().add(0, t.getHeight() / 2, 0), 10, 0.3, 0.4, 0.3, 0.2);
     }
 

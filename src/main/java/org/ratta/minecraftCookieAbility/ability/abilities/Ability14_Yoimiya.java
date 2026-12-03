@@ -268,7 +268,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         w.playSound(eye, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.0f, 1.2f);
         if (hit != null && hit.getHitEntity() instanceof LivingEntity le) {
             w.spawnParticle(Particle.FIREWORK, hit.getHitPosition().toLocation(w), 20, 0.1, 0.1, 0.1, 0.12);
-            AbilityUtil.bowDamage(le, atk * ratio, p, AbilityUtil.mainHand(p).clone());
+            AbilityUtil.bowDamage(le, atk * ratio, p, AbilityUtil.mainHand(p).clone(), AbilityUtil.Kind.HITSCAN);
             burn(le, p, atk, BURN_SECONDS);
         }
     }
@@ -322,7 +322,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         LivingEntity le = (LivingEntity) event.getHitEntity();
         le.getWorld().playSound(le.getLocation(), Sound.ENTITY_ARROW_HIT, 1.0f, 1.2f);
         owner.playSound(owner.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);
-        AbilityUtil.bowDamage(le, shot.damage(), owner, shot.weapon());
+        AbilityUtil.bowDamage(le, shot.damage(), owner, shot.weapon(), AbilityUtil.Kind.PROJECTILE);
         burn(le, owner, shot.atk(), BURN_SECONDS);
     }
 
@@ -510,7 +510,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         RayTraceResult hit = w.rayTrace(r.pos, r.dir, ROCKET_SPEED, FluidCollisionMode.NEVER, true, 0.3, e -> e == r.target);
         if (hit != null) {
             r.pos = hit.getHitPosition().toLocation(w);
-            if (hit.getHitEntity() != null) AbilityUtil.bowDamage(r.target, r.damage, owner, r.weapon);
+            if (hit.getHitEntity() != null) AbilityUtil.bowDamage(r.target, r.damage, owner, r.weapon, AbilityUtil.Kind.PROJECTILE);
             pop(r);
             return;
         }

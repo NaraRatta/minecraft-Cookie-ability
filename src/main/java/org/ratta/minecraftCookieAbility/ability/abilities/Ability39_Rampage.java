@@ -634,7 +634,7 @@ public class Ability39_Rampage implements Ability, Listener {
             Vector at = hit.getHitPosition();
             if (hit.getHitEntity() instanceof LivingEntity victim) {
                 victim.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(victim, StatBridge.getAttackDamage(owner) * THROW_RATIO, owner);
+                AbilityUtil.abilityDamage(victim, StatBridge.getAttackDamage(owner) * THROW_RATIO, owner, AbilityUtil.Kind.PROJECTILE);
                 applyWither(owner, victim);
                 t.stuckEntity = victim;
                 t.stuckOffset = at.clone().subtract(victim.getLocation().toVector());
@@ -682,7 +682,7 @@ public class Ability39_Rampage implements Ability, Listener {
             if (AbilityUtil.distanceToSegment(from, to, e) > RETURN_HIT_RADIUS) continue;
             if (!t.returnHits.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, damage, owner);
+            AbilityUtil.abilityDamage(e, damage, owner, AbilityUtil.Kind.PROJECTILE);
             applyWither(owner, e);
         }
     }
@@ -741,7 +741,7 @@ public class Ability39_Rampage implements Ability, Listener {
             double before = victim.getHealth() + victim.getAbsorptionAmount();
             Vector vel = victim.getVelocity();
             victim.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(victim, damage, owner);
+            AbilityUtil.abilityDamage(victim, damage, owner, AbilityUtil.Kind.EXTRA);
             victim.setVelocity(vel);                         // 밀려나지 않게
             double after = victim.isDead() ? 0 : victim.getHealth() + victim.getAbsorptionAmount();
             double dealt = Math.max(0, before - after);

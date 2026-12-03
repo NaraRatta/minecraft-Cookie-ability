@@ -15,7 +15,7 @@
 - 빌드 : `& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.1-bin\4ticwg1pgcbps2hj28r8so764\gradle-9.6.1\bin\gradle.bat" jar` → jar 가 바로 `D:\Plugin-mc` 로 나감 (서버는 다시 켜야 적용)
 - 코드 저장소 : https://github.com/NaraRatta/minecraft-Cookie-ability (공개, main). 작업 끝날 때마다 커밋 + push (gh 로그인 = NaraRatta, 이 PC 에 저장됨)
 - 리소스팩 : `Downloads\auric_rp_3D_vNN.zip` → https://github.com/NaraRatta/minecraft-server-datapack 의 **`auric_rp_3D.zip` 이름 그대로 교체** →
-  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v44 = `e4c86c310c8533f089116334f54e5283ac995b45`** (v42 + 빼빼로 3종, 손 자세 고침. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
+  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v45 = `2d4560a5d110b9302f88b49b0fe20e11e4df0f6a`** (v44 + 스택 숫자 왼쪽 위. v44 = v42 + 빼빼로 3종, 손 자세 고침. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
 - 데이터팩 (오릭 장검 등 레시피) : `Downloads\auric_datapack_vNN.zip` → 서버 world/datapacks 에 넣고 /reload. **지금 v16 (장검 조정)**
 - 피해 계산표 페이지 : https://claude.ai/artifact/2CqHzowSjJWSY4nPYFAQby — `python -I tools/damage_table.py src/main/resources/ability-descriptions.yml HANDOFF.md <out.json> <out.html>` 로 다시 만들어 같은 주소에 publish
 
@@ -125,7 +125,7 @@
 - `Root`: 속박 · 나를 묶기 공용 (4-1 "이동 · 시야" 참고) — 속박은 반드시 이걸로
 - `AbilityUtil`: `mainHand`, `isSword/isAxe/isHoe`, `isCtrl`, `isUtilCombo`, `isAttackCombo`, `horizontalForward/Right`,
   `knockback(방향, 거리, 띄움)` (거리 ≈ 속도×8), `canFit`, `distanceToBody`, `distanceToSegment`, `findFloor`, `groundBelow`,
-  `canHit` (맞는 대상 — 판정은 반드시 이걸로), `own` (소환물 주인 표시), `ring`, `outlineBlock`, `spawnClone` (내 모습 마네킹), `abilityDamage` (기술 피해 — 반드시 이걸로), `isDealingAbilityDamage`
+  `canHit` (맞는 대상 — 판정은 반드시 이걸로), `own` (소환물 주인 표시), `ring`, `outlineBlock`, `spawnClone` (내 모습 마네킹), `abilityDamage` (기술 피해 — 반드시 이걸로. 마지막 인자 `Kind` : PROJECTILE 날아가는 것 / HITSCAN 즉시 명중 / EXTRA 지속 피해 · 소환물 = 내구도 X), `wear` (무기 내구도 1, abilityDamage 는 자동), `isDealingAbilityDamage`
 - `StatBridge`: `getMagic`, `getSkillHaste`, `getAttackDamage` (무기 포함), `getWeaponAttack`, `getPureAttack`
 - `AbilityManager`: `isFreshRightClick`, `isHoldingRightClick`, `showActionBar`, `flash`, `flashError`, `getAbility`
 
@@ -352,6 +352,8 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
+- [ ] 원거리 피해 종류 (2026-12-04) — 엔더맨이 투사체를 피하고 히트스캔은 맞는지, 발사체로부터 보호, 무기 시리즈 효과가 그대로인지
+- [ ] 무기 내구도 (능력 공격) · 무장 해제 뒤에도 닳아 있는지 · 활 절반, 50 다중 발사 3발, 80 안 보이는 화살, 활 쏜 뒤 스택 숫자
 - [ ] 대상 판정 통일 (2026-12-04) — 갑옷 거치대 · 크리에이티브 안 맞음, 내 소환물 · 분신 안 맞음, 남의 분신 (92 · 65 · 51 · 52) 은 맞음
 - [ ] 92 빼빼로 — 리소스팩 v43 (손 아이템 · 길이 · 강화 크기), 기술 중 디스플레이 각도, 몹이 분신 노림, 길이별 이동 속도 (점프 포함), 분신 5종 움직임 · 공격 · 죽음 (+5초), 초콜릿 모양 · 끌어오기, 강화 크기 · 돌진 속도 · 회전 · 벽 경직 · 점프, 내려찍기, 다트 궤적, 발광 사격, 배고픔 공격력
 - [ ] 93 문도 — Q 던지기 모습 · 흡혈, 피해 쌓기 (체력 1), 폭발 회복, 부활, 정화 (포션 · CC)
@@ -476,6 +478,16 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-04 (58) — 작성: Claude (Claude Code) — 원거리 = 투사체 피해, 무기 내구도, 프레야 다중 발사, 스택 숫자 (리소스팩 v45)
+- `AbilityUtil.Kind` : PROJECTILE · HITSCAN = DamageType.ARROW (때린 사람 = 직접 원인 = 시전자 그대로 → 시리즈 효과 유지). HITSCAN 은 엔더맨만 PLAYER_ATTACK (안 피함)
+  - 투사체 : 4 9 13 (폭발 제외) 14 20 24 31 38 39 50 (꽂힘) 51 71 (월광 · 중력 · 반월) 74 75 (불씨) 78 79 80 82 (3번) 83 88 93 / 히트스캔 : 14 (5번째) 19 53 69 70 · 73 (Hitscan) 71 (절단) 72 78 (아웃로) 81 84 (총)
+  - 그대로 : 폭발 · 마법 · 광선 · 근접. 청금석 갑옷도 ARROW 피해를 투사체로 봄
+- 내구도 : 능력으로 때리면 그 무기 1 (같은 틱 여럿 = 1, 연사 0.25초에 한 번까지 — 임의로 정한 값). 제외 = 지속 피해 (14 32 39 75 80 강사), 소환물 · 설치물 (57 82 오리 66 파동), 87 끌고 가는 동안, 치유금지 위더. 무장 중 = 보관된 무기 (정상 종료 때 같이 돌아옴, PDC 저장본은 안 고침). 31 = 던진 창 자체
+- 활 · 석궁 내구도 = 절반 (AuricGear.onBowWear, 모든 플레이어 · 바닐라 발사 포함 — 해석)
+- 50 : 다중 발사 = 3발 (±10도). 꽂힘끼리 · 폭발끼리 따로 세어 두 번째부터 20% (나에게 오는 폭발도)
+- 80 : 블록 디스플레이 화살 삭제 → 안 보이는 진짜 화살 (줍기 X, 34번 등에 부서지면 끝). 판정 · 피해 합계는 그대로
+- 스택 숫자 왼쪽 위 (tools/stack_number_rp.py, 팩 v45 업로드), 활을 쏘거나 놓은 다음 틱에 칸 갱신 (AuricGear.refreshNumbers). 게임 확인 X
 
 ### 2026-12-04 (57) — 작성: Claude (Claude Code) — 맞는 대상 판정 통일 (1단계)
 - `AbilityUtil.canHit(주인, 대상)` 하나로 통일 (새 능력도 이걸로). 안 맞음 = 나 · 죽은 대상 · 관전자 · 크리에이티브 · 갑옷 거치대 · 무적인 엔티티 · 내 소환물과 분신

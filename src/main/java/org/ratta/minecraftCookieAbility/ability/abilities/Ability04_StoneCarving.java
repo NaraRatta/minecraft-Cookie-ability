@@ -128,7 +128,7 @@ public class Ability04_StoneCarving implements Ability {
         Entity hit = event.getHitEntity();
         if (!(hit instanceof LivingEntity target) || hit == shooter) return;
 
-        AbilityUtil.abilityDamage(target, StatBridge.getAttackDamage(shooter) * DAMAGE_RATIO, shooter);
+        AbilityUtil.abilityDamage(target, StatBridge.getAttackDamage(shooter) * DAMAGE_RATIO, shooter, AbilityUtil.Kind.PROJECTILE);
         at.getWorld().playSound(at, Sound.BLOCK_STONE_BREAK, 0.8f, 1.2f);
     }
 
