@@ -74,20 +74,21 @@ import java.util.UUID;
  */
 public class Ability94_Crusader implements Ability, Listener {
 
-    private static final long SWORD_MS = 625;                    // 검 (1.6) 기준 공격 간격
-    private static final double BASIC_SLOW = 2;                  // 검보다 2배 느림
-    private static final int BASIC_TICKS = 8, HEAVY_TICKS = 12, HEAVY_DROP = 4;   // 0.4초 · 0.6초 (처음 0.2초 = 망치를 땅에 떨굼 — 임의로 정한 값)
-    private static final double BASIC_RATIO = 1.75, BASIC_REACH = 1.75, HEAVY_REACH = 2;
+    private static final long BASIC_DELAY_MS = 1400, HEAVY_DELAY_MS = 2500;   // 다음 공격까지 (검 공격 속도 기준, 공격 속도 영향) — 사용자 2026-12-04
+    private static final int BASIC_TICKS = 16, HEAVY_TICKS = 12, HEAVY_DROP = 4;   // 0.8초 · 0.6초 (처음 0.2초 = 망치를 땅에 떨굼 — 임의로 정한 값)
+    private static final double BASIC_RATIO = 2.25, HEAVY_RATIO = 1, BASIC_REACH = 1.75, HEAVY_REACH = 2;
+    private static final double RISE = 25;                       // 오른쪽 아래 → 왼쪽 위로 25도 올라가며 긋기 (사용자)
     private static final double ARC = 90;                        // 오른쪽 90도 → 왼쪽 90도 (반원) — 임의로 정한 값
     private static final double BASIC_KNOCK = 0.35, HEAVY_KNOCK = 0.6, KNOCK_UP = 0.2;   // — 임의로 정한 값
     private static final double HIT_DOWN = 1.5, HIT_UP = 3;      // 발 기준 위아래 판정 — 임의로 정한 값
-    private static final double STORE_MULT = 2, STORE_CAP = 2;   // 막은 피해 × 2, 최대 공격력 200%
+    private static final double STORE_MULT = 2.5, STORE_CAP = 3;   // 막은 피해 × 2 × 1.25, 최대 공격력 300%
     private static final double WALK = 1.25;
     // Q
     private static final double LEAP_COOLDOWN = 24, LEAP_DIST = 8, LEAP_PER_5AP = 0.5;
     private static final int LEAP_TICKS = 16, LEAP_WAIT = 60;    // 0.8초에 걸쳐 날아감, 착지 기다리기 최대 3초 — 임의로 정한 값
     private static final double LEAP_HEIGHT = 2.5;               // — 임의로 정한 값
     private static final double SLAM_RATIO = 3, SLAM_RADIUS = 3, SLAM_FORWARD = 1.5;
+    private static final int SLAM_TICKS = 8, SLAM_HIT = 4;       // 착지 → 0.2초 동안 치켜들었다 내려침, 0.2초 멈춤 — 임의로 정한 값
     // 방패
     private static final long SHIELD_IDLE_MS = 10_000;
     private static final int SHIELD_REGEN = 3, SHIELD_BROKEN_TICKS = 100;
@@ -99,6 +100,8 @@ public class Ability94_Crusader implements Ability, Listener {
     private static final String SOURCE = "crusader";
     private static final TextColor GOLD = TextColor.color(0xD8A845), STEEL = TextColor.color(0xA8B4C0);
     private static final Particle.DustOptions SPARK = new Particle.DustOptions(Color.fromRGB(0xC8C8D0), 1.2f);
+    private static final Particle.DustTransition TRAIL = new Particle.DustTransition(Color.fromRGB(0xB8C0CC), Color.fromRGB(0x2A2D33), 1.4f);
+    private static final double[] HEAD_R = {1.01, 1.24, 1.46};   // 손에서 망치 머리 (모델 y 19 · 25 · 31) 까지 거리, PROP_SCALE 기준
 
     private enum Move { NONE, BASIC, HEAVY, LEAP, SLAM }
 
@@ -116,6 +119,7 @@ public class Ability94_Crusader implements Ability, Listener {
         Vector leapFrom, leapDir;
         double leapDist;
         ItemDisplay prop;
+        Vector lastHand, lastDir;        // 궤적 : 지난 틱 손 · 망치 방향
         boolean handHidden;
         boolean restoreOnRespawn;
     }
@@ -201,8 +205,8 @@ public class Ability94_Crusader implements Ability, Listener {
         s.move = Move.NONE;
         s.shieldUsed = 0;
         s.handHidden = false;
-        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 1f, 0.8f);
-        p.getWorld().playSound(p.getLocation(), Sound.ITEM_SHIELD_BLOCK, 0.6f, 0.7f);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 1f, 0.75f);
+        p.getWorld().playSound(p.getLocation(), Sound.BLOCK_IRON_DOOR_CLOSE, 0.5f, 0.6f);
         plugin.getAbilityManager().showActionBar(p);
     }
 
@@ -224,7 +228,7 @@ public class Ability94_Crusader implements Ability, Listener {
         AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
         AbilityUtil.setStashed(p.getUniqueId(), false);
         PlayerSpeed.clear(p, SOURCE);
-        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_IRON, 0.8f, 1.2f);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 0.8f, 0.9f);
     }
 
     private static void put(Player p, int slot, ItemStack it) {
@@ -287,9 +291,9 @@ public class Ability94_Crusader implements Ability, Listener {
         if (s == null || !s.on) return false;
         long now = System.currentTimeMillis();
         if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return true;
-        s.nextAttack = now + AbilityUtil.attackInterval(p, Math.round(SWORD_MS * BASIC_SLOW));
+        s.nextAttack = now + AbilityUtil.attackInterval(p, BASIC_DELAY_MS);
         start(s, Move.BASIC, BASIC_TICKS);
-        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, 0.6f);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 0.7f, 0.6f);
         return true;
     }
 
@@ -302,11 +306,11 @@ public class Ability94_Crusader implements Ability, Listener {
     private void heavy(Player p, State s) {
         long now = System.currentTimeMillis();
         if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return;
-        s.nextAttack = now + AbilityUtil.attackInterval(p, Math.round(SWORD_MS * BASIC_SLOW));
+        s.nextAttack = now + AbilityUtil.attackInterval(p, HEAVY_DELAY_MS);
         s.heavyBonus = s.stored;                                   // 누적 피해를 모두 씀
         s.stored = 0;
         start(s, Move.HEAVY, HEAVY_TICKS);
-        p.getWorld().playSound(p.getLocation(), Sound.ITEM_MACE_SMASH_AIR, 1f, 0.7f);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 0.9f, 0.5f);
     }
 
     private static void start(State s, Move m, int ticks) {
@@ -314,6 +318,7 @@ public class Ability94_Crusader implements Ability, Listener {
         s.t = 0;
         s.total = ticks;
         s.hit.clear();
+        s.lastHand = s.lastDir = null;
     }
 
     /** 긋기 한 틱 : 이번 틱에 망치가 지나간 각도 (오른쪽 = +) 안의 대상 */
@@ -321,6 +326,7 @@ public class Ability94_Crusader implements Ability, Listener {
         Location c = p.getLocation();
         Vector fwd = AbilityUtil.horizontalForward(p), right = AbilityUtil.horizontalRight(p);
         World w = p.getWorld();
+        boolean any = false;
         for (LivingEntity e : w.getNearbyLivingEntities(c, reach + 2, HIT_UP + 1, reach + 2)) {
             if (!AbilityUtil.canHit(p, e) || s.hit.contains(e.getUniqueId())) continue;
             double y = e.getLocation().getY() - c.getY();
@@ -336,13 +342,31 @@ public class Ability94_Crusader implements Ability, Listener {
             Vector kb = rel.lengthSquared() < 1e-4 ? fwd.clone() : rel.clone().normalize();
             e.setVelocity(e.getVelocity().add(kb.multiply(knock).setY(KNOCK_UP)));
             Location at = e.getLocation().add(0, e.getHeight() / 2, 0);
-            w.spawnParticle(Particle.DUST, at, 8, 0.25, 0.3, 0.25, 0, SPARK);
-            w.playSound(at, Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1f, 0.6f);
+            w.spawnParticle(Particle.DUST, at, 10, 0.25, 0.3, 0.25, 0, SPARK);
+            w.spawnParticle(Particle.CRIT, at, 8, 0.2, 0.3, 0.2, 0.3);
+            if (!any) {
+                any = true;
+                w.playSound(at, Sound.ITEM_MACE_SMASH_GROUND, 0.9f, 1.1f);
+                w.playSound(at, Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 0.5f);
+            }
         }
-        // 지나간 자리 (끝 쪽에 먼지)
-        double mid = Math.toRadians((from + to) / 2);
-        Vector tip = fwd.clone().multiply(Math.cos(mid) * reach * 0.8).add(right.clone().multiply(Math.sin(mid) * reach * 0.8));
-        w.spawnParticle(Particle.SWEEP_ATTACK, c.clone().add(tip).add(0, 1, 0), 1, 0, 0, 0, 0);
+    }
+
+    /** 궤적 : 지난 틱 → 이번 틱 망치 머리가 지나간 자리 (손 · 방향을 나눠 이음) */
+    private static void trail(World w, State s, Vector hand, Vector dir) {
+        if (s.lastHand != null) {
+            for (int i = 1; i <= 4; i++) {
+                double k = i / 4.0;
+                Vector h = s.lastHand.clone().multiply(1 - k).add(hand.clone().multiply(k));
+                Vector d = s.lastDir.clone().multiply(1 - k).add(dir.clone().multiply(k)).normalize();
+                for (double r : HEAD_R) {
+                    Vector q = h.clone().add(d.clone().multiply(r));
+                    w.spawnParticle(Particle.DUST_COLOR_TRANSITION, q.getX(), q.getY(), q.getZ(), 1, 0, 0, 0, 0, TRAIL);
+                }
+            }
+        }
+        s.lastHand = hand;
+        s.lastDir = dir;
     }
 
     // =========================================================================
@@ -381,10 +405,15 @@ public class Ability94_Crusader implements Ability, Listener {
         }
         m.setCooldown(p, Cool.AB, LEAP_COOLDOWN);
         s.leapFrom = p.getLocation().toVector();
-        s.leapDir = AbilityUtil.horizontalForward(p);
+        s.leapDir = p.getLocation().getDirection();                // 위아래도 바라보는 방향 그대로 (사용자)
+        if (p.isOnGround() && s.leapDir.getY() < 0) {               // 땅에서 아래를 보면 수평으로
+            s.leapDir.setY(0);
+            s.leapDir = s.leapDir.lengthSquared() < 1e-4 ? AbilityUtil.horizontalForward(p) : s.leapDir.normalize();
+        }
         s.leapDist = LEAP_DIST + Math.floor(StatBridge.getMagic(p) / 5) * LEAP_PER_5AP;
         start(s, Move.LEAP, LEAP_TICKS);
-        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 0.7f, 1.4f);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, 1f, 0.6f);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 0.7f, 0.6f);
         p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.2, 0), 15, 0.4, 0.1, 0.4, 0.05);
     }
 
@@ -406,8 +435,7 @@ public class Ability94_Crusader implements Ability, Listener {
             return;
         }
         if (p.isOnGround() || s.t > LEAP_TICKS + LEAP_WAIT) {
-            start(s, Move.SLAM, 4);
-            slam(p, s);
+            start(s, Move.SLAM, SLAM_TICKS);                      // 머리 위로 치켜들었다가 망치 머리로 내려침 (SLAM_HIT 틱에 피해)
         }
     }
 
@@ -426,8 +454,9 @@ public class Ability94_Crusader implements Ability, Listener {
             w.spawnParticle(Particle.BLOCK, c.clone().add(0, 0.1, 0), 60, SLAM_RADIUS * 0.5, 0.1, SLAM_RADIUS * 0.5, 0.1, ground.getBlockData());
         w.spawnParticle(Particle.EXPLOSION, c.clone().add(0, 0.3, 0), 2, 0.5, 0.1, 0.5, 0);
         AbilityUtil.ring(c.clone().add(0, 0.1, 0), SLAM_RADIUS, SPARK, 40);
-        w.playSound(c, Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.2f, 0.8f);
-        w.playSound(c, Sound.BLOCK_ANVIL_LAND, 0.7f, 0.6f);
+        w.playSound(c, Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.4f, 0.7f);
+        w.playSound(c, Sound.ENTITY_GENERIC_EXPLODE, 0.5f, 1.4f);
+        w.playSound(c, Sound.ENTITY_PLAYER_ATTACK_STRONG, 1f, 0.5f);
     }
 
     // =========================================================================
@@ -458,23 +487,29 @@ public class Ability94_Crusader implements Ability, Listener {
             case BASIC -> {
                 double from = ARC - 2 * ARC * (s.t - 1) / BASIC_TICKS, to = ARC - 2 * ARC * s.t / BASIC_TICKS;
                 sweep(p, s, from + (s.t == 1 ? 30 : 0), to, s.reach * BASIC_REACH, s.atk * BASIC_RATIO, BASIC_KNOCK);
+                if (s.t == BASIC_TICKS / 2 - 2) p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_THROW, 0.9f, 0.5f);
             }
             case HEAVY -> {
                 if (s.t == HEAVY_DROP) {                           // 망치가 땅에 닿음
                     Location at = p.getLocation().add(AbilityUtil.horizontalRight(p).multiply(1.2));
                     Block b = at.clone().subtract(0, 0.5, 0).getBlock();
                     if (!b.getType().isAir()) p.getWorld().spawnParticle(Particle.BLOCK, at, 15, 0.3, 0.1, 0.3, 0.1, b.getBlockData());
-                    p.getWorld().playSound(at, Sound.BLOCK_ANVIL_PLACE, 0.6f, 0.7f);
+                    p.getWorld().playSound(at, Sound.ITEM_MACE_SMASH_GROUND, 0.8f, 0.6f);
+                    p.getWorld().playSound(at, Sound.BLOCK_GRINDSTONE_USE, 0.5f, 0.5f);
                 }
                 if (s.t > HEAVY_DROP) {
                     int n = HEAVY_TICKS - HEAVY_DROP, i = s.t - HEAVY_DROP;
                     double from = ARC - 2 * ARC * (i - 1) / n, to = ARC - 2 * ARC * i / n;
-                    sweep(p, s, from + (i == 1 ? 30 : 0), to, s.reach * HEAVY_REACH, s.atk * BASIC_RATIO + s.heavyBonus, HEAVY_KNOCK);
+                    sweep(p, s, from + (i == 1 ? 30 : 0), to, s.reach * HEAVY_REACH, s.atk * HEAVY_RATIO + s.heavyBonus, HEAVY_KNOCK);
+                    if (i == 1) p.getWorld().playSound(p.getLocation(), Sound.ITEM_MACE_SMASH_AIR, 1f, 0.6f);
                 }
             }
             case LEAP -> {
                 tickLeap(p, s);
                 return;
+            }
+            case SLAM -> {
+                if (s.t == SLAM_HIT) slam(p, s);
             }
             default -> {
             }
@@ -510,7 +545,8 @@ public class Ability94_Crusader implements Ability, Listener {
         switch (s.move) {
             case BASIC -> {
                 a = ARC + 20 - (2 * ARC + 20) * k;
-                dip = 15;
+                dip = rise(a);                                     // 오른쪽 아래 → 왼쪽 위
+                down = 0.55 + 0.15 * Math.sin(Math.toRadians(a));
             }
             case HEAVY -> {
                 if (s.t <= HEAVY_DROP) {
@@ -521,7 +557,7 @@ public class Ability94_Crusader implements Ability, Listener {
                 } else {
                     double d = (s.t - HEAVY_DROP) / (double) (HEAVY_TICKS - HEAVY_DROP);
                     a = 105 - (105 + ARC) * d;
-                    dip = 60 - 45 * d;
+                    dip = 60 - (60 + RISE) * d;                    // 땅에서 왼쪽 위로 크게
                     down = 0.8 - 0.25 * d;
                 }
             }
@@ -531,12 +567,19 @@ public class Ability94_Crusader implements Ability, Listener {
                 down = 0.1;
                 forward = 0.1;
             }
-            default -> {                                           // 내려꽂기
-                double d = Math.min(1, s.t / 3.0);
+            default -> {                                           // 내려치기 : 머리 뒤로 더 젖혔다가 앞 땅바닥으로
+                double d = Math.min(1, s.t / (double) SLAM_HIT);
                 a = 0;
-                dip = -75 + 140 * d;
-                down = 0.1 + 0.6 * d;
-                forward = 0.1 + 0.5 * d;
+                if (d < 0.4) {
+                    dip = -75 - 35 * (d / 0.4);
+                    down = 0.1;
+                    forward = 0.1;
+                } else {
+                    double e = (d - 0.4) / 0.6;
+                    dip = -110 + 180 * e * e;                       // 점점 빨라지게
+                    down = 0.1 + 0.6 * e;
+                    forward = 0.1 + 0.5 * e;
+                }
             }
         }
         Location eye = p.getEyeLocation();
@@ -547,6 +590,10 @@ public class Ability94_Crusader implements Ability, Listener {
         at.setPitch(0);
         Quaternionf rot = new Quaternionf(look).rotateY((float) Math.toRadians(-a)).rotateX((float) Math.toRadians(90 + dip));     // 모델 +Y = 망치 머리
         Transformation tr = new Transformation(rot.transform(new Vector3f(0, -GRIP * PROP_SCALE, 0)), rot, new Vector3f(PROP_SCALE), new Quaternionf());
+        if (s.move == Move.BASIC || s.move == Move.HEAVY && s.t > HEAVY_DROP) {
+            Vector3f hv = rot.transform(new Vector3f(0, 1, 0));
+            trail(p.getWorld(), s, at.toVector(), new Vector(hv.x, hv.y, hv.z));
+        }
         if (s.prop != null && (!s.prop.isValid() || s.prop.getWorld() != p.getWorld())) removeProp(s);
         if (s.prop == null) {
             ItemStack it = new ItemStack(Material.STICK);
@@ -566,6 +613,11 @@ public class Ability94_Crusader implements Ability, Listener {
         s.prop.setInterpolationDelay(0);
         s.prop.setInterpolationDuration(1);
         s.prop.setTransformation(tr);
+    }
+
+    /** 긋는 면을 RISE 만큼 기울임 : 오른쪽 (a > 0) 은 아래 (+), 왼쪽은 위 (-) */
+    private static double rise(double a) {
+        return Math.toDegrees(Math.asin(Math.sin(Math.toRadians(a)) * Math.sin(Math.toRadians(RISE))));
     }
 
     private void hideHand(Player p, State s, boolean hide) {
@@ -606,7 +658,7 @@ public class Ability94_Crusader implements Ability, Listener {
         s.shieldUsed = System.currentTimeMillis();
         double before = s.stored;
         s.stored = Math.min(s.atk * STORE_CAP, s.stored + blocked * STORE_MULT);
-        if (s.stored > before) p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.6f, 0.8f + (float) (s.stored / Math.max(1, s.atk * STORE_CAP)));
+        if (s.stored > before) p.playSound(p.getLocation(), Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 0.5f, 0.8f + (float) (s.stored / Math.max(1, s.atk * STORE_CAP)));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
