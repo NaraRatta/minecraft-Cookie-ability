@@ -103,7 +103,9 @@ public class Ability94_Crusader implements Ability, Listener {
     private static final int SLAM_TICKS = 8, SLAM_HIT = 4;       // 착지 → 0.2초 동안 치켜들었다 내려침, 0.2초 멈춤 — 임의로 정한 값
     // 방패
     private static final long SHIELD_IDLE_MS = 10_000;
-    private static final int SHIELD_REGEN = 3, SHIELD_BROKEN_TICKS = 100;
+    private static final int SHIELD_REGEN = 3;
+    private static final int SHIELD_AFTER_BASIC = 4;            // 좌클릭 동작 (선딜 포함 0.7초) + 0.2초 동안 방패 X (사용자)
+    private static final long SHIELD_BROKEN_MS = 180_000;        // 내구도를 다 쓰면 3분 동안 못 듦 (사용자)
     private static final long GUI_DROP_WINDOW_MS = 100;
     // 모습
     private static final float PROP_SCALE = 0.6f;
@@ -138,7 +140,7 @@ public class Ability94_Crusader implements Ability, Listener {
     }
 
     private final MinecraftCookieAbility plugin;
-    private final NamespacedKey itemKey, savedMain, savedOff, savedSlot;
+    private final NamespacedKey itemKey, savedMain, savedOff, savedSlot, shieldDmgKey, shieldBrokenKey;
     private final Map<UUID, State> states = new HashMap<>();
     private final Map<UUID, Long> lastInventoryClick = new HashMap<>();
 
@@ -148,6 +150,8 @@ public class Ability94_Crusader implements Ability, Listener {
         savedMain = new NamespacedKey(plugin, "crusader_saved_main");
         savedOff = new NamespacedKey(plugin, "crusader_saved_off");
         savedSlot = new NamespacedKey(plugin, "crusader_saved_slot");
+        shieldDmgKey = new NamespacedKey(plugin, "crusader_shield_damage");      // 해제해도 방패 내구도 기억 (나갔다 와도)
+        shieldBrokenKey = new NamespacedKey(plugin, "crusader_shield_broken");  // 방패 못 드는 끝 시각 (ms)
         PlayerSpeed.init(plugin);
         Root.init(plugin);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
@@ -210,7 +214,9 @@ public class Ability94_Crusader implements Ability, Listener {
         if (s.off != null) pdc.set(savedOff, PersistentDataType.BYTE_ARRAY, s.off.serializeAsBytes());
         pdc.set(savedSlot, PersistentDataType.INTEGER, s.slot);
         inv.setItem(s.slot, hammerItem());
-        inv.setItemInOffHand(shieldItem());
+        inv.setItemInOffHand(shieldItem(p));
+        long brokenLeft = pdc.getOrDefault(shieldBrokenKey, PersistentDataType.LONG, 0L) - System.currentTimeMillis();
+        if (brokenLeft > 0) p.setCooldown(Material.SHIELD, (int) Math.ceil(brokenLeft / 50.0));
         AbilityUtil.setStanceWeapon(p.getUniqueId(), s.main);      // 무기 효과 · 공격속도 · 내구도 = 무장 직전 무기
         AbilityUtil.setStashed(p.getUniqueId(), true);
         PlayerSpeed.set(p, SOURCE, WALK, 1, false);
@@ -229,6 +235,7 @@ public class Ability94_Crusader implements Ability, Listener {
         s.on = false;
         endMove(p, s);
         PlayerInventory inv = p.getInventory();
+        rememberShield(p);
         for (int i = 0; i < inv.getSize(); i++) if (ours(inv.getItem(i))) inv.setItem(i, null);
         if (ours(inv.getItemInOffHand())) inv.setItemInOffHand(null);
         put(p, s.slot, s.main);
@@ -278,9 +285,23 @@ public class Ability94_Crusader implements Ability, Listener {
         return it;
     }
 
-    private ItemStack shieldItem() {
+    /** 방패 내구도 기억 (왼손 또는 가방 어딘가의 내 방패) */
+    private void rememberShield(Player p) {
+        PlayerInventory inv = p.getInventory();
+        ItemStack sh = ours(inv.getItemInOffHand()) && inv.getItemInOffHand().getType() == Material.SHIELD ? inv.getItemInOffHand() : null;
+        for (int i = 0; sh == null && i < inv.getSize(); i++) {
+            ItemStack it = inv.getItem(i);
+            if (ours(it) && it.getType() == Material.SHIELD) sh = it;
+        }
+        if (sh != null && sh.getItemMeta() instanceof Damageable dm)
+            p.getPersistentDataContainer().set(shieldDmgKey, PersistentDataType.INTEGER, dm.getDamage());
+    }
+
+    private ItemStack shieldItem(Player p) {
         ItemStack it = new ItemStack(Material.SHIELD);
         ItemMeta meta = it.getItemMeta();
+        int dmg = p.getPersistentDataContainer().getOrDefault(shieldDmgKey, PersistentDataType.INTEGER, 0);
+        if (meta instanceof Damageable dm) dm.setDamage(Math.max(0, Math.min(Material.SHIELD.getMaxDurability() - 1, dmg)));
         meta.customName(Component.text("성전사의 방패", STEEL).decoration(TextDecoration.ITALIC, false));
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, "shield");
         it.setItemMeta(meta);
@@ -307,6 +328,9 @@ public class Ability94_Crusader implements Ability, Listener {
         if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return true;
         s.nextAttack = now + AbilityUtil.attackInterval(p, BASIC_DELAY_MS);
         start(s, Move.BASIC, BASIC_WIND + BASIC_TICKS);
+        int lock = BASIC_WIND + BASIC_TICKS + SHIELD_AFTER_BASIC;
+        if (p.getCooldown(Material.SHIELD) < lock) p.setCooldown(Material.SHIELD, lock);   // 3분 잠금보다 짧으면 덮지 않음
+        if (p.isHandRaised()) p.clearActiveItem();                  // 막던 중이면 내림
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 0.7f, 0.6f);
         return true;
     }
@@ -755,8 +779,9 @@ public class Ability94_Crusader implements Ability, Listener {
         if (!ours(it) || it.getType() != Material.SHIELD || !(it.getItemMeta() instanceof Damageable dm)) return;
         int max = it.getType().getMaxDurability(), left = max - dm.getDamage();
         if (event.getDamage() < left) return;
-        event.setDamage(Math.max(0, left - 1));                   // 부서지지 않고 1 남김 → 5초 못 듦
-        event.getPlayer().setCooldown(Material.SHIELD, SHIELD_BROKEN_TICKS);
+        event.setDamage(Math.max(0, left - 1));                   // 부서지지 않고 1 남김 → 3분 못 듦 (그동안도 회복은 됨)
+        event.getPlayer().setCooldown(Material.SHIELD, (int) (SHIELD_BROKEN_MS / 50));
+        event.getPlayer().getPersistentDataContainer().set(shieldBrokenKey, PersistentDataType.LONG, System.currentTimeMillis() + SHIELD_BROKEN_MS);
         event.getPlayer().playSound(event.getPlayer().getLocation(), Sound.ITEM_SHIELD_BREAK, 1f, 0.8f);
     }
 
@@ -876,7 +901,11 @@ public class Ability94_Crusader implements Ability, Listener {
         State s = states.get(uuid);
         if (s == null) return;
         Player p = Bukkit.getPlayer(uuid);
-        if (p != null) unequip(p, s);
+        if (p != null) {
+            unequip(p, s);
+            p.getPersistentDataContainer().remove(shieldDmgKey);         // 능력이 바뀌면 방패 기억도 지움
+            p.getPersistentDataContainer().remove(shieldBrokenKey);
+        }
         removeProp(s);
         states.remove(uuid);
     }
