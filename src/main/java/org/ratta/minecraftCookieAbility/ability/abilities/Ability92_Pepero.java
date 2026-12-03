@@ -144,7 +144,8 @@ public class Ability92_Pepero extends CombatStance {
         int choco, feed;
         int buffLeft, buffAge, after;    // after = 강화가 끝난 뒤 후딜
         double wind, ramp;
-        boolean charging, release;       // release = 우클릭을 한 번 떼야 다시 돌진 준비
+        boolean charging;
+        int release;                     // 돌진이 끝난 뒤 다시 준비하기까지 (우클릭을 떼면 바로 0)
         int fade, stun, chargeTicks;
         float chargeYaw, stunYaw, stunPitch;
         double vy;
@@ -923,6 +924,8 @@ public class Ability92_Pepero extends CombatStance {
         modifier(p, Attribute.STEP_HEIGHT, stepKey, 0, AttributeModifier.Operation.ADD_NUMBER);
     }
 
+    private static final int RELEASE_TICKS = 20;
+
     private static void resetCharge(Player p, Extra x) {
         x.charging = false;
         x.wind = x.ramp = 0;
@@ -943,7 +946,8 @@ public class Ability92_Pepero extends CombatStance {
             p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_BURP, 0.8f, 0.7f);
             return;
         }
-        if (!hold) x.release = false;
+        if (!hold) x.release = 0;                                  // 0.35초 안에 뗐다 다시 누르면 뗀 것을 알 수 없어서 1초 뒤에는 저절로 풀림
+        else if (x.release > 0) x.release--;
         if (x.stun > 0) {                                          // 구조물에 부딪힘 : 이동 · 화면 전환 X
             p.setVelocity(new Vector(0, Math.min(0, x.vy), 0));
             p.setRotation(x.stunYaw, x.stunPitch);
@@ -955,7 +959,7 @@ public class Ability92_Pepero extends CombatStance {
             return;
         }
         if (!x.charging) {
-            x.wind = hold && !x.release ? x.wind + 1 / (WIND_TICKS * AbilityUtil.attackIntervalMult(p)) : 0;
+            x.wind = hold && x.release <= 0 ? x.wind + 1 / (WIND_TICKS * AbilityUtil.attackIntervalMult(p)) : 0;
             if (x.wind < 1) return;
             x.wind = 1;
             x.charging = true;
@@ -981,7 +985,7 @@ public class Ability92_Pepero extends CombatStance {
         Vector off = dir.clone().multiply(Math.max(0.15, Math.min(0.5, speed)));      // 빨라도 얇은 벽 · 계단을 잘못 보지 않게
         if (!AbilityUtil.canFit(w, body, off.clone().setY(0.05)) && !AbilityUtil.canFit(w, body, off.clone().setY(1.1))) {
             resetCharge(p, x);                                     // 부딪히면 돌진 끝
-            x.release = true;
+            x.release = RELEASE_TICKS;
             x.stun = STUN_TICKS;
             x.stunYaw = p.getYaw();
             x.stunPitch = p.getPitch();
@@ -1022,7 +1026,7 @@ public class Ability92_Pepero extends CombatStance {
         x.nextAttack = now + AbilityUtil.attackInterval(p, SWORD_MS);
         swing(p, x, 8, true);
         resetCharge(p, x);                                         // 내려찍으면 돌진 끝
-        x.release = true;
+        x.release = RELEASE_TICKS;
         x.buffLeft = Math.max(1, x.buffLeft - SLAM_COST);
         World w = p.getWorld();
         Location c = p.getLocation().add(0, 0.5, 0);

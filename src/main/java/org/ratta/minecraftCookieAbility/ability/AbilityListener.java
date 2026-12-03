@@ -63,7 +63,8 @@ public class AbilityListener implements Listener {
         // 문·상자·버튼 같은 블록을 그냥 우클릭한 경우는 원래 동작 유지 (웅크리면 능력 사용)
         Block clicked = event.getClickedBlock();
         if (action == Action.RIGHT_CLICK_BLOCK && clicked != null
-                && clicked.getType().isInteractable() && !player.isSneaking()) {
+                && clicked.getType().isInteractable() && !player.isSneaking()
+                && !(ability instanceof CombatStance cs && cs.inStance(player))) {      // 무장 중 = 블록 상호작용이 막혀 있으니 항상 능력 우클릭
             return;
         }
 
