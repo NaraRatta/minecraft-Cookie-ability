@@ -131,7 +131,10 @@ public class Ability89_LightWings extends WingFlight {
     @Override
     protected Component rightBar(Player p) {
         Skill s = skills.get(p.getUniqueId());
-        if (s != null) return Component.text(NAMES[s.next], LIGHT);
+        if (s != null) {                                           // 남은 시간 | 다음 기술
+            double left = Math.max(0, (s.until - System.currentTimeMillis()) / 1000.0);
+            return Component.text(Cool.format(left), NamedTextColor.WHITE).append(Component.text("  |  ", NamedTextColor.DARK_GRAY)).append(Component.text(NAMES[s.next], LIGHT));
+        }
         double cd = plugin.getAbilityManager().get(p, Cool.AC);
         return cd > 0 ? Component.text(NAMES[0] + " " + Cool.format(cd) + "s", NamedTextColor.GRAY) : Component.text(NAMES[0], NamedTextColor.WHITE);
     }
@@ -214,6 +217,7 @@ public class Ability89_LightWings extends WingFlight {
             finish(p, false);
             return;
         }
+        if (p.getTicksLived() % 2 == 0) plugin.getAbilityManager().showActionBar(p);      // 남은 시간 0.1초마다
         if (s.dash != null) tickDash(p, s);
         if (s.thrustLeft > 0) tickThrust(p, s);
         if (s.next == NAMES.length - 1 && p.getTicksLived() % 3 == 0) {        // 성흔 자리 미리보기 (나만)

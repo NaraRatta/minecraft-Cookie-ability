@@ -476,6 +476,9 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-03 (50) — 작성: Claude (Claude Code) — 89 지속시간 표시
+- 89 기술 중 액션바 = "남은 시간 (n.n)  |  다음 기술  |  달리기 - 활공" (0.1초마다). 무기를 안 들면 앞의 두 칸은 안 보임 (기존 규칙). 게임 확인 X
+
 ### 2026-12-03 (49) — 작성: Claude (Claude Code) — 89 기술 6개, 91 조정, 92 빼빼로, 93 문도
 - 새 파일: Slow, Ability92_Pepero, Ability93_Mundo, models/pepero_*.txt. 수정: PlayerSpeed.slow, AbilityUtil.isAirborne, Ability80 · 89 · 91, AbilityManager, yml
 - 89 : 돌진 · 빛기둥 → 우클릭 6연속 기술 (날개를 넣으면 회복 X · 쿨타임만). 91 : 사과 매초 · 4m · 유통기한 6초, 낙하 25%, 띄우기 감속 75%, 공중 피해 +25%, 근접 무기만
