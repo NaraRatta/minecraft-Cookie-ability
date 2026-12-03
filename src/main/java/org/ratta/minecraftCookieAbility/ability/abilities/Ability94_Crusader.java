@@ -33,7 +33,6 @@ import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
-import org.bukkit.event.player.PlayerToggleSprintEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -72,7 +71,7 @@ import java.util.UUID;
  *   누적 : 방패로 막은 피해 × 2.5 를 쌓음 (최대 공격력 300%) → F 강공격에 모두 씀
  *   좌클릭 = 오른쪽 아래 → 왼쪽 위 긋기 0.5초 (오른쪽 대상부터), 225%, 사거리 × 1.75, 약한 넉백. 다음 공격까지 1.4초 (공격속도 적용)
  *   F = 강공격 (자체 쿨타임 4초) : 뒤로 젖혔다 비스듬히 올려 치기 0.6초, 사거리 × 2, 100% + 누적 피해, 띄우기 + 속박. 다음 공격까지 2.5초
- *   판정 = 궤적 : 망치가 지나간 면 (중심 → 사거리) 의 점이 몸에 닿으면. 공격 중 받는 피해 -75%, 달리기 X
+ *   판정 = 궤적 : 망치가 지나간 면 (중심 → 사거리, 시선 위아래 따라 기울어짐) 의 점이 몸에 닿으면. 공격 중 받는 피해 -75%, 휘두르는 중 이동 -50%
  *   Q = 도약 (쿨타임 24초, cool_ab) : 바라보는 쪽으로 8m + 마법 5당 0.5m 날아가 착지 지점 앞에 망치를 내려꽂음, 반지름 3m 300%
  */
 public class Ability94_Crusader implements Ability, Listener {
@@ -83,11 +82,13 @@ public class Ability94_Crusader implements Ability, Listener {
     private static final double HEAVY_BACK = 140, HEAVY_TURN = 220;  // 강공격 : 뒤 아래 (140도) 에서 아래 → 앞 → 위로 220도 (사용자)
     private static final double HEAVY_SLANT = 35;                // 강공격 면 기울기 : 오른쪽 뒤 아래 → 왼쪽 위 (비스듬히) — 임의로 정한 값
     private static final double HEAVY_HIT_FROM = 40.0 / 220;     // 망치가 뒤 아래 (140도) 에서 100도 (바로 아래 조금 뒤) 를 지난 뒤부터 판정
-    private static final long HEAVY_AFTER_BASIC_MS = 600;        // 좌클릭 뒤 0.6초 동안 강공격 X, 그 뒤 좌클릭이 아직 움직이면 끊고 강공격 (사용자)
+    private static final long HEAVY_AFTER_BASIC_MS = 200;        // 좌클릭 뒤 0.2초 동안 강공격 X, 그 뒤 좌클릭이 아직 움직이면 끊고 강공격 (사용자)
     private static final long HEAVY_COOLDOWN_MS = 4000;          // 강공격 자체 쿨타임 (사용자, 공격 속도 영향 X)
     private static final double HIT_PAD = 0.4, SAMPLE_STEP = 0.5; // 판정 : 궤적 위 점들 (0.5블록 간격) 이 몸 (+0.4) 에 닿으면 — 임의로 정한 값
-    private static final double HEAVY_LAUNCH = 0.7;              // 맞으면 위로 (약 2.5블록) — 임의로 정한 값
+    private static final double HEAVY_LAUNCH = 1.0;              // 맞으면 위로 (약 5블록, 사용자 "더 띄우기") — 임의로 정한 값
     private static final long HEAVY_ROOT_MS = 1500;              // 맞으면 속박 1.5초 — 임의로 정한 값
+    private static final double ATTACK_SLOW = 0.5;               // 좌클릭 · F 동작 중 이동 속도 (공중 포함) -50% (사용자)
+    private static final String SOURCE_ATK = "crusader_attack";
     private static final double ATTACK_TAKEN = 0.25;             // 공격 중 받는 피해 -75% (사용자)
     private static final double RISE = 25;                       // 오른쪽 아래 → 왼쪽 위로 25도 올라가며 긋기 (사용자)
     private static final double ARC = 90;                        // 오른쪽 90도 → 왼쪽 90도 (반원) — 임의로 정한 값
@@ -111,6 +112,7 @@ public class Ability94_Crusader implements Ability, Listener {
     private static final String SOURCE = "crusader";
     private static final TextColor GOLD = TextColor.color(0xD8A845), STEEL = TextColor.color(0xA8B4C0);
     private static final Particle.DustOptions SPARK = new Particle.DustOptions(Color.fromRGB(0xC8C8D0), 1.2f);
+    private static final Particle.DustTransition TRAIL_HEAVY = new Particle.DustTransition(Color.fromRGB(0xFFD36A), Color.fromRGB(0x8A3A10), 1.6f);   // 강공격 = 금색 → 적갈색 — 임의로 정한 값
     private static final Particle.DustTransition TRAIL = new Particle.DustTransition(Color.fromRGB(0xB8C0CC), Color.fromRGB(0x2A2D33), 1.4f);
     private static final double[] TRAIL_R = {0.55, 0.8, 1};      // 궤적 = 실제 판정 사거리의 55 · 80 · 100% 자리
 
@@ -240,6 +242,7 @@ public class Ability94_Crusader implements Ability, Listener {
         AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
         AbilityUtil.setStashed(p.getUniqueId(), false);
         PlayerSpeed.clear(p, SOURCE);
+        PlayerSpeed.clear(p, SOURCE_ATK);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 0.8f, 0.9f);
     }
 
@@ -364,10 +367,10 @@ public class Ability94_Crusader implements Ability, Listener {
 
     /** 이번 틱에 망치가 지나간 면 (k0 → k1) : 궤적 = 판정 사거리 그대로, 그 면의 점에 닿은 대상 */
     private void arc(Player p, State s, java.util.function.DoubleFunction<Vector3f> dirAt, double k0, double k1,
-                     double reach, double dmg, double knock, boolean launch) {
+                     double reach, double dmg, double knock, boolean launch, Particle.DustTransition dust) {
         if (k1 <= k0) return;
         World w = p.getWorld();
-        Quaternionf look = CubeModel.look(p.getEyeLocation().getYaw(), 0);
+        Quaternionf look = CubeModel.look(p.getEyeLocation().getYaw(), p.getEyeLocation().getPitch());   // 위아래로 보면 면도 같이 기울어짐
         Location c = swingCenter(p, look);
         Vector cv = c.toVector();
         int steps = 6;
@@ -378,7 +381,7 @@ public class Ability94_Crusader implements Ability, Listener {
             for (double r = SAMPLE_STEP; r <= reach + 1e-6; r += SAMPLE_STEP) pts.add(cv.clone().add(d.clone().multiply(r)));
             if (j > 0) for (double f : TRAIL_R) {
                 Vector q = cv.clone().add(d.clone().multiply(reach * f));
-                w.spawnParticle(Particle.DUST_COLOR_TRANSITION, q.getX(), q.getY(), q.getZ(), 1, 0, 0, 0, 0, TRAIL);
+                w.spawnParticle(Particle.DUST_COLOR_TRANSITION, q.getX(), q.getY(), q.getZ(), 1, 0, 0, 0, 0, dust);
             }
         }
         Vector fwd = AbilityUtil.horizontalForward(p);
@@ -520,7 +523,11 @@ public class Ability94_Crusader implements Ability, Listener {
                 continue;
             }
             tickShield(p, s, now);
-            if (s.move != Move.NONE && p.isSprinting()) p.setSprinting(false);     // 공격 중 달리기 X
+            boolean swinging = s.move == Move.BASIC || s.move == Move.HEAVY;
+            if (swinging != PlayerSpeed.has(p, SOURCE_ATK)) {          // 휘두르는 동안 이동 -50% (공중 포함)
+                if (swinging) PlayerSpeed.slow(p, SOURCE_ATK, ATTACK_SLOW);
+                else PlayerSpeed.clear(p, SOURCE_ATK);
+            }
             tickMove(p, s);
             tickLook(p, s);
         }
@@ -532,7 +539,7 @@ public class Ability94_Crusader implements Ability, Listener {
         switch (s.move) {
             case BASIC -> {
                 arc(p, s, Ability94_Crusader::basicDir, (s.t - 1) / (double) BASIC_TICKS, s.t / (double) BASIC_TICKS,
-                        s.reach * BASIC_REACH, s.atk * BASIC_RATIO, BASIC_KNOCK, false);
+                        s.reach * BASIC_REACH, s.atk * BASIC_RATIO, BASIC_KNOCK, false, TRAIL);
                 if (s.t == BASIC_TICKS / 2 - 2) p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_THROW, 0.9f, 0.5f);
             }
             case HEAVY -> {
@@ -546,7 +553,7 @@ public class Ability94_Crusader implements Ability, Listener {
                 if (s.t > HEAVY_DROP) {
                     int n = HEAVY_TICKS - HEAVY_DROP, i = s.t - HEAVY_DROP;
                     arc(p, s, k -> heavyDir(heavyDip(k)), Math.max(HEAVY_HIT_FROM, (i - 1) / (double) n), i / (double) n,
-                            s.reach * HEAVY_REACH, s.atk * HEAVY_RATIO + s.heavyBonus, HEAVY_KNOCK, true);
+                            s.reach * HEAVY_REACH, s.atk * HEAVY_RATIO + s.heavyBonus, HEAVY_KNOCK, true, TRAIL_HEAVY);
                     if (i == 1) p.getWorld().playSound(p.getLocation(), Sound.ITEM_MACE_SMASH_AIR, 1f, 0.6f);
                 }
             }
@@ -627,7 +634,7 @@ public class Ability94_Crusader implements Ability, Listener {
             }
         }
         Location eye = p.getEyeLocation();
-        Quaternionf look = CubeModel.look(eye.getYaw(), 0);
+        Quaternionf look = CubeModel.look(eye.getYaw(), s.move == Move.BASIC || s.move == Move.HEAVY ? eye.getPitch() : 0);
         Vector3f off = look.transform(new Vector3f((float) -right, (float) -down, (float) forward));
         Location at = eye.clone().add(off.x, off.y, off.z);
         at.setYaw(0);
@@ -691,20 +698,13 @@ public class Ability94_Crusader implements Ability, Listener {
     // 방패 : 누적 · 부서지지 않게
     // =========================================================================
 
-    /** 공격 중 (좌클릭 · F · Q) 받는 피해 -75%, 달리기 X */
+    /** 공격 중 (좌클릭 · F · Q) 받는 피해 -75% */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onHurtWhileAttacking(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player p)) return;
         State s = states.get(p.getUniqueId());
         if (s == null || !s.on || s.move == Move.NONE) return;
         event.setDamage(event.getDamage() * ATTACK_TAKEN);
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onSprint(PlayerToggleSprintEvent event) {
-        if (!event.isSprinting()) return;
-        State s = states.get(event.getPlayer().getUniqueId());
-        if (s != null && s.on && s.move != Move.NONE) event.setCancelled(true);
     }
 
     @SuppressWarnings("deprecation")
@@ -772,6 +772,7 @@ public class Ability94_Crusader implements Ability, Listener {
         AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
         AbilityUtil.setStashed(p.getUniqueId(), false);
         PlayerSpeed.clear(p, SOURCE);
+        PlayerSpeed.clear(p, SOURCE_ATK);
     }
 
     @EventHandler
