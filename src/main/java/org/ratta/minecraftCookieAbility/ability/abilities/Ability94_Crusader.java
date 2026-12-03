@@ -93,7 +93,7 @@ public class Ability94_Crusader implements Ability, Listener {
     private static final double RISE = 25;                       // 오른쪽 아래 → 왼쪽 위로 25도 올라가며 긋기 (사용자)
     private static final double ARC = 90;                        // 오른쪽 90도 → 왼쪽 90도 (반원) — 임의로 정한 값
     private static final double BASIC_KNOCK = 0.35, HEAVY_KNOCK = 0.6, KNOCK_UP = 0.2;   // — 임의로 정한 값
-    private static final double STORE_MULT = 2.5, STORE_CAP = 3;   // 막은 피해 × 2 × 1.25, 최대 공격력 300%
+    private static final double STORE_MULT = 2, STORE_CAP = 3;   // 막은 피해 × 2, 최대 공격력 300%
     private static final double WALK = 1.25;
     // Q
     private static final double LEAP_COOLDOWN = 24, LEAP_DIST = 8, LEAP_PER_5AP = 0.5;
@@ -104,7 +104,7 @@ public class Ability94_Crusader implements Ability, Listener {
     // 방패
     private static final long SHIELD_IDLE_MS = 10_000;
     private static final int SHIELD_REGEN = 3;
-    private static final long SHIELD_AFTER_MS = 200;             // 좌클릭 · F 뒤 다음 공격까지 (간격) + 0.2초 동안 방패 X (사용자)
+    private static final long SWITCH_MS = 200;                   // 좌클릭 → F, F → 좌클릭 으로 바꿀 때는 간격 + 0.2초 (사용자)
     private static final long SHIELD_BROKEN_MS = 180_000;        // 내구도를 다 쓰면 3분 동안 못 듦 (사용자)
     private static final long GUI_DROP_WINDOW_MS = 100;
     // 모습
@@ -125,7 +125,7 @@ public class Ability94_Crusader implements Ability, Listener {
         int slot;                        // 망치가 든 칸
         ItemStack main, off;             // 무장 전 주 손 · 왼손 (해제할 때 돌려줌)
         double atk, reach = 3, stored;
-        long nextAttack, shieldUsed;
+        long nextAttack, nextHeavy, shieldUsed;     // nextAttack = 다음 좌클릭, nextHeavy = 다음 F (좌클릭 간격 + 0.2초)
         Move move = Move.NONE;
         int t, total;
         double heavyBonus;
@@ -223,6 +223,7 @@ public class Ability94_Crusader implements Ability, Listener {
         s.on = true;
         s.move = Move.NONE;
         s.shieldUsed = 0;
+        s.stored = 0;                                              // 다시 무장하면 누적 초기화
         s.handHidden = false;
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 1f, 0.75f);
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_IRON_DOOR_CLOSE, 0.5f, 0.6f);
@@ -326,9 +327,10 @@ public class Ability94_Crusader implements Ability, Listener {
         if (s == null || !s.on) return false;
         long now = System.currentTimeMillis();
         if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return true;
-        s.nextAttack = now + AbilityUtil.attackInterval(p, BASIC_DELAY_MS);
+        long interval = AbilityUtil.attackInterval(p, BASIC_DELAY_MS);
+        s.nextAttack = now + interval;
+        s.nextHeavy = Math.max(s.nextHeavy, now + interval + SWITCH_MS);
         start(s, Move.BASIC, BASIC_WIND + BASIC_TICKS);
-        lockShield(p, s.nextAttack - now);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 0.7f, 0.6f);
         return true;
     }
@@ -341,25 +343,17 @@ public class Ability94_Crusader implements Ability, Listener {
 
     private void heavy(Player p, State s) {
         long now = System.currentTimeMillis();
-        if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return;   // 좌클릭 간격 (1.4초) 동안은 못 씀 — 사용자 2026-12-04
+        if (s.move != Move.NONE || now < s.nextHeavy || Root.isDisarmed(p)) return;   // 좌클릭 간격 (1.4초) + 0.2초 동안은 못 씀
         if (now < s.heavyReady) {
             plugin.getAbilityManager().coolSound(p);
             return;
         }
         s.heavyReady = now + HEAVY_COOLDOWN_MS;
-        s.nextAttack = now + AbilityUtil.attackInterval(p, HEAVY_DELAY_MS);
-        lockShield(p, s.nextAttack - now);
+        s.nextAttack = now + AbilityUtil.attackInterval(p, HEAVY_DELAY_MS) + SWITCH_MS;   // F → 좌클릭 = 1.2초 + 0.2초
         s.heavyBonus = s.stored;                                   // 누적 피해를 모두 씀
         s.stored = 0;
         start(s, Move.HEAVY, HEAVY_TICKS);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 0.9f, 0.5f);
-    }
-
-    /** 공격 간격 + 0.2초 동안 방패 X (3분 잠금이 더 길면 그대로), 막던 중이면 내림 */
-    private static void lockShield(Player p, long intervalMs) {
-        int lock = (int) Math.ceil((intervalMs + SHIELD_AFTER_MS) / 50.0);
-        if (p.getCooldown(Material.SHIELD) < lock) p.setCooldown(Material.SHIELD, lock);
-        if (p.isHandRaised()) p.clearActiveItem();
     }
 
     private static void start(State s, Move m, int ticks) {
