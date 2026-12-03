@@ -99,6 +99,8 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability88_PalmWine;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability89_LightWings;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability90_LightBulb;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability91_Newton;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability92_Pepero;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability93_Mundo;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -235,6 +237,8 @@ public class AbilityManager {
         register(new Ability89_LightWings(plugin));   // 89번 - 빛의 날개
         register(new Ability90_LightBulb(plugin));    // 90번 - 전구
         register(new Ability91_Newton(plugin));       // 91번 - 아이작 뉴턴
+        register(new Ability92_Pepero(plugin));       // 92번 - 빼빼로
+        register(new Ability93_Mundo(plugin));        // 93번 - 문도
     }
 
     private void register(Ability ability) {

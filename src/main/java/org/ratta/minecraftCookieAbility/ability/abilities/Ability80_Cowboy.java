@@ -508,7 +508,7 @@ public class Ability80_Cowboy extends CombatStance {
         // 관통활을 들고 있는 동안 이동속도 50% (setWalkSpeed → 시야 변화 X, 작업 규칙 13)
         boolean slow = slot == S_PIERCE && !x.driving && inStance(p);
         if (slow != PlayerSpeed.has(p, PIERCE_SLOW)) {
-            if (slow) PlayerSpeed.set(p, PIERCE_SLOW, PIERCE_WALK, 1, false);
+            if (slow) PlayerSpeed.slow(p, PIERCE_SLOW, PIERCE_WALK);      // 점프로도 못 피함 (2026-12-03)
             else PlayerSpeed.clear(p, PIERCE_SLOW);
         }
         if (x.chargeSlot != slot) {

@@ -65,6 +65,7 @@ import org.ratta.minecraftCookieAbility.ability.Ability;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.Slow;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 import org.ratta.minecraftCookieAbility.ability.WingFlight;
 import org.ratta.minecraftCookieAbility.auric.AuricGear;
@@ -86,9 +87,12 @@ import java.util.concurrent.ThreadLocalRandom;
  *     - 5초에 걸쳐 줄기 → 잎 순서로 자람. 뼛가루를 던지면 바로 다 자람
  *     - 체력 = 내 최대 체력 400%, 최대 1분 (표시 X). 한 번 더 [앉기 + F] = 부수기. 나무가 사라지면 쿨타임 20초 (cool_ab)
  *     - 심을 때 들고 있던 무기를 잃으면 바로 사라짐
- *   사과 : 자란 뒤 나무 둘레 5m (큰 나무일수록 넓음) 안 아무 곳에 떨어짐
+ *     - 무기로 보는 것 = 근접류 (활 · 석궁 X). 나무가 사라지면 사과 (가진 것 · 떨어진 것) 는 6초 뒤 사라짐
+ *   사과 : 매초 반올림 (단계 × 0.2 × 마법의 5%) + 1 개, 열린 자리에서 4m 안에 떨어짐 (나무 속으로는 X). 단계 = 작은 나무 1 ~ 큰 나무 5
  *     - 내가 맞거나 주우면 배고픔 +2 와 던질 수 있는 사과 1개. [사과를 들고 Q] = 던지기
- *     - 적이 맞으면 8m 떠올라 2초 머문 뒤 (조금 움직일 수 있음) 살짝 더 올라갔다 내려찍힘 → 심을 때 공격력 5% (심을 때 무기의 효과, 낙하 피해 X). 찍힌 뒤 2초는 안 걸림
+ *     - 적이 맞으면 8m 떠올라 2초 머문 뒤 (조금 움직일 수 있음) 살짝 더 올라갔다 내려찍힘 → 심을 때 공격력 25% (심을 때 무기의 효과, 낙하 피해 X). 찍힌 뒤 2초는 안 걸림
+ *     - 띄워진 동안 이동 속도 −75% (공용 Slow)
+ *   패시브 : 공중에 있는 대상에게 주는 피해 +25%
  *   나무 범위 안에서 점프를 누르고 있으면 서서히 빨라지며 떠오름 (원래 움직임은 그대로)
  */
 public class Ability91_Newton implements Ability, Listener {
@@ -99,7 +103,10 @@ public class Ability91_Newton implements Ability, Listener {
     private static final int GROW_TICKS = 100, LIFE_TICKS = 20 * 60;
     private static final double HP_RATIO = 4.0;
     private static final double APPLE_RADIUS = 5.0;
-    private static final int APPLE_EVERY = 50;               // 2.5초마다 하나 — 임의로 정한 값
+    private static final int APPLE_EVERY = 20;
+    private static final double APPLE_PER_STAGE = 0.2, APPLE_PER_AP = 0.05, APPLE_SPREAD = 4.0;
+    private static final long APPLE_EXPIRE_MS = 6000;
+    private static final double LIFT_SLOW = 0.25, AIR_BONUS = 1.25;
     private static final int APPLE_GROW = 30;                // 사과가 자라는 시간 1.5초 — 임의로 정한 값
     private static final int APPLE_GROUND = 200;             // 떨어진 사과가 남는 시간 10초 — 임의로 정한 값
     private static final double APPLE_GRAVITY = 0.04;
@@ -109,13 +116,14 @@ public class Ability91_Newton implements Ability, Listener {
     private static final int LIFT_MAX = 30, HOLD_TICKS = 40, WIND_TICKS = 6, SLAM_MAX = 60;
     private static final double HOLD_DRIFT = 1.5;            // 떠 있는 동안 움직일 수 있는 거리 — 임의로 정한 값
     private static final double SLAM_SPEED = 2.5;            // 내려찍히는 속도 (블록/틱) — 임의로 정한 값
-    private static final double SLAM_RATIO = 0.05;
+    private static final double SLAM_RATIO = 0.25;
     private static final long IMMUNE_MS = 2000;
     private static final int RISE_AMP = 5;                   // 점프 상승 (공중 부양 6 = 초속 약 6m 까지 서서히) — 임의로 정한 값
-    private static final String TREE_TAG = "newton_tree";
+    private static final String TREE_TAG = "newton_tree", SLOW_SOURCE = "newton_lift";
 
     /** 나무 종류 : 줄기 · 잎 블록, 줄기 굵기 · 높이, 잎 반지름, 범위 배율 (모양 · 배율은 임의로 정함) */
-    private record Kind(String name, Material log, Material leaf, int width, int height, int radius, double scale, List<int[]> logs, List<int[]> leaves) {}
+    private record Kind(String name, Material log, Material leaf, int width, int height, int radius, double scale, List<int[]> logs, List<int[]> leaves,
+                        List<int[]> under) {}
 
     private static final List<Kind> KINDS = List.of(          // 큰 것부터
             kind("거대한 짙은 참나무", Material.DARK_OAK_LOG, Material.DARK_OAK_LEAVES, 2, 13, 5, 2.0),
@@ -146,7 +154,13 @@ public class Ability91_Newton implements Ability, Listener {
                     if (used.add(key(x, y, z))) leaves.add(new int[]{x, y, z});
                 }
         leaves.sort(Comparator.comparingInt(a -> a[1]));
-        return new Kind(name, log, leaf, width, height, radius, scale, logs, leaves);
+        List<int[]> under = new ArrayList<>();             // 아래로 나무 블록이 없는 잎 = 사과가 열리는 자리
+        for (int[] o : leaves) {
+            boolean free = true;
+            for (int y = 0; y < o[1] && free; y++) free = !used.contains(key(o[0], y, o[2]));
+            if (free) under.add(o);
+        }
+        return new Kind(name, log, leaf, width, height, radius, scale, logs, leaves, under);
     }
 
     private static long key(int x, int y, int z) {
@@ -211,6 +225,7 @@ public class Ability91_Newton implements Ability, Listener {
         double atk;                     // 마지막 나무를 심을 때의 공격력 · 무기 (던진 사과)
         ItemStack weapon;
         boolean rising;
+        long expireAt;                  // 나무가 사라진 뒤 사과가 없어지는 시각 (0 = 없음)
     }
 
     private final MinecraftCookieAbility plugin;
@@ -226,6 +241,7 @@ public class Ability91_Newton implements Ability, Listener {
         this.plugin = plugin;
         this.appleKey = new NamespacedKey(plugin, "newton_apple");
         this.liftKey = new NamespacedKey(plugin, "newton_lift");
+        Slow.init(plugin);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickAll, 1L, 1L);
     }
@@ -407,10 +423,11 @@ public class Ability91_Newton implements Ability, Listener {
         t.z = at.getZ();
         t.atk = StatBridge.getAttackDamage(p);
         ItemStack hand = AbilityUtil.mainHand(p);
-        t.weapon = WingFlight.weapon(hand) || AuricGear.isSeriesWeapon(hand) ? hand.clone() : null;      // 뼛가루 · 음식 등은 무기로 안 봄
+        t.weapon = melee(hand) ? hand.clone() : null;      // 근접류만 (뼛가루 · 음식 · 활 X)
         s.atk = t.atk;
         s.weapon = t.weapon;
         s.tree = t;
+        s.expireAt = 0;
         for (int[] o : kind.logs()) reserved.put(at.getRelative(o[0], o[1], o[2]), t);
         for (int[] o : kind.leaves()) reserved.put(at.getRelative(o[0], o[1], o[2]), t);
 
@@ -436,6 +453,11 @@ public class Ability91_Newton implements Ability, Listener {
         t.world.playSound(t.coreAt, Sound.BLOCK_GRASS_PLACE, 1.5f, 0.7f);
     }
 
+    private static boolean melee(ItemStack it) {
+        return it != null && it.getType() != Material.BOW && it.getType() != Material.CROSSBOW
+                && (WingFlight.weapon(it) || AuricGear.isSeriesWeapon(it));
+    }
+
     private static void set(LivingEntity e, Attribute a, double v) {
         AttributeInstance i = e.getAttribute(a);
         if (i != null) i.setBaseValue(v);
@@ -457,11 +479,12 @@ public class Ability91_Newton implements Ability, Listener {
             while (t.grown < total && t.grown < t.progress) growOne(t);
             if (t.done()) {
                 t.world.playSound(t.coreAt, Sound.BLOCK_AZALEA_LEAVES_PLACE, 1.5f, 0.8f);
-                t.appleClock = APPLE_EVERY - 10;
             }
         } else if (++t.appleClock >= APPLE_EVERY) {
             t.appleClock = 0;
-            growApple(t);
+            int stage = KINDS.size() - KINDS.indexOf(t.kind);
+            long n = Math.round(stage * APPLE_PER_STAGE * StatBridge.getMagic(p) * APPLE_PER_AP) + 1;
+            for (int i = 0; i < n; i++) growApple(t);
         }
         rise(p, s, t);
     }
@@ -552,7 +575,10 @@ public class Ability91_Newton implements Ability, Listener {
 
     private void removeTree(Tree t) {
         State s = states.get(t.owner);
-        if (s != null && s.tree == t) s.tree = null;
+        if (s != null && s.tree == t) {
+            s.tree = null;
+            s.expireAt = System.currentTimeMillis() + APPLE_EXPIRE_MS;
+        }
         if (t.core != null) t.core.remove();
         int n = 0;
         for (Map.Entry<Block, BlockData> en : t.placed.entrySet()) {
@@ -602,26 +628,64 @@ public class Ability91_Newton implements Ability, Listener {
         });
     }
 
-    /** 잎 아래에 사과 하나 → 다 자라면 범위 안 아무 곳으로 떨어짐 */
+    /** 사과의 유통기한 : 가진 것 · 떨어진 것 모두 없앰 */
+    private void expireApples(Player p) {
+        boolean any = false;
+        for (ItemStack it : p.getInventory().getContents()) {
+            if (!isApple(it)) continue;
+            it.setAmount(0);
+            any = true;
+        }
+        if (isApple(p.getItemOnCursor())) p.setItemOnCursor(null);
+        for (Apple ap : new ArrayList<>(apples)) if (!ap.thrown && ap.owner.equals(p.getUniqueId())) dropApple(ap);
+        if (any) p.playSound(p.getLocation(), Sound.BLOCK_COMPOSTER_FILL, 0.8f, 0.7f);
+    }
+
+    /** 나갔다 온 사이 · 서버가 꺼진 사이에 나무가 사라진 사과 */
+    @EventHandler
+    public void onJoin(org.bukkit.event.player.PlayerJoinEvent event) {
+        State s = states.get(event.getPlayer().getUniqueId());
+        if (s == null || s.tree == null) expireApples(event.getPlayer());
+    }
+
+    /** 떨어지는 길에 나무 블록이 없는지 */
+    private boolean clearPath(Location from, Vector vel) {
+        Vector at = from.toVector(), v = vel.clone();
+        for (int i = 0; i < 60; i++) {
+            for (double k = 0; k < 1; k += 0.5) {
+                Vector m = at.clone().add(v.clone().multiply(k));
+                if (reserved.containsKey(from.getWorld().getBlockAt(m.getBlockX(), m.getBlockY(), m.getBlockZ()))) return false;
+            }
+            at.add(v);
+            v.setY(v.getY() - APPLE_GRAVITY);
+        }
+        return true;
+    }
+
+    /** 잎 아래에 사과 하나 → 다 자라면 그 아래 4m 안으로 떨어짐 (나무 속으로는 X) */
     private void growApple(Tree t) {
         ThreadLocalRandom r = ThreadLocalRandom.current();
         Location from = null;
         for (int i = 0; i < 40 && from == null; i++) {
-            int[] o = t.kind.leaves().get(r.nextInt(t.kind.leaves().size()));
+            int[] o = t.kind.under().get(r.nextInt(t.kind.under().size()));
             Block b = t.world.getBlockAt(t.x + o[0], t.y + o[1], t.z + o[2]);
             if (b.getType() == t.kind.leaf() && b.getRelative(BlockFace.DOWN).isPassable()) from = b.getLocation().add(0.5, -0.3, 0.5);
         }
         if (from == null) return;
-        double a = r.nextDouble() * Math.PI * 2, d = Math.sqrt(r.nextDouble()) * t.range();
-        Location c = t.center();
-        double x = c.getX() + Math.cos(a) * d, z = c.getZ() + Math.sin(a) * d;
         Apple ap = new Apple();
         ap.owner = t.owner;
         ap.pos = from;
         ap.atk = t.atk;
         ap.weapon = t.weapon;
         double fall = Math.sqrt(2 * Math.max(0.5, from.getY() - t.y) / APPLE_GRAVITY);      // 바닥까지 걸리는 틱
-        ap.vel = new Vector((x - from.getX()) / fall, 0, (z - from.getZ()) / fall);
+        ap.vel = new Vector();
+        for (int i = 0; i < 12; i++) {
+            double a = r.nextDouble() * Math.PI * 2, d = Math.sqrt(r.nextDouble()) * APPLE_SPREAD;
+            Vector v = new Vector(Math.cos(a) * d / fall, 0, Math.sin(a) * d / fall);
+            if (!clearPath(from, v)) continue;
+            ap.vel = v;
+            break;                                          // 못 찾으면 바로 아래로
+        }
         ap.age = -APPLE_GROW;
         ap.display = appleDisplay(from, 0.05f);
         apples.add(ap);
@@ -649,9 +713,7 @@ public class Ability91_Newton implements Ability, Listener {
         double len = ap.vel.length();
         if (len > 1e-6) {
             Vector dir = ap.vel.clone().normalize();
-            // 나뭇잎 · 줄기는 떨어지는 사과를 막지 않음 (던진 사과는 막힘)
             RayTraceResult block = w.rayTraceBlocks(ap.pos, dir, len, FluidCollisionMode.NEVER, true);
-            if (block != null && !ap.thrown && reserved.containsKey(block.getHitBlock())) block = null;
             double reach = block == null ? len : block.getHitPosition().distance(ap.pos.toVector());
             RayTraceResult hit = w.rayTraceEntities(ap.pos, dir, Math.max(reach, 0.01), 0.3,
                     e -> e == owner ? !ap.thrown && !owner.isDead() && owner.getGameMode() != GameMode.SPECTATOR : enemy(owner, e));
@@ -703,8 +765,13 @@ public class Ability91_Newton implements Ability, Listener {
             m.lore(List.of(Component.text("Q - 던지기", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
             m.getPersistentDataContainer().set(appleKey, PersistentDataType.BYTE, (byte) 1);
         });
-        for (ItemStack rest : p.getInventory().addItem(it).values()) p.getWorld().dropItem(p.getLocation(), rest);
+        for (ItemStack rest : p.getInventory().addItem(it).values()) fresh(p.getWorld().dropItem(p.getLocation(), rest));
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_GENERIC_EAT, 0.8f, 1.2f);
+    }
+
+    /** 바닥에 떨어진 사과 아이템은 6초 뒤 사라짐 */
+    private static void fresh(Item it) {
+        it.setTicksLived(6000 - (int) (APPLE_EXPIRE_MS / 50));
     }
 
     private boolean isApple(ItemStack it) {
@@ -722,7 +789,10 @@ public class Ability91_Newton implements Ability, Listener {
     public void onDrop(PlayerDropItemEvent event) {
         Player p = event.getPlayer();
         if (plugin.getAbilityManager().getAbility(p) != this || !isApple(event.getItemDrop().getItemStack())) return;
-        if (System.currentTimeMillis() - lastInventoryClick.getOrDefault(p.getUniqueId(), 0L) <= 100) return;
+        if (System.currentTimeMillis() - lastInventoryClick.getOrDefault(p.getUniqueId(), 0L) <= 100) {
+            fresh(event.getItemDrop());
+            return;
+        }
         event.setCancelled(true);                           // 아이템은 손으로 돌아옴 → 다음 틱에 하나만 씀
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (!p.isOnline() || p.isDead() || AbilityUtil.isSilenced(p)) return;
@@ -778,12 +848,14 @@ public class Ability91_Newton implements Ability, Listener {
             g.addTransientModifier(new AttributeModifier(liftKey, -1, AttributeModifier.Operation.MULTIPLY_SCALAR_1));
         }
         lifts.put(e.getUniqueId(), l);
+        Slow.apply(e, SLOW_SOURCE, LIFT_SLOW, 10_000);
         w.spawnParticle(Particle.DUST, e.getLocation().add(0, 1, 0), 20, 0.4, 0.6, 0.4, 0, new Particle.DustOptions(Color.fromRGB(0xE03030), 1.4f));
     }
 
     private void unlift(LivingEntity e) {
         AttributeInstance g = e.getAttribute(Attribute.GRAVITY);
         if (g != null) g.removeModifier(liftKey);
+        Slow.clear(e, SLOW_SOURCE);
     }
 
     private void tickLift(Lift l) {
@@ -848,6 +920,16 @@ public class Ability91_Newton implements Ability, Listener {
         if (owner == null) return;
         e.setNoDamageTicks(0);
         AbilityUtil.abilityDamage(e, l.atk * SLAM_RATIO, owner, l.weapon);
+    }
+
+    /** 패시브 : 공중에 있는 대상에게 주는 피해 +25% (무기 · 투사체 · 기술) */
+    @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
+    public void onHitAir(EntityDamageByEntityEvent event) {
+        Entity src = event.getDamager();
+        if (src instanceof Projectile pr && pr.getShooter() instanceof Entity sh) src = sh;
+        if (!(src instanceof Player p) || !(event.getEntity() instanceof LivingEntity le) || le == p) return;
+        if (plugin.getAbilityManager().getAbility(p) != this || !AbilityUtil.isAirborne(le)) return;
+        event.setDamage(event.getDamage() * AIR_BONUS);
     }
 
     /** 떠 있는 동안 · 찍힌 직후의 바닐라 낙하 피해 X, 나무 몸은 다른 사람의 공격만 받음 */
@@ -954,9 +1036,13 @@ public class Ability91_Newton implements Ability, Listener {
     private void tickAll() {
         for (Map.Entry<UUID, State> en : new ArrayList<>(states.entrySet())) {
             State s = en.getValue();
-            if (!s.aiming && s.tree == null) continue;
+            if (!s.aiming && s.tree == null && s.expireAt == 0) continue;
             Player p = plugin.getServer().getPlayer(en.getKey());
             if (p == null) continue;
+            if (s.expireAt != 0 && System.currentTimeMillis() >= s.expireAt) {
+                s.expireAt = 0;
+                expireApples(p);
+            }
             if (s.aiming) {
                 if (p.isDead()) endAim(s);
                 else tickAim(p, s);
@@ -1023,6 +1109,8 @@ public class Ability91_Newton implements Ability, Listener {
         stop(uuid, false);
         states.remove(uuid);
         for (Apple ap : new ArrayList<>(apples)) if (ap.owner.equals(uuid)) dropApple(ap);
+        Player p = Bukkit.getPlayer(uuid);
+        if (p != null) expireApples(p);
     }
 
     /** 나가면 나무가 사라지고 쿨타임 */

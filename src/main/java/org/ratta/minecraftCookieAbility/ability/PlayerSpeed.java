@@ -37,10 +37,11 @@ public final class PlayerSpeed implements Listener {
     public static final float DEFAULT_WALK = 0.2f;
     public static final float DEFAULT_FLY = 0.1f;
 
-    private record Mod(double walk, double fly, boolean noJump) {}
+    private record Mod(double walk, double fly, boolean noJump, boolean air) {}
 
     private static PlayerSpeed instance;
-    private static NamespacedKey markKey, jumpKey;
+    private static final double AIR_FACTOR = 1.5;            // 달리며 점프하는 이득까지 없애는 정도
+    private static NamespacedKey markKey, jumpKey, airKey;
     private static final Map<UUID, Map<String, Mod>> mods = new HashMap<>();
 
     /** 예전에 능력마다 따로 쓰던 PDC 표시 · 점프 속성 키 (접속 때 정리) */
@@ -57,13 +58,23 @@ public final class PlayerSpeed implements Listener {
         plugin = p;
         markKey = new NamespacedKey(p, "speed_managed");
         jumpKey = new NamespacedKey(p, "speed_no_jump");
+        airKey = new NamespacedKey(p, "speed_air");
         instance = new PlayerSpeed();
         p.getServer().getPluginManager().registerEvents(instance, p);
     }
 
     /** 출처 source 의 배율 등록 (walk · fly 배율, noJump = 점프 막기) */
     public static void set(Player p, String source, double walk, double fly, boolean noJump) {
-        mods.computeIfAbsent(p.getUniqueId(), k -> new LinkedHashMap<>()).put(source, new Mod(walk, fly, noJump));
+        mods.computeIfAbsent(p.getUniqueId(), k -> new LinkedHashMap<>()).put(source, new Mod(walk, fly, noJump, false));
+        apply(p);
+    }
+
+    /**
+     * 점프로 피할 수 없는 감속 (2026-12-03) : 점프는 되지만 공중에서도 같이 느림.
+     * 걷기 속도는 공중 움직임에 영향이 없어서 공기 저항 속성 (air_drag_modifier) 을 함께 올림
+     */
+    public static void slow(Player p, String source, double mult) {
+        mods.computeIfAbsent(p.getUniqueId(), k -> new LinkedHashMap<>()).put(source, new Mod(mult, 1, false, true));
         apply(p);
     }
 
@@ -86,13 +97,23 @@ public final class PlayerSpeed implements Listener {
 
     private static void apply(Player p) {
         Map<String, Mod> m = mods.get(p.getUniqueId());
-        double walk = 1, fly = 1;
+        double walk = 1, fly = 1, air = 1;
         boolean noJump = false;
         if (m != null) {
             for (Mod mod : m.values()) {
                 walk *= mod.walk();
                 fly *= mod.fly();
                 noJump |= mod.noJump();
+                if (mod.air() && mod.walk() < 1) air *= Math.max(0.1, mod.walk());
+            }
+        }
+        AttributeInstance drag = p.getAttribute(Attribute.AIR_DRAG_MODIFIER);
+        if (drag != null) {
+            drag.removeModifier(airKey);
+            if (air < 1) {
+                double k = AIR_FACTOR / air;
+                drag.addTransientModifier(new AttributeModifier(airKey, k - 1, AttributeModifier.Operation.ADD_NUMBER));
+                walk *= (1 - 0.6 * Math.max(0, 1 - 0.09 * k)) / (1 - 0.6 * 0.91);      // 저항은 땅에서도 걸림 → 걷기 속도로 되돌림
             }
         }
         p.setWalkSpeed((float) Math.max(-1, Math.min(1, DEFAULT_WALK * walk)));

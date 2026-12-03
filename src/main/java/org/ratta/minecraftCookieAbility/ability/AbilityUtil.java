@@ -106,6 +106,12 @@ public final class AbilityUtil {
         return !world.hasCollisionsIn(moved);
     }
 
+    /** 공중에 떠 있는 대상 (발밑 0.6블록 안에 바닥이 없고, 물 · 탈것 · 사다리가 아님) */
+    public static boolean isAirborne(LivingEntity e) {
+        if (e.isOnGround() || e.isInWater() || e.isInLava() || e.isInsideVehicle() || e.isClimbing()) return false;
+        return !e.getWorld().hasCollisionsIn(e.getBoundingBox().shift(0, -0.6, 0).expand(-0.02));
+    }
+
     /** 점과 엔티티 몸통 사이의 가장 가까운 거리 (큰 몹도 공평하게 판정) */
     public static double distanceToBody(Vector point, LivingEntity entity) {
         BoundingBox box = entity.getBoundingBox();

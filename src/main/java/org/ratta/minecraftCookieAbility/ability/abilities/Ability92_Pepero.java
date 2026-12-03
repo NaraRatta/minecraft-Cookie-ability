@@ -1,0 +1,1013 @@
+package org.ratta.minecraftCookieAbility.ability.abilities;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.entity.AbstractArrow;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Arrow;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.BoundingBox;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
+import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.CombatStance;
+import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.CubeModel;
+import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
+import org.ratta.minecraftCookieAbility.ability.Root;
+import org.ratta.minecraftCookieAbility.ability.StatBridge;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * 92번 - 빼빼로 (Claude, 2026-12-03)
+ *   [앉기 + F] 무장 (CombatStance, 9번 칸 = 끝). 피해 = 무장 직전 무기 공격력. 무장을 풀면 분신 · 강화도 바로 끝
+ *   패시브 : 능력으로 플레이어를 맞히면 그 대상의 배고픔 −1 (대상마다 1초에 한 번)
+ *            배고픔 + 포화 15 기준 : 1 많을 때마다 순수 공격력 (무기 제외) +5%, 1 적을 때마다 −4%
+ *   1 일반 빼빼로 : 좌클릭 = 근접 (떨어지는 중이면 치명타 150%). 우클릭 = 길이 3단계 (0.6초 딜레이)
+ *       사거리 100 · 120 · 140%, 공격속도 100 · 85 · 70%, 피해 100 · 110 · 120%, 이동 속도 100 · 80 · 60% (점프로 못 피함)
+ *       F = 분신 5명 20초 (체력 50%, 배고픔 −1). 일반 빼빼로로 때린 대상을 쫓아가 50% 피해. 쿨타임 70초 (쓴 때부터), 분신이 죽을 때마다 +5초
+ *   2 아몬드 빼빼로 : 30m 안 다른 엔티티가 피해를 입으면 초콜릿 3개 (10초, 언제나). 우클릭 = 4m 안 초콜릿 끌어오기. 3개마다 배고픔 +1, 30개 = F 해금
+ *       F = 40초 강화 : 크기 +20% (2초에 걸쳐), 이동 +10%, 점프력 +50%, 1칸 오르기
+ *       강화 중 우클릭 꾹 = 선딜 2초 뒤 돌진 (속도 100 → 200%, 초당 60도), 놓으면 1초에 걸쳐 멈춤. 구조물에 부딪히면 0.3초 경직. 돌진 10초마다 배고픔 −1
+ *       돌진 중 땅에서 좌클릭 = 내려찍기 : 사거리 × 3 안 225%, 강화 시간 −6초
+ *   3 초코필드 빼빼로 : 우클릭 꾹 2.4초 차지 + 좌클릭 = 다트 (안 보이는 화살, 초속 20m, 40%, 간격 = 공격속도 간격 × 1.3)
+ *       F = 1.2초 뒤 히트스캔 60m (피해 X) : 맞은 대상 발광 5초, 나는 이동 속도 +40% (신속 II) 5초. 쿨타임 60초
+ */
+public class Ability92_Pepero extends CombatStance {
+
+    private static final int S_PLAIN = 0, S_ALMOND = 1, S_FILLED = 2;
+    private static final long SWORD_MS = 625;                    // 검 (1.6) 기준 공격 간격
+    private static final double CRIT = 1.5;
+    // 배고픔
+    private static final double HUNGER_BASE = 15, HUNGER_UP = 0.05, HUNGER_DOWN = 0.04;
+    private static final long HUNGER_HIT_MS = 1000;
+    // 1 일반
+    private static final long LENGTH_MS = 600;
+    private static final double[] LEN_REACH = {1.0, 1.2, 1.4}, LEN_SPEED = {1.0, 0.85, 0.70}, LEN_DMG = {1.0, 1.1, 1.2}, LEN_WALK = {1.0, 0.8, 0.6};
+    private static final int CLONES = 5, CLONE_TICKS = 400;
+    private static final double CLONE_COOLDOWN = 70, CLONE_DEATH = 5, CLONE_HP = 0.5, CLONE_DMG = 0.5;
+    private static final double CLONE_FOLLOW = 8, CLONE_NEAR = 3.5;       // 8m 넘으면 따라와 3.5m 에서 멈춤
+    private static final double CLONE_RUN = 0.27, CLONE_WALK = 0.22;      // 블록/틱 — 임의로 정한 값
+    private static final double CLONE_LOSE = 40;                          // 대상을 놓치는 거리 — 임의로 정한 값
+    private static final String CLONE_TAG = "pepero_clone";
+    // 2 아몬드
+    private static final double CHOCO_RANGE = 30, CHOCO_NEAR = 4, CHOCO_PULL = 4, CHOCO_SPEED = 0.6;
+    private static final int CHOCO_DROP = 3, CHOCO_MAX = 30, CHOCO_TICKS = 200, CHOCO_FEED = 3, CHOCO_UNLOCK = 30;
+    private static final long CHOCO_GAP_MS = 5000;
+    private static final int BUFF_TICKS = 800, GROW_TICKS = 40, SLAM_COST = 120;
+    private static final double BUFF_SCALE = 0.2, BUFF_WALK = 1.1, BUFF_JUMP = 0.5, BUFF_STEP = 0.5;
+    private static final double WIND_TICKS = 40, RAMP_TICKS = 60;          // 최고 속도까지 3초 — 임의로 정한 값
+    private static final int FADE_TICKS = 20, STUN_TICKS = 6, CHARGE_HUNGER = 200;
+    private static final double WALK_BPT = 0.2159, TURN_PER_TICK = 3.0;    // 걷기 초속 4.3m, 초당 60도
+    private static final double SLAM_RATIO = 2.25, SLAM_REACH = 3;
+    // 3 초코필드
+    private static final double DART_TICKS = 48, DART_GAP = 1.3, DART_SPEED = 1.0, DART_RATIO = 0.40;
+    private static final double DART_GRAVITY = 0.08;                       // 첫 5블록에 1블록 내려감
+    private static final int DART_LIFE = 100;
+    private static final double SNIPE_TICKS = 24, SNIPE_RANGE = 60, SNIPE_COOLDOWN = 60, SNIPE_SPEED = 1.4;
+    private static final int SNIPE_EFFECT = 100;
+
+    private static final String LEN_SOURCE = "pepero_len", BUFF_SOURCE = "pepero_buff", CHARGE_SOURCE = "pepero_charge", STUN_SOURCE = "pepero_stun", SNIPE_SOURCE = "pepero_snipe";
+    private static final Particle.DustOptions CHOCO = new Particle.DustOptions(Color.fromRGB(0x5A3218), 1.1f);
+    private static final Particle.DustOptions CREAM = new Particle.DustOptions(Color.fromRGB(0xE8C88A), 0.8f);
+    private static final TextColor BISCUIT = TextColor.color(0xE8C88A), BROWN = TextColor.color(0xB07850);
+
+    private static final class Extra {
+        double reach = 3, pure = 1;
+        long nextAttack;
+        int swing, swingMax;             // 휘두르는 모습 (남은 틱)
+        boolean slam;
+        // 1
+        int length;
+        long nextLength;
+        double walk = 1;                 // 지금 적용된 길이 이동 속도
+        final List<Clone> clones = new ArrayList<>();
+        int cloneLeft;
+        LivingEntity cloneTarget;
+        // 2
+        int choco, feed;
+        int buffLeft, buffAge;
+        double wind, ramp;
+        boolean charging;
+        int fade, stun, chargeTicks;
+        float chargeYaw, stunYaw, stunPitch;
+        double vy;
+        // 3
+        double dart;
+        long nextDart;
+        double snipeLeft;
+        int speedLeft;
+    }
+
+    private static final class Clone {
+        Mannequin body;
+        CubeModel.Instance stick;
+        int style;                       // 0 점프 · 1 와리가리 · 2 카이팅 · 3 들이대기 · 4 치명타
+        long nextAttack;
+        int swing, age;
+        boolean following;
+    }
+
+    private static final class Choco {
+        CubeModel.Instance inst;
+        Location pos;
+        int age;
+        UUID puller;
+    }
+
+    private static final class Dart {
+        Arrow arrow;
+        UUID owner;
+        Vector vel;
+        double damage;
+        int age;
+    }
+
+    private final NamespacedKey hungerKey, scaleKey, jumpKey, stepKey;
+    private final CubeModel plainModel, ballModel;
+    private final List<Weapon> weapons;
+    private final Weapon[] longer;
+    private final Weapon bigAlmond;
+    private final Map<UUID, Extra> extras = new HashMap<>();
+    private final List<Choco> chocos = new ArrayList<>();
+    private final Map<UUID, Long> chocoFrom = new HashMap<>();
+    private final Map<UUID, Long> hungerHit = new HashMap<>();
+    private final Map<UUID, Dart> darts = new HashMap<>();
+
+    public Ability92_Pepero(MinecraftCookieAbility plugin) {
+        super(plugin, "pepero");
+        PlayerSpeed.init(plugin);
+        Root.init(plugin);
+        hungerKey = new NamespacedKey(plugin, "pepero_hunger");
+        scaleKey = new NamespacedKey(plugin, "pepero_scale");
+        jumpKey = new NamespacedKey(plugin, "pepero_jump");
+        stepKey = new NamespacedKey(plugin, "pepero_step");
+        plainModel = CubeModel.load(plugin, "models/pepero_plain.txt");
+        CubeModel almond = CubeModel.load(plugin, "models/pepero_almond.txt"), filled = CubeModel.load(plugin, "models/pepero_filled.txt");
+        ballModel = CubeModel.load(plugin, "models/pepero_choco.txt");
+        Weapon plain = weapon(S_PLAIN, "일반 빼빼로", plainModel, 0.7f);
+        weapons = List.of(plain, weapon(S_ALMOND, "아몬드 빼빼로", almond, 0.7f), weapon(S_FILLED, "초코필드 빼빼로", filled, 0.7f));
+        longer = new Weapon[]{plain, weapon(S_PLAIN, "일반 빼빼로", plainModel, 0.95f), weapon(S_PLAIN, "일반 빼빼로", plainModel, 1.2f)};
+        bigAlmond = weapon(S_ALMOND, "아몬드 빼빼로", almond, 1.1f);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::tickWorld, 1L, 1L);
+    }
+
+    private static Weapon weapon(int slot, String name, CubeModel model, float scale) {
+        return new Weapon(slot, name, BISCUIT, Material.STICK, false, model, new Vector3f(0, 0, -5), scale, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0);
+    }
+
+    @Override
+    public int id() {
+        return 92;
+    }
+
+    @Override
+    public String name() {
+        return "빼빼로";
+    }
+
+    private Extra extra(Player p) {
+        return extras.computeIfAbsent(p.getUniqueId(), k -> new Extra());
+    }
+
+    @Override
+    protected List<Weapon> weapons() {
+        return weapons;
+    }
+
+    @Override
+    protected int maxAmmo(Player p) {
+        return 1;
+    }
+
+    @Override
+    protected boolean zoomable(int slot) {
+        return false;
+    }
+
+    /** 길이 · 강화에 맞는 크기의 모델 */
+    @Override
+    protected Weapon forcedWeapon(Player p, Data d) {
+        Extra x = extra(p);
+        int slot = p.getInventory().getHeldItemSlot();
+        if (slot == S_PLAIN) return longer[x.length];
+        return slot == S_ALMOND && x.buffLeft > 0 ? bigAlmond : null;
+    }
+
+    /** 든 모습 : 평소 = 위로 세움, 휘두르면 앞으로, 돌진 · 차지 = 뒤로 */
+    @Override
+    protected Quaternionf heldRotation(Player p, Weapon w, Data d) {
+        Extra x = extra(p);
+        double raise = 60;
+        if (x.swing > 0) {
+            double t = 1 - x.swing / (double) x.swingMax;
+            raise = x.slam ? 150 - 210 * t : 110 - 130 * t;
+        } else if (w.slot() == S_ALMOND && (x.wind > 0 || x.charging)) raise = 60 + 100 * Math.min(1, x.wind);
+        else if (w.slot() == S_FILLED && (x.dart > 0 || x.snipeLeft > 0)) raise = x.snipeLeft > 0 ? 0 : 60 + 60 * Math.min(1, x.dart);
+        Location eye = p.getEyeLocation();
+        return CubeModel.look(eye.getYaw(), eye.getPitch()).rotateX((float) Math.toRadians(-raise));
+    }
+
+    private static void swing(Player p, Extra x, int ticks, boolean slam) {
+        x.swing = x.swingMax = ticks;
+        x.slam = slam;
+    }
+
+    private static boolean target(Entity e) {
+        if (!(e instanceof LivingEntity le) || le.isDead() || e instanceof ArmorStand || e instanceof Mannequin && e.isInvulnerable()) return false;
+        return !(e instanceof Player o) || o.getGameMode() != GameMode.SPECTATOR && o.getGameMode() != GameMode.CREATIVE;
+    }
+
+    private static boolean enemy(Player p, Extra x, Entity e) {
+        if (e == p || !target(e)) return false;
+        for (Clone c : x.clones) if (c.body == e) return false;
+        return true;
+    }
+
+    // =========================================================================
+    // 배고픔
+    // =========================================================================
+
+    private static boolean hungry(Player p) {
+        return p.getGameMode() == GameMode.SURVIVAL || p.getGameMode() == GameMode.ADVENTURE;
+    }
+
+    private static void food(Player p, int change) {
+        if (hungry(p)) p.setFoodLevel(Math.max(0, Math.min(20, p.getFoodLevel() + change)));
+    }
+
+    /** 순수 공격력 배율 (0 = 그대로) */
+    private static double hungerBonus(Player p) {
+        double over = p.getFoodLevel() + p.getSaturation() - HUNGER_BASE;
+        return over * (over > 0 ? HUNGER_UP : HUNGER_DOWN);
+    }
+
+    /** 무장하기 직전 : 배고픔 보정을 뺀 공격력 · 순수 공격력 · 사거리를 기록 */
+    @Override
+    protected double stanceAttack(Player p) {
+        Extra x = extra(p);
+        modifier(p, Attribute.ATTACK_DAMAGE, hungerKey, 0, AttributeModifier.Operation.ADD_NUMBER);
+        x.pure = StatBridge.getPureAttack(p);
+        AttributeInstance r = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
+        x.reach = r == null ? 3 : Math.max(1, r.getValue());
+        return StatBridge.getAttackDamage(p);
+    }
+
+    @Override
+    protected double atk(Player p) {
+        return Math.max(0, super.atk(p) + extra(p).pure * hungerBonus(p));
+    }
+
+    /** 무장하지 않았을 때의 공격력에도 배고픔 반영 */
+    @Override
+    public void onTick(Player p, AbilityManager manager) {
+        modifier(p, Attribute.ATTACK_DAMAGE, hungerKey, 0, AttributeModifier.Operation.ADD_NUMBER);
+        modifier(p, Attribute.ATTACK_DAMAGE, hungerKey, StatBridge.getPureAttack(p) * hungerBonus(p), AttributeModifier.Operation.ADD_NUMBER);
+        super.onTick(p, manager);
+    }
+
+    private static void modifier(LivingEntity p, Attribute attr, NamespacedKey key, double amount, AttributeModifier.Operation op) {
+        AttributeInstance a = p.getAttribute(attr);
+        if (a == null) return;
+        a.removeModifier(key);
+        if (amount != 0) a.addTransientModifier(new AttributeModifier(key, amount, op));
+    }
+
+    private void hurt(Player p, LivingEntity e, double dmg) {
+        e.setNoDamageTicks(0);
+        AbilityUtil.abilityDamage(e, dmg, p);
+        starve(e);
+    }
+
+    /** 맞은 플레이어의 배고픔 −1 (1초에 한 번) */
+    private void starve(LivingEntity e) {
+        if (!(e instanceof Player t) || !hungry(t)) return;
+        long now = System.currentTimeMillis();
+        if (now < hungerHit.getOrDefault(t.getUniqueId(), 0L)) return;
+        hungerHit.put(t.getUniqueId(), now + HUNGER_HIT_MS);
+        food(t, -1);
+    }
+
+    // =========================================================================
+    // 입력
+    // =========================================================================
+
+    @Override
+    public boolean onSwapHand(Player p, AbilityManager manager) {
+        if (!inStance(p)) return super.onSwapHand(p, manager);
+        Extra x = extra(p);
+        if (x.stun > 0) return true;
+        switch (p.getInventory().getHeldItemSlot()) {
+            case S_PLAIN -> spawnClones(p, x, manager);
+            case S_ALMOND -> startBuff(p, x, manager);
+            case S_FILLED -> {
+                if (x.snipeLeft > 0) return true;
+                if (!manager.isReady(p, Cool.AC)) {
+                    manager.coolSound(p);
+                    return true;
+                }
+                manager.setCooldown(p, Cool.AC, SNIPE_COOLDOWN);
+                x.snipeLeft = SNIPE_TICKS * AbilityUtil.attackIntervalMult(p);
+                x.dart = 0;
+                p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 1f, 0.8f);
+            }
+            default -> {
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean onRightClick(Player p, AbilityManager manager) {
+        if (!inStance(p)) return false;
+        Extra x = extra(p);
+        long now = System.currentTimeMillis();
+        int slot = p.getInventory().getHeldItemSlot();
+        if (slot == S_PLAIN && now >= x.nextLength) {
+            x.nextLength = now + LENGTH_MS;
+            x.length = (x.length + 1) % 3;
+            p.getWorld().playSound(p.getLocation(), Sound.BLOCK_PISTON_EXTEND, 0.7f, 1.6f - x.length * 0.25f);
+        } else if (slot == S_ALMOND && x.buffLeft <= 0) {
+            for (Choco c : chocos) {
+                if (c.puller == null && c.pos.getWorld() == p.getWorld() && AbilityUtil.distanceToBody(c.pos.toVector(), p) <= CHOCO_PULL) c.puller = p.getUniqueId();
+            }
+        }
+        return true;                                              // 꾹 누르기 (돌진 · 차지) 는 tickStance 에서
+    }
+
+    @Override
+    protected void fire(Player p, Data d, int slot) {
+        Extra x = extra(p);
+        long now = System.currentTimeMillis();
+        if (x.stun > 0 || Root.isDisarmed(p)) return;
+        if (slot == S_ALMOND && x.charging) {
+            slam(p, x, now);
+            return;
+        }
+        if (slot == S_FILLED && x.dart > 0) {
+            if (x.dart >= 1 && now >= x.nextDart) throwDart(p, x, now);
+            return;
+        }
+        if (slot == S_FILLED && x.snipeLeft > 0 || now < x.nextAttack) return;
+        int len = slot == S_PLAIN ? x.length : 0;
+        x.nextAttack = now + Math.round(AbilityUtil.attackInterval(p, SWORD_MS) / LEN_SPEED[len]);
+        swing(p, x, 5, false);
+        World w = p.getWorld();
+        Location eye = p.getEyeLocation();
+        double reach = x.reach * LEN_REACH[len];
+        RayTraceResult hit = w.rayTrace(eye, eye.getDirection(), reach, FluidCollisionMode.NEVER, true, 0.2, e -> enemy(p, x, e));
+        if (hit == null || !(hit.getHitEntity() instanceof LivingEntity le)) {
+            w.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_NODAMAGE, 0.8f, 1.1f - len * 0.1f);
+            return;
+        }
+        boolean crit = p.getFallDistance() > 0 && !p.isOnGround() && !p.isSprinting() && !p.isInWater() && !p.isClimbing();
+        hurt(p, le, atk(p) * LEN_DMG[len] * (crit ? CRIT : 1));
+        Location at = hit.getHitPosition().toLocation(w);
+        w.spawnParticle(Particle.DUST, at, 8, 0.2, 0.2, 0.2, 0, CHOCO);
+        if (crit) w.spawnParticle(Particle.CRIT, at, 12, 0.3, 0.3, 0.3, 0.3);
+        w.playSound(at, crit ? Sound.ENTITY_PLAYER_ATTACK_CRIT : Sound.ENTITY_PLAYER_ATTACK_STRONG, 1f, 1.1f);
+        if (slot == S_PLAIN) x.cloneTarget = le;
+    }
+
+    @Override
+    protected void tickStance(Player p, Data d) {
+        Extra x = extra(p);
+        if (x.swing > 0) x.swing--;
+        int slot = p.getInventory().getHeldItemSlot();
+        boolean hold = plugin.getAbilityManager().isHoldingRightClick(p);
+        double walk = slot == S_PLAIN ? LEN_WALK[x.length] : 1;
+        if (walk != x.walk) {
+            x.walk = walk;
+            if (walk < 1) PlayerSpeed.slow(p, LEN_SOURCE, walk);
+            else PlayerSpeed.clear(p, LEN_SOURCE);
+        }
+        tickClones(p, x);
+        if (x.buffLeft > 0) tickBuff(p, x, hold && slot == S_ALMOND);
+        // 3번 차지
+        if (x.snipeLeft > 0) {
+            x.snipeLeft--;
+            if (p.getTicksLived() % 2 == 0) p.getWorld().spawnParticle(Particle.DUST, muzzle(p, weapons.get(S_FILLED), 1.0), 2, 0.05, 0.05, 0.05, 0, CREAM);
+            if (x.snipeLeft <= 0) {
+                x.snipeLeft = 0;
+                snipe(p, x);
+            }
+        } else if (slot == S_FILLED && hold) {
+            boolean before = x.dart >= 1;
+            x.dart = Math.min(1, x.dart + 1 / (DART_TICKS * AbilityUtil.attackIntervalMult(p)));
+            if (!before && x.dart >= 1) p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1f, 1.4f);
+        } else x.dart = 0;
+    }
+
+    @Override
+    protected void onStanceEnd(Player p, Data d) {
+        Extra x = extra(p);
+        PlayerSpeed.clear(p, LEN_SOURCE);
+        x.walk = 1;
+        removeClones(x);
+        endBuff(p, x);
+        x.dart = 0;
+        x.snipeLeft = 0;
+        x.swing = 0;
+    }
+
+    // =========================================================================
+    // 1 : 분신
+    // =========================================================================
+
+    private void spawnClones(Player p, Extra x, AbilityManager manager) {
+        if (!manager.isReady(p, Cool.AB)) {
+            manager.coolSound(p);
+            return;
+        }
+        if (hungry(p) && p.getFoodLevel() < 1) {
+            manager.flashError(p, "배고픔 부족");
+            return;
+        }
+        food(p, -1);
+        manager.setCooldown(p, Cool.AB, CLONE_COOLDOWN);
+        removeClones(x);
+        x.cloneLeft = CLONE_TICKS;
+        x.cloneTarget = null;
+        AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
+        double hp = Math.max(1, (max == null ? 20 : max.getValue()) * CLONE_HP);
+        World w = p.getWorld();
+        for (int i = 0; i < CLONES; i++) {
+            Clone c = new Clone();
+            c.style = i;
+            c.body = AbilityUtil.spawnClone(p);
+            c.body.addScoreboardTag(CLONE_TAG);
+            c.body.setImmovable(false);
+            c.body.setInvulnerable(false);
+            AttributeInstance step = c.body.getAttribute(Attribute.STEP_HEIGHT);
+            if (step != null) step.setBaseValue(1.0);
+            AttributeInstance mh = c.body.getAttribute(Attribute.MAX_HEALTH);
+            if (mh != null) {
+                for (AttributeModifier m : new ArrayList<>(mh.getModifiers())) mh.removeModifier(m);
+                mh.setBaseValue(hp);
+            }
+            c.body.setHealth(Math.min(hp, mh == null ? 20 : mh.getValue()));
+            double a = Math.PI * 2 * i / CLONES;
+            Vector off = new Vector(Math.cos(a) * 1.6, 0, Math.sin(a) * 1.6);
+            if (AbilityUtil.canFit(w, p.getBoundingBox(), off)) c.body.teleport(p.getLocation().add(off));
+            c.stick = plainModel.spawn(stickAt(c), stickRot(c), 0.7f, new Vector3f(0, 0, -5), 1.5f);
+            trackModel(c.stick);
+            x.clones.add(c);
+            w.spawnParticle(Particle.POOF, c.body.getLocation().add(0, 1, 0), 10, 0.3, 0.6, 0.3, 0.02);
+        }
+        w.playSound(p.getLocation(), Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1f, 1f);
+    }
+
+    private static Location stickAt(Clone c) {
+        Location l = c.body.getEyeLocation();
+        Vector3f off = CubeModel.look(l.getYaw(), 0).transform(new Vector3f(-0.4f, -0.6f, 0.45f));
+        return l.add(off.x, off.y, off.z);
+    }
+
+    private static Quaternionf stickRot(Clone c) {
+        double raise = c.swing > 0 ? 110 - 130 * (1 - c.swing / 5.0) : 60;
+        return CubeModel.look(c.body.getLocation().getYaw(), 0).rotateX((float) Math.toRadians(-raise));
+    }
+
+    private void tickClones(Player p, Extra x) {
+        if (x.clones.isEmpty()) return;
+        if (--x.cloneLeft <= 0) {
+            removeClones(x);
+            return;
+        }
+        LivingEntity t = x.cloneTarget;
+        if (t != null && (!t.isValid() || !enemy(p, x, t) || t.getWorld() != p.getWorld() || t.getLocation().distance(p.getLocation()) > CLONE_LOSE)) t = x.cloneTarget = null;
+        for (Iterator<Clone> it = x.clones.iterator(); it.hasNext(); ) {
+            Clone c = it.next();
+            if (c.body.isDead() || !c.body.isValid()) {
+                if (c.body.getHealth() <= 0) {                            // 죽음 (시간이 다 된 것 X) = 쿨타임 +5초
+                    AbilityManager m = plugin.getAbilityManager();
+                    m.set(p, Cool.AB, m.get(p, Cool.AB) + CLONE_DEATH);
+                } else c.body.remove();
+                untrackModel(c.stick);
+                it.remove();
+                continue;
+            }
+            moveClone(p, x, c, t);
+            if (c.swing > 0) c.swing--;
+            c.stick.moveTo(stickAt(c));
+            c.stick.pose(stickRot(c), 0.7f, 1);
+            if (++c.age % 20 == 0) {                              // 장비는 사용자를 그대로 따라감
+                var from = p.getEquipment();
+                var to = c.body.getEquipment();
+                to.setHelmet(from.getHelmet());
+                to.setChestplate(from.getChestplate());
+                to.setLeggings(from.getLeggings());
+                to.setBoots(from.getBoots());
+            }
+        }
+    }
+
+    private void moveClone(Player p, Extra x, Clone c, LivingEntity t) {
+        Location at = c.body.getLocation();
+        if (at.getWorld() != p.getWorld() || at.distance(p.getLocation()) > CLONE_LOSE) {
+            c.body.teleport(p.getLocation());
+            return;
+        }
+        if (c.body.getNoDamageTicks() > 14) return;                // 맞은 직후에는 넉백대로 밀림
+        boolean ground = c.body.isOnGround();
+        double vy = c.body.getVelocity().getY();
+        Vector dir = new Vector();
+        double speed = CLONE_WALK;
+        boolean jump = false;
+        float yaw = p.getYaw(), pitch = p.getPitch();
+        if (t != null) {
+            long now = System.currentTimeMillis();
+            Vector to = t.getLocation().toVector().subtract(at.toVector());
+            double flat = Math.hypot(to.getX(), to.getZ());
+            double reach = x.reach * LEN_REACH[x.length];
+            yaw = (float) Math.toDegrees(Math.atan2(-to.getX(), to.getZ()));
+            pitch = (float) -Math.toDegrees(Math.atan2(to.getY(), Math.max(0.1, flat)));
+            boolean ready = now >= c.nextAttack, close = AbilityUtil.distanceToBody(c.body.getEyeLocation().toVector(), t) <= reach;
+            speed = CLONE_RUN;
+            if (flat > 1.6) dir = to.clone().setY(0).normalize();
+            switch (c.style) {
+                case 0 -> jump = true;
+                case 1 -> {
+                    if (flat > 2.2) dir.rotateAroundY(Math.toRadians(c.age / 12 % 2 == 0 ? 50 : -50));
+                }
+                case 2 -> {
+                    if (!ready && c.nextAttack - now > 200 && flat > 0.1 && flat < reach + 2.5) dir = to.clone().setY(0).normalize().multiply(-1);
+                }
+                case 4 -> {
+                    jump = ready && flat < reach + 0.5;
+                    if (ground || vy >= 0) ready = false;         // 떨어지면서만 때림
+                }
+                default -> {
+                }
+            }
+            if (ready && close && c.body.hasLineOfSight(t) && !Root.isDisarmed(p)) {
+                boolean crit = c.style == 4;
+                c.nextAttack = now + Math.round(AbilityUtil.attackInterval(p, SWORD_MS) / LEN_SPEED[x.length]);
+                c.swing = 5;
+                c.body.swingMainHand();
+                hurt(p, t, atk(p) * LEN_DMG[x.length] * CLONE_DMG * (crit ? CRIT : 1));
+                if (crit) t.getWorld().spawnParticle(Particle.CRIT, t.getLocation().add(0, 1, 0), 8, 0.3, 0.4, 0.3, 0.2);
+                t.getWorld().playSound(at, Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.6f, 1.3f);
+            }
+        } else {
+            Vector to = p.getLocation().toVector().subtract(at.toVector()).setY(0);
+            double flat = to.length();
+            if (flat > CLONE_FOLLOW) c.following = true;
+            else if (flat < CLONE_NEAR) c.following = false;
+            if (c.following && flat > 0.1) {
+                dir = to.multiply(1 / flat);
+                speed = CLONE_RUN;
+                jump = c.style == 0;
+            }
+        }
+        if (dir.lengthSquared() > 0.01) {
+            // 앞이 막혔으면 뛰어오름 (1칸은 그냥 오름)
+            if (!jump && ground && !AbilityUtil.canFit(at.getWorld(), c.body.getBoundingBox(), dir.clone().multiply(0.5).setY(1.0))) jump = true;
+            c.body.setVelocity(dir.multiply(speed).setY(jump && ground ? 0.42 : vy));
+        } else if (jump && ground) c.body.setVelocity(new Vector(0, 0.42, 0));
+        c.body.setRotation(yaw, pitch);
+        c.body.setBodyYaw(yaw);
+    }
+
+    private void removeClones(Extra x) {
+        for (Clone c : x.clones) {
+            if (c.body.isValid()) c.body.getWorld().spawnParticle(Particle.POOF, c.body.getLocation().add(0, 1, 0), 8, 0.3, 0.6, 0.3, 0.02);
+            c.body.remove();
+            untrackModel(c.stick);
+        }
+        x.clones.clear();
+        x.cloneTarget = null;
+    }
+
+    /** 내 공격은 내 분신을 다치게 하지 않음 */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onCloneHurt(EntityDamageByEntityEvent event) {
+        if (!event.getEntity().getScoreboardTags().contains(CLONE_TAG)) return;
+        Entity src = event.getDamager();
+        if (src instanceof org.bukkit.entity.Projectile pr && pr.getShooter() instanceof Entity sh) src = sh;
+        Extra x = extras.get(src.getUniqueId());
+        if (x == null) return;
+        for (Clone c : x.clones) if (c.body == event.getEntity()) event.setCancelled(true);
+    }
+
+    /** 분신은 복사한 장비를 떨어뜨리지 않음 */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onCloneDeath(EntityDeathEvent event) {
+        if (!event.getEntity().getScoreboardTags().contains(CLONE_TAG)) return;
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+    }
+
+    // =========================================================================
+    // 2 : 초콜릿
+    // =========================================================================
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onAnyDamage(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof LivingEntity e) || e instanceof ArmorStand || event.getFinalDamage() <= 0 || chocos.size() >= CHOCO_MAX) return;
+        long now = System.currentTimeMillis();
+        if (now < chocoFrom.getOrDefault(e.getUniqueId(), 0L)) return;
+        boolean near = false;
+        for (Player p : e.getWorld().getPlayers()) {
+            if (p != e && !p.isDead() && owns(p) && p.getLocation().distanceSquared(e.getLocation()) <= CHOCO_RANGE * CHOCO_RANGE) {
+                near = true;
+                break;
+            }
+        }
+        if (!near) return;
+        for (Choco c : chocos) if (c.pos.getWorld() == e.getWorld() && c.pos.distanceSquared(e.getLocation()) <= CHOCO_NEAR * CHOCO_NEAR) return;
+        if (chocoFrom.size() > 256) chocoFrom.values().removeIf(t -> t <= now);
+        chocoFrom.put(e.getUniqueId(), now + CHOCO_GAP_MS);
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        for (int i = 0; i < CHOCO_DROP && chocos.size() < CHOCO_MAX; i++) {
+            Location from = e.getLocation().add(0, 0.5, 0);
+            Vector off = new Vector(r.nextDouble(-1.2, 1.2), 0, r.nextDouble(-1.2, 1.2));
+            RayTraceResult wall = from.getWorld().rayTraceBlocks(from, off.clone().normalize(), off.length() + 0.2, FluidCollisionMode.NEVER, true);
+            if (wall == null) from.add(off);
+            Location floor = AbilityUtil.groundBelow(from, 20);
+            Choco c = new Choco();
+            c.pos = (floor == null ? from : floor).clone().add(0, 0.25, 0);
+            c.inst = ballModel.spawn(c.pos, new Quaternionf(), 1f, new Vector3f(), 1f);
+            trackModel(c.inst);
+            chocos.add(c);
+        }
+        e.getWorld().playSound(e.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.6f, 0.6f);
+    }
+
+    private void tickChocos() {
+        for (Iterator<Choco> it = chocos.iterator(); it.hasNext(); ) {
+            Choco c = it.next();
+            Player p = c.puller == null ? null : Bukkit.getPlayer(c.puller);
+            if (p != null && (p.isDead() || p.getWorld() != c.pos.getWorld())) p = null;
+            boolean done = ++c.age > CHOCO_TICKS && (p == null || c.age > CHOCO_TICKS * 2) || !c.inst.isValid();
+            if (!done && p != null) {
+                Vector to = p.getLocation().add(0, 0.9, 0).toVector().subtract(c.pos.toVector());
+                if (to.length() <= CHOCO_SPEED + 0.3) {
+                    collect(p);
+                    done = true;
+                } else {
+                    c.pos.add(to.normalize().multiply(CHOCO_SPEED));
+                    c.inst.moveTo(c.pos);
+                }
+            }
+            if (done) {
+                untrackModel(c.inst);
+                it.remove();
+            }
+        }
+    }
+
+    private void collect(Player p) {
+        Extra x = extra(p);
+        if (++x.feed >= CHOCO_FEED) {
+            x.feed = 0;
+            food(p, 1);
+        }
+        if (x.choco < CHOCO_UNLOCK && ++x.choco == CHOCO_UNLOCK) p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.3f);
+        p.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EAT, 0.6f, 1.5f);
+    }
+
+    // =========================================================================
+    // 2 : 강화 · 돌진
+    // =========================================================================
+
+    private void startBuff(Player p, Extra x, AbilityManager manager) {
+        if (x.buffLeft > 0 || x.choco < CHOCO_UNLOCK) {
+            manager.coolSound(p);
+            return;
+        }
+        x.choco = 0;
+        x.buffLeft = BUFF_TICKS;
+        x.buffAge = 0;
+        resetCharge(p, x);
+        PlayerSpeed.set(p, BUFF_SOURCE, BUFF_WALK, 1, false);
+        modifier(p, Attribute.JUMP_STRENGTH, jumpKey, BUFF_JUMP, AttributeModifier.Operation.ADD_SCALAR);
+        modifier(p, Attribute.STEP_HEIGHT, stepKey, BUFF_STEP, AttributeModifier.Operation.ADD_NUMBER);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 1f, 1.3f);
+    }
+
+    private void endBuff(Player p, Extra x) {
+        resetCharge(p, x);
+        x.buffLeft = 0;
+        PlayerSpeed.clear(p, BUFF_SOURCE);
+        modifier(p, Attribute.SCALE, scaleKey, 0, AttributeModifier.Operation.ADD_SCALAR);
+        modifier(p, Attribute.JUMP_STRENGTH, jumpKey, 0, AttributeModifier.Operation.ADD_SCALAR);
+        modifier(p, Attribute.STEP_HEIGHT, stepKey, 0, AttributeModifier.Operation.ADD_NUMBER);
+    }
+
+    private static void resetCharge(Player p, Extra x) {
+        x.charging = false;
+        x.wind = x.ramp = 0;
+        x.fade = 0;
+        x.stun = 0;
+        PlayerSpeed.clear(p, STUN_SOURCE);
+        PlayerSpeed.clear(p, CHARGE_SOURCE);
+    }
+
+    private void tickBuff(Player p, Extra x, boolean hold) {
+        if (x.buffAge < GROW_TICKS && ++x.buffAge % 2 == 0)
+            modifier(p, Attribute.SCALE, scaleKey, BUFF_SCALE * x.buffAge / GROW_TICKS, AttributeModifier.Operation.ADD_SCALAR);
+        if (--x.buffLeft <= 0) {
+            endBuff(p, x);
+            p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_BURP, 0.8f, 0.7f);
+            return;
+        }
+        if (x.stun > 0) {                                          // 구조물에 부딪힘 : 이동 · 화면 전환 X
+            p.setVelocity(new Vector(0, Math.min(0, x.vy), 0));
+            p.setRotation(x.stunYaw, x.stunPitch);
+            if (--x.stun == 0) PlayerSpeed.clear(p, STUN_SOURCE);
+            return;
+        }
+        if (Root.isRooted(p) || p.isInsideVehicle()) {
+            resetCharge(p, x);
+            return;
+        }
+        if (!x.charging) {
+            x.wind = hold ? x.wind + 1 / (WIND_TICKS * AbilityUtil.attackIntervalMult(p)) : 0;
+            if (x.wind < 1) return;
+            x.wind = 1;
+            x.charging = true;
+            x.ramp = 0;
+            x.vy = 0;
+            x.chargeYaw = p.getYaw();
+            PlayerSpeed.set(p, CHARGE_SOURCE, 0, 1, false);         // 속도는 돌진이 정함 (걷기가 더해지지 않게)
+            p.getWorld().playSound(p.getLocation(), Sound.ENTITY_RAVAGER_STEP, 1.2f, 0.7f);
+        }
+        if (hold) x.fade = FADE_TICKS;
+        else if (--x.fade <= 0) {                                  // 놓으면 1초에 걸쳐 멈춤
+            resetCharge(p, x);
+            return;
+        }
+        if (hold) x.ramp = Math.min(1, x.ramp + 1 / RAMP_TICKS);
+        float turn = wrap(p.getYaw() - x.chargeYaw);
+        x.chargeYaw = wrap(x.chargeYaw + (float) Math.max(-TURN_PER_TICK, Math.min(TURN_PER_TICK, turn)));
+        double rad = Math.toRadians(x.chargeYaw);
+        Vector dir = new Vector(-Math.sin(rad), 0, Math.cos(rad));
+        double speed = WALK_BPT * BUFF_WALK * (1 + x.ramp) * x.fade / FADE_TICKS;
+        World w = p.getWorld();
+        BoundingBox body = p.getBoundingBox();
+        Vector off = dir.clone().multiply(Math.max(0.15, speed));
+        if (!AbilityUtil.canFit(w, body, off.clone().setY(0.05)) && !AbilityUtil.canFit(w, body, off.clone().setY(1.1))) {
+            x.stun = STUN_TICKS;
+            x.ramp = 0;
+            x.stunYaw = p.getYaw();
+            x.stunPitch = p.getPitch();
+            PlayerSpeed.lock(p, STUN_SOURCE);
+            p.setVelocity(new Vector());
+            w.playSound(p.getLocation(), Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, 1f, 0.6f);
+            w.spawnParticle(Particle.CRIT, p.getEyeLocation().add(dir.multiply(0.6)), 15, 0.4, 0.4, 0.4, 0.2);
+            return;
+        }
+        x.vy = p.isOnGround() ? -0.08 : (x.vy - 0.08) * 0.98;
+        if (x.vy > 0 && !AbilityUtil.canFit(w, body, new Vector(0, 0.1, 0))) x.vy = 0;
+        p.setVelocity(dir.multiply(speed).setY(x.vy));
+        if (p.getTicksLived() % 5 == 0 && p.isOnGround()) {
+            w.playSound(p.getLocation(), Sound.ENTITY_RAVAGER_STEP, 0.7f, 1.1f);
+            w.spawnParticle(Particle.DUST, p.getLocation().add(0, 0.1, 0), 6, 0.4, 0.05, 0.4, 0, CHOCO);
+        }
+        if (++x.chargeTicks >= CHARGE_HUNGER) {
+            x.chargeTicks = 0;
+            food(p, -1);
+        }
+    }
+
+    /** 돌진 중 점프 : 세로 속도만 이어 감 */
+    @EventHandler(ignoreCancelled = true)
+    public void onJump(com.destroystokyo.paper.event.player.PlayerJumpEvent event) {
+        Extra x = extras.get(event.getPlayer().getUniqueId());
+        AttributeInstance j = event.getPlayer().getAttribute(Attribute.JUMP_STRENGTH);
+        if (x != null && x.charging && x.stun <= 0 && j != null) x.vy = j.getValue();
+    }
+
+    private static float wrap(float deg) {
+        deg %= 360;
+        return deg > 180 ? deg - 360 : deg < -180 ? deg + 360 : deg;
+    }
+
+    private void slam(Player p, Extra x, long now) {
+        if (!p.isOnGround() || now < x.nextAttack) return;
+        x.nextAttack = now + AbilityUtil.attackInterval(p, SWORD_MS);
+        swing(p, x, 8, true);
+        x.buffLeft = Math.max(1, x.buffLeft - SLAM_COST);
+        World w = p.getWorld();
+        Location c = p.getLocation().add(0, 0.5, 0);
+        double radius = x.reach * SLAM_REACH, dmg = atk(p) * SLAM_RATIO;
+        for (LivingEntity e : w.getNearbyLivingEntities(c, radius + 2)) {
+            if (enemy(p, x, e) && AbilityUtil.distanceToBody(c.toVector(), e) <= radius) hurt(p, e, dmg);
+        }
+        for (double r = 2; r <= radius; r += 2) AbilityUtil.ring(p.getLocation(), r, CHOCO, (int) (r * 7));
+        w.spawnParticle(Particle.BLOCK, c, 80, radius * 0.4, 0.2, radius * 0.4, 0, p.getLocation().add(0, -0.5, 0).getBlock().getBlockData());
+        w.playSound(c, Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.4f, 0.9f);
+    }
+
+    // =========================================================================
+    // 3 : 다트 · 히트스캔
+    // =========================================================================
+
+    private void throwDart(Player p, Extra x, long now) {
+        x.nextDart = now + Math.round(AbilityUtil.attackInterval(p, SWORD_MS) * DART_GAP);
+        swing(p, x, 5, false);
+        Dart d = new Dart();
+        d.owner = p.getUniqueId();
+        d.damage = atk(p) * DART_RATIO;
+        Location eye = p.getEyeLocation();
+        d.vel = eye.getDirection().multiply(DART_SPEED);
+        d.arrow = p.getWorld().spawn(eye.add(0, -0.1, 0), Arrow.class, a -> {
+            a.setVisibleByDefault(false);                          // 화살은 안 보이고 궤적만
+            a.setPersistent(false);
+            a.setShooter(p);
+            a.setGravity(false);
+            a.setSilent(true);
+            a.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
+            a.setVelocity(d.vel);
+        });
+        darts.put(d.arrow.getUniqueId(), d);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ARROW_SHOOT, 0.8f, 1.6f);
+    }
+
+    private void tickDarts() {
+        for (Iterator<Dart> it = darts.values().iterator(); it.hasNext(); ) {
+            Dart d = it.next();
+            if (!d.arrow.isValid() || ++d.age > DART_LIFE) {
+                d.arrow.remove();
+                it.remove();
+                continue;
+            }
+            Location at = d.arrow.getLocation();
+            for (double t = 0; t < 1; t += 0.25)
+                at.getWorld().spawnParticle(Particle.DUST, at.clone().subtract(d.vel.clone().multiply(t)), 1, 0, 0, 0, 0, t == 0 ? CREAM : CHOCO);
+            if (d.age > 1) d.vel.setY(d.vel.getY() - DART_GRAVITY);
+            d.arrow.setVelocity(d.vel);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onDartHit(ProjectileHitEvent event) {
+        Dart d = darts.get(event.getEntity().getUniqueId());
+        if (d == null) return;
+        Entity hit = event.getHitEntity();
+        if (hit != null) {
+            Player p = Bukkit.getPlayer(d.owner);
+            if (p == null || !enemy(p, extra(p), hit)) {
+                event.setCancelled(true);
+                return;
+            }
+            ((LivingEntity) hit).setNoDamageTicks(0);
+        }
+        Location at = event.getEntity().getLocation();
+        at.getWorld().spawnParticle(Particle.DUST, at, 10, 0.15, 0.15, 0.15, 0, CHOCO);
+        at.getWorld().playSound(at, Sound.ENTITY_ARROW_HIT, 0.7f, 1.5f);
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            darts.remove(d.arrow.getUniqueId());
+            d.arrow.remove();
+        });
+    }
+
+    @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
+    public void onDartDamage(EntityDamageByEntityEvent event) {
+        Dart d = darts.get(event.getDamager().getUniqueId());
+        if (d == null) return;
+        event.setDamage(d.damage);
+        if (event.getEntity() instanceof LivingEntity le) starve(le);
+    }
+
+    private void snipe(Player p, Extra x) {
+        World w = p.getWorld();
+        Location eye = p.getEyeLocation(), from = muzzle(p, weapons.get(S_FILLED), 1.0);
+        RayTraceResult hit = w.rayTrace(eye, eye.getDirection(), SNIPE_RANGE, FluidCollisionMode.NEVER, true, 0.15, e -> enemy(p, x, e));
+        Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(eye.getDirection().multiply(SNIPE_RANGE));
+        Vector seg = end.clone().subtract(from.toVector());
+        double len = seg.length();
+        for (double t = 0; t < len; t += 0.5) w.spawnParticle(Particle.DUST, from.clone().add(seg.clone().multiply(t / len)), 1, 0, 0, 0, 0, CREAM);
+        w.playSound(from, Sound.ITEM_CROSSBOW_SHOOT, 1.2f, 0.7f);
+        w.playSound(from, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1f, 1.4f);
+        if (hit == null || !(hit.getHitEntity() instanceof LivingEntity le)) return;
+        le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, SNIPE_EFFECT, 0, false, false, true));
+        x.speedLeft = SNIPE_EFFECT;
+        PlayerSpeed.set(p, SNIPE_SOURCE, SNIPE_SPEED, 1, false);   // 신속 II 와 같은 +40% (시야 변화 X, 작업 규칙 13)
+        p.playSound(p.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 1f, 1f);
+    }
+
+    // =========================================================================
+
+    private void tickWorld() {
+        tickChocos();
+        tickDarts();
+        for (Map.Entry<UUID, Extra> en : extras.entrySet()) {
+            Extra x = en.getValue();
+            if (x.speedLeft <= 0 || --x.speedLeft > 0) continue;
+            Player p = Bukkit.getPlayer(en.getKey());
+            if (p != null) PlayerSpeed.clear(p, SNIPE_SOURCE);
+        }
+        if (hungerHit.size() > 64) hungerHit.values().removeIf(t -> t <= System.currentTimeMillis());
+    }
+
+    @Override
+    public Component actionBar(Player p, AbilityManager manager) {
+        Extra x = extras.get(p.getUniqueId());
+        List<Component> parts = new ArrayList<>();
+        double ab = manager.get(p, Cool.AB), ac = manager.get(p, Cool.AC);
+        if (!inStance(p) || x == null) {
+            if (ab > 0) parts.add(Component.text("분신 " + Cool.format(ab) + "s", NamedTextColor.GRAY));
+            if (ac > 0) parts.add(Component.text("사격 " + Cool.format(ac) + "s", NamedTextColor.GRAY));
+        } else switch (p.getInventory().getHeldItemSlot()) {
+            case S_PLAIN -> {
+                parts.add(Component.text("우클릭 - 길이 " + (x.length + 1) + "/3", NamedTextColor.WHITE));
+                if (!x.clones.isEmpty()) parts.add(Component.text("분신 " + x.clones.size() + " (" + Cool.format(x.cloneLeft / 20.0) + "s)", BROWN));
+                parts.add(ab > 0 ? Component.text("분신 " + Cool.format(ab) + "s", NamedTextColor.GRAY) : Component.text("F - 분신", NamedTextColor.WHITE));
+            }
+            case S_ALMOND -> {
+                if (x.buffLeft > 0) {
+                    parts.add(Component.text("강화 " + Cool.format(x.buffLeft / 20.0) + "s", BROWN));
+                    parts.add(x.charging ? Component.text("좌클릭 - 내려찍기", NamedTextColor.WHITE)
+                            : x.wind > 0 ? Component.text("돌진 준비 " + (int) (x.wind * 100) + "%", NamedTextColor.YELLOW)
+                            : Component.text("우클릭 꾹 - 돌진", NamedTextColor.WHITE));
+                } else {
+                    parts.add(Component.text("초콜릿 " + x.choco + "/" + CHOCO_UNLOCK, x.choco >= CHOCO_UNLOCK ? BROWN : NamedTextColor.WHITE));
+                    parts.add(x.choco >= CHOCO_UNLOCK ? Component.text("F - 강화", NamedTextColor.WHITE) : Component.text("우클릭 - 끌어오기", NamedTextColor.GRAY));
+                }
+            }
+            case S_FILLED -> {
+                parts.add(x.snipeLeft > 0 ? Component.text("사격 준비", NamedTextColor.YELLOW)
+                        : x.dart >= 1 ? Component.text("좌클릭 - 다트", NamedTextColor.WHITE)
+                        : x.dart > 0 ? Component.text("차지 " + (int) (x.dart * 100) + "%", NamedTextColor.YELLOW)
+                        : Component.text("우클릭 꾹 - 차지", NamedTextColor.WHITE));
+                parts.add(ac > 0 ? Component.text("사격 " + Cool.format(ac) + "s", NamedTextColor.GRAY) : Component.text("F - 사격", NamedTextColor.WHITE));
+            }
+            default -> {
+            }
+        }
+        if (parts.isEmpty()) return null;
+        Component out = parts.get(0);
+        for (int i = 1; i < parts.size(); i++) out = out.append(Component.text("  |  ", NamedTextColor.DARK_GRAY)).append(parts.get(i));
+        return out;
+    }
+
+    private void unhook(UUID uuid) {
+        Player p = Bukkit.getPlayer(uuid);
+        Extra x = extras.get(uuid);
+        if (p == null || x == null) return;
+        modifier(p, Attribute.ATTACK_DAMAGE, hungerKey, 0, AttributeModifier.Operation.ADD_NUMBER);
+        x.speedLeft = 0;
+        PlayerSpeed.clear(p, SNIPE_SOURCE);
+    }
+
+    @Override
+    public void clear(UUID uuid) {
+        super.clear(uuid);
+        unhook(uuid);
+        extras.remove(uuid);
+    }
+
+    /** 나가면 무장 · 분신 · 강화만 끝 (모은 초콜릿 · 길이는 남김) */
+    @Override
+    public void onQuit(UUID uuid) {
+        super.onQuit(uuid);
+        unhook(uuid);
+    }
+
+    @EventHandler
+    public void onDisable(PluginDisableEvent event) {
+        if (event.getPlugin() != plugin) return;
+        for (Extra x : extras.values()) for (Clone c : x.clones) c.body.remove();
+        for (Choco c : chocos) c.inst.remove();
+        for (Dart d : darts.values()) d.arrow.remove();
+    }
+}
