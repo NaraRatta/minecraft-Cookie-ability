@@ -87,6 +87,8 @@ public class Ability94_Crusader implements Ability, Listener {
     private static final double HIT_PAD = 0.4, SAMPLE_STEP = 0.5; // 판정 : 궤적 위 점들 (0.5블록 간격) 이 몸 (+0.4) 에 닿으면 — 임의로 정한 값
     private static final double HEAVY_LAUNCH = 1.0;              // 맞으면 위로 (약 5블록, 사용자 "더 띄우기") — 임의로 정한 값
     private static final long HEAVY_ROOT_MS = 1500;              // 맞으면 속박 1.5초 — 임의로 정한 값
+    private static final double ATTACK_SLOW = 0.5;               // 좌클릭 · F 동작 중 이동 속도 (공중 포함) -50% (사용자)
+    private static final String SOURCE_ATK = "crusader_attack";
     private static final double ATTACK_TAKEN = 0.25;             // 공격 중 받는 피해 -75% (사용자)
     private static final double RISE = 25;                       // 오른쪽 아래 → 왼쪽 위로 25도 올라가며 긋기 (사용자)
     private static final double ARC = 90;                        // 오른쪽 90도 → 왼쪽 90도 (반원) — 임의로 정한 값
@@ -239,6 +241,7 @@ public class Ability94_Crusader implements Ability, Listener {
         AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
         AbilityUtil.setStashed(p.getUniqueId(), false);
         PlayerSpeed.clear(p, SOURCE);
+        PlayerSpeed.clear(p, SOURCE_ATK);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 0.8f, 0.9f);
     }
 
@@ -336,6 +339,17 @@ public class Ability94_Crusader implements Ability, Listener {
         s.hit.clear();
     }
 
+    /** a → b 사이에 막히는 블록이 없으면 */
+    private static boolean clear(World w, Location a, Location b) {
+        Vector d = b.toVector().subtract(a.toVector());
+        double len = d.length();
+        return len < 1e-4 || w.rayTraceBlocks(a, d.multiply(1 / len), len, org.bukkit.FluidCollisionMode.NEVER, true) == null;
+    }
+
+    private static boolean clear(World w, Location a, LivingEntity e) {
+        return clear(w, a, e.getLocation().add(0, e.getHeight() / 2, 0)) || clear(w, a, e.getEyeLocation());
+    }
+
     /** 좌클릭 망치 방향 (k = 0 ~ 1) */
     private static Vector3f basicDir(double k) {
         double a = ARC + 20 - (2 * ARC + 20) * k;
@@ -367,14 +381,24 @@ public class Ability94_Crusader implements Ability, Listener {
         World w = p.getWorld();
         Quaternionf look = CubeModel.look(p.getEyeLocation().getYaw(), p.getEyeLocation().getPitch());   // 위아래로 보면 면도 같이 기울어짐
         Location c = swingCenter(p, look);
+        if (!c.getBlock().isPassable()) c = p.getEyeLocation();   // 벽에 붙어 어깨가 벽 속이면 눈에서
         Vector cv = c.toVector();
         int steps = 6;
         List<Vector> pts = new ArrayList<>();
         for (int j = 0; j <= steps; j++) {
             Vector3f d3 = look.transform(dirAt.apply(k0 + (k1 - k0) * j / steps));
             Vector d = new Vector(d3.x, d3.y, d3.z);
-            for (double r = SAMPLE_STEP; r <= reach + 1e-6; r += SAMPLE_STEP) pts.add(cv.clone().add(d.clone().multiply(r)));
+            double max = reach;                                    // 벽 · 땅에 막히면 거기까지만 (판정 · 궤적 둘 다)
+            for (double r = SAMPLE_STEP; r <= reach + 1e-6; r += SAMPLE_STEP) {
+                Vector q = cv.clone().add(d.clone().multiply(r));
+                if (!w.getBlockAt(q.getBlockX(), q.getBlockY(), q.getBlockZ()).isPassable()) {
+                    max = r - SAMPLE_STEP;
+                    break;
+                }
+                pts.add(q);
+            }
             if (j > 0) for (double f : TRAIL_R) {
+                if (reach * f > max + 1e-6) break;
                 Vector q = cv.clone().add(d.clone().multiply(reach * f));
                 w.spawnParticle(Particle.DUST_COLOR_TRANSITION, q.getX(), q.getY(), q.getZ(), 1, 0, 0, 0, 0, dust);
             }
@@ -483,12 +507,14 @@ public class Ability94_Crusader implements Ability, Listener {
     }
 
     private void slam(Player p, State s) {
-        Location c = p.getLocation().add(AbilityUtil.horizontalForward(p).multiply(SLAM_FORWARD));
         World w = p.getWorld();
+        Location c = p.getLocation().add(AbilityUtil.horizontalForward(p).multiply(SLAM_FORWARD));
+        if (!clear(w, p.getLocation().add(0, 0.5, 0), c.clone().add(0, 0.5, 0))) c = p.getLocation();   // 앞이 벽이면 제자리
         double dmg = s.atk * SLAM_RATIO;
         for (LivingEntity e : w.getNearbyLivingEntities(c, SLAM_RADIUS + 2, 3, SLAM_RADIUS + 2)) {
             if (!AbilityUtil.canHit(p, e)) continue;
             if (AbilityUtil.distanceToBody(c.toVector().add(new Vector(0, 0.5, 0)), e) > SLAM_RADIUS) continue;
+            if (!clear(w, c.clone().add(0, 0.5, 0), e)) continue;     // 벽 너머 X
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, dmg, p);
         }
@@ -518,6 +544,11 @@ public class Ability94_Crusader implements Ability, Listener {
                 continue;
             }
             tickShield(p, s, now);
+            boolean swinging = s.move == Move.BASIC || s.move == Move.HEAVY;
+            if (swinging != PlayerSpeed.has(p, SOURCE_ATK)) {          // 휘두르는 동안 이동 -50% (공중 포함)
+                if (swinging) PlayerSpeed.slow(p, SOURCE_ATK, ATTACK_SLOW);
+                else PlayerSpeed.clear(p, SOURCE_ATK);
+            }
             tickMove(p, s);
             tickLook(p, s);
         }
@@ -768,6 +799,7 @@ public class Ability94_Crusader implements Ability, Listener {
         AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
         AbilityUtil.setStashed(p.getUniqueId(), false);
         PlayerSpeed.clear(p, SOURCE);
+        PlayerSpeed.clear(p, SOURCE_ATK);
     }
 
     @EventHandler

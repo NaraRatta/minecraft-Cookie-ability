@@ -116,7 +116,12 @@ public final class PlayerSpeed implements Listener {
                 walk *= (1 - 0.6 * Math.max(0, 1 - 0.09 * k)) / (1 - 0.6 * 0.91);      // 저항은 땅에서도 걸림 → 걷기 속도로 되돌림
             }
         }
-        p.setWalkSpeed((float) Math.max(-1, Math.min(1, DEFAULT_WALK * walk)));
+        float walkSpeed = (float) Math.max(-1, Math.min(1, DEFAULT_WALK * walk));
+        p.setWalkSpeed(walkSpeed);
+        // 시야 (FOV) = 이동 속도 속성 ÷ 걷기 속도. 바닐라는 속성 기본값을 다음 틱에야 걷기 속도로 맞춰서
+        // 그 사이 1틱 동안 시야가 넓어졌다 돌아옴 (자주 켜고 끄면 확대 · 축소가 보임, 2026-12-04 94번) → 지금 바로 맞춤
+        AttributeInstance move = p.getAttribute(Attribute.MOVEMENT_SPEED);
+        if (move != null) move.setBaseValue(Math.max(0, walkSpeed / 2));
         p.setFlySpeed((float) Math.max(-1, Math.min(1, DEFAULT_FLY * fly)));
         AttributeInstance jump = p.getAttribute(Attribute.JUMP_STRENGTH);
         if (jump != null) {
