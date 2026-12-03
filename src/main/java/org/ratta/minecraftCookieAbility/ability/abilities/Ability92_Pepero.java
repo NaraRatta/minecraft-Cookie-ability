@@ -108,6 +108,8 @@ public class Ability92_Pepero extends CombatStance {
     private static final double WIND_TICKS = 40, RAMP_TICKS = 60;          // 최고 속도까지 3초 — 임의로 정한 값
     private static final int FADE_TICKS = 20, STUN_TICKS = 6, CHARGE_HUNGER = 200;
     private static final double WALK_BPT = 0.2159, TURN_PER_TICK = 3.0;    // 걷기 초속 4.3m, 초당 60도
+    private static final int AFTER_TICKS = 20;                             // 강화 후딜 1초 · 이동 50% — 임의로 정한 값
+    private static final double AFTER_WALK = 0.5;
     private static final double CHARGE_GAIN = 3;                           // 최고 400%
     private static final double SLAM_RATIO = 2.75, SLAM_REACH = 3;
     // 3 초코필드
@@ -117,7 +119,7 @@ public class Ability92_Pepero extends CombatStance {
     private static final double SNIPE_TICKS = 24, SNIPE_RANGE = 60, SNIPE_COOLDOWN = 60, SNIPE_SPEED = 1.4;
     private static final int SNIPE_EFFECT = 100;
 
-    private static final String LEN_SOURCE = "pepero_len", BUFF_SOURCE = "pepero_buff", CHARGE_SOURCE = "pepero_charge", STUN_SOURCE = "pepero_stun", SNIPE_SOURCE = "pepero_snipe";
+    private static final String LEN_SOURCE = "pepero_len", BUFF_SOURCE = "pepero_buff", CHARGE_SOURCE = "pepero_charge", AFTER_SOURCE = "pepero_after", STUN_SOURCE = "pepero_stun", SNIPE_SOURCE = "pepero_snipe";
     private static final Particle.DustOptions CHOCO = new Particle.DustOptions(Color.fromRGB(0x5A3218), 1.1f);
     private static final Particle.DustOptions CREAM = new Particle.DustOptions(Color.fromRGB(0xE8C88A), 0.8f);
     private static final Particle.DustOptions PINK = new Particle.DustOptions(Color.fromRGB(0xE58AA8), 1.1f);
@@ -140,7 +142,7 @@ public class Ability92_Pepero extends CombatStance {
         int cloneDelay, cloneKind;       // 생기기까지 남은 틱 · 분신의 무기 칸
         // 2
         int choco, feed;
-        int buffLeft, buffAge;
+        int buffLeft, buffAge, after;    // after = 강화가 끝난 뒤 후딜
         double wind, ramp;
         boolean charging, release;       // release = 우클릭을 한 번 떼야 다시 돌진 준비
         int fade, stun, chargeTicks;
@@ -426,7 +428,7 @@ public class Ability92_Pepero extends CombatStance {
     public boolean onSwapHand(Player p, AbilityManager manager) {
         if (!inStance(p)) return super.onSwapHand(p, manager);
         Extra x = extra(p);
-        if (x.stun > 0) return true;
+        if (x.stun > 0 || x.after > 0) return true;
         switch (p.getInventory().getHeldItemSlot()) {
             case S_PLAIN -> startClones(p, x, manager);
             case S_ALMOND -> startBuff(p, x, manager);
@@ -451,6 +453,7 @@ public class Ability92_Pepero extends CombatStance {
     public boolean onRightClick(Player p, AbilityManager manager) {
         if (!inStance(p)) return false;
         Extra x = extra(p);
+        if (x.after > 0) return true;
         long now = System.currentTimeMillis();
         int slot = p.getInventory().getHeldItemSlot();
         if (slot == S_PLAIN && now >= x.nextLength) {
@@ -469,7 +472,7 @@ public class Ability92_Pepero extends CombatStance {
     protected void fire(Player p, Data d, int slot) {
         Extra x = extra(p);
         long now = System.currentTimeMillis();
-        if (x.stun > 0 || Root.isDisarmed(p)) return;
+        if (x.stun > 0 || x.after > 0 || Root.isDisarmed(p)) return;
         if (slot == S_ALMOND && x.charging) {
             slam(p, x, now);
             return;
@@ -504,7 +507,12 @@ public class Ability92_Pepero extends CombatStance {
         Extra x = extra(p);
         if (x.swing > 0) x.swing--;
         int slot = p.getInventory().getHeldItemSlot();
-        boolean hold = plugin.getAbilityManager().isHoldingRightClick(p);
+        if (x.after > 0) {                                         // 강화가 끝난 뒤 : 원래 크기로 돌아옴
+            x.after--;
+            modifier(p, Attribute.SCALE, scaleKey, BUFF_SCALE * x.after / AFTER_TICKS, AttributeModifier.Operation.ADD_SCALAR);
+            if (x.after == 0) PlayerSpeed.clear(p, AFTER_SOURCE);
+        }
+        boolean hold = x.after <= 0 && plugin.getAbilityManager().isHoldingRightClick(p);
         double walk = slot == S_PLAIN ? LEN_WALK[x.length] : 1;
         if (walk != x.walk) {
             x.walk = walk;
@@ -540,6 +548,8 @@ public class Ability92_Pepero extends CombatStance {
         x.snipeLeft = 0;
         x.swing = 0;
         x.cloneDelay = 0;
+        x.after = 0;
+        PlayerSpeed.clear(p, AFTER_SOURCE);
         removeProp(x);
     }
 
@@ -934,6 +944,9 @@ public class Ability92_Pepero extends CombatStance {
             modifier(p, Attribute.SCALE, scaleKey, BUFF_SCALE * x.buffAge / GROW_TICKS, AttributeModifier.Operation.ADD_SCALAR);
         if (--x.buffLeft <= 0) {
             endBuff(p, x);
+            x.after = AFTER_TICKS;
+            modifier(p, Attribute.SCALE, scaleKey, BUFF_SCALE, AttributeModifier.Operation.ADD_SCALAR);
+            PlayerSpeed.slow(p, AFTER_SOURCE, AFTER_WALK);
             p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_BURP, 0.8f, 0.7f);
             return;
         }
@@ -1164,6 +1177,8 @@ public class Ability92_Pepero extends CombatStance {
         if (!inStance(p) || x == null) {
             if (ab > 0) parts.add(Component.text("분신 " + Cool.format(ab) + "s", NamedTextColor.GRAY));
             if (ac > 0) parts.add(Component.text("사격 " + Cool.format(ac) + "s", NamedTextColor.GRAY));
+        } else if (x.after > 0) {
+            parts.add(Component.text("후딜 " + Cool.format(x.after / 20.0) + "s", NamedTextColor.GRAY));
         } else if (x.cloneDelay > 0) {                             // 이때 든 빼빼로가 분신의 무기
             int held = p.getInventory().getHeldItemSlot();
             parts.add(Component.text("분신 " + Cool.format(x.cloneDelay / 20.0) + "s", BROWN));
