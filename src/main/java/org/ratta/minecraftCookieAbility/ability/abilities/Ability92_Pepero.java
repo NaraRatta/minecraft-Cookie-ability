@@ -19,21 +19,28 @@ import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Arrow;
+import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityTargetEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -65,9 +72,10 @@ import java.util.concurrent.ThreadLocalRandom;
  *       F = 분신 5명 20초 (체력 50%, 배고픔 −1). 일반 빼빼로로 때린 대상을 쫓아가 50% 피해. 쿨타임 70초 (쓴 때부터), 분신이 죽을 때마다 +5초
  *   2 아몬드 빼빼로 : 30m 안 다른 엔티티가 피해를 입으면 초콜릿 3개 (10초, 언제나). 우클릭 = 4m 안 초콜릿 끌어오기. 3개마다 배고픔 +1, 30개 = F 해금
  *       F = 40초 강화 : 크기 +20% (2초에 걸쳐), 이동 +10%, 점프력 +50%, 1칸 오르기
- *       강화 중 우클릭 꾹 = 선딜 2초 뒤 돌진 (속도 100 → 200%, 초당 60도), 놓으면 1초에 걸쳐 멈춤. 구조물에 부딪히면 0.3초 경직. 돌진 10초마다 배고픔 −1
+ *       강화 중 우클릭 꾹 = 선딜 1.7초 뒤 돌진 (속도 100 → 200%, 초당 60도), 놓으면 1초에 걸쳐 멈춤. 구조물에 부딪히면 0.3초 경직. 돌진 10초마다 배고픔 −1
  *       돌진 중 땅에서 좌클릭 = 내려찍기 : 사거리 × 3 안 225%, 강화 시간 −6초
  *   3 초코필드 빼빼로 : 우클릭 꾹 2.4초 차지 + 좌클릭 = 다트 (안 보이는 화살, 초속 20m, 40%, 간격 = 공격속도 간격 × 1.3)
+ *   모습 : 평소 = 손에 든 리소스팩 아이템 (pepero:*), 돌진 준비 · 돌진 · 내려찍기 · 다트 차지 · 사격 중에만 ItemDisplay (손 아이템은 숨김). 분신 = 손에 든 아이템
  *       F = 1.2초 뒤 히트스캔 60m (피해 X) : 맞은 대상 발광 5초, 나는 이동 속도 +40% (신속 II) 5초. 쿨타임 60초
  */
 public class Ability92_Pepero extends CombatStance {
@@ -93,7 +101,7 @@ public class Ability92_Pepero extends CombatStance {
     private static final long CHOCO_GAP_MS = 5000;
     private static final int BUFF_TICKS = 800, GROW_TICKS = 40, SLAM_COST = 120;
     private static final double BUFF_SCALE = 0.2, BUFF_WALK = 1.1, BUFF_JUMP = 0.5, BUFF_STEP = 0.5;
-    private static final double WIND_TICKS = 40, RAMP_TICKS = 60;          // 최고 속도까지 3초 — 임의로 정한 값
+    private static final double WIND_TICKS = 34, RAMP_TICKS = 60;          // 최고 속도까지 3초 — 임의로 정한 값
     private static final int FADE_TICKS = 20, STUN_TICKS = 6, CHARGE_HUNGER = 200;
     private static final double WALK_BPT = 0.2159, TURN_PER_TICK = 3.0;    // 걷기 초속 4.3m, 초당 60도
     private static final double SLAM_RATIO = 2.25, SLAM_REACH = 3;
@@ -107,12 +115,15 @@ public class Ability92_Pepero extends CombatStance {
     private static final String LEN_SOURCE = "pepero_len", BUFF_SOURCE = "pepero_buff", CHARGE_SOURCE = "pepero_charge", STUN_SOURCE = "pepero_stun", SNIPE_SOURCE = "pepero_snipe";
     private static final Particle.DustOptions CHOCO = new Particle.DustOptions(Color.fromRGB(0x5A3218), 1.1f);
     private static final Particle.DustOptions CREAM = new Particle.DustOptions(Color.fromRGB(0xE8C88A), 0.8f);
+    private static final Particle.DustOptions PINK = new Particle.DustOptions(Color.fromRGB(0xE58AA8), 1.1f);
     private static final TextColor BISCUIT = TextColor.color(0xE8C88A), BROWN = TextColor.color(0xB07850);
 
     private static final class Extra {
         double reach = 3, pure = 1;
         long nextAttack;
         int swing, swingMax;             // 휘두르는 모습 (남은 틱)
+        ItemDisplay prop;                // 기술 쓰는 동안의 빼빼로
+        final String[] shown = new String[3];       // 손 아이템 모양
         boolean slam;
         // 1
         int length;
@@ -138,10 +149,9 @@ public class Ability92_Pepero extends CombatStance {
 
     private static final class Clone {
         Mannequin body;
-        CubeModel.Instance stick;
         int style;                       // 0 점프 · 1 와리가리 · 2 카이팅 · 3 들이대기 · 4 치명타
         long nextAttack;
-        int swing, age;
+        int age;
         boolean following;
     }
 
@@ -161,15 +171,16 @@ public class Ability92_Pepero extends CombatStance {
     }
 
     private final NamespacedKey hungerKey, scaleKey, jumpKey, stepKey;
-    private final CubeModel plainModel, ballModel;
+    private final CubeModel ballModel;
     private final List<Weapon> weapons;
-    private final Weapon[] longer;
-    private final Weapon bigAlmond;
     private final Map<UUID, Extra> extras = new HashMap<>();
     private final List<Choco> chocos = new ArrayList<>();
     private final Map<UUID, Long> chocoFrom = new HashMap<>();
     private final Map<UUID, Long> hungerHit = new HashMap<>();
     private final Map<UUID, Dart> darts = new HashMap<>();
+    private final Map<UUID, Taunt> taunts = new HashMap<>();        // 분신에게 맞은 몹 → 그 분신
+
+    private record Taunt(UUID owner, Mannequin body) {}
 
     public Ability92_Pepero(MinecraftCookieAbility plugin) {
         super(plugin, "pepero");
@@ -179,18 +190,13 @@ public class Ability92_Pepero extends CombatStance {
         scaleKey = new NamespacedKey(plugin, "pepero_scale");
         jumpKey = new NamespacedKey(plugin, "pepero_jump");
         stepKey = new NamespacedKey(plugin, "pepero_step");
-        plainModel = CubeModel.load(plugin, "models/pepero_plain.txt");
-        CubeModel almond = CubeModel.load(plugin, "models/pepero_almond.txt"), filled = CubeModel.load(plugin, "models/pepero_filled.txt");
         ballModel = CubeModel.load(plugin, "models/pepero_choco.txt");
-        Weapon plain = weapon(S_PLAIN, "일반 빼빼로", plainModel, 0.7f);
-        weapons = List.of(plain, weapon(S_ALMOND, "아몬드 빼빼로", almond, 0.7f), weapon(S_FILLED, "초코필드 빼빼로", filled, 0.7f));
-        longer = new Weapon[]{plain, weapon(S_PLAIN, "일반 빼빼로", plainModel, 0.95f), weapon(S_PLAIN, "일반 빼빼로", plainModel, 1.2f)};
-        bigAlmond = weapon(S_ALMOND, "아몬드 빼빼로", almond, 1.1f);
+        weapons = List.of(weapon(S_PLAIN, "일반 빼빼로"), weapon(S_ALMOND, "아몬드 빼빼로"), weapon(S_FILLED, "초코필드 빼빼로"));
         Bukkit.getScheduler().runTaskTimer(plugin, this::tickWorld, 1L, 1L);
     }
 
-    private static Weapon weapon(int slot, String name, CubeModel model, float scale) {
-        return new Weapon(slot, name, BISCUIT, Material.STICK, false, model, new Vector3f(0, 0, -5), scale, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0);
+    private static Weapon weapon(int slot, String name) {
+        return new Weapon(slot, name, BISCUIT, Material.STICK, false, null, new Vector3f(), 1f, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0);
     }
 
     @Override
@@ -222,27 +228,103 @@ public class Ability92_Pepero extends CombatStance {
         return false;
     }
 
-    /** 길이 · 강화에 맞는 크기의 모델 */
+    // =========================================================================
+    // 모습 : 손에 든 아이템 (평소) / ItemDisplay (기술)
+    // =========================================================================
+
+    private static final String[] MODELS = {"strawberry_pepero_staff", "almond_pepero_club", "nude_pepero"};
+    private static final float PROP_SCALE = 0.73f, PROP_BIG = 1.15f;      // 강화 중 — 임의로 정한 값
+    private static final float GRIP = -12f / 16;                          // 잡는 곳 (모델 가운데에서 아래로)
+
     @Override
-    protected Weapon forcedWeapon(Player p, Data d) {
-        Extra x = extra(p);
-        int slot = p.getInventory().getHeldItemSlot();
-        if (slot == S_PLAIN) return longer[x.length];
-        return slot == S_ALMOND && x.buffLeft > 0 ? bigAlmond : null;
+    protected NamespacedKey itemModel(Weapon w) {
+        return new NamespacedKey("pepero", MODELS[w.slot()]);
     }
 
-    /** 든 모습 : 평소 = 위로 세움, 휘두르면 앞으로, 돌진 · 차지 = 뒤로 */
+    /** 손에 든 아이템이 보일 때만 휘두르는 모습도 보임 */
     @Override
-    protected Quaternionf heldRotation(Player p, Weapon w, Data d) {
-        Extra x = extra(p);
-        double raise = 60;
-        if (x.swing > 0) {
+    protected boolean hideSwing(Player p) {
+        return extra(p).prop != null;
+    }
+
+    private void hand(Player p, Extra x, int slot, String model) {
+        if (model.equals(x.shown[slot])) return;
+        ItemStack it = p.getInventory().getItem(slot);
+        if (!isWeaponItem(it)) return;
+        x.shown[slot] = model;
+        ItemMeta meta = it.getItemMeta();
+        meta.setItemModel(NamespacedKey.fromString(model));
+        it.setItemMeta(meta);
+        p.getInventory().setItem(slot, it);
+    }
+
+    private void tickLook(Player p, Extra x, int slot) {
+        boolean charge = slot == S_ALMOND && (x.wind > 0 || x.charging), slam = slot == S_ALMOND && x.slam && x.swing > 0;
+        boolean dart = slot == S_FILLED && x.dart > 0, snipe = slot == S_FILLED && x.snipeLeft > 0;
+        boolean prop = charge || slam || dart || snipe;
+        hand(p, x, S_PLAIN, "pepero:" + MODELS[S_PLAIN] + (x.length == 0 ? "" : "_" + (x.length + 1)));
+        hand(p, x, S_ALMOND, prop && slot == S_ALMOND ? "minecraft:air" : "pepero:" + MODELS[S_ALMOND] + (x.buffLeft > 0 ? "_big" : ""));
+        hand(p, x, S_FILLED, prop && slot == S_FILLED ? "minecraft:air" : "pepero:" + MODELS[S_FILLED]);
+        if (!prop) {
+            removeProp(x);
+            return;
+        }
+        // 손 위치 (오른쪽 · 아래 · 앞), 세우는 각도 (0 = 앞, 90 = 위, 180 = 뒤), 바깥으로 기울기
+        double right, down, forward, raise, lean = 0;
+        if (slam) {
             double t = 1 - x.swing / (double) x.swingMax;
-            raise = x.slam ? 150 - 210 * t : 110 - 130 * t;
-        } else if (w.slot() == S_ALMOND && (x.wind > 0 || x.charging)) raise = 60 + 100 * Math.min(1, x.wind);
-        else if (w.slot() == S_FILLED && (x.dart > 0 || x.snipeLeft > 0)) raise = x.snipeLeft > 0 ? 0 : 60 + 60 * Math.min(1, x.dart);
+            right = 0.35;
+            down = 0.2 + 0.35 * t;
+            forward = 0.4 + 0.3 * t;
+            raise = 125 - 180 * t;
+            lean = 25 * (1 - t);
+        } else if (charge) {                                       // 오른쪽 어깨에 멤
+            double t = Math.min(1, x.wind);
+            right = 0.4 + 0.15 * t;
+            down = 0.45 - 0.05 * t;
+            forward = 0.55 - 0.2 * t;
+            raise = 60 + 65 * t;
+            lean = 25 * t;
+        } else {                                                   // 창을 던지듯 머리 옆에서 앞을 겨눔
+            double t = snipe ? 1 : Math.min(1, x.dart), push = x.swing > 0 ? Math.sin(Math.PI * x.swing / x.swingMax) * 0.5 : 0;
+            right = 0.4 + 0.05 * t;
+            down = 0.45 - 0.25 * t;
+            forward = 0.55 - 0.35 * t + push;
+            raise = 60 - 54 * t;
+        }
         Location eye = p.getEyeLocation();
-        return CubeModel.look(eye.getYaw(), eye.getPitch()).rotateX((float) Math.toRadians(-raise));
+        Quaternionf look = CubeModel.look(eye.getYaw(), eye.getPitch());
+        Vector3f off = look.transform(new Vector3f((float) -right, (float) -down, (float) forward));
+        Location at = eye.clone().add(off.x, off.y, off.z);
+        at.setYaw(0);
+        at.setPitch(0);
+        float scale = slot == S_ALMOND ? PROP_BIG : PROP_SCALE;
+        Quaternionf rot = look.rotateZ((float) Math.toRadians(lean)).rotateX((float) Math.toRadians(90 - raise));      // 모델 +Y = 끝
+        Transformation tr = new Transformation(rot.transform(new Vector3f(0, -GRIP * scale, 0)), rot, new Vector3f(scale), new Quaternionf());
+        if (x.prop != null && (!x.prop.isValid() || x.prop.getWorld() != p.getWorld())) removeProp(x);
+        if (x.prop == null) {
+            ItemStack it = new ItemStack(Material.STICK);
+            ItemMeta meta = it.getItemMeta();
+            meta.setItemModel(new NamespacedKey("pepero", MODELS[slot]));
+            it.setItemMeta(meta);
+            x.prop = p.getWorld().spawn(at, ItemDisplay.class, d -> {
+                d.setPersistent(false);
+                d.setItemStack(it);
+                d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+                d.setTeleportDuration(1);
+                d.setTransformation(tr);
+            });
+            return;
+        }
+        x.prop.teleport(at);
+        x.prop.setInterpolationDelay(0);
+        x.prop.setInterpolationDuration(1);
+        x.prop.setTransformation(tr);
+    }
+
+    private static void removeProp(Extra x) {
+        if (x.prop != null) x.prop.remove();
+        x.prop = null;
     }
 
     private static void swing(Player p, Extra x, int ticks, boolean slam) {
@@ -285,6 +367,7 @@ public class Ability92_Pepero extends CombatStance {
         Extra x = extra(p);
         modifier(p, Attribute.ATTACK_DAMAGE, hungerKey, 0, AttributeModifier.Operation.ADD_NUMBER);
         x.pure = StatBridge.getPureAttack(p);
+        java.util.Arrays.fill(x.shown, null);
         AttributeInstance r = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
         x.reach = r == null ? 3 : Math.max(1, r.getValue());
         return StatBridge.getAttackDamage(p);
@@ -400,7 +483,7 @@ public class Ability92_Pepero extends CombatStance {
         boolean crit = p.getFallDistance() > 0 && !p.isOnGround() && !p.isSprinting() && !p.isInWater() && !p.isClimbing();
         hurt(p, le, atk(p) * LEN_DMG[len] * (crit ? CRIT : 1));
         Location at = hit.getHitPosition().toLocation(w);
-        w.spawnParticle(Particle.DUST, at, 8, 0.2, 0.2, 0.2, 0, CHOCO);
+        w.spawnParticle(Particle.DUST, at, 8, 0.2, 0.2, 0.2, 0, slot == S_PLAIN ? PINK : CHOCO);
         if (crit) w.spawnParticle(Particle.CRIT, at, 12, 0.3, 0.3, 0.3, 0.3);
         w.playSound(at, crit ? Sound.ENTITY_PLAYER_ATTACK_CRIT : Sound.ENTITY_PLAYER_ATTACK_STRONG, 1f, 1.1f);
         if (slot == S_PLAIN) x.cloneTarget = le;
@@ -433,6 +516,7 @@ public class Ability92_Pepero extends CombatStance {
             x.dart = Math.min(1, x.dart + 1 / (DART_TICKS * AbilityUtil.attackIntervalMult(p)));
             if (!before && x.dart >= 1) p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1f, 1.4f);
         } else x.dart = 0;
+        tickLook(p, x, slot);
     }
 
     @Override
@@ -445,6 +529,7 @@ public class Ability92_Pepero extends CombatStance {
         x.dart = 0;
         x.snipeLeft = 0;
         x.swing = 0;
+        removeProp(x);
     }
 
     // =========================================================================
@@ -486,23 +571,10 @@ public class Ability92_Pepero extends CombatStance {
             double a = Math.PI * 2 * i / CLONES;
             Vector off = new Vector(Math.cos(a) * 1.6, 0, Math.sin(a) * 1.6);
             if (AbilityUtil.canFit(w, p.getBoundingBox(), off)) c.body.teleport(p.getLocation().add(off));
-            c.stick = plainModel.spawn(stickAt(c), stickRot(c), 0.7f, new Vector3f(0, 0, -5), 1.5f);
-            trackModel(c.stick);
             x.clones.add(c);
             w.spawnParticle(Particle.POOF, c.body.getLocation().add(0, 1, 0), 10, 0.3, 0.6, 0.3, 0.02);
         }
         w.playSound(p.getLocation(), Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1f, 1f);
-    }
-
-    private static Location stickAt(Clone c) {
-        Location l = c.body.getEyeLocation();
-        Vector3f off = CubeModel.look(l.getYaw(), 0).transform(new Vector3f(-0.4f, -0.6f, 0.45f));
-        return l.add(off.x, off.y, off.z);
-    }
-
-    private static Quaternionf stickRot(Clone c) {
-        double raise = c.swing > 0 ? 110 - 130 * (1 - c.swing / 5.0) : 60;
-        return CubeModel.look(c.body.getLocation().getYaw(), 0).rotateX((float) Math.toRadians(-raise));
     }
 
     private void tickClones(Player p, Extra x) {
@@ -520,14 +592,10 @@ public class Ability92_Pepero extends CombatStance {
                     AbilityManager m = plugin.getAbilityManager();
                     m.set(p, Cool.AB, m.get(p, Cool.AB) + CLONE_DEATH);
                 } else c.body.remove();
-                untrackModel(c.stick);
                 it.remove();
                 continue;
             }
             moveClone(p, x, c, t);
-            if (c.swing > 0) c.swing--;
-            c.stick.moveTo(stickAt(c));
-            c.stick.pose(stickRot(c), 0.7f, 1);
             if (++c.age % 20 == 0) {                              // 장비는 사용자를 그대로 따라감
                 var from = p.getEquipment();
                 var to = c.body.getEquipment();
@@ -535,6 +603,7 @@ public class Ability92_Pepero extends CombatStance {
                 to.setChestplate(from.getChestplate());
                 to.setLeggings(from.getLeggings());
                 to.setBoots(from.getBoots());
+                to.setItemInMainHand(p.getInventory().getItem(S_PLAIN));
             }
         }
     }
@@ -580,9 +649,9 @@ public class Ability92_Pepero extends CombatStance {
             if (ready && close && c.body.hasLineOfSight(t) && !Root.isDisarmed(p)) {
                 boolean crit = c.style == 4;
                 c.nextAttack = now + Math.round(AbilityUtil.attackInterval(p, SWORD_MS) / LEN_SPEED[x.length]);
-                c.swing = 5;
                 c.body.swingMainHand();
                 hurt(p, t, atk(p) * LEN_DMG[x.length] * CLONE_DMG * (crit ? CRIT : 1));
+                taunt(p, c, t);
                 if (crit) t.getWorld().spawnParticle(Particle.CRIT, t.getLocation().add(0, 1, 0), 8, 0.3, 0.4, 0.3, 0.2);
                 t.getWorld().playSound(at, Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.6f, 1.3f);
             }
@@ -610,10 +679,27 @@ public class Ability92_Pepero extends CombatStance {
         for (Clone c : x.clones) {
             if (c.body.isValid()) c.body.getWorld().spawnParticle(Particle.POOF, c.body.getLocation().add(0, 1, 0), 8, 0.3, 0.6, 0.3, 0.02);
             c.body.remove();
-            untrackModel(c.stick);
         }
         x.clones.clear();
         x.cloneTarget = null;
+        taunts.values().removeIf(t -> !t.body().isValid());
+    }
+
+    /** 공격할 수 있는 몹은 자기를 때린 분신을 노림 (노리던 분신이 살아 있으면 그대로) */
+    private void taunt(Player p, Clone c, LivingEntity e) {
+        if (!(e instanceof Mob mob) || mob.isDead() || !(e instanceof Enemy) && e.getAttribute(Attribute.ATTACK_DAMAGE) == null) return;
+        Taunt t = taunts.get(e.getUniqueId());
+        if (t == null || !t.body().isValid()) taunts.put(e.getUniqueId(), t = new Taunt(p.getUniqueId(), c.body));
+        if (mob.getTarget() != t.body()) mob.setTarget(t.body());
+    }
+
+    /** 분신의 피해는 내가 때린 것으로 쳐서 몹이 나를 보려 함 → 분신으로 */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onMobTarget(EntityTargetEvent event) {
+        Taunt t = taunts.get(event.getEntity().getUniqueId());
+        if (t == null || event.getTarget() == null || !event.getTarget().getUniqueId().equals(t.owner())) return;
+        if (t.body().isValid()) event.setTarget(t.body());
+        else taunts.remove(event.getEntity().getUniqueId());
     }
 
     /** 내 공격은 내 분신을 다치게 하지 않음 */

@@ -618,10 +618,15 @@ public abstract class CombatStance implements Ability, Listener {
         event.setUseItemInHand(draw ? Event.Result.ALLOW : Event.Result.DENY);   // 장전된 석궁이 실제로 쏘지 않게 (활 당기기는 허용)
     }
 
+    /** 다른 사람에게 팔 휘두르기를 숨길지 (아이템을 손에 그대로 드는 92번은 보임) */
+    protected boolean hideSwing(Player p) {
+        return HIDE_SWING_FROM_OTHERS;
+    }
+
     /** 다른 사람에게 보이는 팔 휘두르기 취소 */
     @EventHandler(ignoreCancelled = true)
     public void onSwing(PlayerAnimationEvent event) {
-        if (HIDE_SWING_FROM_OTHERS && inStance(event.getPlayer()) && isWeaponItem(event.getPlayer().getInventory().getItemInMainHand())) event.setCancelled(true);
+        if (hideSwing(event.getPlayer()) && inStance(event.getPlayer()) && isWeaponItem(event.getPlayer().getInventory().getItemInMainHand())) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
