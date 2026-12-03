@@ -70,11 +70,11 @@ import java.util.concurrent.ThreadLocalRandom;
  *   1 일반 빼빼로 : 좌클릭 = 근접 (떨어지는 중이면 치명타 150%). 우클릭 = 길이 3단계 (0.6초 딜레이)
  *       사거리 100 · 120 · 140%, 공격속도 100 · 85 · 70%, 피해 100 · 110 · 120%, 이동 속도 100 · 80 · 60% (점프로 못 피함)
  *       F = 분신 5명 20초 (체력 50%, 배고픔 −1). 일반 빼빼로로 때린 대상을 쫓아가 50% 피해. 쿨타임 70초 (쓴 때부터), 분신이 죽을 때마다 +5초
- *   2 아몬드 빼빼로 : 30m 안 다른 엔티티가 피해를 입으면 초콜릿 3개 (10초, 언제나). 우클릭 = 4m 안 초콜릿 끌어오기. 3개마다 배고픔 +1, 30개 = F 해금
+ *   2 아몬드 빼빼로 : 30m 안 다른 엔티티가 피해를 입으면 초콜릿 3개 (10초, 언제나). 우클릭 = 15m 안 초콜릿 끌어오기. 3개마다 배고픔 +1, 30개 = F 해금
  *       F = 40초 강화 : 크기 +20% (2초에 걸쳐), 이동 +10%, 점프력 +50%, 1칸 오르기
  *       강화 중 우클릭 꾹 = 선딜 2초 뒤 돌진 (속도 100 → 200%, 초당 60도), 놓으면 1초에 걸쳐 멈춤. 구조물에 부딪히면 끝 + 0.3초 경직. 돌진 10초마다 배고픔 −1
  *       돌진 중 땅에서 좌클릭 = 내려찍기 : 사거리 × 3 안 225%, 강화 시간 −6초, 돌진 끝
- *   3 초코필드 빼빼로 : 우클릭 꾹 2.1초 차지 + 좌클릭 = 다트 (안 보이는 화살, 초속 20m, 40%, 간격 = 공격속도 간격 × 1.3)
+ *   3 초코필드 빼빼로 : 우클릭 꾹 2.1초 차지 + 좌클릭 = 다트 (안 보이는 화살, 초속 25m, 40m, 40%, 맞힐 때마다 초콜릿 +1, 간격 = 공격속도 간격 × 1.3)
  *   모습 : 평소 = 손에 든 리소스팩 아이템 (pepero:*), 돌진 준비 · 돌진 · 내려찍기 · 다트 차지 · 사격 중에만 ItemDisplay (손 아이템은 숨김). 분신 = 손에 든 아이템
  *       F = 1.2초 뒤 히트스캔 60m (피해 X) : 맞은 대상 발광 5초, 나는 이동 속도 +40% (신속 II) 5초. 쿨타임 60초
  */
@@ -96,7 +96,7 @@ public class Ability92_Pepero extends CombatStance {
     private static final double CLONE_LOSE = 40;                          // 대상을 놓치는 거리 — 임의로 정한 값
     private static final String CLONE_TAG = "pepero_clone";
     // 2 아몬드
-    private static final double CHOCO_RANGE = 30, CHOCO_NEAR = 4, CHOCO_PULL = 4, CHOCO_SPEED = 0.6;
+    private static final double CHOCO_RANGE = 30, CHOCO_NEAR = 4, CHOCO_PULL = 15, CHOCO_SPEED = 0.6;
     private static final int CHOCO_DROP = 3, CHOCO_MAX = 30, CHOCO_TICKS = 200, CHOCO_FEED = 3, CHOCO_UNLOCK = 30;
     private static final long CHOCO_GAP_MS = 1000;
     private static final int BUFF_TICKS = 800, GROW_TICKS = 40, SLAM_COST = 120;
@@ -106,9 +106,9 @@ public class Ability92_Pepero extends CombatStance {
     private static final double WALK_BPT = 0.2159, TURN_PER_TICK = 3.0;    // 걷기 초속 4.3m, 초당 60도
     private static final double SLAM_RATIO = 2.25, SLAM_REACH = 3;
     // 3 초코필드
-    private static final double DART_TICKS = 42, DART_GAP = 1.3, DART_SPEED = 1.0, DART_RATIO = 0.40;
-    private static final double DART_GRAVITY = 0.08;                       // 첫 5블록에 1블록 내려감
-    private static final int DART_LIFE = 100;
+    private static final double DART_TICKS = 42, DART_GAP = 1.3, DART_SPEED = 1.25, DART_RATIO = 0.40;
+    private static final double DART_RANGE = 40, DART_DROP = 5;            // 40m 에서 5m (8블록당 1m) 내려감
+    private static final double DART_GRAVITY = 2 * DART_DROP / Math.pow(DART_RANGE / DART_SPEED, 2);
     private static final double SNIPE_TICKS = 24, SNIPE_RANGE = 60, SNIPE_COOLDOWN = 60, SNIPE_SPEED = 1.4;
     private static final int SNIPE_EFFECT = 100;
 
@@ -166,7 +166,7 @@ public class Ability92_Pepero extends CombatStance {
         Arrow arrow;
         UUID owner;
         Vector vel;
-        double damage;
+        double damage, gone;
         int age;
     }
 
@@ -786,8 +786,12 @@ public class Ability92_Pepero extends CombatStance {
             x.feed = 0;
             food(p, 1);
         }
-        if (x.choco < CHOCO_UNLOCK && ++x.choco == CHOCO_UNLOCK) p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.3f);
+        charge(p, x);
         p.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EAT, 0.6f, 1.5f);
+    }
+
+    private static void charge(Player p, Extra x) {
+        if (x.choco < CHOCO_UNLOCK && ++x.choco == CHOCO_UNLOCK) p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.3f);
     }
 
     // =========================================================================
@@ -955,7 +959,7 @@ public class Ability92_Pepero extends CombatStance {
     private void tickDarts() {
         for (Iterator<Dart> it = darts.values().iterator(); it.hasNext(); ) {
             Dart d = it.next();
-            if (!d.arrow.isValid() || ++d.age > DART_LIFE) {
+            if (!d.arrow.isValid() || d.gone >= DART_RANGE - 0.01) {
                 d.arrow.remove();
                 it.remove();
                 continue;
@@ -963,7 +967,8 @@ public class Ability92_Pepero extends CombatStance {
             Location at = d.arrow.getLocation();
             for (double t = 0; t < 1; t += 0.25)
                 at.getWorld().spawnParticle(Particle.DUST, at.clone().subtract(d.vel.clone().multiply(t)), 1, 0, 0, 0, 0, t == 0 ? CREAM : CHOCO);
-            if (d.age > 1) d.vel.setY(d.vel.getY() - DART_GRAVITY);
+            if (++d.age > 1) d.vel.setY(d.vel.getY() - DART_GRAVITY);
+            d.gone += d.vel.length();
             d.arrow.setVelocity(d.vel);
         }
     }
@@ -996,6 +1001,8 @@ public class Ability92_Pepero extends CombatStance {
         if (d == null) return;
         event.setDamage(d.damage);
         if (event.getEntity() instanceof LivingEntity le) starve(le);
+        Player p = Bukkit.getPlayer(d.owner);
+        if (p != null) charge(p, extra(p));                        // 맞힐 때마다 2번 초콜릿 +1
     }
 
     private void snipe(Player p, Extra x) {
