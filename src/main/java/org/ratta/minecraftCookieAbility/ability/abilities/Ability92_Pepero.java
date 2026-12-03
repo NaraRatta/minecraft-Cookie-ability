@@ -74,7 +74,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *         쿨타임 70초 (쓴 때부터), 분신이 죽을 때마다 +5초
  *   2 아몬드 빼빼로 : 30m 안 다른 엔티티가 피해를 입으면 초콜릿 3개 (10초, 언제나). 우클릭 = 15m 안 초콜릿 끌어오기. 3개마다 배고픔 +1, 30개 = F 해금
  *       F = 40초 강화 : 크기 +20% (2초에 걸쳐), 이동 +10%, 점프력 +50%, 1칸 오르기
- *       강화 중 우클릭 꾹 = 선딜 2초 뒤 돌진 (속도 100 → 400%, 초당 60도), 놓으면 1초에 걸쳐 멈춤. 구조물에 부딪히면 끝 + 0.3초 경직. 돌진 10초마다 배고픔 −1
+ *       강화 중 우클릭 (토글) = 선딜 2초 뒤 돌진 (속도 100 → 400%, 초당 60도), 다시 누르면 1초에 걸쳐 멈춤. 구조물에 부딪히면 끝 + 0.3초 경직. 돌진 10초마다 배고픔 −1
  *       돌진 중 땅에서 좌클릭 = 내려찍기 : 사거리 × 3 안 275%, 강화 시간 −6초, 돌진 끝
  *   3 초코필드 빼빼로 : 우클릭 꾹 2.1초 차지 + 좌클릭 = 다트 (안 보이는 화살, 초속 25m, 40m, 40%, 맞힐 때마다 초콜릿 +1, 간격 = 공격속도 간격 × 1.3)
  *   모습 : 평소 = 손에 든 리소스팩 아이템 (pepero:*), 돌진 준비 · 돌진 · 내려찍기 · 다트 차지 · 사격 중에만 ItemDisplay (손 아이템은 숨김). 분신 = 손에 든 아이템
@@ -145,7 +145,7 @@ public class Ability92_Pepero extends CombatStance {
         int buffLeft, buffAge, after;    // after = 강화가 끝난 뒤 후딜
         double wind, ramp;
         boolean charging;
-        int release;                     // 돌진이 끝난 뒤 다시 준비하기까지 (우클릭을 떼면 바로 0)
+        boolean rush;                    // 돌진 켜짐 (우클릭 토글, 2026-12-04)
         int fade, stun, chargeTicks;
         float chargeYaw, stunYaw, stunPitch;
         double vy;
@@ -454,7 +454,12 @@ public class Ability92_Pepero extends CombatStance {
             x.nextLength = now + LENGTH_MS;
             x.length = (x.length + 1) % 3;
             p.getWorld().playSound(p.getLocation(), Sound.BLOCK_PISTON_EXTEND, 0.7f, 1.6f - x.length * 0.25f);
-        } else if (slot == S_ALMOND && x.buffLeft <= 0) {
+        } else if (slot == S_ALMOND && x.buffLeft > 0) {           // 돌진 켜기 · 끄기 (꾹 눌러 반복된 신호는 세지 않음)
+            if (x.stun <= 0 && manager.isFreshRightClick(p)) {
+                x.rush = !x.rush;
+                p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, x.rush ? 1.5f : 1f);
+            }
+        } else if (slot == S_ALMOND) {
             for (Choco c : chocos) {
                 if (c.puller == null && c.pos.getWorld() == p.getWorld() && AbilityUtil.distanceToBody(c.pos.toVector(), p) <= CHOCO_PULL) c.puller = p.getUniqueId();
             }
@@ -514,7 +519,7 @@ public class Ability92_Pepero extends CombatStance {
             else PlayerSpeed.clear(p, LEN_SOURCE);
         }
         tickClones(p, x);
-        if (x.buffLeft > 0) tickBuff(p, x, hold && slot == S_ALMOND);
+        if (x.buffLeft > 0) tickBuff(p, x, slot == S_ALMOND);
         // 3번 차지
         if (x.snipeLeft > 0) {
             x.snipeLeft--;
@@ -924,10 +929,8 @@ public class Ability92_Pepero extends CombatStance {
         modifier(p, Attribute.STEP_HEIGHT, stepKey, 0, AttributeModifier.Operation.ADD_NUMBER);
     }
 
-    private static final int RELEASE_TICKS = 20;
-
     private static void resetCharge(Player p, Extra x) {
-        x.charging = false;
+        x.charging = x.rush = false;
         x.wind = x.ramp = 0;
         x.fade = 0;
         x.stun = 0;
@@ -935,7 +938,7 @@ public class Ability92_Pepero extends CombatStance {
         PlayerSpeed.clear(p, CHARGE_SOURCE);
     }
 
-    private void tickBuff(Player p, Extra x, boolean hold) {
+    private void tickBuff(Player p, Extra x, boolean onSlot) {
         if (x.buffAge < GROW_TICKS && ++x.buffAge % 2 == 0)
             modifier(p, Attribute.SCALE, scaleKey, BUFF_SCALE * x.buffAge / GROW_TICKS, AttributeModifier.Operation.ADD_SCALAR);
         if (--x.buffLeft <= 0) {
@@ -946,8 +949,8 @@ public class Ability92_Pepero extends CombatStance {
             p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_BURP, 0.8f, 0.7f);
             return;
         }
-        if (!hold) x.release = 0;                                  // 0.35초 안에 뗐다 다시 누르면 뗀 것을 알 수 없어서 1초 뒤에는 저절로 풀림
-        else if (x.release > 0) x.release--;
+        if (!onSlot) x.rush = false;                               // 다른 칸 = 끔
+        boolean hold = x.rush;
         if (x.stun > 0) {                                          // 구조물에 부딪힘 : 이동 · 화면 전환 X
             p.setVelocity(new Vector(0, Math.min(0, x.vy), 0));
             p.setRotation(x.stunYaw, x.stunPitch);
@@ -959,7 +962,7 @@ public class Ability92_Pepero extends CombatStance {
             return;
         }
         if (!x.charging) {
-            x.wind = hold && x.release <= 0 ? x.wind + 1 / (WIND_TICKS * AbilityUtil.attackIntervalMult(p)) : 0;
+            x.wind = hold ? x.wind + 1 / (WIND_TICKS * AbilityUtil.attackIntervalMult(p)) : 0;
             if (x.wind < 1) return;
             x.wind = 1;
             x.charging = true;
@@ -970,7 +973,7 @@ public class Ability92_Pepero extends CombatStance {
             p.getWorld().playSound(p.getLocation(), Sound.ENTITY_RAVAGER_STEP, 1.2f, 0.7f);
         }
         if (hold) x.fade = FADE_TICKS;
-        else if (--x.fade <= 0) {                                  // 놓으면 1초에 걸쳐 멈춤
+        else if (--x.fade <= 0) {                                  // 끄면 1초에 걸쳐 멈춤
             resetCharge(p, x);
             return;
         }
@@ -985,7 +988,6 @@ public class Ability92_Pepero extends CombatStance {
         Vector off = dir.clone().multiply(Math.max(0.15, Math.min(0.5, speed)));      // 빨라도 얇은 벽 · 계단을 잘못 보지 않게
         if (!AbilityUtil.canFit(w, body, off.clone().setY(0.05)) && !AbilityUtil.canFit(w, body, off.clone().setY(1.1))) {
             resetCharge(p, x);                                     // 부딪히면 돌진 끝
-            x.release = RELEASE_TICKS;
             x.stun = STUN_TICKS;
             x.stunYaw = p.getYaw();
             x.stunPitch = p.getPitch();
@@ -1026,7 +1028,6 @@ public class Ability92_Pepero extends CombatStance {
         x.nextAttack = now + AbilityUtil.attackInterval(p, SWORD_MS);
         swing(p, x, 8, true);
         resetCharge(p, x);                                         // 내려찍으면 돌진 끝
-        x.release = RELEASE_TICKS;
         x.buffLeft = Math.max(1, x.buffLeft - SLAM_COST);
         World w = p.getWorld();
         Location c = p.getLocation().add(0, 0.5, 0);
@@ -1192,7 +1193,7 @@ public class Ability92_Pepero extends CombatStance {
                     parts.add(Component.text("강화 " + Cool.format(x.buffLeft / 20.0) + "s", BROWN));
                     parts.add(x.charging ? Component.text("좌클릭 - 내려찍기", NamedTextColor.WHITE)
                             : x.wind > 0 ? Component.text("돌진 준비 " + (int) (x.wind * 100) + "%", NamedTextColor.YELLOW)
-                            : Component.text("우클릭 꾹 - 돌진", NamedTextColor.WHITE));
+                            : Component.text("우클릭 - 돌진", NamedTextColor.WHITE));
                 } else {
                     parts.add(Component.text("초콜릿 " + x.choco + "/" + CHOCO_UNLOCK, x.choco >= CHOCO_UNLOCK ? BROWN : NamedTextColor.WHITE));
                     parts.add(x.choco >= CHOCO_UNLOCK ? Component.text("F - 강화", NamedTextColor.WHITE) : Component.text("우클릭 - 끌어오기", NamedTextColor.GRAY));
