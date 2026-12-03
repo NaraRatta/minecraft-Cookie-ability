@@ -72,8 +72,8 @@ import java.util.concurrent.ThreadLocalRandom;
  *       F = 분신 5명 20초 (체력 50%, 배고픔 −1). 일반 빼빼로로 때린 대상을 쫓아가 50% 피해. 쿨타임 70초 (쓴 때부터), 분신이 죽을 때마다 +5초
  *   2 아몬드 빼빼로 : 30m 안 다른 엔티티가 피해를 입으면 초콜릿 3개 (10초, 언제나). 우클릭 = 15m 안 초콜릿 끌어오기. 3개마다 배고픔 +1, 30개 = F 해금
  *       F = 40초 강화 : 크기 +20% (2초에 걸쳐), 이동 +10%, 점프력 +50%, 1칸 오르기
- *       강화 중 우클릭 꾹 = 선딜 2초 뒤 돌진 (속도 100 → 200%, 초당 60도), 놓으면 1초에 걸쳐 멈춤. 구조물에 부딪히면 끝 + 0.3초 경직. 돌진 10초마다 배고픔 −1
- *       돌진 중 땅에서 좌클릭 = 내려찍기 : 사거리 × 3 안 225%, 강화 시간 −6초, 돌진 끝
+ *       강화 중 우클릭 꾹 = 선딜 2초 뒤 돌진 (속도 100 → 400%, 초당 60도), 놓으면 1초에 걸쳐 멈춤. 구조물에 부딪히면 끝 + 0.3초 경직. 돌진 10초마다 배고픔 −1
+ *       돌진 중 땅에서 좌클릭 = 내려찍기 : 사거리 × 3 안 275%, 강화 시간 −6초, 돌진 끝
  *   3 초코필드 빼빼로 : 우클릭 꾹 2.1초 차지 + 좌클릭 = 다트 (안 보이는 화살, 초속 25m, 40m, 40%, 맞힐 때마다 초콜릿 +1, 간격 = 공격속도 간격 × 1.3)
  *   모습 : 평소 = 손에 든 리소스팩 아이템 (pepero:*), 돌진 준비 · 돌진 · 내려찍기 · 다트 차지 · 사격 중에만 ItemDisplay (손 아이템은 숨김). 분신 = 손에 든 아이템
  *       F = 1.2초 뒤 히트스캔 60m (피해 X) : 맞은 대상 발광 5초, 나는 이동 속도 +40% (신속 II) 5초. 쿨타임 60초
@@ -104,7 +104,8 @@ public class Ability92_Pepero extends CombatStance {
     private static final double WIND_TICKS = 40, RAMP_TICKS = 60;          // 최고 속도까지 3초 — 임의로 정한 값
     private static final int FADE_TICKS = 20, STUN_TICKS = 6, CHARGE_HUNGER = 200;
     private static final double WALK_BPT = 0.2159, TURN_PER_TICK = 3.0;    // 걷기 초속 4.3m, 초당 60도
-    private static final double SLAM_RATIO = 2.25, SLAM_REACH = 3;
+    private static final double CHARGE_GAIN = 3;                           // 최고 400%
+    private static final double SLAM_RATIO = 2.75, SLAM_REACH = 3;
     // 3 초코필드
     private static final double DART_TICKS = 42, DART_GAP = 1.3, DART_SPEED = 1.25, DART_RATIO = 0.40;
     private static final double DART_RANGE = 40, DART_DROP = 5;            // 40m 에서 5m (8블록당 1m) 내려감
@@ -871,10 +872,10 @@ public class Ability92_Pepero extends CombatStance {
         x.chargeYaw = wrap(x.chargeYaw + (float) Math.max(-TURN_PER_TICK, Math.min(TURN_PER_TICK, turn)));
         double rad = Math.toRadians(x.chargeYaw);
         Vector dir = new Vector(-Math.sin(rad), 0, Math.cos(rad));
-        double speed = WALK_BPT * BUFF_WALK * (1 + x.ramp) * x.fade / FADE_TICKS;
+        double speed = WALK_BPT * BUFF_WALK * (1 + CHARGE_GAIN * x.ramp) * x.fade / FADE_TICKS;
         World w = p.getWorld();
         BoundingBox body = p.getBoundingBox();
-        Vector off = dir.clone().multiply(Math.max(0.15, speed));
+        Vector off = dir.clone().multiply(Math.max(0.15, Math.min(0.5, speed)));      // 빨라도 얇은 벽 · 계단을 잘못 보지 않게
         if (!AbilityUtil.canFit(w, body, off.clone().setY(0.05)) && !AbilityUtil.canFit(w, body, off.clone().setY(1.1))) {
             resetCharge(p, x);                                     // 부딪히면 돌진 끝
             x.release = true;
