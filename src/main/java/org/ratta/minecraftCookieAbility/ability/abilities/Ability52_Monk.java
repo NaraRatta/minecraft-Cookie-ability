@@ -70,6 +70,17 @@ import java.util.UUID;
  */
 public class Ability52_Monk implements Ability, Listener {
 
+    private static final double ROOTED_BONUS = 1.10;   // 속박된 대상에게 주는 피해 +10% (2026-12-04 메모)
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onHitRooted(EntityDamageByEntityEvent event) {
+        org.bukkit.entity.Entity d = event.getDamager();
+        if (d instanceof Projectile pr && pr.getShooter() instanceof org.bukkit.entity.Entity sh) d = sh;
+        if (!(d instanceof Player p) || event.getEntity() == p || !Root.isRooted(event.getEntity())) return;
+        if (plugin.getAbilityManager().getAbility(p) != this) return;
+        event.setDamage(event.getDamage() * ROOTED_BONUS);
+    }
+
     private static final double AIM_MIN = 3.0;
     private static final double AIM_BASE_MAX = 7.0;
     private static final double AIM_PER_MAGIC = 20.0;       // 마법 20당 +1m

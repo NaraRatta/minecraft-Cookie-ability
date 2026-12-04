@@ -21,6 +21,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.Tokens;
 
 import java.util.UUID;
 
@@ -48,7 +49,9 @@ public class Ability23_Anvil implements Ability {
     private static final double RADIUS = 1.5;               // 착지 범위
     private static final double ARC_EXTRA = 2.0;            // 목표 지점보다 이만큼 + 거리×0.25 높이까지 올라감
     private static final double FALL_GRAVITY = 0.08;        // 떨어지는 가속 (블록/틱²)
-    private static final double COOLDOWN = 9.0;             // 모루 쿨타임 (cool_ab)
+    private static final double COOLDOWN = 9.0;             // 모루 토큰 1개 충전 시간 (cool_ab)
+    private static final int TOKENS = 3;                    // 모루 토큰 3개 (2026-12-04 메모)
+    private final Tokens tokens = new Tokens(TOKENS, COOLDOWN, Cool.AB);
     private static final double CANNON_BASE = 10.0;         // TNT 대포 거리
     private static final double CANNON_PER_AP = 1.0;        // 마법 1당 +1m
     private static final double CANNON_RADIUS = 1.5;        // 함께 날아가는 엔티티 범위
@@ -77,8 +80,7 @@ public class Ability23_Anvil implements Ability {
             return true;
         }
         if (!AbilityUtil.isAttackCombo(manager, player)) return false;
-        if (!manager.isReady(player, Cool.AB)) return true;
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        if (!tokens.use(player, manager)) return true;
         throwAnvil(player);
         return true;
     }
@@ -202,12 +204,33 @@ public class Ability23_Anvil implements Ability {
     }
 
     @Override
+    public boolean ticksPassively() {
+        return true;
+    }
+
+    @Override
+    public void onTick(Player player, AbilityManager manager) {
+        tokens.tick(player, manager);
+    }
+
+    @Override
+    public void clear(UUID uuid) {
+        tokens.clear(uuid);
+    }
+
+    /** 나갈 때 : 토큰은 남김 (충전 시간은 쿨타임 칸이라 나가 있는 동안 멈춤) */
+    @Override
+    public void onQuit(java.util.UUID uuid) {
+    }
+
+    @Override
     public Component actionBar(Player player, AbilityManager manager) {
-        double ab = manager.get(player, Cool.AB), ac = manager.get(player, Cool.AC);
-        if (ab <= 0 && ac <= 0) return null;
+        String anvil = tokens.bar(player, manager, "모루");
+        double ac = manager.get(player, Cool.AC);
+        if (anvil == null && ac <= 0) return null;
         StringBuilder text = new StringBuilder();
-        if (ab > 0) text.append("모루 ").append(Cool.format(ab)).append("s");
-        if (ac > 0) text.append(ab > 0 ? "  |  " : "").append("TNT 대포 ").append(Cool.format(ac)).append("s");
+        if (anvil != null) text.append(anvil);
+        if (ac > 0) text.append(anvil != null ? "  |  " : "").append("TNT 대포 ").append(Cool.format(ac)).append("s");
         return Component.text(text.toString(), NamedTextColor.GRAY);
     }
 }

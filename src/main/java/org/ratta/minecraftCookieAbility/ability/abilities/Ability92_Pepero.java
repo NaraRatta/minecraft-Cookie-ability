@@ -929,6 +929,10 @@ public class Ability92_Pepero extends CombatStance {
         modifier(p, Attribute.STEP_HEIGHT, stepKey, 0, AttributeModifier.Operation.ADD_NUMBER);
     }
 
+    private static boolean runSurface(org.bukkit.block.Block b) {
+        return b.isLiquid() || b.getType() == Material.POWDER_SNOW;
+    }
+
     private static void resetCharge(Player p, Extra x) {
         x.charging = x.rush = false;
         x.wind = x.ramp = 0;
@@ -998,6 +1002,13 @@ public class Ability92_Pepero extends CombatStance {
             return;
         }
         x.vy = p.isOnGround() ? -0.08 : (x.vy - 0.08) * 0.98;
+        // 2026-12-04 메모 : 돌진 중 물 · 용암 · 가루눈 위를 달림 + 화염 저항
+        Location feet = p.getLocation();
+        if (runSurface(feet.getBlock())) x.vy = 0.2;                                        // 빠졌으면 떠오름
+        else if (runSurface(feet.clone().subtract(0, 0.2, 0).getBlock()) && feet.getY() - Math.floor(feet.getY()) < 0.3)
+            x.vy = Math.max(0, x.vy);                                                       // 수면 위에 머묾
+        if (p.getTicksLived() % 10 == 0)
+            p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.FIRE_RESISTANCE, 40, 0, false, false, false));
         if (x.vy > 0 && !AbilityUtil.canFit(w, body, new Vector(0, 0.1, 0))) x.vy = 0;
         p.setVelocity(dir.multiply(speed).setY(x.vy));
         if (p.getTicksLived() % 5 == 0 && p.isOnGround()) {

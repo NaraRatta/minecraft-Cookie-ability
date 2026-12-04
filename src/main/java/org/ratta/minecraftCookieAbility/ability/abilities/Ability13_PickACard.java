@@ -10,7 +10,8 @@ import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
@@ -121,6 +122,67 @@ public class Ability13_PickACard implements Ability, Listener {
     private final Set<UUID> flightGranted = new HashSet<>();
     private final Map<UUID, Mannequin> clones = new HashMap<>();
     private final Map<UUID, BukkitRunnable> trickTasks = new HashMap<>();
+    /** 머리 위 카드 표시 (2026-12-04 메모) + 보여 주고 있는 카드 */
+    private final Map<UUID, ItemDisplay> heads = new HashMap<>();
+    private final Map<UUID, Card> shown = new HashMap<>();
+    private final Map<UUID, Integer> handSent = new HashMap<>();   // 손에 든 카드 다시 보낸 틱
+
+    /** 리소스팩 카드 그림 (pickacard:red · gold · green · blue, tools/card_rp.py) */
+    private static org.bukkit.inventory.ItemStack cardItem(Card card) {
+        org.bukkit.inventory.ItemStack it = new org.bukkit.inventory.ItemStack(Material.PAPER);
+        org.bukkit.inventory.meta.ItemMeta meta = it.getItemMeta();
+        meta.setItemModel(new org.bukkit.NamespacedKey("pickacard", card.name().toLowerCase(java.util.Locale.ROOT)));
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    /** 카드를 고르는 중 · 들고 있는 동안 : 머리 위에 지금 카드 + 손에 카드 (보이는 것만, 실제 아이템은 그대로) */
+    private void syncVisual(Player p, State s) {
+        UUID id = p.getUniqueId();
+        Card card = s.phase == Phase.CYCLING ? cycledCard(s) : s.phase == Phase.HOLDING ? s.card : null;
+        if (card == null) {
+            hideVisual(p, id);
+            return;
+        }
+        ItemDisplay d = heads.get(id);
+        if (d == null || !d.isValid()) {
+            d = p.getWorld().spawn(p.getLocation().add(0, p.getHeight() + 0.5, 0), ItemDisplay.class, e -> {
+                e.setPersistent(false);
+                e.setBillboard(Display.Billboard.VERTICAL);
+                e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                e.setTransformation(new Transformation(new Vector3f(0, 0.45f, 0), new Quaternionf(), new Vector3f(0.55f, 0.55f, 0.55f), new Quaternionf()));
+            });
+            p.addPassenger(d);
+            heads.put(id, d);
+            shown.remove(id);
+        }
+        int tick = p.getTicksLived();
+        boolean changed = shown.get(id) != card;
+        if (changed) {
+            d.setItemStack(cardItem(card));
+            shown.put(id, card);
+        }
+        if (changed || tick - handSent.getOrDefault(id, -100) >= 20) {   // 바뀌었거나 1초마다 (새로 온 사람도 보이게)
+            handSent.put(id, tick);
+            org.bukkit.inventory.ItemStack shownItem = cardItem(card);
+            for (Player v : p.getWorld().getPlayers()) {
+                if (v.getLocation().distanceSquared(p.getLocation()) < 64 * 64) v.sendEquipmentChange(p, org.bukkit.inventory.EquipmentSlot.HAND, shownItem);
+            }
+        }
+    }
+
+    private void hideVisual(Player p, UUID id) {
+        ItemDisplay d = heads.remove(id);
+        if (d != null) d.remove();
+        shown.remove(id);
+        if (handSent.remove(id) != null && p != null && p.isOnline()) {        // 진짜 손 아이템으로 되돌림
+            org.bukkit.inventory.ItemStack real = p.getInventory().getItemInMainHand();
+            for (Player v : p.getWorld().getPlayers()) {
+                if (v.getLocation().distanceSquared(p.getLocation()) < 64 * 64) v.sendEquipmentChange(p, org.bukkit.inventory.EquipmentSlot.HAND, real);
+            }
+            p.updateInventory();
+        }
+    }
 
     public Ability13_PickACard(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
@@ -183,6 +245,7 @@ public class Ability13_PickACard implements Ability, Listener {
         s.phase = Phase.HOLDING;
         s.holdUntil = System.currentTimeMillis() + HOLD_MS;
         player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 1.0f, 1.6f);
+        syncVisual(player, s);
     }
 
     /** 카드를 들고 있을 때 좌클릭 = 던지기 */
@@ -192,6 +255,7 @@ public class Ability13_PickACard implements Ability, Listener {
         if (s == null || s.phase != Phase.HOLDING) return false;
         Card card = s.card;
         s.phase = Phase.NONE;
+        hideVisual(player, player.getUniqueId());
         manager.setCooldown(player, Cool.AB, COOLDOWN);
         throwCard(player, card, manager);
         return true;
@@ -207,12 +271,14 @@ public class Ability13_PickACard implements Ability, Listener {
         State s = states.get(player.getUniqueId());
         if (s == null) return;
         long now = System.currentTimeMillis();
+        syncVisual(player, s);
         if (s.phase == Phase.CYCLING) {
             if (now - s.cycleStart >= MAX_CYCLE_MS) lock(player, s);
             manager.showActionBar(player);
         } else if (s.phase == Phase.HOLDING) {
             if (now >= s.holdUntil) {
                 s.phase = Phase.NONE;
+                hideVisual(player, player.getUniqueId());
                 manager.setCooldown(player, Cool.AB, COOLDOWN);
             }
             manager.showActionBar(player);
@@ -229,12 +295,13 @@ public class Ability13_PickACard implements Ability, Listener {
         LivingEntity target = pickTarget(owner);
         Vector dir = eye.getDirection();
 
-        BlockDisplay display = world.spawn(eye, BlockDisplay.class, d -> {
-            d.setBlock(card.wool.createBlockData());
+        ItemDisplay display = world.spawn(eye, ItemDisplay.class, d -> {          // 2026-12-04 : 양털 → 카드 그림
+            d.setItemStack(cardItem(card));
+            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
             d.setPersistent(false);
             d.setTeleportDuration(1);
-            d.setTransformation(new Transformation(new Vector3f(-0.25f, -0.25f, -0.25f), new Quaternionf(),
-                    new Vector3f(0.5f, 0.5f, 0.5f), new Quaternionf())); // 50% 크기, 가운데 정렬
+            d.setTransformation(new Transformation(new Vector3f(), new Quaternionf(),
+                    new Vector3f(0.7f, 0.7f, 0.7f), new Quaternionf()));
         });
         Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(card.rgb), 1.0f);
         world.playSound(eye, Sound.ENTITY_SNOWBALL_THROW, 1.0f, 1.8f);
@@ -288,8 +355,8 @@ public class Ability13_PickACard implements Ability, Listener {
                 spin += 0.5f;
                 display.setInterpolationDelay(0);
                 display.setInterpolationDuration(1);
-                display.setTransformation(new Transformation(new Vector3f(-0.25f, -0.25f, -0.25f),
-                        new Quaternionf().rotateY(spin), new Vector3f(0.5f, 0.5f, 0.5f), new Quaternionf()));
+                display.setTransformation(new Transformation(new Vector3f(),
+                        new Quaternionf().rotateY(spin).rotateX((float) Math.toRadians(-70)), new Vector3f(0.7f, 0.7f, 0.7f), new Quaternionf()));   // 눕혀서 빙글빙글
                 display.teleport(pos.toLocation(world));
                 while (!trail.isEmpty() && tick - trail.peekFirst()[3] > TRAIL_TICKS) trail.removeFirst();
                 if (tick % 2 == 0) {
@@ -503,6 +570,7 @@ public class Ability13_PickACard implements Ability, Listener {
     @Override
     public void clear(UUID uuid) {
         states.remove(uuid);
+        hideVisual(plugin.getServer().getPlayer(uuid), uuid);
         endTrick(uuid, false);
     }
 }

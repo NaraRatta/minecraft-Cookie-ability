@@ -17,6 +17,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.Tokens;
 
 /**
  * 8번 - 고유능력 : 저리가!
@@ -30,10 +31,11 @@ import org.ratta.minecraftCookieAbility.ability.StatBridge;
 public class Ability08_GoAway implements Ability {
 
     // ===== 수치 설정 =====
-    private static final double COOLDOWN = 6.0;              // 쿨타임 (cool_ab)
+    private static final double COOLDOWN = 6.0;              // 토큰 1개 충전 시간 (cool_ab)
+    private static final int TOKENS = 2;                     // 토큰 2개 (2026-12-04 메모)
     private static final double RANGE = 3.0;                 // 전방 감지 거리 (m)
     private static final double CONE_COS = Math.cos(Math.toRadians(60)); // 전방 판정 각도 (좌우 60도)
-    private static final double PUSH_BASE = 3.0;             // 넉백 거리 (m)
+    private static final double PUSH_BASE = 9.0;             // 넉백 거리 (m) (2026-12-04 메모 : 3 → 9m)
     private static final double PUSH_PER_AP = 0.1;           // 마법 1당 넉백 +0.1m
     private static final double PUSH_LIFT = 0.3;             // 밀 때 살짝 띄우는 세기
     private static final double WALL_DAMAGE_RATIO = 1.3;     // 벽 충돌 피해 = 공격력 × 130%
@@ -46,6 +48,28 @@ public class Ability08_GoAway implements Ability {
 
     public Ability08_GoAway(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
+    }
+
+    private final Tokens tokens = new Tokens(TOKENS, COOLDOWN, Cool.AB);
+
+    @Override
+    public boolean ticksPassively() {
+        return true;
+    }
+
+    @Override
+    public void onTick(Player player, AbilityManager manager) {
+        tokens.tick(player, manager);
+    }
+
+    @Override
+    public void clear(java.util.UUID uuid) {
+        tokens.clear(uuid);
+    }
+
+    /** 나갈 때 : 토큰은 남김 (충전 시간은 쿨타임 칸이라 나가 있는 동안 멈춤) */
+    @Override
+    public void onQuit(java.util.UUID uuid) {
     }
 
     @Override
@@ -61,7 +85,7 @@ public class Ability08_GoAway implements Ability {
     @Override
     public boolean onSwapHand(Player player, AbilityManager manager) {
         if (!player.isSneaking()) return false;               // 그냥 F 는 원래대로
-        if (!manager.isReady(player, Cool.AB)) return true;   // 쿨타임 중: 손 바꾸기만 막음
+        if (!tokens.use(player, manager)) return true;        // 토큰 없음: 손 바꾸기만 막음
 
         double ap = StatBridge.getMagic(player);
         double attack = StatBridge.getAttackDamage(player);
@@ -93,7 +117,6 @@ public class Ability08_GoAway implements Ability {
         world.spawnParticle(Particle.SWEEP_ATTACK, chest.clone().add(forward.clone().multiply(1.5)), 3, 0.6, 0.2, 0.6, 0);
         world.playSound(origin, Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 0.8f);
 
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
         return true;
     }
 
@@ -128,8 +151,7 @@ public class Ability08_GoAway implements Ability {
 
     @Override
     public Component actionBar(Player player, AbilityManager manager) {
-        double ab = manager.get(player, Cool.AB);
-        if (ab > 0) return Component.text("저리가 쿨타임 : " + Cool.format(ab) + "s", NamedTextColor.GRAY);
-        return null;
+        String bar = tokens.bar(player, manager, "저리가");
+        return bar == null ? null : Component.text(bar, NamedTextColor.GRAY);
     }
 }

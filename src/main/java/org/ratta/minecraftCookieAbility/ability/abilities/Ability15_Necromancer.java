@@ -77,6 +77,8 @@ public class Ability15_Necromancer implements Ability, Listener {
     private static final double REVIVE_RANGE = 20.0;        // 되살릴 수 있는 시체: 20m 안
     private static final double FOLLOW_DISTANCE = 5.0;      // 이보다 멀어지면 따라옴
     private static final double TELEPORT_DISTANCE = 24.0;   // 이보다 멀어지면 주인 옆으로 순간이동
+    private static final double AIM_RANGE = 9.0;            // 좌클릭 자동 지정 : 조준점 9m (2026-12-04 메모)
+    private static final double AIM_COS = Math.cos(Math.toRadians(10));   // 조준점 10도 안
     private static final long HARVEST_WINDOW_MS = 5000;     // 수확: 최근 5초
     private static final double HARVEST_RANGE = 30.0;       // 수확: 30m 안
     private static final double HARVEST_COOLDOWN = 10.0;    // 수확 쿨타임 (cool_ac)
@@ -329,6 +331,29 @@ public class Ability15_Necromancer implements Ability, Listener {
                         + StatBridge.getAttackDamage(owner) * ATTACK_RATIO + StatBridge.getMagic(owner) * AP_RATIO);
             }
         }
+    }
+
+    /** 좌클릭 (빗나가도) : 조준점 9m · 10도 안에서 가장 조준점에 가까운 대상을 소환수가 공격 */
+    @Override
+    public boolean onLeftClick(Player owner, AbilityManager manager) {
+        if (!summons.containsKey(owner.getUniqueId())) return false;
+        org.bukkit.util.Vector eye = owner.getEyeLocation().toVector();
+        org.bukkit.util.Vector dir = owner.getEyeLocation().getDirection();
+        LivingEntity best = null;
+        double bestCos = AIM_COS;
+        for (LivingEntity e : owner.getWorld().getNearbyLivingEntities(owner.getEyeLocation(), AIM_RANGE + 2)) {
+            if (!AbilityUtil.canHit(owner, e) || owner.getUniqueId().equals(ownerOf(e))) continue;
+            org.bukkit.util.Vector to = e.getBoundingBox().getCenter().subtract(eye);
+            double dist = to.length();
+            if (dist < 1e-3 || AbilityUtil.distanceToBody(eye, e) > AIM_RANGE) continue;
+            double cos = to.multiply(1 / dist).dot(dir);
+            if (cos < bestCos) continue;
+            if (!owner.hasLineOfSight(e)) continue;
+            best = e;
+            bestCos = cos;
+        }
+        if (best != null) targets.put(owner.getUniqueId(), best);
+        return false;
     }
 
     /** 소환수가 해에 타지 않게 (되살린 좀비 계열 등) */

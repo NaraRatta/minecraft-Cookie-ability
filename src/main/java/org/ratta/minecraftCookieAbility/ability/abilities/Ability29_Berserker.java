@@ -32,16 +32,19 @@ import java.util.UUID;
  *   패시브 : 체력이 낮을수록 주는 피해 증가 (체력 가득 0% ~ 체력 0 에 가까울수록 +100%)
  *   액티브 : [유틸: 앉기 + F] 8초 동안 이동속도 +5% (+ 마법 15당 1%), 그동안 준 피해의 50% 만큼 체력 회복
  *            쿨타임 cool_ab 20초 (끝난 뒤)
+ *            광폭화 중 우클릭 = 바라보는 방향으로 크게 넉백 (발동마다 한 번) — 2026-12-04 메모
  */
 public class Ability29_Berserker implements Ability, Listener {
 
     // ===== 수치 설정 =====
     private static final double MAX_BONUS = 1.0;            // 체력이 바닥일 때 추가 피해 +100%
     private static final long RAGE_MS = 8000;               // 액티브 지속시간
-    private static final double SPEED_BASE = 0.05;          // 이동속도 +5%
+    private static final double SPEED_BASE = 0.10;          // 이동속도 +10% (2026-12-04 메모 : 5 → 10%)
     private static final int SPEED_PER_AP = 15;             // 마법 15당 +1%
     private static final double LIFESTEAL = 0.5;            // 준 피해의 50% 회복
     private static final double COOLDOWN = 20.0;            // 쿨타임 (cool_ab)
+    private static final double LUNGE_SPEED = 2.0;          // 광폭화 중 우클릭 넉백 세기 (블록/틱, 평지 약 10m) — 임의로 정한 값
+    private final java.util.Set<UUID> lunged = new java.util.HashSet<>();
 
     private final MinecraftCookieAbility plugin;
     private final NamespacedKey speedKey;
@@ -77,6 +80,7 @@ public class Ability29_Berserker implements Ability, Listener {
         if (!AbilityUtil.isUtilCombo(player)) return false;
         if (rageUntil.containsKey(player.getUniqueId()) || !manager.isReady(player, Cool.AB)) return true;
         rageUntil.put(player.getUniqueId(), System.currentTimeMillis() + RAGE_MS);
+        lunged.remove(player.getUniqueId());
         AttributeInstance speed = player.getAttribute(Attribute.MOVEMENT_SPEED);
         if (speed != null) {
             removeSpeed(speed);
@@ -86,6 +90,20 @@ public class Ability29_Berserker implements Ability, Listener {
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 1.0f, 1.2f);
         player.getWorld().spawnParticle(Particle.ANGRY_VILLAGER, player.getLocation().add(0, 2, 0), 5, 0.4, 0.2, 0.4, 0);
         manager.showActionBar(player);
+        return true;
+    }
+
+    /** 광폭화 중 우클릭 : 바라보는 방향으로 크게 넉백 (발동마다 한 번) */
+    @Override
+    public boolean onRightClick(Player player, AbilityManager manager) {
+        if (!raging(player) || lunged.contains(player.getUniqueId())) return false;
+        if (!manager.isFreshRightClick(player)) return false;
+        lunged.add(player.getUniqueId());
+        org.bukkit.util.Vector dir = player.getEyeLocation().getDirection();
+        player.setVelocity(dir.multiply(LUNGE_SPEED).add(new org.bukkit.util.Vector(0, player.isOnGround() ? 0.25 : 0, 0)));
+        player.setFallDistance(0);
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_RAVAGER_ATTACK, 1.0f, 1.0f);
+        player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation().add(0, 0.5, 0), 12, 0.3, 0.2, 0.3, 0.05);
         return true;
     }
 
@@ -161,5 +179,6 @@ public class Ability29_Berserker implements Ability, Listener {
         Player p = plugin.getServer().getPlayer(uuid);
         if (p != null && rageUntil.containsKey(uuid)) endRage(p);
         rageUntil.remove(uuid);
+        lunged.remove(uuid);
     }
 }

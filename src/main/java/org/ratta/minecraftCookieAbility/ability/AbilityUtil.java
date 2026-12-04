@@ -466,14 +466,16 @@ public final class AbilityUtil {
         org.bukkit.attribute.AttributeInstance a = p.getAttribute(org.bukkit.attribute.Attribute.ATTACK_SPEED);
         double now = a == null ? SWORD_ATTACK_SPEED : a.getValue();
         ItemStack stance = stanceWeapon(p);
+        double base = a == null ? BARE_ATTACK_SPEED : a.getBaseValue();
         double speed;
+        // 2026-12-04 사용자 : "무기는 검보다 빠르게 X" — 무기 (맨손 포함) 자체 공격속도는 검 (1.6) 까지만. 성급함 · 다른 보정 (순수 공격속도) 은 그대로 빨라짐
         if (stance != null) {
             // 무장 중 : 손에는 능력 아이템 (공격속도 변화 없음) → 지금 값 = 맨손 4 × 효과 배율. 무장 직전 무기의 변화량을 더해 같은 배율로
-            double base = a == null ? BARE_ATTACK_SPEED : a.getBaseValue();
             double factor = base > 0 ? now / base : 1;
-            speed = (base + weaponSpeedMod(stance)) * factor;
+            speed = Math.min(SWORD_ATTACK_SPEED, base + weaponSpeedMod(stance)) * factor;
         } else {
-            speed = now;
+            double weapon = base + weaponSpeedMod(mainHand(p));
+            speed = weapon > SWORD_ATTACK_SPEED ? now * SWORD_ATTACK_SPEED / weapon : now;
         }
         return Math.max(0.05, Math.min(MAX_ATTACK_SPEED, speed));
     }

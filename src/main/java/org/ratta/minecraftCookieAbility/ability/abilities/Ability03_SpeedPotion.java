@@ -47,10 +47,12 @@ public class Ability03_SpeedPotion implements Ability {
     private static final int SPEED_LEVEL = 1;                 // 신속 단계 (0 = I, 1 = II)
     private static final int SLOW_TICKS = 3 * 20 * 4;        // 구속 (구름 안에서 한 번 맞을 때 3초)
     private static final int SLOW_LEVEL = 1;                  // 구속 단계 (0 = I, 1 = II)
+    private static final long STAND_GRACE_MS = 1000;          // 앉기를 풀고 이 시간 동안은 F 를 눌러도 아무 일 X (손 바꾸기 막음, 2026-12-04 메모)
 
     private static final class State {
         boolean slowMode = false;   // false = 가속, true = 저속
         int potions = MAX_POTIONS;  // 처음엔 가득 찬 상태로 시작
+        long lastSneak;             // 마지막으로 앉아 있던 시각
     }
 
     private final Map<UUID, State> states = new HashMap<>();
@@ -81,9 +83,10 @@ public class Ability03_SpeedPotion implements Ability {
     /** Ctrl(앉기) + F : 모드 전환 */
     @Override
     public boolean onSwapHand(Player player, AbilityManager manager) {
-        if (!holdingTool(player) || !AbilityUtil.isCtrl(player)) return false; // 그냥 F 는 원래대로
-
+        if (!holdingTool(player)) return false;
         State state = state(player);
+        if (!AbilityUtil.isCtrl(player)) return System.currentTimeMillis() - state.lastSneak < STAND_GRACE_MS; // 막 일어섰으면 F 무시, 아니면 원래대로
+
         state.slowMode = !state.slowMode;
         manager.set(player, Cool.AC, SWITCH_DISPLAY);
         player.playSound(player.getLocation(), Sound.BLOCK_BREWING_STAND_BREW, 0.6f, state.slowMode ? 0.7f : 1.4f);
@@ -141,6 +144,7 @@ public class Ability03_SpeedPotion implements Ability {
     @Override
     public void onTick(Player player, AbilityManager manager) {
         State state = state(player);
+        if (player.isSneaking()) state.lastSneak = System.currentTimeMillis();
         if (state.potions >= MAX_POTIONS) return;
         if (!manager.isReady(player, Cool.AB)) return;
 

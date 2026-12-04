@@ -39,7 +39,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * 45번 - 앵무새와 춤을
+ * 45번 - 생멸 (2026-12-04 이름 변경, 전: 앵무새와 춤을)
  *   [우클릭 + F] 조준 모드: 앵무새가 도착할 지점이 나에게만 보임
  *       (최소 3m, 우클릭을 꾹 누를수록 멀어짐, 최대 30m + 마법 7당 1m, 지형에 막힘)
  *       좌클릭 = 지정 / 앉기·F = 취소.  지정하면 1토큰 소모 → 앵무새가 초당 15m 로 그 지점까지 날아가서 45초 동안 머묾 (무적).
@@ -122,7 +122,7 @@ public class Ability45_ParrotDance implements Ability, Listener {
 
     @Override
     public String name() {
-        return "앵무새와 춤을";
+        return "생멸";
     }
 
     private boolean owns(Player p) {

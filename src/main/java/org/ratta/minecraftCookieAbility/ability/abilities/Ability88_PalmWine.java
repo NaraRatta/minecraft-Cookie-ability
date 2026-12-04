@@ -66,7 +66,7 @@ public class Ability88_PalmWine extends WingFlight {
     private static final int REGEN_TICKS = 400, REGEN_MAX_AMP = 5;
     private static final int REGEN_NO_EXTEND = 1200;             // 재생이 60초 이상 남았으면 연장 X
     private static final long REGEN_PAUSE_MS = 30_000;           // 맞으면 재생으로 체력이 차는 것을 멈춤
-    private static final double DAMAGE = 1.5;
+    private static final double DAMAGE = 1.2;                    // 치유금지 대상 술잔 피해 (2026-12-04 메모 : 150 → 120%)
     private static final Particle.DustOptions WINE = new Particle.DustOptions(Color.fromRGB(240, 110, 160), 1.0f);
 
     private static final class State {
@@ -154,7 +154,7 @@ public class Ability88_PalmWine extends WingFlight {
     protected Component rightBar(Player p) {
         State s = state(p);
         refill(s, System.currentTimeMillis());
-        return Component.text("우클릭 - 한잔해! " + s.cups + "/" + CUPS, s.cups > 0 ? NamedTextColor.WHITE : NamedTextColor.GRAY);
+        return Component.text("마셔라! " + s.cups + "/" + CUPS, s.cups > 0 ? NamedTextColor.WHITE : NamedTextColor.GRAY);
     }
 
     private void launch(Player p, Volley v, Location eye, Vector dir) {

@@ -27,7 +27,7 @@ import java.util.UUID;
  *
  * [Ctrl(앉기) + F]                  10초 동안 던질 준비 (cool_ac). 이 자체에는 쿨타임 없음 (다시 누르면 10초로 갱신)
  * [준비 중 검·도끼·막대기·낫 + 우클릭] 돌맹이(조약돌 모양 눈덩이)를 바라보는 방향으로 던짐 (1개 소모)
- *                                    맞은 엔티티에게 공격력의 25% 피해. 던지는 간격 = 공격속도 1회 (기본 0.25초, 느린 무기는 더 김)
+ *                                    맞은 엔티티에게 던질 때 공격력 (무기 포함 전체) 의 40% 피해. 던지는 간격 = 공격속도 1회 (기본 0.25초, 느린 무기는 더 김)
  * 돌맹이는 최대 4개 + 마법 10당 1개, 10초마다 1개씩 충전 (cool_ab = 다음 충전까지 남은 시간)
  *
  * 액션바: 10개가 다 차 있지 않거나 준비 중일 때
@@ -35,12 +35,14 @@ import java.util.UUID;
  */
 public class Ability04_StoneCarving implements Ability {
 
+    private final Map<Entity, Object[]> thrown = new java.util.WeakHashMap<>();   // 돌 → {던질 때 공격력, 그 무기}
+
     // ===== 수치 설정 =====
     private static final int BASE_STONES = 4;            // 최대 돌맹이 개수 (기본)
     private static final double STONES_PER_MAGIC = 10.0; // 마법 10당 +1개
     private static final double RECHARGE = 10.0;         // 돌맹이 1개 충전 시간 (cool_ab)
     private static final double READY_TIME = 10.0;       // Ctrl + F 후 던질 수 있는 시간 (cool_ac)
-    private static final double DAMAGE_RATIO = 0.25;     // 피해 = 공격력 × 25%
+    private static final double DAMAGE_RATIO = 0.40;     // 피해 = 공격력 × 40% (2026-12-04 메모 : 25% → 40%)
     private static final double THROW_SPEED = 1.6;       // 던지는 속도 (눈덩이 기본 ≈ 1.5)
 
     /** 플레이어별 남은 돌맹이 수 (처음엔 가득 찬 상태) */
@@ -114,6 +116,7 @@ public class Ability04_StoneCarving implements Ability {
         stone.setItem(new ItemStack(Material.COBBLESTONE)); // 조약돌 모양
         stone.setVelocity(player.getLocation().getDirection().multiply(THROW_SPEED));
         manager.tagProjectile(stone, this);
+        thrown.put(stone, new Object[]{StatBridge.getAttackDamage(player), AbilityUtil.mainHand(player).clone()});
 
         player.playSound(player.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.6f);
         return true;
@@ -128,7 +131,10 @@ public class Ability04_StoneCarving implements Ability {
         Entity hit = event.getHitEntity();
         if (!(hit instanceof LivingEntity target) || hit == shooter) return;
 
-        AbilityUtil.abilityDamage(target, StatBridge.getAttackDamage(shooter) * DAMAGE_RATIO, shooter, AbilityUtil.Kind.PROJECTILE);
+        Object[] t = thrown.remove(event.getEntity());
+        double atk = t != null ? (Double) t[0] : StatBridge.getAttackDamage(shooter);   // 던질 때의 전체 공격력 (무기 포함)
+        if (t != null) AbilityUtil.abilityDamage(target, atk * DAMAGE_RATIO, shooter, (ItemStack) t[1], AbilityUtil.Kind.PROJECTILE);
+        else AbilityUtil.abilityDamage(target, atk * DAMAGE_RATIO, shooter, AbilityUtil.Kind.PROJECTILE);
         at.getWorld().playSound(at, Sound.BLOCK_STONE_BREAK, 0.8f, 1.2f);
     }
 

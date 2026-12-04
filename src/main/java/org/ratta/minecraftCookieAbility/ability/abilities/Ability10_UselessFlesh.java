@@ -42,7 +42,7 @@ public class Ability10_UselessFlesh implements Ability {
     private static final double REACH_BONUS = 1.0;        // 사정거리 +1m
     private static final double SHIELD_RATIO = 1.0;       // 보호막 = 최대 체력 × 100%
     private static final double SHIELD_PER_AP = 1.0;      // 마법 1당 보호막 +0.5칸 (= 체력 1)
-    private static final double COOLDOWN = 20.0;          // 쿨타임 (cool_ab)
+    private static final double COOLDOWN = 2.0;           // 쿨타임 (cool_ab) — 2026-12-04 메모 : 20 → 2초, 기술가속 적용 X
 
     private final MinecraftCookieAbility plugin;
     private final NamespacedKey modKey;
@@ -103,7 +103,7 @@ public class Ability10_UselessFlesh implements Ability {
         if (!active.contains(player.getUniqueId())) return;
         if (manager.isReady(player, Cool.AC)) {
             end(player);
-            manager.setCooldown(player, Cool.AB, COOLDOWN);
+            manager.set(player, Cool.AB, COOLDOWN);   // 기술가속 X
         }
     }
 

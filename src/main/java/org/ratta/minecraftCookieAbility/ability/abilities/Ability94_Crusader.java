@@ -79,7 +79,7 @@ public class Ability94_Crusader implements Ability, Listener {
     private static final long BASIC_DELAY_MS = 1400, HEAVY_DELAY_MS = 1200;   // 다음 공격까지 (검 공격 속도 기준, 공격 속도 영향) — 사용자 2026-12-04
     private static final int BASIC_WIND = 4;                     // 좌클릭 선딜 0.2초 : 망치는 바로 오른쪽 뒤로 움직이지만 판정은 그 뒤부터 (사용자)
     private static final int BASIC_TICKS = 10, HEAVY_TICKS = 12, HEAVY_DROP = 4;   // 0.5초 · 0.6초 (처음 0.2초 = 망치를 뒤로 젖힘 — 임의로 정한 값)
-    private static final double BASIC_RATIO = 2.25, HEAVY_RATIO = 1, BASIC_REACH = 1.75, HEAVY_REACH = 2;
+    private static final double BASIC_RATIO = 1.75, HEAVY_RATIO = 0.75, BASIC_REACH = 1.75, HEAVY_REACH = 2;   // 2026-12-04 메모 : 좌클릭 175%, 강공격 75% + 누적
     private static final double HEAVY_BACK = 140, HEAVY_TURN = 220;  // 강공격 : 뒤 아래 (140도) 에서 아래 → 앞 → 위로 220도 (사용자)
     private static final double HEAVY_SLANT = 35;                // 강공격 면 기울기 : 오른쪽 뒤 아래 → 왼쪽 위 (비스듬히) — 임의로 정한 값
     private static final double HEAVY_HIT_FROM = 40.0 / 220;     // 망치가 뒤 아래 (140도) 에서 100도 (바로 아래 조금 뒤) 를 지난 뒤부터 판정
@@ -87,13 +87,14 @@ public class Ability94_Crusader implements Ability, Listener {
     private static final double HIT_PAD = 0.4, SAMPLE_STEP = 0.5; // 판정 : 궤적 위 점들 (0.5블록 간격) 이 몸 (+0.4) 에 닿으면 — 임의로 정한 값
     private static final double HEAVY_LAUNCH = 1.0;              // 맞으면 위로 (약 5블록, 사용자 "더 띄우기") — 임의로 정한 값
     private static final long HEAVY_ROOT_MS = 1500;              // 맞으면 속박 1.5초 — 임의로 정한 값
+    private static final long HEAVY_ROOT_PER_10AP = 100;         // 마법 10당 속박 +0.1초 (2026-12-04 메모)
     private static final double ATTACK_SLOW = 0.5;               // 좌클릭 · F 동작 중 이동 속도 (공중 포함) -50% (사용자)
     private static final String SOURCE_ATK = "crusader_attack";
     private static final double ATTACK_TAKEN = 0.25;             // 공격 중 받는 피해 -75% (사용자)
     private static final double RISE = 25;                       // 오른쪽 아래 → 왼쪽 위로 25도 올라가며 긋기 (사용자)
     private static final double ARC = 90;                        // 오른쪽 90도 → 왼쪽 90도 (반원) — 임의로 정한 값
     private static final double BASIC_KNOCK = 0.35, HEAVY_KNOCK = 0.6, KNOCK_UP = 0.2;   // — 임의로 정한 값
-    private static final double STORE_MULT = 2, STORE_CAP = 3;   // 막은 피해 × 2, 최대 공격력 300%
+    private static final double STORE_MULT = 0.5, STORE_CAP = 2.5;   // 막은 피해 × 0.5, 최대 공격력 250% (2026-12-04 메모)
     private static final double WALK = 1.25;
     // Q
     private static final double LEAP_COOLDOWN = 24, LEAP_DIST = 8, LEAP_PER_5AP = 0.5;
@@ -105,7 +106,10 @@ public class Ability94_Crusader implements Ability, Listener {
     private static final long SHIELD_IDLE_MS = 10_000;
     private static final int SHIELD_REGEN = 3;
     private static final long SWITCH_MS = 200;                   // 좌클릭 → F, F → 좌클릭 으로 바꿀 때는 간격 + 0.2초 (사용자)
-    private static final long SHIELD_BROKEN_MS = 180_000;        // 내구도를 다 쓰면 3분 동안 못 듦 (사용자)
+    private static final int SHIELD_MAX = 168;                   // 방패 최대 내구도 = 바닐라 336 의 절반 (2026-12-04 메모)
+    private static final long SHIELD_BROKEN_WAIT_MS = 20_000;    // 다 쓰면 : 20초 뒤부터 초당 1 회복, 다 찰 때까지 못 듦 (2026-12-04 메모, 3분 잠금 대신)
+    private static final int SHIELD_BROKEN_REGEN = 1;
+    private static final long SHIELD_AFTER_MS = 400;             // 좌클릭 · F · Q 중 + 끝난 뒤 0.4초 동안 방패 X (2026-12-04 메모)
     private static final long GUI_DROP_WINDOW_MS = 100;
     // 모습
     private static final float PROP_SCALE = 0.6f;
@@ -135,6 +139,7 @@ public class Ability94_Crusader implements Ability, Listener {
         double leapDist;
         ItemDisplay prop;
         long heavyReady;                 // 강공격 자체 쿨타임 끝
+        long shieldLockUntil;            // 이 시각까지 방패 X (공격 중 + 0.4초)
         boolean handHidden;
         boolean restoreOnRespawn;
     }
@@ -151,7 +156,7 @@ public class Ability94_Crusader implements Ability, Listener {
         savedOff = new NamespacedKey(plugin, "crusader_saved_off");
         savedSlot = new NamespacedKey(plugin, "crusader_saved_slot");
         shieldDmgKey = new NamespacedKey(plugin, "crusader_shield_damage");      // 해제해도 방패 내구도 기억 (나갔다 와도)
-        shieldBrokenKey = new NamespacedKey(plugin, "crusader_shield_broken");  // 방패 못 드는 끝 시각 (ms)
+        shieldBrokenKey = new NamespacedKey(plugin, "crusader_shield_depleted"); // 고갈된 방패의 다음 회복 시각 (ms) — 있으면 못 듦
         PlayerSpeed.init(plugin);
         Root.init(plugin);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
@@ -214,9 +219,11 @@ public class Ability94_Crusader implements Ability, Listener {
         if (s.off != null) pdc.set(savedOff, PersistentDataType.BYTE_ARRAY, s.off.serializeAsBytes());
         pdc.set(savedSlot, PersistentDataType.INTEGER, s.slot);
         inv.setItem(s.slot, hammerItem());
+        pdc.remove(new NamespacedKey(plugin, "crusader_shield_broken"));    // 예전 3분 잠금 기록
+        int dmg = pdc.getOrDefault(shieldDmgKey, PersistentDataType.INTEGER, 0);
+        pdc.set(shieldDmgKey, PersistentDataType.INTEGER, depletedRegen(p, Math.min(SHIELD_MAX - 1, dmg), System.currentTimeMillis()));   // 해제 중에도 고갈 회복은 흐름
         inv.setItemInOffHand(shieldItem(p));
-        long brokenLeft = pdc.getOrDefault(shieldBrokenKey, PersistentDataType.LONG, 0L) - System.currentTimeMillis();
-        if (brokenLeft > 0) p.setCooldown(Material.SHIELD, (int) Math.ceil(brokenLeft / 50.0));
+        if (pdc.has(shieldBrokenKey)) p.setCooldown(Material.SHIELD, 20 * 600);
         AbilityUtil.setStanceWeapon(p.getUniqueId(), s.main);      // 무기 효과 · 공격속도 · 내구도 = 무장 직전 무기
         AbilityUtil.setStashed(p.getUniqueId(), true);
         PlayerSpeed.set(p, SOURCE, WALK, 1, false);
@@ -250,6 +257,7 @@ public class Ability94_Crusader implements Ability, Listener {
         AbilityUtil.setStashed(p.getUniqueId(), false);
         PlayerSpeed.clear(p, SOURCE);
         PlayerSpeed.clear(p, SOURCE_ATK);
+        p.setCooldown(Material.SHIELD, 0);                         // 다른 방패는 막지 않게
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 0.8f, 0.9f);
     }
 
@@ -302,7 +310,10 @@ public class Ability94_Crusader implements Ability, Listener {
         ItemStack it = new ItemStack(Material.SHIELD);
         ItemMeta meta = it.getItemMeta();
         int dmg = p.getPersistentDataContainer().getOrDefault(shieldDmgKey, PersistentDataType.INTEGER, 0);
-        if (meta instanceof Damageable dm) dm.setDamage(Math.max(0, Math.min(Material.SHIELD.getMaxDurability() - 1, dmg)));
+        if (meta instanceof Damageable dm) {
+            dm.setMaxDamage(SHIELD_MAX);
+            dm.setDamage(Math.max(0, Math.min(SHIELD_MAX - 1, dmg)));
+        }
         meta.customName(Component.text("성전사의 방패", STEEL).decoration(TextDecoration.ITALIC, false));
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, "shield");
         it.setItemMeta(meta);
@@ -444,7 +455,7 @@ public class Ability94_Crusader implements Ability, Listener {
             Vector rel = e.getLocation().toVector().subtract(p.getLocation().toVector()).setY(0);
             Vector kb = rel.lengthSquared() < 1e-4 ? fwd.clone() : rel.normalize();
             if (launch) {                                          // 강공격 : 띄우고 속박 (뜨는 건 허용)
-                Root.apply(e, HEAVY_ROOT_MS, Particle.WITCH, true);
+                Root.apply(e, HEAVY_ROOT_MS + (long) Math.floor(StatBridge.getMagic(p) / 10) * HEAVY_ROOT_PER_10AP, Particle.WITCH, true);
                 e.setVelocity(kb.multiply(0.15).setY(HEAVY_LAUNCH));
             } else {
                 e.setVelocity(e.getVelocity().add(kb.multiply(knock).setY(KNOCK_UP)));
@@ -616,8 +627,49 @@ public class Ability94_Crusader implements Ability, Listener {
         if (s.t >= s.total) s.move = Move.NONE;
     }
 
-    /** 방패 : 쓰면 시간 기록, 10초 안 쓰면 초당 3 회복 */
+    /** 고갈된 방패 회복 : 20초 뒤부터 초당 1, 다 차면 다시 사용 가능. 회복한 뒤 손상값을 돌려줌 */
+    private int depletedRegen(Player p, int dmg, long now) {
+        PersistentDataContainer pdc = p.getPersistentDataContainer();
+        Long next = pdc.get(shieldBrokenKey, PersistentDataType.LONG);
+        if (next == null) return dmg;
+        if (now >= next) {
+            long n = (now - next) / 1000 + 1;
+            dmg = (int) Math.max(0, dmg - n * SHIELD_BROKEN_REGEN);
+            next += n * 1000;
+        }
+        if (dmg <= 0) {
+            pdc.remove(shieldBrokenKey);
+            p.setCooldown(Material.SHIELD, 0);
+            p.playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_IRON, 0.8f, 1.4f);
+        } else {
+            pdc.set(shieldBrokenKey, PersistentDataType.LONG, next);
+        }
+        return dmg;
+    }
+
+    /** 방패 : 쓰면 시간 기록, 10초 안 쓰면 초당 3 회복. 고갈 = 다 찰 때까지 X, 공격 중 + 0.4초 = X */
     private void tickShield(Player p, State s, long now) {
+        if (p.getPersistentDataContainer().has(shieldBrokenKey)) {
+            if (p.isHandRaised()) p.clearActiveItem();
+            if (p.getCooldown(Material.SHIELD) < 40) p.setCooldown(Material.SHIELD, 20 * 600);
+            ItemStack sh = p.getInventory().getItemInOffHand();
+            if (ours(sh) && sh.getItemMeta() instanceof Damageable dm) {
+                int after = depletedRegen(p, dm.getDamage(), now);
+                if (after != dm.getDamage()) {
+                    dm.setDamage(after);
+                    sh.setItemMeta(dm);
+                    p.getInventory().setItemInOffHand(sh);
+                }
+            }
+            return;
+        }
+        if (s.move != Move.NONE) s.shieldLockUntil = now + SHIELD_AFTER_MS;
+        long lock = s.shieldLockUntil - now;
+        if (lock > 0) {
+            if (p.isHandRaised()) p.clearActiveItem();
+            int ticks = (int) Math.ceil(lock / 50.0);
+            if (p.getCooldown(Material.SHIELD) < ticks) p.setCooldown(Material.SHIELD, ticks);
+        }
         if (p.isBlocking() || p.isHandRaised()) s.shieldUsed = now;
         if (now - s.shieldUsed < SHIELD_IDLE_MS || p.getTicksLived() % 20 != 0) return;
         ItemStack sh = p.getInventory().getItemInOffHand();
@@ -777,11 +829,12 @@ public class Ability94_Crusader implements Ability, Listener {
     public void onShieldWear(PlayerItemDamageEvent event) {
         ItemStack it = event.getItem();
         if (!ours(it) || it.getType() != Material.SHIELD || !(it.getItemMeta() instanceof Damageable dm)) return;
-        int max = it.getType().getMaxDurability(), left = max - dm.getDamage();
+        int max = dm.hasMaxDamage() ? dm.getMaxDamage() : SHIELD_MAX, left = max - dm.getDamage();
         if (event.getDamage() < left) return;
-        event.setDamage(Math.max(0, left - 1));                   // 부서지지 않고 1 남김 → 3분 못 듦 (그동안도 회복은 됨)
-        event.getPlayer().setCooldown(Material.SHIELD, (int) (SHIELD_BROKEN_MS / 50));
-        event.getPlayer().getPersistentDataContainer().set(shieldBrokenKey, PersistentDataType.LONG, System.currentTimeMillis() + SHIELD_BROKEN_MS);
+        event.setDamage(Math.max(0, left - 1));                   // 부서지지 않고 1 남김 → 20초 뒤부터 초당 1 회복, 다 찰 때까지 못 듦
+        event.getPlayer().setCooldown(Material.SHIELD, 20 * 600);
+        event.getPlayer().clearActiveItem();
+        event.getPlayer().getPersistentDataContainer().set(shieldBrokenKey, PersistentDataType.LONG, System.currentTimeMillis() + SHIELD_BROKEN_WAIT_MS);
         event.getPlayer().playSound(event.getPlayer().getLocation(), Sound.ITEM_SHIELD_BREAK, 1f, 0.8f);
     }
 
@@ -891,6 +944,11 @@ public class Ability94_Crusader implements Ability, Listener {
         parts.add(heavyLeft > 0 ? Component.text("강공격 " + Cool.format(heavyLeft / 1000.0) + "s", NamedTextColor.GRAY) : Component.text("F - 강공격", NamedTextColor.WHITE));
         double ab = manager.get(p, Cool.AB);
         parts.add(ab > 0 ? Component.text("도약 " + Cool.format(ab) + "s", NamedTextColor.GRAY) : Component.text("Q - 도약", NamedTextColor.WHITE));
+        if (p.getPersistentDataContainer().has(shieldBrokenKey)) {
+            ItemStack sh = p.getInventory().getItemInOffHand();
+            int dmg = ours(sh) && sh.getItemMeta() instanceof Damageable dm ? dm.getDamage() : 0;
+            parts.add(Component.text("방패 회복 중 " + (SHIELD_MAX - dmg) + "/" + SHIELD_MAX, NamedTextColor.RED));
+        }
         Component out = parts.get(0);
         for (int i = 1; i < parts.size(); i++) out = out.append(Component.text("  |  ", NamedTextColor.DARK_GRAY)).append(parts.get(i));
         return out;

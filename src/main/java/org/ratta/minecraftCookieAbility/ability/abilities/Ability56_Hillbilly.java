@@ -74,6 +74,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
     private static final long CRASH_MS = 900;               // 벽 충돌
     private static final long OD_RECOVERY_CUT = 200;
     private static final double STOP_SLOW = -0.40;
+    private static final double RECOVERY_MULT = 1.4;        // 적중 · 벽 충돌 후딜 ×1.4 (2026-12-04 메모, 스스로 멈춤은 그대로)
     private static final double STEP_BASE = 1.5;
     private static final double STEP_PER_MAGIC = 30.0;
     private static final double GAUGE_UP = 3.0 / 20.0;      // %/틱
@@ -102,6 +103,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
         long noAttackUntil;
         long slowUntil;
         long freezeUntil;
+        long guardUntil;            // 적중 후딜 동안 받는 피해 X
         boolean charging;
     }
 
@@ -136,6 +138,15 @@ public class Ability56_Hillbilly implements Ability, Listener {
 
     private boolean owns(Player p) {
         return plugin.getAbilityManager().getAbility(p) == this;
+    }
+
+    /** 돌진으로 맞힌 뒤 후딜 동안 받는 피해 X */
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.HIGH, ignoreCancelled = true)
+    public void onGuardHurt(org.bukkit.event.entity.EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player p)) return;
+        State s = states.get(p.getUniqueId());
+        if (s == null || System.currentTimeMillis() >= s.guardUntil || !owns(p)) return;
+        event.setCancelled(true);
     }
 
     private State state(Player p) {
@@ -454,13 +465,16 @@ public class Ability56_Hillbilly implements Ability, Listener {
         removeMod(p, Attribute.STEP_HEIGHT, stepKey);
         long cut = isOd ? OD_RECOVERY_CUT : 0;
         if (reason == StopReason.CRASH) {
-            s.freezeUntil = now + CRASH_MS - cut;
+            s.freezeUntil = now + Math.round((CRASH_MS - cut) * RECOVERY_MULT);
             setMod(p, Attribute.MOVEMENT_SPEED, freezeKey, -1.0);
             setMod(p, Attribute.JUMP_STRENGTH, freezeKey, -1.0);
             p.setVelocity(new Vector(0, Math.min(0, p.getVelocity().getY()), 0));
         } else {
-            s.noAttackUntil = now + STOP_MS - cut;
+            long rec = STOP_MS - cut;
+            if (reason == StopReason.HIT) rec = Math.round(rec * RECOVERY_MULT);
+            s.noAttackUntil = now + rec;
             s.slowUntil = s.noAttackUntil;
+            if (reason == StopReason.HIT) s.guardUntil = s.noAttackUntil;
             setMod(p, Attribute.MOVEMENT_SPEED, slowKey, STOP_SLOW);
             Vector v = p.getVelocity();
             p.setVelocity(new Vector(v.getX() * 0.2, Math.min(v.getY(), 0.1), v.getZ() * 0.2));

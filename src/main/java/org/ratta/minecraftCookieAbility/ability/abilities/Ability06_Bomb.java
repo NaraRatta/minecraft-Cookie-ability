@@ -22,6 +22,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.Tokens;
 
 /**
  * 6번 - 고유능력 : 폭탄이다!
@@ -41,7 +42,9 @@ import org.ratta.minecraftCookieAbility.ability.StatBridge;
 public class Ability06_Bomb implements Ability {
 
     // ===== 수치 설정 =====
-    private static final double COOLDOWN = 8.0;            // 쿨타임 (cool_ab)
+    private static final double COOLDOWN = 8.0;            // 토큰 1개 충전 시간 (cool_ab)
+    private static final int TOKENS = 2;                   // 토큰 2개 (2026-12-04 메모)
+    private static final long DETONATE_AFTER_MS = 150;     // 던진 뒤 이 시간부터 우클릭 · F 로 터뜨림 (던질 때 누른 우클릭과 구분) — 임의로 정한 값
     private static final long COMBO_WINDOW_MS = 300;       // 우클릭 후 이 시간 안에 F 를 누르면 "우클릭 + F" 로 인정
     private static final double DAMAGE_RATIO = 1.2;        // 피해 = 공격력 × 120%
     private static final int BURN_TICKS = 3 * 20;          // 화상 지속 (3초)
@@ -63,6 +66,53 @@ public class Ability06_Bomb implements Ability {
         this.plugin = plugin;
     }
 
+    private final Tokens tokens = new Tokens(TOKENS, COOLDOWN, Cool.AB);
+    private final java.util.Map<java.util.UUID, Snowball> flying = new java.util.HashMap<>();
+    private final java.util.Map<java.util.UUID, Long> thrownAt = new java.util.HashMap<>();
+    private final java.util.Map<java.util.UUID, Long> detonatedAt = new java.util.HashMap<>();
+
+    /** 날아가는 폭탄을 지금 자리에서 터뜨림 (없으면 false) */
+    private boolean detonate(Player player) {
+        java.util.UUID id = player.getUniqueId();
+        Snowball bomb = flying.get(id);
+        if (bomb == null || !bomb.isValid()) return false;
+        if (System.currentTimeMillis() - thrownAt.getOrDefault(id, 0L) < DETONATE_AFTER_MS) return true;
+        flying.remove(id);
+        detonatedAt.put(id, System.currentTimeMillis());
+        explode(player, bomb.getLocation(), bomb);
+        return true;
+    }
+
+    /** 날아가는 중 우클릭 : 즉시 폭발 */
+    @Override
+    public boolean onRightClick(Player player, AbilityManager manager) {
+        if (!flying.containsKey(player.getUniqueId())) return false;
+        if (!manager.isFreshRightClick(player)) return false;
+        return detonate(player);
+    }
+
+    @Override
+    public boolean ticksPassively() {
+        return true;
+    }
+
+    @Override
+    public void onTick(Player player, AbilityManager manager) {
+        tokens.tick(player, manager);
+    }
+
+    @Override
+    public void clear(java.util.UUID uuid) {
+        tokens.clear(uuid);
+        flying.remove(uuid);
+    }
+
+    /** 나갈 때 : 토큰은 남김 (충전 시간은 쿨타임 칸이라 나가 있는 동안 멈춤) */
+    @Override
+    public void onQuit(java.util.UUID uuid) {
+        flying.remove(uuid);
+    }
+
     @Override
     public int id() {
         return 6;
@@ -81,11 +131,13 @@ public class Ability06_Bomb implements Ability {
     public boolean onSwapHand(Player player, AbilityManager manager) {
         var item = AbilityUtil.mainHand(player);
         if (!AbilityUtil.isSword(item) && !AbilityUtil.isAxe(item)) return false;
+        if (detonate(player)) return true;                                       // 날아가는 중 F = 즉시 폭발
+        Long det = detonatedAt.get(player.getUniqueId());
+        if (det != null && System.currentTimeMillis() - det < COMBO_WINDOW_MS) return true; // 방금 우클릭으로 터뜨린 F 는 무시
         if (!manager.rightClickedWithin(player, COMBO_WINDOW_MS)) return false; // 그냥 F 는 원래대로
-        if (!manager.isReady(player, Cool.AB)) return true;                      // 쿨타임 중: 손 바꾸기만 막음
+        if (!tokens.use(player, manager)) return true;                           // 토큰 없음: 손 바꾸기만 막음
 
         throwBomb(player, manager);
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
         return true;
     }
 
@@ -94,6 +146,8 @@ public class Ability06_Bomb implements Ability {
         bomb.setItem(new ItemStack(Material.TNT)); // TNT 모양
         bomb.setVelocity(player.getLocation().getDirection().multiply(THROW_SPEED));
         manager.tagProjectile(bomb, this);
+        flying.put(player.getUniqueId(), bomb);
+        thrownAt.put(player.getUniqueId(), System.currentTimeMillis());
 
         player.playSound(player.getLocation(), Sound.ENTITY_TNT_PRIMED, 0.8f, 1.4f);
 
@@ -117,9 +171,14 @@ public class Ability06_Bomb implements Ability {
     @Override
     public void onProjectileHit(Player shooter, ProjectileHitEvent event, AbilityManager manager) {
         Projectile bomb = event.getEntity();
+        if (flying.get(shooter.getUniqueId()) == bomb) flying.remove(shooter.getUniqueId());
         Location center = event.getHitEntity() != null
                 ? event.getHitEntity().getLocation().add(0, event.getHitEntity().getHeight() / 2, 0)
                 : bomb.getLocation();
+        explode(shooter, center, bomb);
+    }
+
+    private void explode(Player shooter, Location center, Projectile bomb) {
         World world = center.getWorld();
 
         double ap = StatBridge.getMagic(shooter);
@@ -161,8 +220,7 @@ public class Ability06_Bomb implements Ability {
 
     @Override
     public Component actionBar(Player player, AbilityManager manager) {
-        double ab = manager.get(player, Cool.AB);
-        if (ab > 0) return Component.text("폭탄 쿨타임 : " + Cool.format(ab) + "s", NamedTextColor.GRAY);
-        return null;
+        String bar = tokens.bar(player, manager, "폭탄");
+        return bar == null ? null : Component.text(bar, NamedTextColor.GRAY);
     }
 }

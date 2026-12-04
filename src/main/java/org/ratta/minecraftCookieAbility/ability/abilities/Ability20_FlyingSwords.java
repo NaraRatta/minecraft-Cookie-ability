@@ -61,6 +61,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
     private static final long DURATION_MS = 20_000;        // 검을 띄워 두는 최대 시간
     private static final double BASE_RANGE = 20.0;         // 최대 거리
     private static final double RANGE_PER_2AP = 1.0;       // 마법 2당 +1m
+    private static final double SWORD_RATIO = 0.7;         // 검 피해 = (검 공격력 + 내 공격력 + 인챈트) × 70% (2026-12-04 메모)
     private static final double FLY_SPEED = 2.0;           // 날아가는 속도 (블록/틱)
     private static final double RETURN_SPEED = FLY_SPEED * 2; // 돌아오는 속도 (날아가는 속도의 2배)
     private static final float MODEL_FIX_DEG = -135f;      // 검 그림의 칼끝이 "앞(진행 방향)"을 향하도록 맞추는 보정 각도
@@ -369,7 +370,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
             if (AbilityUtil.distanceToSegment(from, to, e) > HIT_RADIUS) continue;
             if (!s.hit.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0); // 무적시간 무시 → 여러 검이 연달아 맞아도 전부 들어감
-            AbilityUtil.abilityDamage(e, swordDamage(owner, s.item, e), owner, AbilityUtil.Kind.PROJECTILE);
+            AbilityUtil.abilityDamage(e, swordDamage(owner, s.item, e) * SWORD_RATIO, owner, AbilityUtil.Kind.PROJECTILE);
             applyEnchantEffects(s.item, e, to.clone().subtract(from));
             world.spawnParticle(Particle.SWEEP_ATTACK, e.getLocation().add(0, 1, 0), 1);
         }

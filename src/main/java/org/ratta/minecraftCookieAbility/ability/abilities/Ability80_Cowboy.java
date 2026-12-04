@@ -109,7 +109,8 @@ public class Ability80_Cowboy extends CombatStance {
     // ===== 활 공통 =====
     private static final int ARROW_BASE = 60;
     private static final double ARROW_PER_AP = 2;                 // 마법 2당 1발
-    private static final long ARROW_IDLE_MS = 5000, ARROW_REGEN_MS = 100;
+    private static final long ARROW_IDLE_MS = 13000, ARROW_REGEN_MS = 100;   // 2026-12-04 메모 : 자동 충전 대기 5 → 13초
+    private static final double BOW_DAMAGE_MULT = 0.9;          // 활 (연사 · 확산 · 관통 · 중사) 피해 합계 −10% (2026-12-04 메모)
     private static final long STAGE_KEEP_MS = 2000;               // 2초 안 쏘면 단계 · 관통 차지율 0
     private static final double DRAW_PER_TICK = 5;                // 바닐라 활 = 20틱에 다 당김 → 틱당 5% (중사활만)
     private static final long VOLLEY_GAP_MS = 650;                // 공격 속도 0.65초
@@ -1046,7 +1047,7 @@ public class Ability80_Cowboy extends CombatStance {
             }
             if (d.wait-- > 0) continue;
             d.target.setNoDamageTicks(0);
-            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(d.target, d.each, p, AbilityUtil.Kind.PROJECTILE_EXTRA));
+            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(d.target, d.each * BOW_DAMAGE_MULT, p, AbilityUtil.Kind.PROJECTILE_EXTRA));
             d.target.getWorld().spawnParticle(Particle.CRIT, d.target.getLocation().add(0, d.target.getHeight() * 0.6, 0), 3, 0.2, 0.2, 0.2, 0.05);
             d.wait = PIERCE_DOT_GAP - 1;
             if (--d.left <= 0) {
@@ -1145,7 +1146,7 @@ public class Ability80_Cowboy extends CombatStance {
                 LivingEntity le = h.getKey();
                 if (le.isDead()) continue;
                 le.setNoDamageTicks(0);
-                AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, h.getValue(), p, AbilityUtil.Kind.PROJECTILE));
+                AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, h.getValue() * BOW_DAMAGE_MULT, p, AbilityUtil.Kind.PROJECTILE));   // 맞은 알 합계 × 0.9
                 p.playSound(p.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);
             }
         }

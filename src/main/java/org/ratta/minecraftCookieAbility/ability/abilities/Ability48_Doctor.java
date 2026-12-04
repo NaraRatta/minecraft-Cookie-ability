@@ -97,9 +97,9 @@ public class Ability48_Doctor implements Ability, Listener {
     // ===== 키네틱 돌진 =====
     private static final int MAX_TOKENS = 5;
     private static final double TOKEN_SECONDS = 20;
-    private static final double DASH_BASE = 10;
+    private static final double DASH_BASE = 13;             // 2026-12-04 메모 : 10 → 13m
     private static final int DASH_PER_AP = 10;              // 마법 10당 +1m
-    private static final double DASH_SPEED = 7.5 / 20.0;    // 블록/틱
+    private static final double DASH_SPEED = 13 / 20.0;     // 블록/틱 — 2026-12-04 메모 : 초당 7.5 → 13m
     private static final int DASH_BUFF_TICKS = 40;          // 저항 I · 화염저항 I 2초
     private static final double DASH_RATIO = 1.5;
     private static final double DASH_HIT_RADIUS = 1.2;

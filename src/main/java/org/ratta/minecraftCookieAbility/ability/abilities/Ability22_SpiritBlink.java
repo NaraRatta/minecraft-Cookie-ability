@@ -72,6 +72,9 @@ public class Ability22_SpiritBlink implements Ability, Listener {
     private static final float DEFAULT_WALK = 0.2f;         // 능력을 잃으면 되돌릴 기본값
     private static final float DEFAULT_FLY = 0.1f;
     private static final double MAX_HOVER = 3.0;            // 지면으로부터 최대 높이
+    private static final long EMPOWER_MS = 3000;            // 점멸 뒤 3초 동안 다음 피해 1번 +100% (2026-12-04 메모)
+    private static final double EMPOWER_MULT = 2.0;
+    private final Map<UUID, Long> empowered = new HashMap<>();
 
     private static final class Charge {
         double distance = 0;
@@ -363,7 +366,22 @@ public class Ability22_SpiritBlink implements Ability, Listener {
         p.setGameMode(original != null ? original : GameMode.SURVIVAL);
         p.setFallDistance(0);
         p.getWorld().playSound(at, Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 0.7f);
+        empowered.put(p.getUniqueId(), System.currentTimeMillis() + EMPOWER_MS);
         p.getWorld().spawnParticle(Particle.REVERSE_PORTAL, at.clone().add(0, 1, 0), 30, 0.3, 0.6, 0.3, 0.05);
+    }
+
+    /** 점멸 뒤 3초 안에 처음 주는 피해 1번 ×2 */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEmpoweredHit(org.bukkit.event.entity.EntityDamageByEntityEvent event) {
+        org.bukkit.entity.Entity d = event.getDamager();
+        if (d instanceof org.bukkit.entity.Projectile pr && pr.getShooter() instanceof org.bukkit.entity.Entity sh) d = sh;
+        if (!(d instanceof Player p) || event.getEntity() == p) return;
+        Long until = empowered.get(p.getUniqueId());
+        if (until == null) return;
+        empowered.remove(p.getUniqueId());
+        if (until < System.currentTimeMillis() || !owns(p)) return;
+        event.setDamage(event.getDamage() * EMPOWER_MULT);
+        p.getWorld().spawnParticle(Particle.REVERSE_PORTAL, event.getEntity().getLocation().add(0, 1, 0), 20, 0.3, 0.5, 0.3, 0.05);
     }
 
     /** 이동 중 다른 플러그인 등이 모드를 바꾸려 하면 막음 (도착할 때 원래 모드로 돌아감) */
@@ -380,6 +398,11 @@ public class Ability22_SpiritBlink implements Ability, Listener {
     @Override
     public Component actionBar(Player player, AbilityManager manager) {
         Charge charge = charges.get(player.getUniqueId());
+        Long emp = empowered.get(player.getUniqueId());
+        if (charge == null && emp != null && emp > System.currentTimeMillis()) {
+            double left = (emp - System.currentTimeMillis()) / 1000.0;
+            return Component.text("다음 공격 +100% " + Cool.format(left) + "s", NamedTextColor.LIGHT_PURPLE);
+        }
         if (charge != null) {
             String extra = charge.distance >= MAX_CHARGE ? "  (최대! 유지하면 취소)" : "";
             return Component.text("점멸 거리 " + String.format("%.1f", charge.distance) + "m" + extra, NamedTextColor.LIGHT_PURPLE);
@@ -392,6 +415,7 @@ public class Ability22_SpiritBlink implements Ability, Listener {
     @Override
     public void clear(UUID uuid) {
         charges.remove(uuid);
+        empowered.remove(uuid);
         removeMarker(uuid);
         Player p = plugin.getServer().getPlayer(uuid);
         GameMode original = travelling.remove(uuid);

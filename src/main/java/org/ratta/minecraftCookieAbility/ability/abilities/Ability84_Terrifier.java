@@ -101,10 +101,10 @@ public class Ability84_Terrifier implements Ability, Listener {
     private static final long JUNK_MS = 3000;
     private static final double GLOW_BONUS = 0.5;
 
-    private static final double GUN_DMG = 1.5, GUN_RANGE = 100;
-    private static final double WHIP_DMG = 1.5, WHIP_LEN = 7, WHIP_HALF = 1.5;          // 길이 7m · 폭 3m
-    private static final double BOTTLE_DMG = 1.5, BOTTLE_SPEED = 25.0 / 20, BOTTLE_GRAVITY = 0.05, BOTTLE_R = 2;   // 중력 — 임의로 정한 값
-    private static final double FLAME_DMG = 1.5, FLAME_SPEED = 0.9, FLAME_SPREAD = 0.08;  // — 임의로 정한 값
+    private static final double GUN_DMG = 1.35, GUN_RANGE = 100;
+    private static final double WHIP_DMG = 1.35, WHIP_LEN = 7, WHIP_HALF = 1.5;          // 길이 7m · 폭 3m
+    private static final double BOTTLE_DMG = 1.35, BOTTLE_SPEED = 25.0 / 20, BOTTLE_GRAVITY = 0.05, BOTTLE_R = 2;   // 중력 — 임의로 정한 값
+    private static final double FLAME_DMG = 1.35, FLAME_SPEED = 0.9, FLAME_SPREAD = 0.08;  // — 임의로 정한 값
     private static final double FLAME_GRAVITY = 0.03, FLAME_MAX = 50;                    // 곡사 (중력 — 임의로 정한 값), 낙하 포함 50m 이동하면 사라짐
     private static final int FLAME_TICKS = 20, FLAME_LIFE = 200, FLAME_PER_TICK = 3;
     private static final long PATCH_MS = 6000;
@@ -112,6 +112,9 @@ public class Ability84_Terrifier implements Ability, Listener {
     private static final long PUDDLE_MS = 1500;                  // 병 액체 : 땅에 닿은 뒤 1.5초
     private static final double PUDDLE_R = 1.5, DRIP_GRAVITY = 0.06;   // — 임의로 정한 값
     private static final long REHIT_MS = 30_000;                 // 기술로 맞힌 대상을 30초 안에 또 맞히면
+    private static final long SWAP_MS = 15_000;                  // 같은 대상을 15초 안에 다른 아이템으로 맞히면 (2026-12-04 메모, UI X)
+    private static final double SWAP_MULT = 1.3;                 // 피해 +30%
+    private static final int W_GUN = 1, W_WHIP = 2, W_BOTTLE = 3, W_FLAME = 4;
     private static final double REHIT_MULT = 1.5;                // 피해 ×1.5 (30초 갱신)
     private static final double HORN_RANGE = 30, HORN_HALF = 1.5;
     private static final int HORN_GLOW_TICKS = 200;
@@ -229,6 +232,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         final List<Patch> patches = new ArrayList<>();
         final List<Drip> drips = new ArrayList<>();
         final Map<UUID, Long> recent = new HashMap<>();     // 기술로 맞힌 대상 → 마지막 시각
+        final Map<UUID, long[]> lastWeapon = new HashMap<>(); // 기술로 맞힌 대상 → {시각, 아이템 번호}
     }
 
     private final MinecraftCookieAbility plugin;
@@ -276,17 +280,22 @@ public class Ability84_Terrifier implements Ability, Listener {
     }
 
     /** 기술 피해 : 발광이면 배율 +50% (합연산), 30초 안에 기술로 또 맞히면 ×1.5 (맞힐 때마다 30초 갱신) */
-    private void skillDamage(Player p, LivingEntity e, double ratio) {
-        skillDamage(p, e, ratio, AbilityUtil.Kind.ATTACK);
+    private void skillDamage(Player p, LivingEntity e, double ratio, int weapon) {
+        skillDamage(p, e, ratio, AbilityUtil.Kind.ATTACK, weapon);
     }
 
-    private void skillDamage(Player p, LivingEntity e, double ratio, AbilityUtil.Kind kind) {
+    private void skillDamage(Player p, LivingEntity e, double ratio, AbilityUtil.Kind kind, int weapon) {
         double r = ratio + (glowing(e) ? GLOW_BONUS : 0);
         long now = System.currentTimeMillis();
         Map<UUID, Long> recent = state(p).recent;
         recent.values().removeIf(t -> now - t > REHIT_MS);
         if (recent.containsKey(e.getUniqueId())) r *= REHIT_MULT;
         recent.put(e.getUniqueId(), now);
+        Map<UUID, long[]> lw = state(p).lastWeapon;
+        long[] last = lw.get(e.getUniqueId());
+        if (last != null && now - last[0] <= SWAP_MS && last[1] != weapon) r *= SWAP_MULT;   // 다른 아이템으로 15초 안 = +30%
+        lw.values().removeIf(v -> now - v[0] > SWAP_MS);
+        lw.put(e.getUniqueId(), new long[]{now, weapon});
         e.setNoDamageTicks(0);
         AbilityUtil.abilityDamage(e, atk(p) * r, p, kind);
     }
@@ -722,7 +731,7 @@ public class Ability84_Terrifier implements Ability, Listener {
             w.spawnParticle(Particle.DUST, pt.getX(), pt.getY(), pt.getZ(), 1, 0, 0, 0, 0, dust);
         }
         if (hit != null && hit.getHitEntity() instanceof LivingEntity le) {
-            skillDamage(p, le, GUN_DMG, AbilityUtil.Kind.HITSCAN);
+            skillDamage(p, le, GUN_DMG, AbilityUtil.Kind.HITSCAN, W_GUN);
             w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 10, 0.15, 0.15, 0.15, 0.2);
         } else if (hit != null && hit.getHitBlock() != null) {
             w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 5, 0.05, 0.05, 0.05, 0, hit.getHitBlock().getBlockData());
@@ -748,7 +757,7 @@ public class Ability84_Terrifier implements Ability, Listener {
             double drop = Math.max(0, base.getY() - e.getBoundingBox().getMaxY());
             double reach = len - drop;
             if (reach <= 0 || t < -half || t > reach + half || side > WHIP_HALF + half || up > 3) continue;
-            skillDamage(p, e, WHIP_DMG);
+            skillDamage(p, e, WHIP_DMG, W_WHIP);
             w.spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() * 0.5, 0), 8, 0.2, 0.2, 0.2, 0.2);
         }
         // 이펙트 : 머리 위에서 앞 7m 바닥까지 내려치는 채찍 줄 + 폭 3m 휩쓸기 + 판정 테두리 + 바닥 먼지
@@ -827,7 +836,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         Drip d = new Drip();
         for (LivingEntity e : w.getNearbyLivingEntities(at, BOTTLE_R + 2)) {
             if (!valid(p, e) || AbilityUtil.distanceToBody(at.toVector(), e) > BOTTLE_R) continue;
-            skillDamage(p, e, BOTTLE_DMG);
+            skillDamage(p, e, BOTTLE_DMG, W_BOTTLE);
             d.hit.add(e.getUniqueId());                          // 폭발로 맞은 대상은 웅덩이에 다시 안 맞음
         }
         d.pos = at.clone().add(0, 0.1, 0);
@@ -878,7 +887,7 @@ public class Ability84_Terrifier implements Ability, Listener {
                 if (!valid(p, e) || d.hit.contains(e.getUniqueId())) continue;
                 if (AbilityUtil.distanceToBody(d.pos.toVector(), e) > PUDDLE_R) continue;
                 d.hit.add(e.getUniqueId());
-                skillDamage(p, e, BOTTLE_DMG);
+                skillDamage(p, e, BOTTLE_DMG, W_BOTTLE);
             }
         }
     }
@@ -928,7 +937,7 @@ public class Ability84_Terrifier implements Ability, Listener {
                 if (!valid(p, e) || f.spray.hit.contains(e.getUniqueId())) continue;
                 if (AbilityUtil.distanceToSegment(a, b, e) > 0.5) continue;
                 f.spray.hit.add(e.getUniqueId());
-                skillDamage(p, e, FLAME_DMG);
+                skillDamage(p, e, FLAME_DMG, W_FLAME);
                 e.setFireTicks(Math.max(e.getFireTicks(), 40));
             }
             w.spawnParticle(Particle.FLAME, b.getX(), b.getY(), b.getZ(), 2, 0.08, 0.08, 0.08, 0.01);
@@ -966,7 +975,7 @@ public class Ability84_Terrifier implements Ability, Listener {
                 if (!valid(p, e) || pt.spray.patchHit.contains(e.getUniqueId())) continue;
                 if (AbilityUtil.distanceToBody(pt.at.toVector(), e) > PATCH_R) continue;
                 pt.spray.patchHit.add(e.getUniqueId());
-                skillDamage(p, e, FLAME_DMG);
+                skillDamage(p, e, FLAME_DMG, W_FLAME);
                 e.setFireTicks(Math.max(e.getFireTicks(), 40));
             }
         }

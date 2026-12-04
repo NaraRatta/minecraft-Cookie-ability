@@ -87,6 +87,7 @@ public class Ability72_Auric extends CombatStance {
     // ===== 텔레포트기 =====
     private static final double DEVICE_PLACE_CD = 30, DEVICE_TP_CD = 90;
     private static final int DEVICE_HITS = 3;                   // 부서지는 타격 수 — 임의로 정한 값
+    private static final double DEVICE_RANGE = 50;              // 텔레포트기와 50m 안에서만 순간이동 (2026-12-04 메모)
 
     private static final class Extra {
         int shotAmmo = -1;
@@ -242,9 +243,21 @@ public class Ability72_Auric extends CombatStance {
         }
     }
 
-    /** 3번 칸 우클릭 = (비활성이면) 활성화, 아니면 줌 */
+    /** 3번 칸 우클릭 = (비활성이면) 활성화, 아니면 줌 / 4번 칸 우클릭 = 텔레포트기 회수 */
     @Override
     public boolean onRightClick(Player player, AbilityManager manager) {
+        if (inStance(player) && player.getInventory().getHeldItemSlot() == 3) {
+            Extra x = extra(player);
+            if (x.device != null && manager.isFreshRightClick(player)) {
+                Location at = x.deviceAt;
+                removeDevice(x);
+                if (at != null) {
+                    at.getWorld().playSound(at, Sound.BLOCK_BEACON_DEACTIVATE, 0.7f, 1.8f);
+                    at.getWorld().spawnParticle(Particle.END_ROD, at.clone().add(0, 0.5, 0), 12, 0.3, 0.4, 0.3, 0.02);
+                }
+            }
+            return true;
+        }
         if (inStance(player) && player.getInventory().getHeldItemSlot() == 2) {
             Extra x = extra(player);
             if (!x.rifleActive && x.hideStart == 0) {
@@ -269,6 +282,10 @@ public class Ability72_Auric extends CombatStance {
         Extra x = extra(player);
         if (x.device == null || x.deviceAt == null || !x.device.isValid()) {
             manager.flashError(player, "설치된 텔레포트기가 없습니다");
+            return true;
+        }
+        if (!x.deviceAt.getWorld().equals(player.getWorld()) || x.deviceAt.distance(player.getLocation()) > DEVICE_RANGE) {
+            manager.flashError(player, "텔레포트기가 50m 보다 멀리 있습니다");
             return true;
         }
         if (!manager.isReady(player, Cool.AB)) {
@@ -772,7 +789,9 @@ public class Ability72_Auric extends CombatStance {
             }
             case 3 -> {
                 double cd = manager.get(player, Cool.AB);
-                String state = x.device != null ? "설치됨 · F = 순간이동" : "좌클릭 = 설치";
+                String state = x.device == null ? "좌클릭 = 설치"
+                        : x.deviceAt != null && x.deviceAt.getWorld().equals(player.getWorld()) && x.deviceAt.distance(player.getLocation()) <= DEVICE_RANGE
+                        ? "설치됨 · F = 순간이동 · 우클릭 = 회수" : "50m 밖 · 우클릭 = 회수";
                 yield Component.text("텔레포트기 : " + state, NamedTextColor.WHITE)
                         .append(sep).append(Component.text(Cool.format(Math.max(0, cd)) + "s", NamedTextColor.GRAY));
             }

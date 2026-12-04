@@ -82,7 +82,7 @@ public class Ability55_Judge implements Ability, Listener {
     private static final double BEAM_RANGE = 120.0;
     private static final double BEAM_HEIGHT = 256.0;
     private static final double BEAM_RADIUS = 1.5;          // 피해 반지름 (수평) — 3×3 원
-    private static final double BEAM_RATIO = 1.5;           // 공격력 150% (2026-11-28 : 200% → 300%, 2026-11-29 : 300% → −50%)
+    private static final double BEAM_RATIO = 1.3;           // 공격력 130% (2026-12-04 메모 : 150 → 130%) (2026-11-28 : 200% → 300%, 2026-11-29 : 300% → −50%)
     private static final int GLOW_TICKS = 200;              // 맞은 대상 발광 10초
     private static final long REHIT_MS = 30_000;            // 30초 안에 다시 맞히면
     private static final double REHIT_MULT = 1.25;          // 피해 +25% (곱)

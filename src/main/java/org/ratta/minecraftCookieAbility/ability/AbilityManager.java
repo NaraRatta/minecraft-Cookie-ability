@@ -49,7 +49,7 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability38_Lich;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability39_Rampage;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability40_DivineFlame;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability41_Jiangshi;
-import org.ratta.minecraftCookieAbility.ability.abilities.Ability42_BirdLauncher;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability42_Fox;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability43_SlideKick;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability44_Bennett;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability45_ParrotDance;
@@ -188,10 +188,10 @@ public class AbilityManager {
         register(new Ability39_Rampage(plugin));  // 39번 - 살육
         register(new Ability40_DivineFlame(plugin));  // 40번 - 신염
         register(new Ability41_Jiangshi(plugin));  // 41번 - 강시
-        register(new Ability42_BirdLauncher(plugin));  // 42번 - 새날리기
+        register(new Ability42_Fox(plugin));  // 42번 - 여우 (2026-12-04 새날리기 리메이크)
         register(new Ability43_SlideKick(plugin));  // 43번 - 슬라이드 싸커킥
         register(new Ability44_Bennett(plugin));  // 44번 - 벹벹표베넷
-        register(new Ability45_ParrotDance(plugin));  // 45번 - 앵무새와 춤을
+        register(new Ability45_ParrotDance(plugin));  // 45번 - 생멸
         register(new Ability46_StrikePoint(plugin));  // 46번 - 타격지점
         register(new Ability47_Mirror(plugin));  // 47번 - 거울
         register(new Ability48_Doctor(plugin));  // 48번 - 박사

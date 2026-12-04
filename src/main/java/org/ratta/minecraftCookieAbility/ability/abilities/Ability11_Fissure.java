@@ -46,7 +46,7 @@ import java.util.UUID;
 public class Ability11_Fissure implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double BASE_RANGE = 5.0;           // 기본 거리 (m)
+    private static final double BASE_RANGE = 10.0;          // 기본 거리 (m) (2026-12-04 메모 : 5 → 10m)
     private static final double RANGE_PER_3AP = 0.5;        // 마법 3당 +0.5m
     private static final double BASE_DAMAGE = 4.0;          // 기본 피해 (고정)
     private static final double DAMAGE_PER_2AP = 0.5;       // 마법 2당 +0.5

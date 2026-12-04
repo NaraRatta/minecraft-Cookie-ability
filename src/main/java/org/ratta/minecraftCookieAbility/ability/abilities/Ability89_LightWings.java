@@ -60,16 +60,20 @@ public class Ability89_LightWings extends WingFlight {
     private static final String[] NAMES = {"간파 베기", "간파 찌르기", "유성 올리기", "유성 찌르기", "단죄", "단죄의 성흔"};
     private static final long DURATION_MS = 7000, EXTEND_BELOW_MS = 3000, EXTEND_MS = 500, GAP_MS = 300;
     private static final double COOLDOWN = 12, HEAL = 0.10;
-    private static final double SLASH_RANGE = 6, SLASH_PER_AP = 30, SLASH_HALF_DEG = 60, SLASH_THICK = 1.5;     // 두께 ±1.5m — 임의로 정한 값
-    private static final double DASH = 9, DASH_PER_AP = 5, DASH_SPEED = 1.2, DASH_RATIO = 1.25;               // 속도 — 임의로 정한 값
+    private static final double SLASH_RANGE = 7, SLASH_PER_AP = 30, SLASH_HALF_DEG = 60, SLASH_THICK = 1.5;     // 두께 ±1.5m — 임의로 정한 값
+    private static final double DASH = 10, DASH_PER_AP = 5, DASH_SPEED = 1.2, DASH_RATIO = 1.6;               // 속도 — 임의로 정한 값
     private static final double DASH_REACH = 0.6;                // 지나가며 맞는 여유 — 임의로 정한 값
     private static final long IMMUNE_MS = 300;
-    private static final double METEOR_LEN = 4, METEOR_PER_AP = 30, METEOR_HALF = 0.75, METEOR_TALL = 2;       // 위아래 ±2m — 임의로 정한 값
-    private static final double RISE_RATIO = 0.5, RISE_HEIGHT = 6;
+    private static final double METEOR_LEN = 5, METEOR_PER_AP = 30, METEOR_HALF = 0.75, METEOR_TALL = 2;       // 위아래 ±2m — 임의로 정한 값
+    private static final double RISE_RATIO = 0.7, RISE_HEIGHT = 6;
     private static final int THRUST_TICKS = 20;
-    private static final double THRUST_EVERY = 2, THRUST_RATIO = 0.10, THRUST_REACH = 1.5;
-    private static final double JUDGE_RATIO = 1.5, JUDGE_AIR = 1.5, JUDGE_DROP = 2.0;
-    private static final double STIGMA_RANGE = 10, STIGMA_WIDTH = 2.5, STIGMA_PER_AP = 28, STIGMA_RATIO = 2.0;
+    private static final double THRUST_EVERY = 2, THRUST_RATIO = 0.135, THRUST_REACH = 1.5, THRUST_PLUS = 1;
+    private static final double JUDGE_RATIO = 1.75, JUDGE_AIR = 1.5, JUDGE_DROP = 2.0;
+    private static final double STIGMA_RANGE = 11, STIGMA_WIDTH = 2.5, STIGMA_PER_AP = 28, STIGMA_RATIO = 2.25;
+    private static final double SLASH_RATIO = 1.1;               // 2026-12-04 메모 : 기술 1 ~ 6 = 110 · 160 · 70 · 13.5 · 175 · 225%, 사거리 모두 +1m
+    private static final long GUARD_MS = 300;                    // 2번 (간파 찌르기) 말고 기술을 쓰면 0.3초 동안 받는 피해 −50%
+    private static final double GUARD_MULT = 0.5;
+    private final Map<UUID, Long> guard = new HashMap<>();
     private static final int STIGMA_FALL = 4;                    // 칼이 꽂히는 시간 0.2초 — 임의로 정한 값
     private static final double STIGMA_TALL = 3;                 // 성흔 높이 — 임의로 정한 값
     private static final TextColor LIGHT = TextColor.color(0xFFE48A);
@@ -204,7 +208,10 @@ public class Ability89_LightWings extends WingFlight {
                 stigma(p, at, atk, weapon, (STIGMA_WIDTH + Math.floor(ap / STIGMA_PER_AP)) / 2);
             }
         }
-        if (step != 1) p.swingMainHand();
+        if (step != 1) {
+            p.swingMainHand();
+            guard.put(p.getUniqueId(), System.currentTimeMillis() + GUARD_MS);
+        }
         return true;
     }
 
@@ -292,7 +299,7 @@ public class Ability89_LightWings extends WingFlight {
             if (Math.abs(rel.dot(up)) > SLASH_THICK + e.getHeight() / 2 || !p.hasLineOfSight(e)) continue;
             double deg = Math.toDegrees(Math.abs(Math.atan2(rel.dot(right), rel.dot(look))));
             if (deg > SLASH_HALF_DEG && AbilityUtil.distanceToBody(from, e) > 0.8) continue;      // 몸에 붙은 대상은 각도 무시
-            hurt(p, e, atk, weapon);
+            hurt(p, e, atk * SLASH_RATIO, weapon);
         }
         for (int i = 0; i <= 40; i++) {
             double a = Math.toRadians(-SLASH_HALF_DEG + i * SLASH_HALF_DEG * 2 / 40);
@@ -337,6 +344,19 @@ public class Ability89_LightWings extends WingFlight {
 
     private static void stopSpin(Player p) {
         if (p.isRiptiding()) p.startRiptideAttack(1, 0f, new ItemStack(Material.TRIDENT));      // 회전을 바로 끝냄
+    }
+
+    /** 2번 말고 기술을 쓰고 0.3초 동안 받는 피해 −50% */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onGuardDamage(EntityDamageEvent event) {
+        Long until = guard.get(event.getEntity().getUniqueId());
+        if (until == null) return;
+        if (System.currentTimeMillis() >= until) {
+            guard.remove(event.getEntity().getUniqueId());
+            return;
+        }
+        if (event.getCause() == EntityDamageEvent.DamageCause.KILL || event.getCause() == EntityDamageEvent.DamageCause.VOID) return;
+        event.setDamage(event.getDamage() * GUARD_MULT);
     }
 
     /** 간파 찌르기를 쓰고 0.3초 동안 받는 피해 X (명령 · 공허 제외) */
@@ -398,7 +418,7 @@ public class Ability89_LightWings extends WingFlight {
         }
         double every = THRUST_EVERY * AbilityUtil.attackIntervalMult(p);
         AttributeInstance r = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
-        double len = (r == null ? 3 : r.getValue()) * THRUST_REACH;
+        double len = (r == null ? 3 : r.getValue()) * THRUST_REACH + THRUST_PLUS;
         s.thrustClock++;
         while (s.thrustClock >= every) {
             s.thrustClock -= every;

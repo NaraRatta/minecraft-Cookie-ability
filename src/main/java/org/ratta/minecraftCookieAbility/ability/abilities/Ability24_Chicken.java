@@ -81,7 +81,7 @@ public class Ability24_Chicken implements Ability, Listener {
     private static final double CHICK_DAMAGE_RATIO = 0.2;   // 병아리 자폭 = 공격력 20%
     private static final double CHICK_BLAST_RADIUS = 1.5;
     private static final int CHICK_LIFETIME_TICKS = 8 * 20; // 병아리 최대 8초
-    private static final double COOLDOWN = 25.0;            // 쿨타임 (cool_ab)
+    private static final double COOLDOWN = 20.0;            // 쿨타임 (cool_ab) — 2026-12-04 메모 : 25 → 20초
 
     private static final class Ride {
         Chicken chicken;

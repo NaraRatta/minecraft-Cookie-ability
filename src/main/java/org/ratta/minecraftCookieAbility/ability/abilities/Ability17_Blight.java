@@ -40,7 +40,9 @@ import java.util.UUID;
  *   - 벽에 부딪히면 잠깐 멈추고, 2.5초 안에 F 를 누르면 다시 돌진
  *   - 토큰 5개 : 돌진 한 번마다 1개 소모 (처음 돌진 포함). 5개가 모두 차 있어야 처음 시전 가능.
  *     1개당 4초씩 충전 (cool_ab = 다음 토큰까지), 5개 다 차면 효과음 + UI 사라짐
- *   - 능력 중(재돌진 대기 포함) 좌클릭 : 평타 사거리 ×2 범위 안 모두에게 공격력 400% → 능력 바로 종료
+ *   - 능력 중(재돌진 대기 포함) 좌클릭 : 평타와 다른 전용 공격 — 바라보는 방향 길이 평타 사거리 ×2 · 폭 1.4m 안 모두에게 공격력 400%
+ *     → 맞든 안 맞든 능력 바로 종료. 첫 돌진 (과 그 뒤 재돌진 대기) 중에는 공격 X (2026-12-04 메모)
+ *   - 벽에 부딪히면 재돌진할 수 있는 남은 시간을 액션바 막대로 보여 줌
  *   - 돌진 중(재돌진 대기 포함) 받은 피해의 90% 회복, 물 위를 걸을 수 있음, 화염 저항, 저항 II
  *   - 끝나면 구속 II · 실명 2초. 구속·실명 상태에서는 처음 시전 불가
  */
@@ -56,7 +58,8 @@ public class Ability17_Blight implements Ability, Listener {
     private static final int MAX_TOKENS = 5;                // 토큰 (돌진 한 번 = 1개)
     private static final double TOKEN_RECHARGE = 4.0;       // 1개당 충전 (cool_ab)
     private static final double SLASH_RATIO = 4.0;          // 좌클릭 광역 = 공격력 400%
-    private static final double SLASH_REACH_MULT = 2.0;     // 범위 = 평타 사거리 × 2
+    private static final double SLASH_REACH_MULT = 2.0;     // 길이 = 평타 사거리 × 2
+    private static final double SLASH_HALF_WIDTH = 0.7;     // 폭 1.4m (2026-12-04 메모)
     private static final double HEAL_RATIO = 0.9;           // 받은 피해 90% 회복
     private static final int END_DEBUFF_TICKS = 40;         // 끝난 뒤 구속 II · 실명 2초
 
@@ -135,6 +138,7 @@ public class Ability17_Blight implements Ability, Listener {
     public boolean onLeftClick(Player player, AbilityManager manager) {
         Rush rush = rushes.get(player.getUniqueId());
         if (rush == null) return false;
+        if (rush.dashIndex == 0) return true;                 // 첫 돌진 중에는 공격 X (평타도 막음)
         slash(player);
         end(player, rush, manager);
         return true;
@@ -142,21 +146,23 @@ public class Ability17_Blight implements Ability, Listener {
 
     private void slash(Player player) {
         AttributeInstance reachAttr = player.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
-        double radius = (reachAttr == null ? 3.0 : reachAttr.getValue()) * SLASH_REACH_MULT;
-        Location at = player.getLocation().add(0, 1, 0);
+        double length = (reachAttr == null ? 3.0 : reachAttr.getValue()) * SLASH_REACH_MULT;
+        Location at = player.getEyeLocation();
+        Vector dir = at.getDirection().normalize();
+        Vector a = at.toVector(), b = a.clone().add(dir.clone().multiply(length));
         World w = player.getWorld();
         double damage = StatBridge.getAttackDamage(player) * SLASH_RATIO;
-        for (LivingEntity e : w.getNearbyLivingEntities(at, radius)) {
-            if (!AbilityUtil.canHit(player, e) || AbilityUtil.distanceToBody(at.toVector(), e) > radius) continue;
+        for (LivingEntity e : w.getNearbyLivingEntities(at.clone().add(dir.clone().multiply(length / 2)), length / 2 + 2)) {
+            if (!AbilityUtil.canHit(player, e) || AbilityUtil.distanceToSegment(a, b, e) > SLASH_HALF_WIDTH) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, player);
         }
         player.swingMainHand();
-        for (int i = 0; i < 16; i++) {
-            double a = Math.PI * 2 * i / 16;
-            w.spawnParticle(Particle.SWEEP_ATTACK, at.clone().add(Math.cos(a) * radius * 0.6, 0, Math.sin(a) * radius * 0.6), 1);
+        for (double d = 0.8; d <= length; d += 0.8) {
+            Location pt = at.clone().add(dir.clone().multiply(d));
+            w.spawnParticle(Particle.SWEEP_ATTACK, pt, 1);
+            w.spawnParticle(Particle.SQUID_INK, pt, 3, 0.25, 0.25, 0.25, 0.02);
         }
-        w.spawnParticle(Particle.SQUID_INK, at, 30, radius * 0.4, 0.4, radius * 0.4, 0.05);
         w.playSound(at, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.2f, 0.6f);
         w.playSound(at, Sound.ENTITY_RAVAGER_ATTACK, 1.0f, 0.8f);
     }
@@ -311,12 +317,18 @@ public class Ability17_Blight implements Ability, Listener {
         Rush rush = rushes.get(player.getUniqueId());
         int t = tokens(player);
         if (rush != null) {
+            String attack = rush.dashIndex == 0 ? "" : "  |  좌클릭: 베기";
             if (rush.phase == Phase.WAIT) {
-                double left = Math.max(0, (REDASH_WINDOW_MS - (System.currentTimeMillis() - rush.phaseStart)) / 1000.0);
-                return Component.text("F 로 재돌진  " + t + "/" + MAX_TOKENS + "  " + Cool.format(left) + "s  |  좌클릭: 광역 베기",
-                        NamedTextColor.DARK_GREEN);
+                double leftMs = Math.max(0, REDASH_WINDOW_MS - (System.currentTimeMillis() - rush.phaseStart));
+                int filled = (int) Math.ceil(leftMs / REDASH_WINDOW_MS * 10);
+                return Component.text()
+                        .append(Component.text("F 재돌진 ", NamedTextColor.YELLOW))
+                        .append(Component.text("▮".repeat(filled), NamedTextColor.GREEN))
+                        .append(Component.text("▮".repeat(10 - filled), NamedTextColor.DARK_GRAY))
+                        .append(Component.text(" " + Cool.format(leftMs / 1000.0) + "s  토큰 " + t + "/" + MAX_TOKENS + attack, NamedTextColor.GRAY))
+                        .build();
             }
-            return Component.text("돌진 중  " + t + "/" + MAX_TOKENS + "  |  좌클릭: 광역 베기", NamedTextColor.GREEN);
+            return Component.text("돌진 중  토큰 " + t + "/" + MAX_TOKENS + attack, NamedTextColor.GREEN);
         }
         if (t >= MAX_TOKENS) return null;
         return Component.text("치명적인 질주 " + t + "/" + MAX_TOKENS + "  (다음 " + Cool.format(manager.get(player, Cool.AB)) + "s)",

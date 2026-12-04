@@ -134,6 +134,7 @@ public class Ability57_Builder implements Ability, Listener {
     private static final int ATTACK_MAX_TICKS = 20 * 60;    // 1분
     private static final double ATTACK_REACH = 2.5;
     private static final double TARGET_RANGE = 64;
+    private static final long RETARGET_LOCK_MS = 10_000;   // 마네킹이 공격을 끝낸 대상은 10초 동안 다시 못 고름 (2026-12-04 메모)
     private static final double MOVE_SPEED = 0.35;          // 블록/틱 (초당 7m)
     private static final double TELEPORT_DIST = 24;
     private static final double WORK_REACH = 4.5;
@@ -287,6 +288,7 @@ public class Ability57_Builder implements Ability, Listener {
         Inventory tools;
         final Inventory[] stores = new Inventory[2];
         LivingEntity designated;
+        final Map<UUID, Long> attackLock = new HashMap<>();   // 대상 → 다시 고를 수 있는 시각
         boolean optTop, optCeiling, optReplace;    // 모양 선택 창의 모드 (선택모드가 끝나면 꺼짐)
         boolean optDirection;                      // 피스톤 = 방향지정모드
         final Worker[] workers = new Worker[WORKERS];
@@ -1122,14 +1124,26 @@ public class Ability57_Builder implements Ability, Listener {
 
     private void designateTarget(Player p, State s) {
         Location eye = p.getEyeLocation();
+        long now = System.currentTimeMillis();
+        s.attackLock.values().removeIf(t -> t <= now);
+        // 다른 마네킹이 공격 중인 대상 · 공격이 끝난 지 10초 안 된 대상은 못 고름 (2026-12-04 메모)
         RayTraceResult r = p.getWorld().rayTrace(eye, eye.getDirection(), TARGET_RANGE, FluidCollisionMode.NEVER, true, 0.3,
-                e -> AbilityUtil.canHit(p, e) && !isWorker(e));
+                e -> AbilityUtil.canHit(p, e) && !isWorker(e) && !attackedByOther(s, e) && !s.attackLock.containsKey(e.getUniqueId()));
         if (r == null || !(r.getHitEntity() instanceof LivingEntity target)) {
             plugin.getAbilityManager().flashError(p, "대상이 없습니다");
             return;
         }
         s.designated = target;
         p.playSound(p.getLocation(), Sound.ENTITY_EVOKER_PREPARE_ATTACK, 0.7f, 1.4f);
+    }
+
+    /** 내 다른 마네킹 (지금 고른 칸 제외) 이 이 대상을 공격 중인지 */
+    private static boolean attackedByOther(State s, Entity e) {
+        for (int i = 0; i < s.workers.length; i++) {
+            Worker w = s.workers[i];
+            if (i != s.picked && w != null && w.kind == Kind.ATTACK && w.target == e) return true;
+        }
+        return false;
     }
 
     /** 지정한 대상에게 출발 */
@@ -2789,6 +2803,7 @@ public class Ability57_Builder implements Ability, Listener {
         s.workers[slot] = null;
         w.finishing = true;
         if (w.task != null) w.task.cancel();
+        if (w.kind == Kind.ATTACK && w.target != null) s.attackLock.put(w.target.getUniqueId(), System.currentTimeMillis() + RETARGET_LOCK_MS);
         if (w.kind == Kind.BUILD && w.reserved > 0 && w.material != null) {
             ItemStack back = new ItemStack(w.material, w.reserved);
             if (owner != null && owner.isOnline()) giveOrDrop(owner, back);
