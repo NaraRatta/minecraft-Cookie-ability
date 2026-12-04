@@ -122,8 +122,8 @@ public class Ability95_Clone implements Ability, Listener {
     private static final double END_HEAL = 0.2;             // 풀린 뒤 3초 뒤 20% 회복
     private static final int END_HEAL_DELAY = 60;
     // ↓ 임의로 정한 값
-    private static final double MOB_SPEED_BASE = 0.23;      // 몹 이동속도 0.23 (좀비) = 내 평소 걷기
-    private static final double MOB_SPEED_MIN = 0.4, MOB_SPEED_MAX = 1.6;
+    private static final double WALK_INPUT = 0.98;          // 플레이어 걷기 입력 (몹은 이동속도² 만큼, 플레이어는 0.98 × 이동속도 만큼 움직임)
+    private static final int BOOM_CHARGE = 34;              // 워든 음파 충전 1.7초 (바닐라와 같음)
     private static final double BOOM_RANGE = 20.0, BOOM_WIDTH = 1.2, BOOM_RATIO = 3.0;   // 워든 음파 (방어 무시)
     private static final int CREEPER_FUSE = 30;             // 크리퍼 1.5초 뒤 폭발
     private static final double CREEPER_RADIUS = 4.0, CREEPER_RATIO = 4.0;   // 반경 4m 400% (가장자리 50%)
@@ -175,6 +175,9 @@ public class Ability95_Clone implements Ability, Listener {
         boolean flight, landDry, undead, wetHurt, skeleton;
         final List<PotionEffectType> addedEffects = new ArrayList<>();
         boolean boomUsed;
+        int boomIn = -1;                 // 워든 음파 남은 충전 틱 (-1 = 안 함)
+        double mobWalk = 1;              // 몹 이속 배율 (달리기 중에는 1)
+        boolean sprintApplied;
         long nextAction;
         BlockData carried;
         int fuse = -1;                   // 크리퍼 자폭 남은 틱 (-1 = 안 함)
@@ -263,7 +266,11 @@ public class Ability95_Clone implements Ability, Listener {
             return Component.text(String.format("F = 변신 (%.1f초) · 앉기 + F = 취소", left / 1000.0), NamedTextColor.AQUA);
         }
         Form f = forms.get(p.getUniqueId());
-        if (f == null || f.isPlayer) return null;
+        if (f == null) {
+            double cd = m.get(p, Cool.AB);
+            return cd > 0 ? Component.text(String.format("복제 쿨타임 %.1f초", cd), NamedTextColor.GRAY) : null;
+        }
+        if (f.isPlayer) return null;
         String act = actionLabel(p, f);
         return act == null ? null : Component.text(act, NamedTextColor.GOLD);
     }
@@ -272,7 +279,7 @@ public class Ability95_Clone implements Ability, Listener {
         long cd = Math.max(0, f.nextAction - System.currentTimeMillis());
         String ready = cd > 0 ? String.format(" %.1f초", cd / 1000.0) : " 준비";
         return switch (f.key) {
-            case "warden" -> f.boomUsed ? null : "F 음파 (1번)";
+            case "warden" -> f.boomIn >= 0 ? "음파 충전 중" : f.boomUsed ? null : "F 음파 (1번)";
             case "creeper" -> f.fuse >= 0 ? "펑!" : "F 자폭";
             case "blaze" -> "F 화염구" + ready;
             case "ghast" -> "F 큰 화염구" + ready;
@@ -473,8 +480,11 @@ public class Ability95_Clone implements Ability, Listener {
             addMod(p, Attribute.ARMOR_TOUGHNESS, kTough, base(t, Attribute.ARMOR_TOUGHNESS));
             addMod(p, Attribute.JUMP_STRENGTH, kJump, value(t, Attribute.JUMP_STRENGTH, 0.42) - myJump);
             addMod(p, Attribute.KNOCKBACK_RESISTANCE, kKnock, value(t, Attribute.KNOCKBACK_RESISTANCE, 0) - myKnock);
-            double walk = Math.max(MOB_SPEED_MIN, Math.min(MOB_SPEED_MAX, base(t, Attribute.MOVEMENT_SPEED) / MOB_SPEED_BASE));
-            PlayerSpeed.set(p, "clone", walk, 1, false);
+            // 그 몹이 실제로 걷는 속도 그대로 : 몹 = 이동속도² / 틱, 플레이어 = 0.98 × 이동속도 / 틱 (달리기 중에는 평소 속도)
+            double ms = value(t, Attribute.MOVEMENT_SPEED, 0.1);
+            f.mobWalk = Math.max(0.05, ms * ms / (WALK_INPUT * Math.max(0.01, value(p, Attribute.MOVEMENT_SPEED, 0.1))));
+            f.sprintApplied = p.isSprinting();
+            PlayerSpeed.set(p, "clone", f.sprintApplied ? 1 : f.mobWalk, 1, false);
             f.flight = FLYERS.contains(f.key);
             f.landDry = LAND_DRY.contains(f.key);
             f.undead = UNDEAD_BURN.contains(f.key);
@@ -614,8 +624,16 @@ public class Ability95_Clone implements Ability, Listener {
             f.bar.progress(Math.max(0f, Math.min(1f, left / (float) total)));
         }
         if (!f.isPlayer) {
+            if (p.isSprinting() != f.sprintApplied) {
+                f.sprintApplied = p.isSprinting();
+                PlayerSpeed.set(p, "clone", f.sprintApplied ? 1 : f.mobWalk, 1, false);
+            }
             tickMobTraits(p, f);
             if (f.fuse >= 0) tickFuse(p, f);
+            if (f.boomIn >= 0 && --f.boomIn <= 0) {
+                f.boomIn = -1;
+                sonicBoom(p);
+            }
             if (f.tick % 2 == 0) m.showActionBar(p);
         }
     }
@@ -658,7 +676,9 @@ public class Ability95_Clone implements Ability, Listener {
                     return;
                 }
                 f.boomUsed = true;
-                sonicBoom(p);
+                f.boomIn = BOOM_CHARGE;                  // 바닐라처럼 충전 모션 1.7초 뒤 발사
+                if (f.body != null) f.body.playEffect(EntityEffect.WARDEN_SONIC_ATTACK);
+                p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WARDEN_SONIC_CHARGE, 3.0f, 1.0f);
             }
             case "creeper" -> {
                 if (f.fuse >= 0) return;

@@ -497,12 +497,18 @@
 - 확인 필요: 게임에서 확인할 점
 ```
 
+### 2026-12-04 (78) — 작성: Claude (Claude Code) — 95 복제 손보기
+- 몹 이속 = 그 몹이 실제로 걷는 속도 (몹 이동속도² ÷ (0.98 × 내 이동속도), 좀비 ≈ 0.54배 · 거미 ≈ 0.92배, 한계 X). 달리기 중에는 평소 속도 (배율 1)
+- 워든 음파 : 몸이 음파 모션 (EntityEffect.WARDEN_SONIC_ATTACK) + 충전 소리, 바닐라처럼 1.7초 뒤 발사
+- 변신이 끝나면 액션바에 "복제 쿨타임 n초"
+- 확인 필요: 게임 확인 X
+
 ### 2026-12-04 (77) — 작성: Claude (Claude Code) — 95 복제 (새 능력)
 - `abilities/Ability95_Clone.java` : 앉기+F 스캔 2초 → 8초 안 F 확정 → 대상으로 변신. 나는 hidePlayer, 대상 복사 "몸" (몹 = EntitySnapshot, 플레이어 = 마네킹, AI X · 중력 X · 무음 · 저장 X) 이 매 틱 따라옴
   - 몸은 나에게 안 보임 (hideEntity) — 내 화면 안에 몸이 있으면 클릭 · 블록 부수기를 몸이 다 막아서. 그래서 F5 로 봐도 몹 모습은 안 보임 (사용자가 고른 A 안의 F5 안내는 뺌)
   - 몸이 맞은 근접 · 투사체 = 나에게 그대로 (p.damage(피해, 원래 DamageSource)), 폭발 · 환경 피해는 무시. canHit 은 몸 (AbilityUtil.DECOY_TAG) 제외
 - 공용 : AbilityManager 능력 대신 쓰기 (setOverride · getOwnAbility · copyCooldowns · putCooldowns), StatBridge.setPartner (스코어보드 스탯 중간값)
-- 스탯 : 속성 보정 clone_* (ADD_NUMBER), 이동속도 = PlayerSpeed "clone". 몹 이동속도 0.23 = 평소 걷기 (0.4 ~ 1.6배) — 임의로 정한 값
+- 스탯 : 속성 보정 clone_* (ADD_NUMBER), 이동속도 = PlayerSpeed "clone". 몹 이동속도 → (78) 에서 실제 걷는 속도로 바뀜
 - 임의로 정한 값 : 워든 음파 굵기 1.2 · 벽 통과 / 크리퍼 1.5초 · 반경 4m · 400% (가장자리 50%) / 블레이즈 100% + 불 3초 · 간격 0.7초 / 가스트 200% 반경 2.5m · 간격 3초 (둘 다 검 기준, 공격속도 비례) / 엔더맨 순간이동 32m · 3초 / 물고기 땅 숨 15초 · 초당 2 / 비행 몹에서 풀린 뒤 6초 낙하 피해 X
 - 갑옷 백업은 플레이어 PDC (clone_backup) 에도 → 서버가 꺼졌다 켜져도 접속 때 되돌림. 엔더맨이 들고 있던 블록은 풀릴 때 아이템으로
 - 확인 필요: 게임 확인 X (전부)
