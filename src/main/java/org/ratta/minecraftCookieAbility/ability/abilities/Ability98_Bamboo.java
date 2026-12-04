@@ -85,7 +85,8 @@ public class Ability98_Bamboo implements Ability, Listener {
     private static final double ATK_SPEED_MULT = 2.0;           // 평타 간격 = 무기 공격 간격 ÷ 2 (사용자 2026-12-04)
     private static final long THRUST_DELAY_MS = 1200;           // 4타 뒤 딜레이 (사용자)
     private static final float PROP_SCALE = 0.75f;              // 대나무 디스플레이 크기 (전시용과 같음)
-    private static final float GRIP_UP = 0.6f;                  // 모델 가운데 → 잡는 곳 (아래 1/4) 거리, 블록
+    // 휘두르기 전용 모델 (tools/bamboo_rp.py) : 잡는 곳 = 모델 가운데, 크기 1/2 → 디스플레이에서 2배. 회전 축이 손이라 끝이 흔들리지 않음
+    private static final NamespacedKey PROP_MODEL = new NamespacedKey("bamboo_stalk", "stalk_prop");
     private static final NamespacedKey AIR = NamespacedKey.minecraft("air");
     private static final long COMBO_RESET_MS = 600;
     private static final double RATIO = 0.25;
@@ -117,6 +118,7 @@ public class Ability98_Bamboo implements Ability, Listener {
         int swing = -1;               // 지금 휘두르는 타 (-1 = 없음)
         int t, swingTicks = SWING_TICKS;
         long nextAttack, lastEnd;
+        int lastSwing = -1;           // 마지막으로 끝난 타 (콤보 사이엔 그 끝 자세를 유지)
         org.bukkit.entity.ItemDisplay prop;   // 손 대신 그리는 대나무 (휘두르는 대로 움직임)
         double reach, dmg;
         final Set<UUID> hit = new HashSet<>();
@@ -221,6 +223,7 @@ public class Ability98_Bamboo implements Ability, Listener {
         s.until = System.currentTimeMillis() + ARM_MS;
         s.combo = 0;
         s.swing = -1;
+        s.lastSwing = -1;
         PlayerSpeed.set(p, SRC, MOVE_MULT, 1, false);
         World w = p.getWorld();
         w.spawnParticle(Particle.DUST, p.getLocation().add(0, 1, 0), 20, 0.4, 0.6, 0.4, 0, LIME);
@@ -371,6 +374,7 @@ public class Ability98_Bamboo implements Ability, Listener {
         if (s.t >= s.swingTicks) {
             long now = System.currentTimeMillis();
             s.lastEnd = now;
+            s.lastSwing = s.swing;
             if (s.swing == 3) s.nextAttack = now + THRUST_DELAY_MS;     // 4타만 딜레이
             s.swing = -1;
         }
@@ -508,6 +512,16 @@ public class Ability98_Bamboo implements Ability, Listener {
             right = 0.12;
             down = 0.3;
             fwd = 0.1 + 0.7 * Math.sin(Math.PI * Math.min(1, k * 1.3));
+        } else if (s.lastSwing >= 0 && s.lastSwing < 3) {         // 콤보 사이 : 방금 휘두른 끝 자세 그대로 (평소 자세로 튀었다 돌아오지 않게)
+            dir = path(s.lastSwing).apply(1);
+            right = 0.12;
+            down = 0.35;
+            fwd = 0.3;
+        } else if (s.lastSwing == 3) {                             // 찌른 뒤 : 당긴 자세
+            dir = new Vector3f(0, -0.05f, 1);
+            right = 0.12;
+            down = 0.3;
+            fwd = 0.1;
         } else {
             dir = sph(-15, -40);                                   // 평소 : 오른손에 비스듬히 (끝이 왼쪽 위)
         }
@@ -520,13 +534,13 @@ public class Ability98_Bamboo implements Ability, Listener {
         at.setPitch(0);
         dir.normalize();
         Quaternionf rot = new Quaternionf(look).mul(new Quaternionf().rotationTo(0, 1, 0, dir.x, dir.y, dir.z));   // 모델 +Y = 대나무 끝
-        org.bukkit.util.Transformation tr = new org.bukkit.util.Transformation(rot.transform(new Vector3f(0, GRIP_UP * PROP_SCALE, 0)).add(hand), rot,
-                new Vector3f(PROP_SCALE, PROP_SCALE, PROP_SCALE), new Quaternionf());
+        float sc = PROP_SCALE * 2;                                 // 전용 모델은 1/2 크기
+        org.bukkit.util.Transformation tr = new org.bukkit.util.Transformation(hand, rot, new Vector3f(sc, sc, sc), new Quaternionf());
         if (s.prop != null && (!s.prop.isValid() || s.prop.getWorld() != p.getWorld() || s.prop.getVehicle() != p)) removeProp(s);
         if (s.prop == null) {
             ItemStack it = new ItemStack(org.bukkit.Material.STICK);
             ItemMeta meta = it.getItemMeta();
-            meta.setItemModel(MODEL);
+            meta.setItemModel(PROP_MODEL);
             it.setItemMeta(meta);
             s.prop = p.getWorld().spawn(at, org.bukkit.entity.ItemDisplay.class, d -> {
                 d.setPersistent(false);
@@ -538,7 +552,7 @@ public class Ability98_Bamboo implements Ability, Listener {
             return;
         }
         s.prop.setInterpolationDelay(0);
-        s.prop.setInterpolationDuration(1);
+        s.prop.setInterpolationDuration(2);                         // 2틱에 걸쳐 따라감 (빠른 휘두르기가 덜 튐)
         s.prop.setTransformation(tr);
     }
 
