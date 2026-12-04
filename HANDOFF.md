@@ -506,6 +506,9 @@
 - 셜커 · 마녀 좌클릭 = Ability.onLeftClick (허공 · 블록, 블록 부수기는 그대로) + 엔티티를 친 좌클릭 (onPassiveAttack 에서)
 - 벡스 = 복제 X
 - 변신 기본 지속시간 30 → 45초 (+ 마법 3당 1초 그대로)
+- 닭 = 느린 낙하 (SLOW_FALLING 무한, 숨김)
+- 크리퍼 점화 중 F 다시 = 자폭 취소. 몸은 setIgnited(false) + AI 를 0.2초 켜서 SwellGoal 이 줄어드는 방향으로 (몸 EntityTargetEvent 취소)
+- 스캔 실패 문구 : 조준점에 대상이 있는데 안 되면 이유 (같은 복제 능력 · 변신 중 · 크리에이티브 · 능력으로 만든 대상 · AI X · 이 몹 X) — "플레이어 복제가 갑자기 안 됨" 신고 (원인 미확인, 서버 로그 X)
 - 늑대 · 오실롯 · 고양이 · 여우 : 앉기 키 토글 = 앉음 (PlayerSpeed.lock "clone_sit", 몸 Sittable.setSitting). 오실롯은 바닐라에 앉는 모습이 없어서 몸은 그대로 (이동만 막힘)
 - 늑대 F = 눈 빨갛게 토글 (Wolf.setAngry, 5초마다 다시 걸어 유지)
 - 수치는 사용자가 정한 셜커 3초 말고 전부 임의로 정한 값

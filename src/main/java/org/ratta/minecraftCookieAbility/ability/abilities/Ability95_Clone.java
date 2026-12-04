@@ -225,6 +225,7 @@ public class Ability95_Clone implements Ability, Listener {
         int fuse = -1;                   // 크리퍼 자폭 남은 틱 (-1 = 안 함)
         int landAir = LAND_AIR;
         int tick;
+        int aiPulse;
         int tongueTicks, spellTicks, aggroTicks, lastHop, peekTicks, drinkTicks = -1;
         boolean immobile, traderUsed, sitting, angry;
         long invisUntil, nextLeft;
@@ -296,7 +297,7 @@ public class Ability95_Clone implements Ability, Listener {
         }
         LivingEntity t = findTarget(p);
         if (t == null) {
-            m.flashError(p, "복제할 대상이 없습니다");
+            m.flashError(p, lastMissReason != null ? lastMissReason : "복제할 대상이 없습니다");   // 조준한 대상이 안 되는 이유
             m.set(p, Cool.AB, MISS_COOLDOWN);
             return true;
         }
@@ -330,7 +331,7 @@ public class Ability95_Clone implements Ability, Listener {
         String ready = cd > 0 ? String.format(" %.1f초", cd / 1000.0) : " 준비";
         return switch (f.key) {
             case "warden" -> f.boomIn >= 0 ? "음파 충전 중" : f.boomUsed ? null : "F 음파 (1번)";
-            case "creeper" -> f.fuse >= 0 ? "펑!" : "F 자폭";
+            case "creeper" -> f.fuse >= 0 ? String.format("펑! %.1f초 (F = 취소)", f.fuse / 20.0) : "F 자폭";
             case "blaze" -> "F 화염구" + ready;
             case "ghast" -> "F 큰 화염구" + ready;
             case "snow_golem" -> "F 눈덩이" + ready;
@@ -356,38 +357,59 @@ public class Ability95_Clone implements Ability, Listener {
     // 스캔 · 확정
     // =========================================================================
 
+    /** findTarget 이 못 찾았을 때 : 조준점에 있던 (안 되는) 대상의 이유 */
+    private String lastMissReason;
+
     private LivingEntity findTarget(Player p) {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection();
         LivingEntity best = null;
-        double bestAng = AIM_DEG;
+        double bestAng = AIM_DEG, missAng = AIM_DEG;
+        lastMissReason = null;
         for (Entity e : p.getNearbyEntities(RANGE, RANGE, RANGE)) {
-            if (!(e instanceof LivingEntity le) || !eligible(p, le)) continue;
+            if (!(e instanceof LivingEntity le) || le == p) continue;
             Vector to = le.getBoundingBox().getCenter().subtract(eye.toVector());
             double dist = to.length();
             if (dist > RANGE || dist < 0.01) continue;
             double ang = Math.toDegrees(dir.angle(to));
-            if (ang > bestAng || !p.hasLineOfSight(le)) continue;
-            best = le;
-            bestAng = ang;
+            if (ang > AIM_DEG || !p.hasLineOfSight(le)) continue;
+            String why = whyNot(p, le);
+            if (why == null) {
+                if (ang < bestAng) {
+                    best = le;
+                    bestAng = ang;
+                }
+            } else if (ang < missAng && !why.isEmpty()) {
+                lastMissReason = why;
+                missAng = ang;
+            }
         }
         return best;
     }
 
-    /** 복제할 수 있는 대상 : AI 가 있는 몹 (분열하는 몹 · 보스 · 엘더 가디언 X) 또는 플레이어 (복제 능력 · 변신 중 X) */
     private boolean eligible(Player p, LivingEntity le) {
-        if (le == p || le.isDead() || !le.isValid()) return false;
+        return whyNot(p, le) == null;
+    }
+
+    /** 복제할 수 없는 이유 (null = 가능, "" = 조용히 무시) : AI 가 있는 몹 (분열하는 몹 · 보스 · 엘더 가디언 · 벡스 X) 또는 플레이어 (복제 능력 · 변신 중 X) */
+    private String whyNot(Player p, LivingEntity le) {
+        if (le == p || le.isDead() || !le.isValid()) return "";
         for (String tag : le.getScoreboardTags()) {
-            if (tag.startsWith("cookie_own_") || tag.equals(AbilityUtil.DECOY_TAG)) return false;   // 다른 능력의 분신 · 소환물 · 변신한 몸
+            if (tag.startsWith("cookie_own_") || tag.equals(AbilityUtil.DECOY_TAG)) return "능력으로 만든 대상은 복제할 수 없습니다";   // 다른 능력의 분신 · 소환물 · 변신한 몸
         }
-        if (bodies.containsKey(le.getUniqueId())) return false;
+        if (bodies.containsKey(le.getUniqueId())) return "변신 중인 대상은 복제할 수 없습니다";
         if (le instanceof Player t) {
-            if (t.getGameMode() == GameMode.SPECTATOR || t.getGameMode() == GameMode.CREATIVE) return false;
+            if (t.getGameMode() == GameMode.SPECTATOR) return "";
+            if (t.getGameMode() == GameMode.CREATIVE) return "크리에이티브 모드인 플레이어는 복제할 수 없습니다";
             Ability own = plugin.getAbilityManager().getOwnAbility(t);
-            return !(own != null && own.id() == id()) && !forms.containsKey(t.getUniqueId());
+            if (own != null && own.id() == id()) return "같은 복제 능력을 가진 플레이어는 복제할 수 없습니다";
+            if (forms.containsKey(t.getUniqueId())) return "변신 중인 대상은 복제할 수 없습니다";
+            return null;
         }
-        if (!(le instanceof Mob mob) || !mob.hasAI()) return false;
-        return !EXCLUDED.contains(le.getType().getKey().getKey());
+        if (!(le instanceof Mob mob)) return "";
+        if (!mob.hasAI()) return "AI 가 없는 몹은 복제할 수 없습니다";
+        if (EXCLUDED.contains(le.getType().getKey().getKey())) return "이 몹은 복제할 수 없습니다";
+        return null;
     }
 
     private void startScan(Player p, LivingEntity t) {
@@ -564,6 +586,7 @@ public class Ability95_Clone implements Ability, Listener {
             }
             if (WATER_BREATH.contains(f.key)) addEffect(p, f, PotionEffectType.WATER_BREATHING);
             if (FIRE_IMMUNE.contains(f.key)) addEffect(p, f, PotionEffectType.FIRE_RESISTANCE);
+            if (f.key.equals("chicken")) addEffect(p, f, PotionEffectType.SLOW_FALLING);   // 닭 = 공중에서 천천히 떨어짐 (낙하 피해 X)
             for (Entity e : p.getNearbyEntities(32, 32, 32)) {                               // 같은 종류는 나를 놓아줌
                 if (e instanceof Mob mob && mob.getType() == t.getType() && p.equals(mob.getTarget())) mob.setTarget(null);
             }
@@ -756,7 +779,17 @@ public class Ability95_Clone implements Ability, Listener {
                 p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WARDEN_SONIC_CHARGE, 3.0f, 1.0f);
             }
             case "creeper" -> {
-                if (f.fuse >= 0) return;
+                if (f.fuse >= 0) {                           // 점화 중 F 다시 = 자폭 취소 (바닐라 크리퍼처럼 다시 줄어듦)
+                    f.fuse = -1;
+                    if (f.body instanceof Creeper c) {
+                        c.setIgnited(false);
+                        c.setTarget(null);
+                        c.setAI(true);                       // 줄어드는 방향은 크리퍼 AI 만 바꿀 수 있어서 잠깐 켬 (몸 대상 지정은 막혀 있음)
+                        f.aiPulse = 4;
+                    }
+                    p.getWorld().playSound(p.getLocation(), Sound.ENTITY_CREEPER_HURT, 0.6f, 1.4f);
+                    break;
+                }
                 f.fuse = CREEPER_FUSE;
                 p.getWorld().playSound(p.getLocation(), Sound.ENTITY_CREEPER_PRIMED, 1.0f, 0.5f);
                 if (f.body instanceof Creeper c) {           // 점화 모습 (하얗게 깜빡이며 부풂) — 몸의 퓨즈는 더 길게 → 몸은 안 터지고 내가 터짐
@@ -1185,6 +1218,7 @@ public class Ability95_Clone implements Ability, Listener {
         boolean ground = p.isOnGround();
         if (b != null) {
             if (f.tongueTicks > 0 && --f.tongueTicks == 0) b.setPose(Pose.STANDING, false);
+            if (f.aiPulse > 0 && --f.aiPulse == 0 && b instanceof Mob mob) mob.setAI(false);
             if (f.angry && f.tick % 100 == 0 && b instanceof org.bukkit.entity.Wolf wf) wf.setAngry(true);   // 화남 시간이 끝나지 않게
             if (f.peekTicks > 0 && --f.peekTicks == 0 && b instanceof org.bukkit.entity.Shulker sh) sh.setPeek(0f);
             if (f.drinkTicks > 0 && --f.drinkTicks == 0) traderVanish(p, f);
@@ -1670,6 +1704,12 @@ public class Ability95_Clone implements Ability, Listener {
         if (bodies.containsKey(event.getRightClicked().getUniqueId())) event.setCancelled(true);
     }
 
+    /** 몸은 아무도 노리지 않음 (크리퍼 취소로 AI 를 잠깐 켤 때) */
+    @EventHandler(ignoreCancelled = true)
+    public void onBodyTarget(org.bukkit.event.entity.EntityTargetEvent event) {
+        if (bodies.containsKey(event.getEntity().getUniqueId())) event.setCancelled(true);
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void onBodyPrime(org.bukkit.event.entity.ExplosionPrimeEvent event) {
         if (bodies.containsKey(event.getEntity().getUniqueId())) event.setCancelled(true);
@@ -1711,7 +1751,7 @@ public class Ability95_Clone implements Ability, Listener {
         for (NamespacedKey k : List.of(kHp, kAtk, kArmor, kTough, kJump, kKnock, kScale, kSpeed)) removeMod(j, k);
         PlayerSpeed.clear(j, "clone");
         PlayerSpeed.clear(j, "clone_sit");
-        for (PotionEffectType t : List.of(PotionEffectType.WATER_BREATHING, PotionEffectType.FIRE_RESISTANCE)) {
+        for (PotionEffectType t : List.of(PotionEffectType.WATER_BREATHING, PotionEffectType.FIRE_RESISTANCE, PotionEffectType.SLOW_FALLING)) {
             PotionEffect e = j.getPotionEffect(t);
             if (e != null && e.isInfinite()) j.removePotionEffect(t);
         }
