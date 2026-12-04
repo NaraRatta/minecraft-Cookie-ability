@@ -711,7 +711,7 @@ public class Ability95_Clone implements Ability, Listener {
                 }
                 if (body instanceof Mannequin mq) {
                     mq.setPose(p.isSneaking() ? Pose.SNEAKING : p.isSwimming() ? Pose.SWIMMING : Pose.STANDING, true);
-                    if (f.tick % 10 == 0 && mq.getEquipment() != null) mq.getEquipment().setItemInMainHand(cloneOrNull(p.getInventory().getItemInMainHand()));
+                    syncHands(p, f, mq);
                 }
             }
         }
@@ -1694,6 +1694,27 @@ public class Ability95_Clone implements Ability, Listener {
     @EventHandler(ignoreCancelled = true)
     public void onWear(PlayerItemDamageEvent event) {
         if (isCopy(event.getItem())) event.setCancelled(true);       // 복사한 갑옷은 내구도 X
+    }
+
+    /** 플레이어 복제 : 몸 (마네킹) 이 내 양손 아이템 (방패 등 왼손 포함) + 방패 들기 · 활 당기기 같은 사용 자세를 그대로 (바뀔 때만 보냄, 2026-12-04) */
+    private void syncHands(Player p, Form f, Mannequin mq) {
+        EntityEquipment eq = mq.getEquipment();
+        if (eq == null) return;
+        ItemStack main = p.getInventory().getItemInMainHand(), off = p.getInventory().getItemInOffHand();
+        if (!same(eq.getItemInMainHand(), main)) eq.setItemInMainHand(cloneOrNull(main));
+        if (!same(eq.getItemInOffHand(), off)) eq.setItemInOffHand(cloneOrNull(off));
+        EquipmentSlot raised = p.isHandRaised() ? p.getHandRaised() : null;
+        EquipmentSlot bodyRaised = mq.hasActiveItem() ? mq.getActiveItemHand() : null;
+        if (raised != bodyRaised) {
+            if (bodyRaised != null) mq.clearActiveItem();
+            if (raised != null) mq.startUsingItem(raised);
+        }
+    }
+
+    private static boolean same(ItemStack a, ItemStack b) {
+        boolean ea = a == null || a.getType().isAir(), eb = b == null || b.getType().isAir();
+        if (ea || eb) return ea == eb;
+        return a.getAmount() == b.getAmount() && a.isSimilar(b);
     }
 
     /** 몸 (주민 등) 과 상호작용 X */
