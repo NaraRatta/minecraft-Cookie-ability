@@ -102,6 +102,7 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability91_Newton;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability92_Pepero;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability93_Mundo;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability94_Crusader;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability95_Clone;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -241,6 +242,7 @@ public class AbilityManager {
         register(new Ability92_Pepero(plugin));       // 92번 - 빼빼로
         register(new Ability93_Mundo(plugin));        // 93번 - 문도
         register(new Ability94_Crusader(plugin));     // 94번 - 성전사
+        register(new Ability95_Clone(plugin));        // 95번 - 복제
     }
 
     private void register(Ability ability) {
@@ -252,7 +254,39 @@ public class AbilityManager {
 
     /** 플레이어가 가진 능력 (없거나 등록되지 않은 번호면 null) */
     public Ability getAbility(Player player) {
+        Integer o = overrides.get(player.getUniqueId());
+        return abilities.get(o != null ? o : plugin.getAbilityStorage().getAbility(player.getUniqueId()));
+    }
+
+    // ===== 능력 대신 쓰기 (95 복제 : 다른 플레이어로 변신한 동안 그 사람 능력을 씀, 2026-12-04) =====
+    private final Map<UUID, Integer> overrides = new HashMap<>();
+
+    /** 변신과 상관없이 진짜로 받은 능력 */
+    public Ability getOwnAbility(Player player) {
         return abilities.get(plugin.getAbilityStorage().getAbility(player.getUniqueId()));
+    }
+
+    public Ability getAbilityById(int id) {
+        return abilities.get(id);
+    }
+
+    /** id = 대신 쓸 능력 번호, null = 원래대로 */
+    public void setOverride(Player player, Integer id) {
+        if (id == null) overrides.remove(player.getUniqueId());
+        else overrides.put(player.getUniqueId(), id);
+        refresh(player);
+    }
+
+    /** 쿨타임 4칸 그대로 (0.1초 단위) */
+    public int[] copyCooldowns(Player player) {
+        PlayerCooldowns data = cooldowns.get(player.getUniqueId());
+        return data == null ? new int[Cool.values().length] : data.tenths.clone();
+    }
+
+    public void putCooldowns(Player player, int[] tenths) {
+        PlayerCooldowns data = cooldowns.computeIfAbsent(player.getUniqueId(), id -> new PlayerCooldowns());
+        System.arraycopy(tenths, 0, data.tenths, 0, Math.min(tenths.length, data.tenths.length));
+        if (data.anyRunning()) active.add(player.getUniqueId());
     }
 
     public MinecraftCookieAbility getPlugin() {

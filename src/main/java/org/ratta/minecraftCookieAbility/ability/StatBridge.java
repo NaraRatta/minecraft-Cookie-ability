@@ -82,7 +82,22 @@ public final class StatBridge {
         return Math.max(0, getAttackDamage(player) - getWeaponAttack(player));
     }
 
+    /** 95 복제 : 다른 플레이어로 변신한 동안 스코어보드 스탯 = 나와 그 사람의 중간값 (그 사람이 나가면 내 값) */
+    private static final java.util.Map<java.util.UUID, java.util.UUID> partners = new java.util.HashMap<>();
+
+    public static void setPartner(Player player, Player partner) {
+        if (partner == null) partners.remove(player.getUniqueId());
+        else partners.put(player.getUniqueId(), partner.getUniqueId());
+    }
+
     private static double getArtifactStat(Player player, String objectiveName) {
+        java.util.UUID pid = partners.get(player.getUniqueId());
+        Player partner = pid == null ? null : Bukkit.getPlayer(pid);
+        double mine = rawStat(player, objectiveName);
+        return partner == null ? mine : (mine + rawStat(partner, objectiveName)) / 2;
+    }
+
+    private static double rawStat(Player player, String objectiveName) {
         Objective objective = Bukkit.getScoreboardManager().getMainScoreboard().getObjective(objectiveName);
         if (objective == null) return 0;
         Score score = objective.getScore(player.getName());

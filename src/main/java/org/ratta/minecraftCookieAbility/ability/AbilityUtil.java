@@ -103,6 +103,7 @@ public final class AbilityUtil {
     /** 능력에 맞는 대상 (모든 능력 공통, 2026-12-04). 안 맞음 : 나 · 죽은 대상 · 관전자 · 크리에이티브 · 갑옷 거치대 · 무적인 엔티티 · 내 소환물과 분신 */
     public static boolean canHit(java.util.UUID owner, org.bukkit.entity.Entity e) {
         if (!(e instanceof LivingEntity le) || le.isDead() || le.isInvulnerable() || e instanceof org.bukkit.entity.ArmorStand) return false;
+        if (e.getScoreboardTags().contains(DECOY_TAG)) return false;   // 95 복제의 변신한 몸 (맞으면 주인에게 넘김)
         if (e instanceof Player p && (p.getGameMode() == org.bukkit.GameMode.SPECTATOR || p.getGameMode() == org.bukkit.GameMode.CREATIVE)) return false;
         return owner == null || !e.getUniqueId().equals(owner) && !e.getScoreboardTags().contains(OWN_TAG + owner);
     }
@@ -112,6 +113,8 @@ public final class AbilityUtil {
     }
 
     private static final String OWN_TAG = "cookie_own_";
+    /** 95 복제의 변신한 몸 (겉모습뿐, 능력에 안 맞음) */
+    public static final String DECOY_TAG = "cookie_decoy";
 
     /** 소환물 · 분신의 주인 표시 → 주인의 능력에는 안 맞음 (spawnClone 은 알아서 붙음) */
     public static void own(org.bukkit.entity.Entity e, Player owner) {
