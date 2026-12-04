@@ -75,6 +75,7 @@ public class Ability98_Bamboo implements Ability, Listener {
 
     private static final int AIR_JUMPS = 8;                     // 9단 = 땅 + 8
     private static final double JUMP_VY = 0.42;
+    private static final int GROUND_GRACE = 3;                  // 땅을 떠난 뒤 3틱이 지나야 공중 점프 — 임의로 정한 값
 
     private static final long ARM_MS = 15000;
     private static final double COOLDOWN = 30;
@@ -103,6 +104,10 @@ public class Ability98_Bamboo implements Ability, Listener {
         // 점프
         int airJumps;
         boolean jumpHeld;
+        int groundTick;               // 마지막으로 땅에 있던 서버 틱
+        Location prev;                // 지난 틱 위치 (수평 속도 = 위치 차이)
+        double mx, mz;
+        boolean handHidden;           // 휘두르는 동안 = 손 아이템 숨기고 디스플레이로
         // 무장
         boolean on;
         int slot = -1;
@@ -160,12 +165,13 @@ public class Ability98_Bamboo implements Ability, Listener {
         boolean jump = event.getInput().isJump();
         boolean pressed = jump && !s.jumpHeld;
         s.jumpHeld = jump;
-        if (!pressed || p.isOnGround() || p.isFlying() || p.isGliding() || p.isSwimming() || p.isInsideVehicle()
-                || p.isInWater() || p.isClimbing() || p.getGameMode() == GameMode.SPECTATOR) return;
+        // 땅에서 누른 보통 점프는 건드리지 않음 : 땅을 떠난 지 GROUND_GRACE 틱 넘고, 발밑이 비어 있을 때만 공중 점프 (2026-12-04 일반 점프 씹힘 수정)
+        if (!pressed || Bukkit.getCurrentTick() - s.groundTick < GROUND_GRACE || !AbilityUtil.isAirborne(p) || p.isFlying() || p.isGliding()
+                || p.isSwimming() || p.getGameMode() == GameMode.SPECTATOR) return;
         if (s.airJumps >= AIR_JUMPS || AbilityUtil.isSilenced(p)) return;
         s.airJumps++;
-        Vector v = p.getVelocity();
-        p.setVelocity(new Vector(v.getX(), JUMP_VY, v.getZ()));
+        // 위로만 밀어 올림 : 수평 = 지금 실제로 움직이는 만큼 그대로 (서버의 getVelocity 는 플레이어 수평 속도가 0 이라 쓰면 멈춤)
+        p.setVelocity(new Vector(s.mx, JUMP_VY, s.mz));
         p.setFallDistance(0);
         Location at = p.getLocation();
         p.getWorld().spawnParticle(Particle.DUST, at, 6, 0.25, 0.05, 0.25, 0, LIME);
@@ -205,11 +211,12 @@ public class Ability98_Bamboo implements Ability, Listener {
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
         pdc.set(kOrig, PersistentDataType.STRING, meta.hasItemModel() ? meta.getItemModel().toString() : "");
         pdc.set(kOrigName, PersistentDataType.STRING, meta.hasCustomName() ? GsonComponentSerializer.gson().serialize(meta.customName()) : "");
-        meta.setItemModel(AIR);                                    // 손 모양은 숨기고 대나무 디스플레이 (updateProp) 를 그림
+        meta.setItemModel(MODEL);                                  // 평소 = 손에 대나무 아이템. 휘두르는 동안만 숨기고 디스플레이 (updateProp)
         meta.customName(Component.text("대나무", BAMBOO).decoration(TextDecoration.ITALIC, false));
         main.setItemMeta(meta);
         inv.setItemInMainHand(main);
         s.on = true;
+        s.handHidden = false;
         s.slot = inv.getHeldItemSlot();
         s.until = System.currentTimeMillis() + ARM_MS;
         s.combo = 0;
@@ -451,7 +458,18 @@ public class Ability98_Bamboo implements Ability, Listener {
             Player p = Bukkit.getPlayer(en.getKey());
             State s = en.getValue();
             if (p == null) continue;
-            if (p.isOnGround() || p.isFlying() || p.isInWater()) s.airJumps = 0;
+            if (p.isOnGround() || p.isFlying() || p.isInWater()) {
+                s.airJumps = 0;
+                s.groundTick = Bukkit.getCurrentTick();
+            }
+            Location cur = p.getLocation();
+            if (s.prev != null && s.prev.getWorld() == cur.getWorld()) {
+                s.mx = Math.max(-1.5, Math.min(1.5, cur.getX() - s.prev.getX()));
+                s.mz = Math.max(-1.5, Math.min(1.5, cur.getZ() - s.prev.getZ()));
+            } else {
+                s.mx = s.mz = 0;
+            }
+            s.prev = cur;
             if (!s.on) continue;
             ItemStack main = p.getInventory().getItemInMainHand();
             if (now >= s.until || p.isDead() || p.getInventory().getHeldItemSlot() != s.slot || !tagged(main) || !owns(p)) {
@@ -459,7 +477,16 @@ public class Ability98_Bamboo implements Ability, Listener {
                 continue;
             }
             tickSwing(p, s);
-            updateProp(p, s);
+            boolean attacking = s.swing >= 0 || now - s.lastEnd < COMBO_RESET_MS;
+            if (attacking != s.handHidden) {
+                s.handHidden = attacking;
+                ItemMeta meta = main.getItemMeta();
+                meta.setItemModel(attacking ? AIR : MODEL);
+                main.setItemMeta(meta);
+                p.getInventory().setItemInMainHand(main);
+            }
+            if (attacking) updateProp(p, s);
+            else removeProp(s);
         }
     }
 
@@ -485,14 +512,17 @@ public class Ability98_Bamboo implements Ability, Listener {
             dir = sph(-15, -40);                                   // 평소 : 오른손에 비스듬히 (끝이 왼쪽 위)
         }
         Vector3f off = look.transform(new Vector3f((float) -right, (float) -down, (float) fwd));
-        Location at = eye.clone().add(off.x, off.y, off.z);
+        // 내 몸에 태운 디스플레이 : 탑승 자리 = 발 + 키. 거기서 손 자리까지를 이동값으로 (클라이언트가 내 움직임을 그대로 따라감 → 떨림 X)
+        Location ride = p.getLocation().add(0, p.getHeight(), 0);
+        Vector3f hand = new Vector3f((float) (eye.getX() + off.x - ride.getX()), (float) (eye.getY() + off.y - ride.getY()), (float) (eye.getZ() + off.z - ride.getZ()));
+        Location at = ride.clone();
         at.setYaw(0);
         at.setPitch(0);
         dir.normalize();
         Quaternionf rot = new Quaternionf(look).mul(new Quaternionf().rotationTo(0, 1, 0, dir.x, dir.y, dir.z));   // 모델 +Y = 대나무 끝
-        org.bukkit.util.Transformation tr = new org.bukkit.util.Transformation(rot.transform(new Vector3f(0, GRIP_UP * PROP_SCALE, 0)), rot,
+        org.bukkit.util.Transformation tr = new org.bukkit.util.Transformation(rot.transform(new Vector3f(0, GRIP_UP * PROP_SCALE, 0)).add(hand), rot,
                 new Vector3f(PROP_SCALE, PROP_SCALE, PROP_SCALE), new Quaternionf());
-        if (s.prop != null && (!s.prop.isValid() || s.prop.getWorld() != p.getWorld())) removeProp(s);
+        if (s.prop != null && (!s.prop.isValid() || s.prop.getWorld() != p.getWorld() || s.prop.getVehicle() != p)) removeProp(s);
         if (s.prop == null) {
             ItemStack it = new ItemStack(org.bukkit.Material.STICK);
             ItemMeta meta = it.getItemMeta();
@@ -502,12 +532,11 @@ public class Ability98_Bamboo implements Ability, Listener {
                 d.setPersistent(false);
                 d.setItemStack(it);
                 d.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE);
-                d.setTeleportDuration(1);
                 d.setTransformation(tr);
             });
+            p.addPassenger(s.prop);
             return;
         }
-        s.prop.teleport(at);
         s.prop.setInterpolationDelay(0);
         s.prop.setInterpolationDuration(1);
         s.prop.setTransformation(tr);

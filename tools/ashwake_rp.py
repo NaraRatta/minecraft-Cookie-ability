@@ -16,6 +16,7 @@ import zipfile
 
 FLAME = range(49, 65)       # 불꽃 큐브 번호
 BASE_Y = 19.28              # 불꽃 밑 (여기서 위로 갈수록 크게 흔들림)
+Y_MAX = 31.9                # 모델 좌표 한계 32 안
 VARIANTS = 6
 # (위아래 늘림, x 기울기, z 기울기, 작은 불씨 위로) — 한 벌씩
 SHAPES = [
@@ -42,6 +43,17 @@ def variant(model, k):
         dx, dz = kx * h, kz * h
         e['from'] = [round(f[0] + dx, 3), round(new_cy - half, 3), round(f[2] + dz, 3)]
         e['to'] = [round(t[0] + dx, 3), round(new_cy + half, 3), round(t[2] + dz, 3)]
+    # 모델 좌표는 -16 ~ 32 까지만 (넘으면 모델을 못 읽어 보라 · 검정 큐브가 됨, 2026-12-04 v52 버그) → 넘으면 불꽃 높이를 줄임
+    top = max(m['elements'][i]['to'][1] for i in FLAME)
+    if top > Y_MAX:
+        k = (Y_MAX - BASE_Y) / (top - BASE_Y)
+        for i in FLAME:
+            e = m['elements'][i]
+            e['from'][1] = round(BASE_Y + (e['from'][1] - BASE_Y) * k, 3)
+            e['to'][1] = round(BASE_Y + (e['to'][1] - BASE_Y) * k, 3)
+    for e in m['elements']:
+        for v in e['from'] + e['to']:
+            assert -16 <= v <= 32, (k, e)
     return m
 
 

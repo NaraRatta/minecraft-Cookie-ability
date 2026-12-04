@@ -17,7 +17,6 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
@@ -106,17 +105,23 @@ public class Ability97_Walker implements Ability, Listener {
     private static final double HELI_HP_MULT = 5.0;
     private static final double FUEL_DRAIN = 1.0, FUEL_REGEN = 0.5;           // 초당 %
     private static final double DESTROYED_COOLDOWN = 600, DISMISS_COOLDOWN = 180;
-    private static final double LAND_AHEAD = 9;                  // 착지 지점 = 앞 9m — 임의로 정한 값
+    private static final double LAND_AHEAD = 7;                  // 착지 지점 = 앞 7m — 임의로 정한 값
     private static final int ARRIVE_TICKS = 60;                  // 하늘 (40m 위) 에서 3초 동안 내려옴 — 임의로 정한 값
     private static final double ARRIVE_HEIGHT = 40;
-    private static final double MOVE_SPEED = 0.45, CLIMB_SPEED = 0.3, TURN_DEG = 3.5, SINK_SPEED = 0.15;   // 블록/틱 — 임의로 정한 값
-    private static final float SCALE = 8f;
+    // 관성 (2026-12-04) : 누르면 속도가 붙고, 떼면 서서히 멈춤. 최고 속도 = 가속 ÷ (1 − 감쇠) — 임의로 정한 값
+    private static final double ACCEL = 0.035, DRAG = 0.93;                 // 앞뒤 : 최고 0.5 블록/틱 (10m/s)
+    private static final double CLIMB_ACCEL = 0.03, VDRAG = 0.86;          // 오르내림 : 최고 약 0.21 블록/틱
+    private static final double TURN_ACCEL = 0.5, TURN_DRAG = 0.82;        // 회전 : 최고 약 2.8도/틱
+    private static final double SINK_SPEED = 0.15;
+    private static final float SCALE = 6f;                       // 데이터팩 원래 8배 → 6배 (사용자 : 크기 줄이기)
+    private static final double K = SCALE / 8.0;                 // 좌석 · 충돌 점도 같은 비율로
+    private static final double CAMERA_PLUS = 6;                 // 헬기 탄 동안 3인칭 카메라 거리 +6 (기본 4 → 10) — 임의로 정한 값
     private static final NamespacedKey HELI_MODEL = new NamespacedKey("nightlift", "helicopter_body");     // 팩 v52 : 로터를 뺀 몸 (tools/nightlift_split.py)
     private static final NamespacedKey ROTOR_UP = new NamespacedKey("nightlift", "rotor_upper"), ROTOR_LOW = new NamespacedKey("nightlift", "rotor_lower");
     private static final float SPIN_DEG = 36f;                   // 로터 한 틱 회전 (위 · 아래 반대) — 임의로 정한 값
     private static final String HELI_TAG = "walker_heli";
     /** 좌석 (앞 + , 오른쪽 + , 위) — 데이터팩 seats.mcfunction 값 */
-    private static final double[][] SEATS = {{1.5, -0.74, 1.51}, {1.5, 0.74, 1.51}, {-1.04, -0.74, 1.51}, {-1.04, 0.74, 1.51}};
+    private static final double[][] SEATS = {{1.5 * K, -0.74 * K, 1.51 * K}, {1.5 * K, 0.74 * K, 1.51 * K}, {-1.04 * K, -0.74 * K, 1.51 * K}, {-1.04 * K, 0.74 * K, 1.51 * K}};
 
     private static final class Heli {
         ItemDisplay body, rotorUp, rotorLow;
@@ -124,7 +129,10 @@ public class Ability97_Walker implements Ability, Listener {
         float spin;
         Location placedAt;            // 마지막으로 옮긴 자리 (안 움직이면 다시 안 보냄 — 깜빡임 방지)
         float placedYaw = Float.NaN;
-        final ArmorStand[] seats = new ArmorStand[4];
+        final ItemDisplay[] seats = new ItemDisplay[4];   // 좌석 = 빈 디스플레이 (매 틱 위치 갱신 → 아머스탠드 (3틱마다) 보다 부드러움)
+        Vector vel = new Vector();
+        double yawVel;
+        final java.util.Set<UUID> cam = new java.util.HashSet<>();   // 카메라 거리를 늘려 준 사람
         Location pos;                 // 기체 중앙 바닥
         float yaw;
         double hp, maxHp;
@@ -155,13 +163,14 @@ public class Ability97_Walker implements Ability, Listener {
 
     private final MinecraftCookieAbility plugin;
     private final Map<UUID, State> states = new HashMap<>();
-    private final NamespacedKey itemKey, savedMain, savedSlot;
+    private final NamespacedKey itemKey, savedMain, savedSlot, camKey;
 
     public Ability97_Walker(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
         itemKey = new NamespacedKey(plugin, "walker_item");
         savedMain = new NamespacedKey(plugin, "walker_saved_main");
         savedSlot = new NamespacedKey(plugin, "walker_saved_slot");
+        camKey = new NamespacedKey(plugin, "walker_camera");
         PlayerSpeed.init(plugin);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         Bukkit.getScheduler().runTaskTimer(plugin, this::tickAll, 1L, 1L);
@@ -306,12 +315,15 @@ public class Ability97_Walker implements Ability, Listener {
         Quaternionf look = CubeModel.look(eye.getYaw(), eye.getPitch());
         double right = HIP_RIGHT * (1 - u), down = HIP_DOWN + (AIM_DOWN - HIP_DOWN) * u - RECOIL_UP * s.recoil, fwd = HIP_FWD + (AIM_FWD - HIP_FWD) * u;
         Vector3f off = look.transform(new Vector3f((float) -right, (float) -down, (float) fwd));
-        Location at = eye.clone().add(off.x, off.y, off.z);
+        // 총은 내 몸에 태움 (탑승 = 내 움직임을 클라이언트가 그대로 따라감 → 떨림 X). 탑승 자리 = 발 + 키 → 거기서 눈 앞 자리까지를 이동값으로
+        Location ride = p.getLocation().add(0, p.getHeight(), 0);
+        Vector3f tl = new Vector3f((float) (eye.getX() + off.x - ride.getX()), (float) (eye.getY() + off.y - ride.getY()), (float) (eye.getZ() + off.z - ride.getZ()));
+        Location at = ride.clone();
         at.setYaw(0);
         at.setPitch(0);
         Quaternionf rot = CubeModel.look(eye.getYaw(), (float) (eye.getPitch() - RECOIL_DEG * s.recoil));
-        Transformation tr = new Transformation(new Vector3f(), rot, new Vector3f(GUN_SCALE, GUN_SCALE, GUN_SCALE), new Quaternionf());
-        if (s.gun != null && (!s.gun.isValid() || s.gun.getWorld() != p.getWorld())) removeGun(s);
+        Transformation tr = new Transformation(tl, rot, new Vector3f(GUN_SCALE, GUN_SCALE, GUN_SCALE), new Quaternionf());
+        if (s.gun != null && (!s.gun.isValid() || s.gun.getWorld() != p.getWorld() || s.gun.getVehicle() != p)) removeGun(s);
         if (s.gun == null) {
             ItemStack it = new ItemStack(Material.STICK);
             ItemMeta meta = it.getItemMeta();
@@ -321,12 +333,11 @@ public class Ability97_Walker implements Ability, Listener {
                 d.setPersistent(false);
                 d.setItemStack(it);
                 d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-                d.setTeleportDuration(1);
                 d.setTransformation(tr);
             });
+            p.addPassenger(s.gun);
             return;
         }
-        s.gun.teleport(at);
         s.gun.setInterpolationDelay(0);
         s.gun.setInterpolationDuration(1);
         s.gun.setTransformation(tr);
@@ -506,7 +517,7 @@ public class Ability97_Walker implements Ability, Listener {
         h.rotorUp = heliPart(w, at, ROTOR_UP, h.yaw);
         h.rotorLow = heliPart(w, at, ROTOR_LOW, h.yaw);
         h.hit = w.spawn(at, Slime.class, sl -> {
-            sl.setSize(6);
+            sl.setSize(5);
             sl.setAI(false);
             sl.setGravity(false);
             sl.setSilent(true);
@@ -518,12 +529,9 @@ public class Ability97_Walker implements Ability, Listener {
             AbilityUtil.own(sl, p);
         });
         for (int i = 0; i < 4; i++) {
-            h.seats[i] = w.spawn(at, ArmorStand.class, a -> {
-                a.setMarker(true);
-                a.setInvisible(true);
-                a.setGravity(false);
-                a.setInvulnerable(true);
+            h.seats[i] = w.spawn(at, ItemDisplay.class, a -> {
                 a.setPersistent(false);
+                a.setTeleportDuration(1);
                 a.addScoreboardTag(HELI_TAG);
             });
         }
@@ -545,7 +553,7 @@ public class Ability97_Walker implements Ability, Listener {
             d.setPersistent(false);
             d.setViewRange(4f);
             d.setShadowRadius(0f);
-            d.setTeleportDuration(2);
+            d.setTeleportDuration(1);
             d.setTransformation(heliTf(yaw));
             d.addScoreboardTag(HELI_TAG);
         });
@@ -596,7 +604,7 @@ public class Ability97_Walker implements Ability, Listener {
         if (turned) {
             h.placedYaw = h.yaw;
             h.body.setInterpolationDelay(0);
-            h.body.setInterpolationDuration(2);
+            h.body.setInterpolationDuration(1);
             h.body.setTransformation(heliTf(h.yaw));
         }
         if (moved) {
@@ -618,7 +626,7 @@ public class Ability97_Walker implements Ability, Listener {
     private static boolean riding(Player p, Heli h) {
         Entity v = p.getVehicle();
         if (v == null) return false;
-        for (ArmorStand a : h.seats) if (a == v) return true;
+        for (ItemDisplay a : h.seats) if (a == v) return true;
         return false;
     }
 
@@ -640,7 +648,7 @@ public class Ability97_Walker implements Ability, Listener {
         Vector f = heading(yaw), r = new Vector(-f.getZ(), 0, f.getX());
         double[][] pts = {{0, 0, 0.3}, {0, 0, 1.8}, {0, 0, 3.3}, {4, 0, 1.2}, {-4, 0, 1.6}, {-6.5, 0, 2.2}, {0, 1.6, 1.0}, {0, -1.6, 1.0}};
         for (double[] q : pts) {
-            Location at = c.clone().add(f.clone().multiply(q[0])).add(r.clone().multiply(q[1])).add(0, q[2], 0);
+            Location at = c.clone().add(f.clone().multiply(q[0] * K)).add(r.clone().multiply(q[1] * K)).add(0, q[2] * K, 0);
             if (!at.getBlock().isPassable()) return false;
         }
         return true;
@@ -665,31 +673,43 @@ public class Ability97_Walker implements Ability, Listener {
         } else {
             Player pl = pilot(h);
             boolean noFuel = s.fuel <= 0;
-            Location next = h.pos.clone();
-            float yaw = h.yaw;
             if (pl != null && pl.equals(owner) && !noFuel) {
                 Input in = pl.getCurrentInput();
-                if (in.isLeft()) yaw -= TURN_DEG;
-                if (in.isRight()) yaw += TURN_DEG;
-                Vector f = heading(yaw);
-                if (in.isForward()) next.add(f.clone().multiply(MOVE_SPEED));
-                if (in.isBackward()) next.add(f.clone().multiply(-MOVE_SPEED * 0.6));
-                if (in.isJump()) next.add(0, CLIMB_SPEED, 0);
-                if (in.isSprint()) next.add(0, -CLIMB_SPEED, 0);
+                if (in.isLeft()) h.yawVel -= TURN_ACCEL;
+                if (in.isRight()) h.yawVel += TURN_ACCEL;
+                Vector f = heading(h.yaw);
+                if (in.isForward()) h.vel.add(f.clone().multiply(ACCEL));
+                if (in.isBackward()) h.vel.add(f.clone().multiply(-ACCEL * 0.6));
+                if (in.isJump()) h.vel.setY(h.vel.getY() + CLIMB_ACCEL);
+                if (in.isSprint()) h.vel.setY(h.vel.getY() - CLIMB_ACCEL);
+                h.vel.setY(h.vel.getY() * VDRAG);
             } else {
-                next.add(0, -SINK_SPEED, 0);                       // 조종사가 없거나 연료가 없으면 천천히 내려앉음
+                h.vel.setY(h.vel.getY() + (-SINK_SPEED - h.vel.getY()) * 0.1);   // 조종사가 없거나 연료가 없으면 천천히 내려앉음
             }
+            h.vel.setX(h.vel.getX() * DRAG);
+            h.vel.setZ(h.vel.getZ() * DRAG);
+            h.yawVel *= TURN_DRAG;
+            Location next = h.pos.clone().add(h.vel);
+            float yaw = (float) (h.yaw + h.yawVel);
             if (next.getY() > w.getMaxHeight() - 4) next.setY(w.getMaxHeight() - 4);
-            if (yaw != h.yaw && free(w, h.pos, yaw)) h.yaw = yaw;
+            if (Math.abs(h.yawVel) > 1e-3) {
+                if (free(w, h.pos, yaw)) h.yaw = yaw;
+                else h.yawVel = 0;
+            }
             // 축마다 막히면 그 축만 멈춤
             Location tryXZ = h.pos.clone();
             tryXZ.setX(next.getX());
             tryXZ.setZ(next.getZ());
             if (free(w, tryXZ, h.yaw)) h.pos = tryXZ;
+            else {
+                h.vel.setX(0);
+                h.vel.setZ(0);
+            }
             Location tryY = h.pos.clone();
             tryY.setY(next.getY());
             boolean grounded = !tryY.clone().add(0, -0.05, 0).getBlock().isPassable() && next.getY() < h.pos.getY();
             if (!grounded && free(w, tryY, h.yaw)) h.pos = tryY;
+            else h.vel.setY(0);
             boolean onGround = !h.pos.clone().add(0, -0.1, 0).getBlock().isPassable();
             if (noFuel && onGround) {
                 dismiss(owner, s, DISMISS_COOLDOWN, true);
@@ -697,8 +717,32 @@ public class Ability97_Walker implements Ability, Listener {
             }
         }
         place(h);
+        updateCamera(h);
         if (h.tick % 4 == 0) w.playSound(h.pos, Sound.ENTITY_PHANTOM_FLAP, 1.6f, 0.45f);
         if (h.tick % 10 == 0) w.spawnParticle(Particle.CLOUD, h.pos.clone().add(0, 0.2, 0), 6, 3, 0.1, 3, 0.02);
+    }
+
+    /** 헬기에 탄 사람 = 3인칭 카메라 거리 +CAMERA_PLUS (내리면 원래대로) */
+    private void updateCamera(Heli h) {
+        java.util.Set<UUID> now = new java.util.HashSet<>();
+        for (ItemDisplay seat : h.seats) for (Entity e : seat.getPassengers()) if (e instanceof Player pl) {
+            now.add(pl.getUniqueId());
+            if (h.cam.add(pl.getUniqueId())) setCamera(pl, true);
+        }
+        for (java.util.Iterator<UUID> it = h.cam.iterator(); it.hasNext(); ) {
+            UUID id = it.next();
+            if (now.contains(id)) continue;
+            it.remove();
+            Player pl = Bukkit.getPlayer(id);
+            if (pl != null) setCamera(pl, false);
+        }
+    }
+
+    private void setCamera(Player p, boolean on) {
+        AttributeInstance a = p.getAttribute(Attribute.CAMERA_DISTANCE);
+        if (a == null) return;
+        a.removeModifier(camKey);
+        if (on) a.addModifier(new org.bukkit.attribute.AttributeModifier(camKey, CAMERA_PLUS, org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER));
     }
 
     /** 헬기 치움 (cooldown 초, normal = 정상적으로 떠남 연출) */
@@ -706,10 +750,15 @@ public class Ability97_Walker implements Ability, Listener {
         Heli h = s.heli;
         if (h == null) return;
         s.heli = null;
-        for (ArmorStand a : h.seats) if (a != null) {
+        for (ItemDisplay a : h.seats) if (a != null) {
             for (Entity e : new ArrayList<>(a.getPassengers())) a.removePassenger(e);
             a.remove();
         }
+        for (UUID id : h.cam) {
+            Player pl = Bukkit.getPlayer(id);
+            if (pl != null) setCamera(pl, false);
+        }
+        h.cam.clear();
         if (h.hit != null) h.hit.remove();
         if (h.body != null) h.body.remove();
         if (h.rotorUp != null) h.rotorUp.remove();
@@ -905,6 +954,7 @@ public class Ability97_Walker implements Ability, Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player p = event.getPlayer();
+        setCamera(p, false);
         PlayerInventory inv = p.getInventory();
         for (int i = 0; i < inv.getSize(); i++) if (ours(inv.getItem(i))) inv.setItem(i, null);
         PersistentDataContainer pdc = p.getPersistentDataContainer();

@@ -15,7 +15,7 @@
 - 빌드 : `& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.1-bin\4ticwg1pgcbps2hj28r8so764\gradle-9.6.1\bin\gradle.bat" jar` → jar 가 바로 `D:\Plugin-mc` 로 나감 (서버는 다시 켜야 적용)
 - 코드 저장소 : https://github.com/NaraRatta/minecraft-Cookie-ability (공개, main). 작업 끝날 때마다 커밋 + push (gh 로그인 = NaraRatta, 이 PC 에 저장됨)
 - 리소스팩 : `Downloads\auric_rp_3D_vNN.zip` → https://github.com/NaraRatta/minecraft-server-datapack 의 **`auric_rp_3D.zip` 이름 그대로 교체** →
-  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v52 = `799cc337ea16c4689f254d691227413449720f6a`** (v51 + 헬기를 몸 · 위 로터 · 아래 로터로 나눔 tools/nightlift_split.py (로터 축 = 모델 가운데 8,8). v51 = d120d007… v50 + 97 워커 nightmark:sidearm · nightlift:helicopter, 98 대나무 bamboo_stalk:stalk — tools/add_assets_rp.py. v50 = 93944fa0… v48 + 96 횃불 tools/ashwake_rp.py — 불꽃 흔들리는 모델 6벌. v49 = v48 + 96 대머리 불꽃 무기 ashwake:torch_staff (사용자 제공 Ashwake, 불꽃 8프레임 애니메이션). v48 = b5bb0ea6… v47 + 13번 덱섞기 카드 그림 pickacard:red · gold · green · blue, tools/card_rp.py. v47 = v46 + 망치 손잡이 쥐는 자세 tools/crusader_rp.py. v46 = v45 + 94 성전사 망치 duskforge:war_hammer. v45 = v44 + 스택 숫자 왼쪽 위. v44 = v42 + 빼빼로 3종, 손 자세 고침. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
+  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v53 = `412175bfd5bb009b9256f24e99ea725155bf3d49`** (v52 + 96 횃불 불꽃 모델 6벌 중 3벌이 좌표 32 를 넘어 못 읽던 것 (보라 큐브 깜빡임) 고침 — ashwake_rp.py 가 높이를 줄임. v52 = 799cc337… v51 + 헬기를 몸 · 위 로터 · 아래 로터로 나눔 tools/nightlift_split.py (로터 축 = 모델 가운데 8,8). v51 = d120d007… v50 + 97 워커 nightmark:sidearm · nightlift:helicopter, 98 대나무 bamboo_stalk:stalk — tools/add_assets_rp.py. v50 = 93944fa0… v48 + 96 횃불 tools/ashwake_rp.py — 불꽃 흔들리는 모델 6벌. v49 = v48 + 96 대머리 불꽃 무기 ashwake:torch_staff (사용자 제공 Ashwake, 불꽃 8프레임 애니메이션). v48 = b5bb0ea6… v47 + 13번 덱섞기 카드 그림 pickacard:red · gold · green · blue, tools/card_rp.py. v47 = v46 + 망치 손잡이 쥐는 자세 tools/crusader_rp.py. v46 = v45 + 94 성전사 망치 duskforge:war_hammer. v45 = v44 + 스택 숫자 왼쪽 위. v44 = v42 + 빼빼로 3종, 손 자세 고침. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
 - 데이터팩 (오릭 장검 등 레시피) : `Downloads\auric_datapack_vNN.zip` → 서버 world/datapacks 에 넣고 /reload. **지금 v16 (장검 조정)**
 - **능력 도감 (합본 + 사용자 메모)** : https://claude.ai/artifact/FdXtfubmRB4jMoHCyYV25M (slug 7679c10f-39ef-4044-8e7b-5f1bdcf0dd30, 2026-12-04~). 옛 "피해표" · "도감" 두 페이지를 합친 것
   - **작업 시작할 때 사용자 메모 읽기** : artifact db 의 `memos` 컬렉션 (db_list / db_query, slug 위). 문서 id = 능력 번호 또는 `general`, 필드 text · updatedAt · reply · replyAt
@@ -360,8 +360,8 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
-- [ ] 97 워커 (2026-12-04, (85)(86)) — 조준 1초 올림 · 석궁 자세 · 반동 · 탄약 0 해제 · 헬기 깜빡임 · 로터 회전 · 권총 모양 (팩 v51) · 조준 1초 · 사격 간격 · 재장전 Q · 다시 무장해도 탄약 유지 / 헬기 : 방향 (기수가 앞인지 — 반대면 CubeModel.look 에 180도) · 크기 · 좌석 위치 · 조종 (점프 · 달리기 · WASD) · 벽 · 땅 막힘 · 판정 몸 (슬라임 6) 맞기 · 부서짐 · 연료
-- [ ] 98 대나무 (2026-12-04, (85)(86)) — 공속 2배 간격 · 4타 뒤 1.2초 · 대나무 디스플레이 휘두르기 · 9단 점프 · 모양 (팩 v51) · 4연타 궤적 방향 · 0.6초 초기화 · 4타 찌르기 넉백 · 앞쪽 투사체 부숨 · 히트스캔 · 근접 상쇄
+- [ ] 97 워커 (2026-12-04, (85)(86)(87)) — (87) 헬기 6배 크기 · 관성 · 부드러운 이동 (좌석 = 디스플레이) · 탄 동안 카메라 거리 +6 · 총 디스플레이 떨림 / 조준 1초 올림 · 석궁 자세 · 반동 · 탄약 0 해제 · 헬기 깜빡임 · 로터 회전 · 권총 모양 (팩 v51) · 조준 1초 · 사격 간격 · 재장전 Q · 다시 무장해도 탄약 유지 / 헬기 : 방향 (기수가 앞인지 — 반대면 CubeModel.look 에 180도) · 크기 · 좌석 위치 · 조종 (점프 · 달리기 · WASD) · 벽 · 땅 막힘 · 판정 몸 (슬라임 6) 맞기 · 부서짐 · 연료
+- [ ] 98 대나무 (2026-12-04, (85)(86)(87)) — (87) 평소 손에 대나무 아이템 · 휘두를 때만 디스플레이 (떨림 X) · 땅 점프 안 씹힘 · 공중 점프가 수평 넉백 유지 / 공속 2배 간격 · 4타 뒤 1.2초 · 대나무 디스플레이 휘두르기 · 9단 점프 · 모양 (팩 v51) · 4연타 궤적 방향 · 0.6초 초기화 · 4타 찌르기 넉백 · 앞쪽 투사체 부숨 · 히트스캔 · 근접 상쇄
 - [ ] 96 대머리 (2026-12-04, (83)(84)) — 비 X · 공속 다 찬 뒤에만 평타 · 이름 횃불 · 주변 빛 · 불꽃 흔들림 (팩 v50) · 3초 뒤 무기 모양 (팩 v49) · 칸 바꾸기 / 인벤토리 조작 / 버리기 / 죽음 때 원래 모양 복구 · 부채꼴 궤적 · 위아래 기울기 · 넉백 X · 빛기둥 기울기 (숙이면 앞, 내 화면은 1.6m 앞부터) · 바라보는 대상만 실명 · 화상 · 회복 X · 주변 빛
 - [ ] 95 복제 (2026-12-04, (77)) — 스캔 · 확정 · 몸이 따라다니는지 · 남에게 내가 안 보이고 몸만 보이는지 · 몸을 때리면 나에게 피해 · 채팅 . 해제
   - 몹 : 크기 · 체력 · 공격력 · 비행 (가스트 · 박쥐) · 물고기 숨 · 햇빛 · 물 피해 · 같은 종 무시 · 워든 · 크리퍼 · 블레이즈 · 가스트 · 엔더맨 (블록)
@@ -502,6 +502,12 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-04 (87) — 작성: Claude (Claude Code) — 96 횃불 깜빡임 (팩 v53) · 97 헬기 · 98 대나무 수정
+- **96 횃불 깜빡임 원인** : 흔들리는 불꽃 모델 6벌 중 1 · 3 · 5번이 모델 좌표 한계 32 를 넘어 클라이언트가 못 읽음 → 무작위로 고를 때마다 보라 · 검정 큐브. `tools/ashwake_rp.py` 가 불꽃 높이를 31.9 안으로 줄이고 assert. 팩 v53 = v52 와 같은 순서 (ashwake → add_assets → nightlift_split) 로 다시 만듦
+- **97 헬기** : 크기 8 → 6배 (`SCALE`, 좌석 · 충돌 점 · 착지 거리 7m · 슬라임 5 같이 줄임). 좌석 = 아머스탠드 (3틱마다 위치) → 빈 ItemDisplay (매 틱) + 모든 부품 teleportDuration 1 → 끊김 줄임. 관성 : `ACCEL 0.035 · DRAG 0.93` (최고 0.5 블록/틱), `CLIMB_ACCEL 0.03 · VDRAG 0.86`, `TURN_ACCEL 0.5° · TURN_DRAG 0.82`, 막히면 그 축 속도 0. 탄 사람 = `Attribute.CAMERA_DISTANCE` +6 (walker_camera, 내리면 · 치우면 · 접속 때 제거)
+- **97 총 디스플레이** : 매 틱 텔레포트 → 내 몸에 태움 (passenger, 위치는 transformation 이동값 = 발 + 키 기준) → 떨림 X
+- **98 대나무** : 평소엔 손에 bamboo_stalk:stalk 아이템, 휘두르는 동안 + 콤보 0.6초 동안만 손을 숨기고 디스플레이 (내 몸에 태움 → 떨림 X). 점프 : 땅을 떠난 지 3틱 (`GROUND_GRACE`) + 발밑 0.6 이 비어야 공중 점프 (보통 점프 씹힘 수정), 속도 = (실제 위치 차이 수평, 0.42 위) → 수평 넉백 · 이동 유지
 
 ### 2026-12-04 (86) — 작성: Claude (Claude Code) — 97 · 98 수정 + 팩 v52
 - 헬기 "엄청 깜빡거림" : 원인 확정 X. 매 틱 몸을 teleport + 강제 interpolation 재시작 하던 것을 바뀐 것만 보내게 (자리 · 방향이 그대로면 안 보냄), 화면 잘림 상자 (displayWidth · Height) 설정 뺌
