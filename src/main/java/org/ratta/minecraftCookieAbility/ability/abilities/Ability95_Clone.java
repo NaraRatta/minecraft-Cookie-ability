@@ -141,14 +141,28 @@ public class Ability95_Clone implements Ability, Listener {
     private static final double MOB_WALK_MAX = 1.5;         // 몹 이속 최대 1.5배
     /** AI 가 이동속도보다 훨씬 느리게 걷게 하는 몹 → 실제 걷는 속도로 따로 */
     private static final Map<String, Double> MOB_WALK = Map.of("villager", 0.64, "wandering_trader", 0.64, "frog", 0.5, "axolotl", 0.3);
-    private static final long SNOW_MS = 500;                // 눈골렘 눈덩이 간격 (검 기준, 공격속도 비례)
+    private static final long SNOW_MS = 500;
+    // ----- 2026-12-04 추가 몹 (임의로 정한 값) -----
+    private static final long VILLAGER_MS = 1000;           // 주민 "흐응" 간격
+    private static final long SHEEP_MS = 2000;              // 양 풀 뜯기 (그동안 속박)
+    private static final long LLAMA_MS = 1000;              // 라마 침 (검 기준, 공격속도 비례)
+    private static final double LLAMA_RATIO = 0.5;
+    private static final long BREEZE_MS = 1500;             // 브리즈 돌풍구 (검 기준, 공격속도 비례)
+    private static final long SHULKER_MS = 3000;            // 셜커 좌클릭 유도탄 (고정 3초)
+    private static final double SHULKER_RANGE = 20.0, SHULKER_RATIO = 1.0;
+    private static final int SHULKER_LEVITATE = 40;         // 공중 부양 2초
+    private static final long TRADER_DRINK = 32;            // 떠돌이 상인 마시는 1.6초 (틱)
+    private static final long TRADER_INVIS_MS = 15000;      // 투명 15초
+    private static final long WITCH_MS = 1500;              // 마녀 좌클릭 포션 (검 기준, 공격속도 비례)
+    private static final double WITCH_DAMAGE_RATIO = 1.0;   // 피해 포션 = 공격력 100%
+    private static final double WITCH_HEAL = 4.0;           // 치유 포션 = 체력 4 (바닐라 치유 I)                // 눈골렘 눈덩이 간격 (검 기준, 공격속도 비례)
     private static final double SNOW_BLAZE_DAMAGE = 3.0;    // 바닐라처럼 블레이즈에게만 피해 3, 나머지는 넉백만
     private static final double TELEPORT_RANGE = 32.0;      // 엔더맨 순간이동
     private static final long TELEPORT_MS = 3000;
     private static final int LAND_AIR = 300;                // 물고기 · 오징어 땅에서 15초 숨
     private static final long NO_FALL_MS = 6000;            // 비행 몹에서 풀린 뒤 낙하 피해 X
 
-    private static final Set<String> EXCLUDED = Set.of("slime", "magma_cube", "sulfur_cube", "wither", "ender_dragon", "elder_guardian");
+    private static final Set<String> EXCLUDED = Set.of("slime", "magma_cube", "sulfur_cube", "wither", "ender_dragon", "elder_guardian", "vex");
     private static final Set<String> FLYERS = Set.of("ghast", "happy_ghast", "phantom", "bat", "bee", "allay", "parrot", "vex", "blaze");
     private static final Set<String> FIRE_IMMUNE = Set.of("blaze", "ghast", "strider", "wither_skeleton");
     private static final Set<String> UNDEAD_BURN = Set.of("zombie", "skeleton", "stray", "drowned", "zombie_villager", "phantom", "bogged");
@@ -156,6 +170,8 @@ public class Ability95_Clone implements Ability, Listener {
     private static final Set<String> WATER_BREATH = Set.of("cod", "salmon", "pufferfish", "tropical_fish", "squid", "glow_squid", "tadpole",
             "guardian", "axolotl", "turtle", "frog", "drowned", "dolphin");
     private static final Set<String> LAND_DRY = Set.of("cod", "salmon", "pufferfish", "tropical_fish", "squid", "glow_squid", "tadpole");
+    /** 앉기 토글 (한 번 누르면 앉아서 못 움직임, 다시 누르면 일어남) */
+    private static final Set<String> SITTERS = Set.of("wolf", "ocelot", "cat", "fox");
     private static final Set<String> SKELETONS = Set.of("skeleton", "stray", "bogged");
     private static final Set<Material> NO_PICK = Set.of(Material.OBSIDIAN, Material.CRYING_OBSIDIAN, Material.BEDROCK, Material.BARRIER,
             Material.END_PORTAL_FRAME, Material.END_PORTAL, Material.NETHER_PORTAL, Material.END_GATEWAY, Material.REINFORCED_DEEPSLATE,
@@ -163,6 +179,20 @@ public class Ability95_Clone implements Ability, Listener {
             Material.COMMAND_BLOCK, Material.CHAIN_COMMAND_BLOCK, Material.REPEATING_COMMAND_BLOCK, Material.STRUCTURE_BLOCK, Material.JIGSAW);
 
     private enum Phase { SCAN, WAIT }
+
+    /** 마녀 포션 (F 로 바꿈, 좌클릭으로 던짐) */
+    private enum WitchPotion {
+        DAMAGE("피해", org.bukkit.potion.PotionType.HARMING), POISON("독", org.bukkit.potion.PotionType.POISON),
+        SLOW("구속", org.bukkit.potion.PotionType.SLOWNESS), WEAK("나약함", org.bukkit.potion.PotionType.WEAKNESS),
+        HEAL("치유", org.bukkit.potion.PotionType.HEALING);
+        final String label;
+        final org.bukkit.potion.PotionType type;
+
+        WitchPotion(String label, org.bukkit.potion.PotionType type) {
+            this.label = label;
+            this.type = type;
+        }
+    }
 
     private static final class Scan {
         LivingEntity target;
@@ -195,7 +225,10 @@ public class Ability95_Clone implements Ability, Listener {
         int fuse = -1;                   // 크리퍼 자폭 남은 틱 (-1 = 안 함)
         int landAir = LAND_AIR;
         int tick;
-        int tongueTicks, spellTicks, aggroTicks, lastHop;
+        int tongueTicks, spellTicks, aggroTicks, lastHop, peekTicks, drinkTicks = -1;
+        boolean immobile, traderUsed, sitting, angry;
+        long invisUntil, nextLeft;
+        int potion;
         boolean wasOnGround = true;
         Location lastLoc;
         boolean ending;
@@ -209,6 +242,7 @@ public class Ability95_Clone implements Ability, Listener {
     private final Map<UUID, Long> noFallUntil = new HashMap<>();
     private final Map<Projectile, Double> fireballs = new HashMap<>(); // 화염구 → 배율
     private final Map<UUID, Double> fangs = new HashMap<>();           // 소환사 이빨 → 피해
+    private final Map<UUID, WitchPotion> potions = new HashMap<>();    // 마녀가 던진 포션
 
     private final NamespacedKey kHp, kAtk, kArmor, kTough, kJump, kKnock, kScale, kSpeed, kBackup, kCopy;
 
@@ -303,6 +337,16 @@ public class Ability95_Clone implements Ability, Listener {
             case "evoker" -> "F 이빨 (앉기 = 둘레)" + ready;
             case "frog" -> "F 혀" + ready;
             case "ravager" -> "F 포효" + ready;
+            case "villager" -> "F 흐응";
+            case "wolf" -> (f.sitting ? "앉음 (앉기 = 일어나기)" : "앉기 = 앉기") + " · F 눈 " + (f.angry ? "끄기" : "빨갛게");
+            case "ocelot", "cat", "fox" -> f.sitting ? "앉음 (앉기 = 일어나기)" : "앉기 = 앉기";
+            case "sheep" -> "F 풀 뜯기" + ready;
+            case "llama", "trader_llama" -> "F 퉤" + ready;
+            case "breeze" -> "F 돌풍구" + ready;
+            case "shulker" -> "좌클릭 유도탄 " + leftReady(f) + " · F 순간이동" + ready;
+            case "wandering_trader" -> f.invisUntil > 0 ? String.format("투명 %.1f초", (f.invisUntil - System.currentTimeMillis()) / 1000.0)
+                    : f.drinkTicks > 0 ? "마시는 중" : f.traderUsed ? null : "F 투명 포션 (1번)";
+            case "witch" -> "포션 : " + WitchPotion.values()[f.potion].label + " (F 바꾸기) · 좌클릭 던지기 " + leftReady(f);
             case "enderman" -> "F 순간이동" + ready + (f.carried != null ? " · 앉기 = 블록 놓기" : " · 앉기 = 블록 들기");
             default -> null;
         };
@@ -494,7 +538,7 @@ public class Ability95_Clone implements Ability, Listener {
             }
         } else {
             AttributeInstance atk = t.getAttribute(Attribute.ATTACK_DAMAGE);
-            if (atk == null) f.passive = true;                                              // 공격력이 없는 몹 = 공격 X
+            if (atk == null || f.key.equals("shulker") || f.key.equals("witch")) f.passive = true;   // 공격력이 없는 몹 · 셜커 · 마녀 = 근접 공격 X (무기 특성 X)
             else addMod(p, Attribute.ATTACK_DAMAGE, kAtk, atk.getBaseValue() - 1);           // 맨손 1 대신 몹 공격력 (몹이 든 무기는 X)
             addMod(p, Attribute.ARMOR, kArmor, base(t, Attribute.ARMOR));
             addMod(p, Attribute.ARMOR_TOUGHNESS, kTough, base(t, Attribute.ARMOR_TOUGHNESS));
@@ -506,7 +550,9 @@ public class Ability95_Clone implements Ability, Listener {
             Double fixed = MOB_WALK.get(f.key);
             if (fixed != null) f.mobWalk = fixed;
             f.sprintApplied = p.isSprinting();
-            PlayerSpeed.set(p, "clone", f.sprintApplied ? 1 : f.mobWalk, 1, false);
+            f.immobile = f.key.equals("shulker");
+            if (f.immobile) PlayerSpeed.lock(p, "clone");                                    // 셜커 = 이동 X (F 순간이동만)
+            else PlayerSpeed.set(p, "clone", f.sprintApplied ? 1 : f.mobWalk, 1, false);
             f.flight = FLYERS.contains(f.key);
             f.landDry = LAND_DRY.contains(f.key);
             f.undead = UNDEAD_BURN.contains(f.key);
@@ -649,7 +695,7 @@ public class Ability95_Clone implements Ability, Listener {
             f.bar.progress(Math.max(0f, Math.min(1f, left / (float) total)));
         }
         if (!f.isPlayer) {
-            if (p.isSprinting() != f.sprintApplied) {
+            if (!f.immobile && p.isSprinting() != f.sprintApplied) {
                 f.sprintApplied = p.isSprinting();
                 PlayerSpeed.set(p, "clone", f.sprintApplied ? 1 : f.mobWalk, 1, false);
             }
@@ -727,6 +773,76 @@ public class Ability95_Clone implements Ability, Listener {
                 f.nextAction = now + AbilityUtil.attackInterval(p, big ? GHAST_MS : BLAZE_MS);
                 shootFireball(p, big);
             }
+            case "wolf" -> {                                  // 눈 빨갛게 (화난 늑대) 토글
+                f.angry = !f.angry;
+                if (f.body instanceof org.bukkit.entity.Wolf wf) wf.setAngry(f.angry);
+                if (f.angry) p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WOLF_GROWL, 1.0f, 1.0f);
+            }
+            case "villager" -> {
+                if (now < f.nextAction) return;
+                f.nextAction = now + VILLAGER_MS;
+                p.getWorld().playSound(p.getLocation(), Sound.ENTITY_VILLAGER_AMBIENT, 1.0f, 1.0f);   // 흐응~
+            }
+            case "sheep" -> {
+                if (now < f.nextAction) {
+                    m.coolSound(p);
+                    return;
+                }
+                f.nextAction = now + SHEEP_MS;
+                sheepEat(p, f);
+            }
+            case "llama", "trader_llama" -> {
+                if (now < f.nextAction) {
+                    m.coolSound(p);
+                    return;
+                }
+                f.nextAction = now + AbilityUtil.attackInterval(p, LLAMA_MS);
+                org.bukkit.entity.LlamaSpit spit = p.launchProjectile(org.bukkit.entity.LlamaSpit.class, p.getEyeLocation().getDirection().normalize().multiply(1.5));
+                plugin.getAbilityManager().tagProjectile(spit, this);
+                p.getWorld().playSound(p.getLocation(), Sound.ENTITY_LLAMA_SPIT, 1.0f, 1.0f);
+            }
+            case "breeze" -> {
+                if (now < f.nextAction) {
+                    m.coolSound(p);
+                    return;
+                }
+                f.nextAction = now + AbilityUtil.attackInterval(p, BREEZE_MS);
+                p.launchProjectile(org.bukkit.entity.WindCharge.class, p.getEyeLocation().getDirection().normalize().multiply(1.5));
+                p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_SHOOT, 1.0f, 1.0f);
+                if (f.body != null) {
+                    f.body.setPose(Pose.SHOOTING, true);
+                    f.tongueTicks = 10;
+                }
+            }
+            case "shulker" -> {
+                if (now < f.nextAction) {
+                    m.coolSound(p);
+                    return;
+                }
+                if (teleport(p, Sound.ENTITY_SHULKER_TELEPORT)) f.nextAction = now + TELEPORT_MS;
+                else m.flashError(p, "순간이동할 곳이 없습니다");
+            }
+            case "wandering_trader" -> {
+                if (f.traderUsed) {
+                    m.coolSound(p);
+                    return;
+                }
+                f.traderUsed = true;
+                f.drinkTicks = (int) TRADER_DRINK;
+                if (f.body != null && f.body.getEquipment() != null) {             // 투명 포션을 마시는 모습
+                    ItemStack potion = new ItemStack(Material.POTION);
+                    org.bukkit.inventory.meta.PotionMeta pm = (org.bukkit.inventory.meta.PotionMeta) potion.getItemMeta();
+                    pm.setBasePotionType(org.bukkit.potion.PotionType.INVISIBILITY);
+                    potion.setItemMeta(pm);
+                    f.body.getEquipment().setItemInMainHand(potion);
+                    f.body.startUsingItem(EquipmentSlot.HAND);
+                }
+                p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WANDERING_TRADER_DRINK_POTION, 1.0f, 1.0f);
+            }
+            case "witch" -> {
+                f.potion = (f.potion + 1) % WitchPotion.values().length;
+                p.playSound(p.getLocation(), Sound.ITEM_BOTTLE_FILL, 0.8f, 1.2f);
+            }
             case "evoker" -> {
                 if (now < f.nextAction) {
                     m.coolSound(p);
@@ -767,7 +883,7 @@ public class Ability95_Clone implements Ability, Listener {
                     m.coolSound(p);
                     return;
                 }
-                if (teleport(p)) f.nextAction = now + TELEPORT_MS;
+                if (teleport(p, Sound.ENTITY_ENDERMAN_TELEPORT)) f.nextAction = now + TELEPORT_MS;
                 else m.flashError(p, "순간이동할 곳이 없습니다");
             }
             default -> {
@@ -846,6 +962,22 @@ public class Ability95_Clone implements Ability, Listener {
         double atk = StatBridge.getAttackDamage(shooter) * ratio;
         Location at = proj.getLocation();
         World w = at.getWorld();
+        if (proj instanceof org.bukkit.entity.LlamaSpit) {
+            w.spawnParticle(Particle.SPIT, at, 6, 0.1, 0.1, 0.1, 0.02);
+            if (event.getHitEntity() instanceof LivingEntity le && AbilityUtil.canHit(shooter, le)) {
+                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(shooter) * LLAMA_RATIO, shooter, AbilityUtil.Kind.PROJECTILE);
+            }
+            return;
+        }
+        if (proj instanceof org.bukkit.entity.ShulkerBullet) {
+            w.spawnParticle(Particle.EXPLOSION, at, 1);
+            w.playSound(at, Sound.ENTITY_SHULKER_BULLET_HIT, 1.0f, 1.0f);
+            if (event.getHitEntity() instanceof LivingEntity le && AbilityUtil.canHit(shooter, le)) {
+                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(shooter) * SHULKER_RATIO, shooter, AbilityUtil.Kind.PROJECTILE);
+                if (!AbilityUtil.isCcImmune(le)) le.addPotionEffect(new PotionEffect(PotionEffectType.LEVITATION, SHULKER_LEVITATE, 0));
+            }
+            return;
+        }
         if (proj instanceof org.bukkit.entity.Snowball) {
             w.spawnParticle(Particle.ITEM_SNOWBALL, at, 8, 0.1, 0.1, 0.1, 0.05);
             if (event.getHitEntity() instanceof LivingEntity le && AbilityUtil.canHit(shooter, le)) {
@@ -874,7 +1006,7 @@ public class Ability95_Clone implements Ability, Listener {
     }
 
     /** 엔더맨 순간이동 : 바라보는 곳 (32m) 의 블록 위, 내 크기가 들어가는 자리 */
-    private boolean teleport(Player p) {
+    private boolean teleport(Player p, Sound sound) {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
         RayTraceResult hit = p.getWorld().rayTraceBlocks(eye, dir, TELEPORT_RANGE, FluidCollisionMode.NEVER, true);
@@ -898,11 +1030,11 @@ public class Ability95_Clone implements Ability, Listener {
             floor.setYaw(from.getYaw());
             floor.setPitch(from.getPitch());
             from.getWorld().spawnParticle(Particle.PORTAL, from.clone().add(0, h / 2, 0), 40, hw, h / 2, hw, 0.3);
-            from.getWorld().playSound(from, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.0f);
+            from.getWorld().playSound(from, sound, 1.0f, 1.0f);
             p.teleport(floor);
             p.setFallDistance(0);
             floor.getWorld().spawnParticle(Particle.PORTAL, floor.clone().add(0, h / 2, 0), 40, hw, h / 2, hw, 0.3);
-            floor.getWorld().playSound(floor, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.0f);
+            floor.getWorld().playSound(floor, sound, 1.0f, 1.0f);
             return true;
         }
         return false;
@@ -1053,6 +1185,13 @@ public class Ability95_Clone implements Ability, Listener {
         boolean ground = p.isOnGround();
         if (b != null) {
             if (f.tongueTicks > 0 && --f.tongueTicks == 0) b.setPose(Pose.STANDING, false);
+            if (f.angry && f.tick % 100 == 0 && b instanceof org.bukkit.entity.Wolf wf) wf.setAngry(true);   // 화남 시간이 끝나지 않게
+            if (f.peekTicks > 0 && --f.peekTicks == 0 && b instanceof org.bukkit.entity.Shulker sh) sh.setPeek(0f);
+            if (f.drinkTicks > 0 && --f.drinkTicks == 0) traderVanish(p, f);
+            if (f.invisUntil > 0 && System.currentTimeMillis() >= f.invisUntil) {
+                f.invisUntil = 0;
+                for (Player o : plugin.getServer().getOnlinePlayers()) if (o != p) o.showEntity(plugin, b);
+            }
             if (f.spellTicks > 0 && --f.spellTicks == 0 && b instanceof org.bukkit.entity.Spellcaster sc) sc.setSpell(org.bukkit.entity.Spellcaster.Spell.NONE);
             if (f.aggroTicks > 0 && --f.aggroTicks == 0 && b instanceof Mob mob) mob.setAggressive(false);
             if (b instanceof org.bukkit.entity.Rabbit && f.lastLoc != null && f.lastLoc.getWorld() == now.getWorld()) {
@@ -1075,6 +1214,14 @@ public class Ability95_Clone implements Ability, Listener {
         if (!event.isSneaking()) return;
         Player p = event.getPlayer();
         Form f = forms.get(p.getUniqueId());
+        if (f != null && SITTERS.contains(f.key)) {          // 늑대 · 오실롯 · 고양이 · 여우 : 앉기 토글
+            f.sitting = !f.sitting;
+            if (f.sitting) PlayerSpeed.lock(p, "clone_sit");
+            else PlayerSpeed.clear(p, "clone_sit");
+            if (f.body instanceof org.bukkit.entity.Sittable s) s.setSitting(f.sitting);
+            plugin.getAbilityManager().showActionBar(p);
+            return;
+        }
         if (f == null || !f.key.equals("enderman")) return;
         AbilityManager m = plugin.getAbilityManager();
         if (p.getGameMode() == GameMode.ADVENTURE) {
@@ -1157,6 +1304,7 @@ public class Ability95_Clone implements Ability, Listener {
         // 스탯 · 크기 · 특성
         for (NamespacedKey k : List.of(kHp, kAtk, kArmor, kTough, kJump, kKnock, kScale, kSpeed)) removeMod(p, k);
         PlayerSpeed.clear(p, "clone");
+        PlayerSpeed.clear(p, "clone_sit");
         for (PotionEffectType t : f.addedEffects) {
             PotionEffect e = p.getPotionEffect(t);
             if (e != null && e.isInfinite()) p.removePotionEffect(t);
@@ -1288,7 +1436,7 @@ public class Ability95_Clone implements Ability, Listener {
     public void onHurt(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player p)) return;
         Form f = forms.get(p.getUniqueId());
-        if (f == null || f.body == null || event.getFinalDamage() <= 0) return;
+        if (f == null || f.body == null || event.getFinalDamage() <= 0 || f.invisUntil > 0) return;
         f.body.playHurtAnimation(p.getLocation().getYaw());
         if (!f.isPlayer) {
             Sound s = f.body.getHurtSound();
@@ -1304,7 +1452,138 @@ public class Ability95_Clone implements Ability, Listener {
         Entity attacker = d instanceof Projectile pr && pr.getShooter() instanceof Entity s ? s : d;
         if (!(attacker instanceof Player p)) return;
         Form f = forms.get(p.getUniqueId());
-        if (f != null && f.passive) event.setCancelled(true);
+        if (f == null || !f.passive) return;
+        event.setCancelled(true);
+        if (d == p && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK) leftAction(p, f);   // 엔티티를 친 좌클릭도 좌클릭 기술로
+    }
+
+    /** 허공 · 블록 좌클릭 (셜커 · 마녀) — 블록 부수기는 막지 않음 */
+    @Override
+    public boolean onLeftClick(Player p, AbilityManager m) {
+        Form f = forms.get(p.getUniqueId());
+        if (f != null && !f.isPlayer) leftAction(p, f);
+        return false;
+    }
+
+    private String leftReady(Form f) {
+        long cd = Math.max(0, f.nextLeft - System.currentTimeMillis());
+        return cd > 0 ? String.format("%.1f초", cd / 1000.0) : "준비";
+    }
+
+    private void leftAction(Player p, Form f) {
+        if (!f.key.equals("shulker") && !f.key.equals("witch")) return;
+        long now = System.currentTimeMillis();
+        if (now < f.nextLeft) return;
+        if (f.key.equals("shulker")) {
+            LivingEntity t = aimTarget(p, SHULKER_RANGE, 25);
+            if (t == null) {
+                plugin.getAbilityManager().flashError(p, "유도할 대상이 없습니다");
+                return;
+            }
+            f.nextLeft = now + SHULKER_MS;
+            Location eye = p.getEyeLocation();
+            org.bukkit.entity.ShulkerBullet b = p.getWorld().spawn(eye.clone().add(eye.getDirection().multiply(0.6)), org.bukkit.entity.ShulkerBullet.class, e -> {
+                e.setShooter(p);
+                e.setTarget(t);
+            });
+            plugin.getAbilityManager().tagProjectile(b, this);
+            p.getWorld().playSound(eye, Sound.ENTITY_SHULKER_SHOOT, 1.0f, 1.0f);
+            if (f.body instanceof org.bukkit.entity.Shulker sh) {
+                sh.setPeek(1f);
+                f.peekTicks = 20;
+            }
+        } else {
+            f.nextLeft = now + AbilityUtil.attackInterval(p, WITCH_MS);
+            WitchPotion wp = WitchPotion.values()[f.potion];
+            ItemStack item = new ItemStack(Material.SPLASH_POTION);
+            org.bukkit.inventory.meta.PotionMeta pm = (org.bukkit.inventory.meta.PotionMeta) item.getItemMeta();
+            pm.setBasePotionType(wp.type);
+            item.setItemMeta(pm);
+            org.bukkit.entity.ThrownPotion tp = p.launchProjectile(org.bukkit.entity.SplashPotion.class, p.getEyeLocation().getDirection().normalize().multiply(0.75).add(new Vector(0, 0.15, 0)));
+            tp.setItem(item);
+            potions.put(tp.getUniqueId(), wp);
+            p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WITCH_THROW, 1.0f, 1.0f);
+            if (f.body != null) f.body.swingMainHand();
+        }
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    /** 마녀 포션 효과 = 직접 (바닐라 효과는 0) */
+    @EventHandler(ignoreCancelled = true)
+    public void onSplash(org.bukkit.event.entity.PotionSplashEvent event) {
+        WitchPotion wp = potions.remove(event.getPotion().getUniqueId());
+        if (wp == null || !(event.getPotion().getShooter() instanceof Player p)) return;
+        double atk = StatBridge.getAttackDamage(p);
+        for (LivingEntity le : new ArrayList<>(event.getAffectedEntities())) {
+            double k = event.getIntensity(le);
+            event.setIntensity(le, 0);
+            if (bodies.containsKey(le.getUniqueId()) || k <= 0) continue;
+            if (wp == WitchPotion.HEAL) {
+                AttributeInstance mh = le.getAttribute(Attribute.MAX_HEALTH);
+                if (mh != null && !le.isDead()) le.setHealth(Math.min(mh.getValue(), le.getHealth() + WITCH_HEAL * k));
+                continue;
+            }
+            if (!AbilityUtil.canHit(p, le)) continue;
+            switch (wp) {
+                case DAMAGE -> AbilityUtil.abilityDamage(le, atk * WITCH_DAMAGE_RATIO * k, p, AbilityUtil.Kind.PROJECTILE);
+                case POISON -> le.addPotionEffect(new PotionEffect(PotionEffectType.POISON, (int) (100 * k), 0));
+                case SLOW -> le.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, (int) (80 * k), 1));
+                case WEAK -> le.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, (int) (100 * k), 0));
+                default -> {
+                }
+            }
+        }
+    }
+
+    /** 조준점에서 deg 도 안, range 안의 가장 가까운 (각도) 대상 */
+    private LivingEntity aimTarget(Player p, double range, double deg) {
+        Location eye = p.getEyeLocation();
+        Vector dir = eye.getDirection();
+        LivingEntity best = null;
+        double bestAng = deg;
+        for (Entity e : p.getNearbyEntities(range, range, range)) {
+            if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le)) continue;
+            Vector to = le.getBoundingBox().getCenter().subtract(eye.toVector());
+            if (to.length() > range) continue;
+            double ang = Math.toDegrees(dir.angle(to));
+            if (ang > bestAng || !p.hasLineOfSight(le)) continue;
+            best = le;
+            bestAng = ang;
+        }
+        return best;
+    }
+
+    /** 양 : 풀 뜯기 (그동안 속박 2초) → 발밑 잔디 블록은 흙으로, 털이 다시 자람 */
+    private void sheepEat(Player p, Form f) {
+        if (f.body != null) playMotion(f.body, EntityEffect.SHEEP_EAT_GRASS);
+        org.ratta.minecraftCookieAbility.ability.Root.apply(p, SHEEP_MS);
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (forms.get(p.getUniqueId()) != f) return;
+            Block feet = p.getLocation().getBlock(), below = feet.getRelative(0, -1, 0);
+            boolean ate = false;
+            if (feet.getType() == Material.SHORT_GRASS || feet.getType() == Material.TALL_GRASS) {
+                feet.setType(Material.AIR);
+                ate = true;
+            } else if (below.getType() == Material.GRASS_BLOCK && p.getGameMode() != GameMode.ADVENTURE) {
+                below.setType(Material.DIRT);
+                ate = true;
+            }
+            if (ate) {
+                p.getWorld().playSound(p.getLocation(), Sound.BLOCK_GRASS_BREAK, 1.0f, 1.0f);
+                p.getWorld().spawnParticle(Particle.BLOCK, p.getLocation(), 12, 0.3, 0.05, 0.3, Material.GRASS_BLOCK.createBlockData());
+                if (f.body instanceof org.bukkit.entity.Sheep sh) sh.setSheared(false);
+            }
+        }, SHEEP_MS / 50);
+    }
+
+    /** 떠돌이 상인 : 다 마시면 몸이 모두에게서 사라짐 (흔적 X) */
+    private void traderVanish(Player p, Form f) {
+        LivingEntity b = f.body;
+        if (b == null) return;
+        if (b.getEquipment() != null) b.getEquipment().setItemInMainHand(null);
+        b.clearActiveItem();
+        f.invisUntil = System.currentTimeMillis() + TRADER_INVIS_MS;
+        for (Player o : plugin.getServer().getOnlinePlayers()) if (o != p) o.hideEntity(plugin, b);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -1414,7 +1693,11 @@ public class Ability95_Clone implements Ability, Listener {
         Player j = event.getPlayer();
         for (UUID id : forms.keySet()) {
             Player p = plugin.getServer().getPlayer(id);
-            if (p != null && p != j) j.hidePlayer(plugin, p);
+            if (p != null && p != j) {
+                j.hidePlayer(plugin, p);
+                Form fo = forms.get(id);
+                if (fo.invisUntil > 0 && fo.body != null) j.hideEntity(plugin, fo.body);
+            }
         }
         byte[] data = j.getPersistentDataContainer().get(kBackup, PersistentDataType.BYTE_ARRAY);
         if (data == null || forms.containsKey(j.getUniqueId())) return;
@@ -1427,6 +1710,7 @@ public class Ability95_Clone implements Ability, Listener {
         j.getPersistentDataContainer().remove(kBackup);
         for (NamespacedKey k : List.of(kHp, kAtk, kArmor, kTough, kJump, kKnock, kScale, kSpeed)) removeMod(j, k);
         PlayerSpeed.clear(j, "clone");
+        PlayerSpeed.clear(j, "clone_sit");
         for (PotionEffectType t : List.of(PotionEffectType.WATER_BREATHING, PotionEffectType.FIRE_RESISTANCE)) {
             PotionEffect e = j.getPotionEffect(t);
             if (e != null && e.isInfinite()) j.removePotionEffect(t);
