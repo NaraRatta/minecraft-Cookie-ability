@@ -17,7 +17,10 @@
 - 리소스팩 : `Downloads\auric_rp_3D_vNN.zip` → https://github.com/NaraRatta/minecraft-server-datapack 의 **`auric_rp_3D.zip` 이름 그대로 교체** →
   서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v47 = `91e8d49ed103ed33ee27ba85dee62e9224a82518`** (v46 + 망치 손잡이 쥐는 자세 tools/crusader_rp.py. v46 = v45 + 94 성전사 망치 duskforge:war_hammer. v45 = v44 + 스택 숫자 왼쪽 위. v44 = v42 + 빼빼로 3종, 손 자세 고침. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
 - 데이터팩 (오릭 장검 등 레시피) : `Downloads\auric_datapack_vNN.zip` → 서버 world/datapacks 에 넣고 /reload. **지금 v16 (장검 조정)**
-- 피해 계산표 페이지 : https://claude.ai/artifact/2CqHzowSjJWSY4nPYFAQby — `python -I tools/damage_table.py src/main/resources/ability-descriptions.yml HANDOFF.md <out.json> <out.html>` 로 다시 만들어 같은 주소에 publish
+- **능력 도감 (합본 + 사용자 메모)** : https://claude.ai/artifact/FdXtfubmRB4jMoHCyYV25M (slug 7679c10f-39ef-4044-8e7b-5f1bdcf0dd30, 2026-12-04~). 옛 "피해표" · "도감" 두 페이지를 합친 것
+  - **작업 시작할 때 사용자 메모 읽기** : artifact db 의 `memos` 컬렉션 (db_list / db_query, slug 위). 문서 id = 능력 번호 또는 `general`, 필드 text · updatedAt · reply · replyAt
+  - 반영하면 그 문서에 `reply` (한 줄 답) · `replyAt` (ISO 시각) 를 db_write 로 씀 → 페이지에 초록 칸으로 보임. replyAt < updatedAt 이면 "답 안 단 메모"
+  - 다시 만들기 : `python -I tools/damage_table.py src/main/resources/ability-descriptions.yml HANDOFF.md <out.json> <out/index.html> ability_book_template.html` → 같은 slug 에 publish_files (메모는 db 라 그대로 남음). 능력 · 수치가 바뀌면 갱신
 
 **3. 리소스팩 모델 각도 빨리 시험하는 법** (서버 반영 전에)
 - 테스트 팩을 `.minecraft/resourcepacks/` 에 넣고 싱글에서 확인. 두 안을 한 번에 비교하려면 장전 종류로 나눔 (석궁 화살 장전 = A, 폭죽 장전 = B)
@@ -483,6 +486,13 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-04 (75) — 작성: Claude (Claude Code) — 능력 도감 합본 + 메모
+- 대상: tools/ability_book_template.html (새), tools/damage_table.py (템플릿 인자, 84 수동 값 200 → 150%), Artifact "쿠키 능력 도감" https://claude.ai/artifact/FdXtfubmRB4jMoHCyYV25M
+- 요청: 피해표 · 도감 합본, 능력마다 메모를 달고 Claude 가 쉽게 읽어 반영
+- 변경: 카드 = 번호 · 이름 · 키 · 쿨타임 · 설명 전체 · 피해 계산 (공격력 · 마법 입력) + 노란 메모 칸 (자동 저장, artifact db memos/<번호>) + 초록 Claude 답 칸. 맨 위 전체 메모 (memos/general)
+  보기 = 전체 · 메모 있는 능력 · 답 안 단 메모, 검색에 메모 글도 포함, 번호 색인에 메모 있는 번호 표시. db 규칙 = 읽기 view, 쓰기 admin (소유자 · 편집자만)
+- 옛 두 페이지 (피해표 2CqHzowSjJWSY4nPYFAQby · 도감 JvqRsVyHLG85GEQLpaziHC) 는 그대로 둠 (지우는 건 사용자가 정함)
 
 ### 2026-12-04 (74) — 작성: Claude (Claude Code) — 94 방패 금지 롤백, 좌클릭 ↔ F 전환 +0.2초, 누적 초기화 · ×2
 - (72) · (73) 의 공격 뒤 방패 금지 (lockShield) 삭제 — 사용자 : "+0.2초" 는 좌클릭과 F 사이 이야기였음

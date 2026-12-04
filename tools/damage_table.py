@@ -1,6 +1,7 @@
 """
 능력 피해 계산표 데이터 만들기 (Claude, 2026-12-01)
-사용법 : python -I tools/damage_table.py <ability-descriptions.yml> <HANDOFF.md> <출력.json> [출력.html]
+사용법 : python -I tools/damage_table.py <ability-descriptions.yml> <HANDOFF.md> <출력.json> [출력.html] [템플릿 이름]
+  템플릿 기본 = damage_calc_template.html, 합본 도감 (메모 칸) = ability_book_template.html (2026-12-04)
   출력.html 을 주면 tools/damage_calc_template.html 의 /*DATA*/ 자리에 데이터를 넣은 계산기 페이지도 만듦
 
 ability-descriptions.yml 의 설명 줄에서 피해 계수를 뽑음 :
@@ -138,7 +139,7 @@ MANUAL = {
     78: ("add", [E("2 아웃로", 1.15)]),
     80: ("add", [E("통상 (연사 · 확산 우클릭 끝까지)", 1.25), E("관통 좌클릭 0단계", 0.75 * 0.75), E("관통 좌클릭 3단계", (0.75 + 0.3) * 0.75),
                  E("관통 우클릭 끝까지 당김", 2.00), E("4 중사활", 3.4375), E("연사 강사 알당 (3~6알)", 0.25), E("확산 강사 알당 (가까이, 2m 당 5% 감소)", 0.30), E("관통 강사 알당 (관통, 3번 나눠)", 0.40)]),
-    84: ("add", [E("총", 2.0), E("채찍", 2.0), E("병 + 웅덩이 (각각)", 2.0), E("화염방사기 · 불 장판", 2.0)]),
+    84: ("add", [E("총", 1.5), E("채찍", 1.5), E("병 + 웅덩이 (각각)", 1.5), E("화염방사기 · 불 장판", 1.5)]),   # 2026-12-04 200 → 150%
 }
 
 
@@ -167,7 +168,8 @@ def main():
     json.dump(data, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     if len(sys.argv) > 4:
         import os
-        tpl = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "damage_calc_template.html"), encoding="utf-8").read()
+        name = sys.argv[5] if len(sys.argv) > 5 else "damage_calc_template.html"
+        tpl = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), encoding="utf-8").read()
         js = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         open(sys.argv[4], "w", encoding="utf-8").write(tpl.replace("/*DATA*/[]", js))
     print("abilities", len(data), "damage entries", total, "no-damage", sum(1 for d in data if not d["dmg"]))

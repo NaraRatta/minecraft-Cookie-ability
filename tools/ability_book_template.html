@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>쿠키 능력 도감</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* VOICE : 작업용 도감 — 빨리 찾고, 숫자 보고, 잊지 않게 메모
+   IDEA : 손때 묻은 공략 바인더. 카드마다 설명 · 피해 계산 · 노란 포스트잇 (내 메모) + 그 아래 Claude 의 답
+   PICTURE : 카드 목록 자체 (작동하는 도구) — 위에 계산 조건 띠, 번호 색인
+   COLOUR / TYPE : 쿠키 반죽 바탕, 초콜릿 글자, 딸기 피해 숫자, 포스트잇 노랑. Do Hyeon 제목 + Noto Sans KR + JetBrains Mono 숫자
+   LAYOUT : 920px 한 줄 카드, 600px 아래는 계산식 칸 숨기고 쌓기 */
+:root{color-scheme:light dark;
+  --bg:light-dark(#efe4d3,#1d1612);--panel:light-dark(#fffaf2,#271e18);--ink:light-dark(#38241a,#f1e6da);
+  --muted:light-dark(#7a6455,#b9a493);--line:light-dark(#dccab3,#3d3028);--dmg:light-dark(#c2334d,#ff8197);
+  --choco:light-dark(#5a3523,#d9a27e);--note:light-dark(#fff1a6,#3d3618);--note-ink:light-dark(#4a3d10,#f3e6a8);
+  --note-line:light-dark(#e8d36a,#6a5c24);--reply:light-dark(#e6f1ea,#1d2b23);--reply-ink:light-dark(#22513a,#a9dcbf);
+  --chip:light-dark(#f5e3cf,#3a2b21);
+  --disp:"Do Hyeon","Noto Sans KR",system-ui,sans-serif;--body:"Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif;--mono:"JetBrains Mono",ui-monospace,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--body);overflow-x:clip;padding:0 max(16px,4vw) 56px}
+.wrap{max-width:920px;margin:0 auto}
+header{padding:30px 0 10px;display:grid;gap:12px}
+h1{font:400 44px/1.05 var(--disp);margin:0;text-wrap:balance}
+h1 small{font:500 14px var(--mono);color:var(--muted);margin-left:10px}
+.sub{margin:0;color:var(--muted);max-width:70ch}
+.general{background:var(--note);color:var(--note-ink);border:1px solid var(--note-line);border-radius:4px 14px 6px 10px;padding:12px 14px;box-shadow:0 2px 0 var(--note-line)}
+.general h2{font:400 20px var(--disp);margin:0 0 6px}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;padding:12px 0 10px;border-bottom:1px solid var(--line)}
+.field{display:flex;flex-direction:column;gap:3px}
+.field label{font-size:13px;color:var(--muted)}
+input,select,textarea,button{font:inherit;color:var(--ink)}
+.field input,.field select{font-size:16px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px}
+.field input[type=number]{width:104px;font-family:var(--mono);font-weight:700}
+.field.grow{flex:1 1 200px}.field.grow input{width:100%}
+.count{margin-left:auto;font:500 13px var(--mono);color:var(--muted);padding-bottom:10px}
+.idx{display:flex;gap:2px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:thin}
+.idx a{flex:none;font:500 12px var(--mono);min-width:30px;text-align:center;padding:4px 0;border-radius:6px;color:var(--muted);text-decoration:none}
+.idx a:hover{background:var(--chip);color:var(--ink)}
+.idx a.has{color:var(--choco);font-weight:700;box-shadow:inset 0 -3px 0 var(--note-line)}
+:focus-visible{outline:2px solid var(--dmg);outline-offset:2px}
+.list{display:grid;gap:14px;margin-top:16px}
+.ab{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;scroll-margin-top:150px}
+.head{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
+.id{font:700 14px var(--mono);color:var(--choco)}
+.name{font:400 25px/1.1 var(--disp)}
+.max{margin-left:auto;font:700 15px var(--mono);color:var(--dmg);white-space:nowrap}
+.keys{font-size:13.5px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.desc{margin:10px 0 0;padding-left:18px}
+.desc li{margin:2px 0;overflow-wrap:anywhere}
+.desc li.cont{list-style:none;margin-left:-2px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+td{padding:5px 0;border-top:1px dashed var(--line);vertical-align:top}
+td.c{padding-right:12px;overflow-wrap:anywhere}
+td.f{color:var(--muted);font-size:13px;padding-right:12px;white-space:nowrap}
+td.v{text-align:right;font:700 14px var(--mono);color:var(--dmg);white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{font-size:12px;padding:0 6px;border-radius:99px;background:var(--chip);color:var(--choco);margin-left:6px}
+.memo{margin-top:12px;display:grid;gap:6px}
+.memo textarea{width:100%;min-height:44px;resize:vertical;background:var(--note);color:var(--note-ink);border:1px solid var(--note-line);border-radius:4px 12px 6px 10px;padding:9px 12px;font-size:16px;line-height:1.5;field-sizing:content;max-height:320px}
+.memo textarea::placeholder{color:color-mix(in srgb,var(--note-ink) 55%,transparent)}
+.memo textarea:disabled{opacity:.6}
+.st{font-size:13px;color:var(--muted);min-height:1.2em}
+.reply{background:var(--reply);color:var(--reply-ink);border-radius:8px;padding:8px 12px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.reply b{font-weight:700;margin-right:6px}
+.notice{margin:10px 0 0;font-size:13.5px;color:var(--muted)}
+.foot{color:var(--muted);font-size:13px;margin-top:20px;max-width:80ch}
+.empty{color:var(--muted);padding:24px 0}
+@media(max-width:600px){h1{font-size:34px}td.f{display:none}.count{margin-left:0;width:100%;padding:0}.max{margin-left:0;width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>쿠키 능력 도감<small id="range"></small></h1>
+    <p class="sub">능력 설명 · 키 · 쿨타임 · 기술 피해 계산을 한 곳에. 카드마다 노란 칸에 메모를 적어 두면 자동 저장되고, Claude 가 읽고 반영한 뒤 그 아래 초록 칸에 답을 달아요.</p>
+    <div class="general memo" data-id="general">
+      <h2>전체 메모</h2>
+      <textarea data-id="general" placeholder="능력 하나에 묶이지 않는 메모 (예 : 모든 원거리 능력 판정 다시 보기)"></textarea>
+      <div class="st" data-st="general"></div>
+      <div class="reply" data-reply="general" hidden></div>
+    </div>
+    <p class="notice" id="dbnote">메모 저장소에 연결하는 중…</p>
+  </header>
+
+  <div class="bar" role="group" aria-label="찾기와 계산 조건">
+    <div class="field"><label for="atk">공격력</label><input id="atk" type="number" min="0" step="0.5" value="10"></div>
+    <div class="field"><label for="ap">마법</label><input id="ap" type="number" min="0" step="1" value="0"></div>
+    <div class="field grow"><label for="q">능력 · 기술 · 메모 찾기</label><input id="q" type="search" placeholder="예 : 방패, 폭발, 94"></div>
+    <div class="field"><label for="show">보기</label>
+      <select id="show"><option value="all">전체</option><option value="memo">메모 있는 능력</option><option value="open">답 안 단 메모</option></select></div>
+    <div class="field"><label for="sort">정렬</label>
+      <select id="sort"><option value="id">번호순</option><option value="max">최고 피해순</option></select></div>
+    <div class="count" id="count"></div>
+    <nav class="idx" id="idx" aria-label="번호로 가기"></nav>
+  </div>
+
+  <div class="list" id="list"></div>
+
+  <p class="foot">피해 = 공격력 × 계수 + 마법 × 마법 계수 + (마법 ÷ A, 내림) × B + 고정 피해. 방어 · 저항 · 치명타 · 오릭 무기 효과는 빠져 있어요.
+    "손으로" 표시는 설명 문장이 달라 직접 넣은 값이에요. 설명은 ability-descriptions.yml, 키 · 쿨타임은 HANDOFF.md 5번 표에서 왔어요.</p>
+</div>
+
+<script>
+{
+const DATA = /*DATA*/[];
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const memos = new Map();     // id → 저장된 문서 {text, updatedAt, reply, replyAt}
+const drafts = new Map();    // id → 아직 저장 안 된 글
+const timers = {}, saving = {};
+let db = null, dbState = "wait";
+
+const calc = (e, atk, ap) => atk * e.atk + ap * e.apPct + e.flat + (e.apPer ? Math.floor(ap / e.apPer[0]) * e.apPer[1] : 0);
+function formula(e) {
+  const p = [];
+  if (e.atk) p.push("공격력 " + fmt(e.atk * 100) + "%");
+  if (e.apPct) p.push("마법 " + fmt(e.apPct * 100) + "%");
+  if (e.apPer) p.push("마법 " + e.apPer[0] + "당 " + e.apPer[1]);
+  if (e.flat) p.push("고정 " + e.flat);
+  return p.join(" + ") || "—";
+}
+const memoText = (id) => drafts.has(id) ? drafts.get(id) : (memos.get(id)?.text || "");
+const hasMemo = (id) => memoText(id).trim() !== "";
+function isOpen(id) {
+  const m = memos.get(id);
+  return hasMemo(id) && !(m && m.reply && m.replyAt && (!m.updatedAt || m.replyAt >= m.updatedAt));
+}
+const nameOf = (id) => id === "general" ? "전체 메모" : (DATA.find((a) => String(a.id) === id)?.name || "");
+
+if (DATA.length) $("range").textContent = DATA[0].id + "~" + DATA[DATA.length - 1].id + "번";
+
+function render() {
+  const atk = Math.max(0, parseFloat($("atk").value) || 0), ap = Math.max(0, parseFloat($("ap").value) || 0);
+  const q = $("q").value.trim().toLowerCase(), show = $("show").value;
+  let rows = DATA.map((a) => {
+    const dmg = a.dmg.map((e) => ({ ...e, v: calc(e, atk, ap) }));
+    return { ...a, key: String(a.id), dmg, max: dmg.reduce((m, e) => Math.max(m, e.v), 0) };
+  });
+  if (q) rows = rows.filter((a) => a.key === q || (a.name + " " + a.keys + " " + a.cool + " " + a.lines.join(" ") + " " + memoText(a.key)).toLowerCase().includes(q));
+  if (show === "memo") rows = rows.filter((a) => hasMemo(a.key));
+  if (show === "open") rows = rows.filter((a) => isOpen(a.key));
+  if ($("sort").value === "max") rows.sort((x, y) => y.max - x.max || x.id - y.id);
+  $("count").textContent = rows.length + "개 능력 · 메모 " + DATA.filter((a) => hasMemo(String(a.id))).length + "개";
+  $("list").innerHTML = rows.length ? rows.map((a) => {
+    const dmg = a.dmg.length ? "<table>" + a.dmg.map((e) =>
+      "<tr><td class=c>" + esc(e.ctx || e.text) + (e.line < 0 ? "<span class=tag>손으로</span>" : "") + "</td><td class=f>" + esc(formula(e)) +
+      "</td><td class=v>" + (e.atk || e.apPct || e.apPer || e.flat ? fmt(e.v) : "—") + "</td></tr>").join("") + "</table>" : "";
+    return "<article class=ab id=a" + a.id + "><div class=head><span class=id>" + a.id + "</span><span class=name>" + esc(a.name) + "</span>" +
+      (a.dmg.length ? "<span class=max title='이 능력에서 가장 큰 한 번 피해'>최고 " + fmt(a.max) + "</span>" : "") + "</div>" +
+      (a.keys ? "<div class=keys>" + esc(a.keys) + (a.cool ? " · " + esc(a.cool) : "") + "</div>" : "") +
+      "<ul class=desc>" + a.lines.map((l) => "<li" + (l.startsWith("  ") ? " class=cont" : "") + ">" + esc(l.trim()) + "</li>").join("") + "</ul>" + dmg +
+      "<div class=memo><textarea data-id=" + a.id + " aria-label='" + a.id + "번 메모' placeholder='메모 (바꿀 점, 버그, 아이디어…)'></textarea>" +
+      "<div class=st data-st=" + a.id + "></div><div class=reply data-reply=" + a.id + " hidden></div></div></article>";
+  }).join("") : "<p class=empty>맞는 능력이 없어요.</p>";
+  for (const t of document.querySelectorAll("#list textarea")) t.value = memoText(t.dataset.id);
+  paintMemos();
+}
+
+function paintMemos() {
+  for (const t of document.querySelectorAll("textarea[data-id]")) {
+    const id = t.dataset.id;
+    t.disabled = !db;
+    if (document.activeElement !== t && !drafts.has(id)) t.value = memos.get(id)?.text || "";
+  }
+  for (const r of document.querySelectorAll("[data-reply]")) {
+    const m = memos.get(r.dataset.reply);
+    r.hidden = !(m && m.reply);
+    if (m && m.reply) {
+      r.textContent = "";
+      const b = document.createElement("b");
+      b.textContent = "Claude" + (m.replyAt ? " · " + String(m.replyAt).slice(0, 10) : "");
+      r.append(b, document.createTextNode(String(m.reply)));
+    }
+  }
+  for (const s of document.querySelectorAll("[data-st]")) {
+    const id = s.dataset.st, m = memos.get(id);
+    if (saving[id] || drafts.has(id)) continue;
+    s.textContent = m && m.updatedAt && m.text ? "저장됨 · " + new Date(m.updatedAt).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) +
+      (isOpen(id) && m.reply ? " · 답 뒤에 고침" : "") : "";
+  }
+  $("idx").innerHTML = DATA.map((a) => "<a href=#a" + a.id + (hasMemo(String(a.id)) ? " class=has title='메모 있음'" : "") + ">" + a.id + "</a>").join("");
+}
+
+const status = (id, text) => { const s = document.querySelector("[data-st='" + id + "']"); if (s) s.textContent = text; };
+
+async function save(id) {
+  if (!db || !drafts.has(id)) return;
+  if (saving[id]) { saving[id].again = true; return; }
+  const text = drafts.get(id), cur = memos.get(id);
+  if (cur && (cur.text || "") === text) { drafts.delete(id); paintMemos(); return; }
+  if (!cur && text.trim() === "") { drafts.delete(id); return; }
+  saving[id] = { again: false };
+  status(id, "저장 중…");
+  try {
+    const ref = db.collection("memos").doc(id);
+    const body = { text, updatedAt: new Date().toISOString() };
+    if (cur) await ref.update(body);
+    else await ref.set({ ...body, id, name: nameOf(id) });
+    if (drafts.get(id) === text) drafts.delete(id);
+  } catch (e) {
+    status(id, "저장 못 함 (" + (e && e.code || "오류") + ") — 글은 그대로 있어요");
+    const again = saving[id].again; delete saving[id];
+    if (again) save(id);
+    return;
+  }
+  const again = saving[id].again; delete saving[id];
+  if (again) save(id); else paintMemos();
+}
+
+document.addEventListener("input", (ev) => {
+  const t = ev.target;
+  if (!(t instanceof HTMLTextAreaElement) || !t.dataset.id) return;
+  const id = t.dataset.id;
+  drafts.set(id, t.value);
+  status(id, "입력 중…");
+  clearTimeout(timers[id]);
+  timers[id] = setTimeout(() => save(id), 900);
+});
+document.addEventListener("focusout", (ev) => {
+  const t = ev.target;
+  if (t instanceof HTMLTextAreaElement && t.dataset.id && drafts.has(t.dataset.id)) { clearTimeout(timers[t.dataset.id]); save(t.dataset.id); }
+});
+for (const id of ["atk", "ap", "q"]) $(id).addEventListener("input", render);
+for (const id of ["show", "sort"]) $(id).addEventListener("change", render);
+render();
+
+(async () => {
+  const note = $("dbnote");
+  try { db = window.claude && claude.use ? await claude.use("db") : null; } catch (e) { db = null; }
+  if (!db) { note.textContent = "메모 저장소를 쓸 수 없어요 — claude.ai 에 로그인한 상태로 열어야 메모를 적고 저장할 수 있어요. 표는 그대로 볼 수 있어요."; paintMemos(); return; }
+  const timer = setTimeout(() => { note.textContent = "메모를 아직 못 불러왔어요. 연결되면 저절로 채워져요."; }, 10000);
+  db.collection("memos").onSnapshot((snap) => {
+    memos.clear();
+    for (const d of snap.docs) memos.set(d.id, d.data());
+    if (!snap.metadata.fromCache) { clearTimeout(timer); note.textContent = ""; note.hidden = true; }
+    paintMemos();
+    $("count").textContent = $("count").textContent.replace(/메모 \d+개/, "메모 " + DATA.filter((a) => hasMemo(String(a.id))).length + "개");
+  }, (e) => { clearTimeout(timer); note.hidden = false; note.textContent = "메모 저장소 연결이 끊겼어요 (" + (e && e.code) + "). 새로 열면 다시 붙어요."; });
+  paintMemos();
+})();
+}
+</script>
+</body>
+</html>
