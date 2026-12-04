@@ -64,9 +64,10 @@ import java.util.function.DoubleFunction;
  * 98번 - 대나무 (Claude, 2026-12-04)   [유틸: 앉기 + F]
  *   패시브 : 9단 점프 (땅 점프 + 공중에서 점프 키 8번)
  *   [앉기 + F] 무장 (최대 15초, 다시 앉기 + F · 칸 바꾸기 = 끝, 끝난 뒤 쿨타임 30초) : 든 아이템이 대나무 모양 (리소스팩 bamboo_stalk:stalk), 이동 속도 +40%
- *     평타 (좌클릭) = 4연타, 사거리 +10%, 한 번 휘두르기 0.2초 + 끝난 뒤 최소 0.2초 (공격 속도 영향), 0.6초 안 치면 1타부터
+ *     손 모양은 숨기고 대나무 디스플레이가 휘두르는 대로 움직임 (94 성전사 망치 방식)
+ *     평타 (좌클릭) = 4연타, 사거리 +10%, 간격 = 무기 공격 간격 ÷ 2 (공격 속도 2배), 휘두르기 0.2초 (간격이 더 짧으면 그만큼), 0.6초 안 치면 1타부터
  *       1타 : 오른쪽 → 왼쪽, 왼쪽으로 15도 올라가며 / 2타 : 왼쪽 → 오른쪽 수평 / 3타 : 위 → 아래, 25도 비스듬히 (위가 왼쪽 — 임의로 정한 값)
- *       4타 : 찌르기 (사거리 +40%, 폭 0.5, 넉백 4m), 끝나고 0.7초 딜레이
+ *       4타 : 찌르기 (사거리 +40%, 폭 0.5, 넉백 4m), 끝나고 1.2초 딜레이 (딜레이는 4타만)
  *       피해 = 공격력 25%, 넉백 X (4타만). 이펙트 = 연두색, 끝 부분만 초록색
  *     휘두르는 동안 (0.2초) 앞쪽 (바라보는 방향 180도) : 날아오는 투사체를 부숨 · 히트스캔 · 근접 피해 상쇄
  */
@@ -79,9 +80,12 @@ public class Ability98_Bamboo implements Ability, Listener {
     private static final double COOLDOWN = 30;
     private static final double MOVE_MULT = 1.4;
     private static final double REACH_MULT = 1.1, THRUST_REACH_MULT = 1.4;
-    private static final int SWING_TICKS = 4;                   // 0.2초
-    private static final long GAP_MS = 200;                     // 휘두르기가 끝난 뒤 최소 (검 기준, 공격 속도 영향)
-    private static final long THRUST_DELAY_MS = 700;
+    private static final int SWING_TICKS = 4;                   // 0.2초 (공격 간격이 더 짧으면 그만큼)
+    private static final double ATK_SPEED_MULT = 2.0;           // 평타 간격 = 무기 공격 간격 ÷ 2 (사용자 2026-12-04)
+    private static final long THRUST_DELAY_MS = 1200;           // 4타 뒤 딜레이 (사용자)
+    private static final float PROP_SCALE = 0.75f;              // 대나무 디스플레이 크기 (전시용과 같음)
+    private static final float GRIP_UP = 0.6f;                  // 모델 가운데 → 잡는 곳 (아래 1/4) 거리, 블록
+    private static final NamespacedKey AIR = NamespacedKey.minecraft("air");
     private static final long COMBO_RESET_MS = 600;
     private static final double RATIO = 0.25;
     private static final double ARC_DEG = 60;                   // 휘두르기 좌우 ±60도 — 임의로 정한 값
@@ -106,8 +110,9 @@ public class Ability98_Bamboo implements Ability, Listener {
         // 평타
         int combo;                    // 다음 타 (0 ~ 3)
         int swing = -1;               // 지금 휘두르는 타 (-1 = 없음)
-        int t;
+        int t, swingTicks = SWING_TICKS;
         long nextAttack, lastEnd;
+        org.bukkit.entity.ItemDisplay prop;   // 손 대신 그리는 대나무 (휘두르는 대로 움직임)
         double reach, dmg;
         final Set<UUID> hit = new HashSet<>();
     }
@@ -200,7 +205,7 @@ public class Ability98_Bamboo implements Ability, Listener {
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
         pdc.set(kOrig, PersistentDataType.STRING, meta.hasItemModel() ? meta.getItemModel().toString() : "");
         pdc.set(kOrigName, PersistentDataType.STRING, meta.hasCustomName() ? GsonComponentSerializer.gson().serialize(meta.customName()) : "");
-        meta.setItemModel(MODEL);
+        meta.setItemModel(AIR);                                    // 손 모양은 숨기고 대나무 디스플레이 (updateProp) 를 그림
         meta.customName(Component.text("대나무", BAMBOO).decoration(TextDecoration.ITALIC, false));
         main.setItemMeta(meta);
         inv.setItemInMainHand(main);
@@ -221,6 +226,7 @@ public class Ability98_Bamboo implements Ability, Listener {
         if (!s.on) return;
         s.on = false;
         s.swing = -1;
+        removeProp(s);
         restoreInventory(p);
         PlayerSpeed.clear(p, SRC);
         if (cooldown && p.isOnline()) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
@@ -265,6 +271,9 @@ public class Ability98_Bamboo implements Ability, Listener {
         long now = System.currentTimeMillis();
         if (s.swing >= 0 || now < s.nextAttack) return true;
         if (now - s.lastEnd > COMBO_RESET_MS) s.combo = 0;
+        long interval = Math.round(1000.0 / (Math.max(0.1, AbilityUtil.weaponAttackSpeed(p)) * ATK_SPEED_MULT));
+        s.swingTicks = (int) Math.max(2, Math.min(SWING_TICKS, Math.round(interval / 50.0)));
+        s.nextAttack = now + interval;
         s.swing = s.combo;
         s.combo = (s.combo + 1) % 4;
         s.t = 0;
@@ -314,7 +323,7 @@ public class Ability98_Bamboo implements Ability, Listener {
             if (s.t == 1) thrust(p, s, w, eye);
         } else {
             DoubleFunction<Vector3f> f = path(s.swing);
-            double k0 = (s.t - 1) / (double) SWING_TICKS, k1 = s.t / (double) SWING_TICKS;
+            double k0 = (s.t - 1) / (double) s.swingTicks, k1 = s.t / (double) s.swingTicks;
             List<Vector> pts = new ArrayList<>();
             int steps = 5;
             for (int j = 0; j <= steps; j++) {
@@ -352,11 +361,10 @@ public class Ability98_Bamboo implements Ability, Listener {
                 w.playSound(e.getLocation(), Sound.BLOCK_BAMBOO_HIT, 1f, 1.2f);
             }
         }
-        if (s.t >= SWING_TICKS) {
+        if (s.t >= s.swingTicks) {
             long now = System.currentTimeMillis();
             s.lastEnd = now;
-            long gap = AbilityUtil.attackInterval(p, GAP_MS);
-            s.nextAttack = now + (s.swing == 3 ? Math.max(gap, THRUST_DELAY_MS) : gap);
+            if (s.swing == 3) s.nextAttack = now + THRUST_DELAY_MS;     // 4타만 딜레이
             s.swing = -1;
         }
     }
@@ -451,7 +459,63 @@ public class Ability98_Bamboo implements Ability, Listener {
                 continue;
             }
             tickSwing(p, s);
+            updateProp(p, s);
         }
+    }
+
+    // ----- 대나무 디스플레이 (성전사 망치처럼 휘두르는 대로) -----
+
+    private void updateProp(Player p, State s) {
+        Location eye = p.getEyeLocation();
+        Quaternionf look = CubeModel.look(eye.getYaw(), eye.getPitch());
+        Vector3f dir;
+        double right = 0.3, down = 0.45, fwd = 0.3;
+        if (s.swing >= 0 && s.swing < 3) {
+            dir = path(s.swing).apply(Math.min(1, s.t / (double) s.swingTicks));
+            right = 0.12;
+            down = 0.35;
+            fwd = 0.3;
+        } else if (s.swing == 3) {                                 // 찌르기 : 앞으로 쭉 내밀었다 당김
+            double k = Math.min(1, s.t / (double) s.swingTicks);
+            dir = new Vector3f(0, -0.05f, 1);
+            right = 0.12;
+            down = 0.3;
+            fwd = 0.1 + 0.7 * Math.sin(Math.PI * Math.min(1, k * 1.3));
+        } else {
+            dir = sph(-15, -40);                                   // 평소 : 오른손에 비스듬히 (끝이 왼쪽 위)
+        }
+        Vector3f off = look.transform(new Vector3f((float) -right, (float) -down, (float) fwd));
+        Location at = eye.clone().add(off.x, off.y, off.z);
+        at.setYaw(0);
+        at.setPitch(0);
+        dir.normalize();
+        Quaternionf rot = new Quaternionf(look).mul(new Quaternionf().rotationTo(0, 1, 0, dir.x, dir.y, dir.z));   // 모델 +Y = 대나무 끝
+        org.bukkit.util.Transformation tr = new org.bukkit.util.Transformation(rot.transform(new Vector3f(0, GRIP_UP * PROP_SCALE, 0)), rot,
+                new Vector3f(PROP_SCALE, PROP_SCALE, PROP_SCALE), new Quaternionf());
+        if (s.prop != null && (!s.prop.isValid() || s.prop.getWorld() != p.getWorld())) removeProp(s);
+        if (s.prop == null) {
+            ItemStack it = new ItemStack(org.bukkit.Material.STICK);
+            ItemMeta meta = it.getItemMeta();
+            meta.setItemModel(MODEL);
+            it.setItemMeta(meta);
+            s.prop = p.getWorld().spawn(at, org.bukkit.entity.ItemDisplay.class, d -> {
+                d.setPersistent(false);
+                d.setItemStack(it);
+                d.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE);
+                d.setTeleportDuration(1);
+                d.setTransformation(tr);
+            });
+            return;
+        }
+        s.prop.teleport(at);
+        s.prop.setInterpolationDelay(0);
+        s.prop.setInterpolationDuration(1);
+        s.prop.setTransformation(tr);
+    }
+
+    private static void removeProp(State s) {
+        if (s.prop != null) s.prop.remove();
+        s.prop = null;
     }
 
     // =========================================================================

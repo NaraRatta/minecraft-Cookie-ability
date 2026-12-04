@@ -71,7 +71,8 @@ import java.util.UUID;
  * 97번 - 워커 (Claude, 2026-12-04)   [유틸: 앉기 + F]
  *   [앉기 + F] 무장 : 든 칸을 권총 (리소스팩 nightmark:sidearm) 으로. 다시 앉기 + F 또는 칸을 바꾸면 해제 (원래 아이템이 돌아옴) — 앉기 + F 해제는 임의로 정한 값
  *     탄약 8 + 마법 10당 1. 다시 무장해도 탄약은 그대로. Q = 재장전 8초 (기술가속 적용, 그동안 사격 X)
- *     우클릭 = 조준 토글. 켜고 1초가 지나면 좌클릭 사격 (끌 때까지 계속). 조준 중 이동 -30%, 점프 X
+ *     우클릭 = 조준 토글. 1초 동안 총을 화면 가운데로 올림 (석궁 드는 자세, 손 아이템 = 모양 숨긴 장전 석궁 + 총은 ItemDisplay) → 좌클릭 사격 (끌 때까지 계속)
+ *       끄면 1초 동안 내림. 조준 중 (올리고 내리는 동안 포함) 이동 -30%, 점프 X. 탄약을 다 쓰거나 Q 재장전 = 조준 풀림. 쏠 때 총이 들렸다 내려옴
  *     한 발 = 무장 직전 공격력 75%, 히트스캔 40m — 임의로 정한 값. 간격 = 무장 직전 무기 공격 간격 × 1.2
  *   [F] (무장하고 5초 뒤) 헬리콥터 (리소스팩 nightlift:helicopter) : 9m 앞에 하늘에서 내려와 착지 — 착지 지점 둘레가 하늘로 뚫려 있어야 함
  *     우클릭 = 탑승 (주인 = 조종석, 다른 사람 = 남은 3석), 앉기 = 내림. 조종 : 점프 = 상승, 달리기 = 하강, W · S = 앞뒤, A · D = 기체 회전
@@ -94,6 +95,11 @@ public class Ability97_Walker implements Ability, Listener {
     private static final TextColor RED = TextColor.color(0xB0202A);
     private static final Particle.DustOptions TRACER = new Particle.DustOptions(Color.fromRGB(0xC0202A), 0.6f);
     private static final String SRC_AIM = "walker_aim";
+    private static final int AIM_TICKS = 20;                     // 조준 · 풀기 각각 1초
+    private static final float GUN_SCALE = 0.28f;                // 조준 중 총 (ItemDisplay) 크기 — 임의로 정한 값
+    private static final double HIP_RIGHT = 0.32, HIP_DOWN = 0.42, HIP_FWD = 0.5;      // 조준 시작 자리 (오른쪽 아래)
+    private static final double AIM_DOWN = 0.2, AIM_FWD = 0.6;                          // 조준 끝 자리 (화면 가운데, 눈 아래 0.2)
+    private static final double RECOIL_DEG = 14, RECOIL_UP = 0.05, RECOIL_DECAY = 0.55; // 쏠 때 총이 들렸다 내려옴
 
     // ----- 헬리콥터 -----
     private static final long HELI_ARM_MS = 5000;
@@ -105,14 +111,19 @@ public class Ability97_Walker implements Ability, Listener {
     private static final double ARRIVE_HEIGHT = 40;
     private static final double MOVE_SPEED = 0.45, CLIMB_SPEED = 0.3, TURN_DEG = 3.5, SINK_SPEED = 0.15;   // 블록/틱 — 임의로 정한 값
     private static final float SCALE = 8f;
-    private static final NamespacedKey HELI_MODEL = new NamespacedKey("nightlift", "helicopter");
+    private static final NamespacedKey HELI_MODEL = new NamespacedKey("nightlift", "helicopter_body");     // 팩 v52 : 로터를 뺀 몸 (tools/nightlift_split.py)
+    private static final NamespacedKey ROTOR_UP = new NamespacedKey("nightlift", "rotor_upper"), ROTOR_LOW = new NamespacedKey("nightlift", "rotor_lower");
+    private static final float SPIN_DEG = 36f;                   // 로터 한 틱 회전 (위 · 아래 반대) — 임의로 정한 값
     private static final String HELI_TAG = "walker_heli";
     /** 좌석 (앞 + , 오른쪽 + , 위) — 데이터팩 seats.mcfunction 값 */
     private static final double[][] SEATS = {{1.5, -0.74, 1.51}, {1.5, 0.74, 1.51}, {-1.04, -0.74, 1.51}, {-1.04, 0.74, 1.51}};
 
     private static final class Heli {
-        ItemDisplay body;
+        ItemDisplay body, rotorUp, rotorLow;
         Slime hit;
+        float spin;
+        Location placedAt;            // 마지막으로 옮긴 자리 (안 움직이면 다시 안 보냄 — 깜빡임 방지)
+        float placedYaw = Float.NaN;
         final ArmorStand[] seats = new ArmorStand[4];
         Location pos;                 // 기체 중앙 바닥
         float yaw;
@@ -131,7 +142,11 @@ public class Ability97_Walker implements Ability, Listener {
         long equippedAt;
         int ammo = -1;
         long reloadUntil;             // 0 = 재장전 X
-        boolean aim;
+        boolean aim;                  // 조준 켬 (목표)
+        double aimU;                  // 0 = 내림 · 1 = 조준 끝 (초당 1 씩)
+        boolean bowItem;              // 손 아이템 = 장전된 석궁 (모양 숨김) → 석궁 드는 자세
+        ItemDisplay gun;
+        double recoil;
         long aimAt, nextShot;
         boolean restoreOnRespawn;
         double fuel = 100;
@@ -229,16 +244,104 @@ public class Ability97_Walker implements Ability, Listener {
         return true;
     }
 
+    /** 조준 켜기 / 끄기 : 켜면 1초 동안 총이 화면 가운데로 올라옴, 끄면 1초 동안 내려간 뒤 원래대로 (updateAim) */
     private void setAim(Player p, State s, boolean on) {
+        if (s.aim == on) return;
         s.aim = on;
         if (on) {
             s.aimAt = System.currentTimeMillis();
             PlayerSpeed.set(p, SRC_AIM, AIM_WALK, 1, true);
+            setBowItem(p, s, true);
             p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 0.7f, 1.4f);
         } else {
-            PlayerSpeed.clear(p, SRC_AIM);
+            p.playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_IRON, 0.5f, 1.6f);
         }
         plugin.getAbilityManager().showActionBar(p);
+    }
+
+    /** 조준을 바로 끝냄 (해제 · 죽음 · 퇴장) */
+    private void resetAim(Player p, State s) {
+        s.aim = false;
+        s.aimU = 0;
+        s.recoil = 0;
+        s.bowItem = false;
+        removeGun(s);
+        if (p != null) PlayerSpeed.clear(p, SRC_AIM);
+    }
+
+    private static void removeGun(State s) {
+        if (s.gun != null) s.gun.remove();
+        s.gun = null;
+    }
+
+    /** 무장 칸 아이템을 석궁 (조준 자세) / 막대기 (평소 권총 모양) 로 */
+    private void setBowItem(Player p, State s, boolean bow) {
+        if (s.bowItem == bow) return;
+        s.bowItem = bow;
+        ItemStack cur = p.getInventory().getItem(s.slot);
+        if (ours(cur)) p.getInventory().setItem(s.slot, pistolItem(bow));
+    }
+
+    private static double smooth(double u) {
+        return u * u * (3 - 2 * u);
+    }
+
+    /** 매 틱 : 조준 진행 + 총 그리기 */
+    private void updateAim(Player p, State s) {
+        double before = s.aimU;
+        if (s.aim) s.aimU = Math.min(1, s.aimU + 1.0 / AIM_TICKS);
+        else if (s.aimU > 0) s.aimU = Math.max(0, s.aimU - 1.0 / AIM_TICKS);
+        if (s.aim && before < 1 && s.aimU >= 1) p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.5f, 1.9f);   // 조준 끝
+        if (!s.aim && s.aimU <= 0) {
+            if (s.bowItem || s.gun != null) {
+                setBowItem(p, s, false);
+                removeGun(s);
+                PlayerSpeed.clear(p, SRC_AIM);
+            }
+            return;
+        }
+        s.recoil *= RECOIL_DECAY;
+        double u = smooth(s.aimU);
+        Location eye = p.getEyeLocation();
+        Quaternionf look = CubeModel.look(eye.getYaw(), eye.getPitch());
+        double right = HIP_RIGHT * (1 - u), down = HIP_DOWN + (AIM_DOWN - HIP_DOWN) * u - RECOIL_UP * s.recoil, fwd = HIP_FWD + (AIM_FWD - HIP_FWD) * u;
+        Vector3f off = look.transform(new Vector3f((float) -right, (float) -down, (float) fwd));
+        Location at = eye.clone().add(off.x, off.y, off.z);
+        at.setYaw(0);
+        at.setPitch(0);
+        Quaternionf rot = CubeModel.look(eye.getYaw(), (float) (eye.getPitch() - RECOIL_DEG * s.recoil));
+        Transformation tr = new Transformation(new Vector3f(), rot, new Vector3f(GUN_SCALE, GUN_SCALE, GUN_SCALE), new Quaternionf());
+        if (s.gun != null && (!s.gun.isValid() || s.gun.getWorld() != p.getWorld())) removeGun(s);
+        if (s.gun == null) {
+            ItemStack it = new ItemStack(Material.STICK);
+            ItemMeta meta = it.getItemMeta();
+            meta.setItemModel(PISTOL_MODEL);
+            it.setItemMeta(meta);
+            s.gun = p.getWorld().spawn(at, ItemDisplay.class, d -> {
+                d.setPersistent(false);
+                d.setItemStack(it);
+                d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+                d.setTeleportDuration(1);
+                d.setTransformation(tr);
+            });
+            return;
+        }
+        s.gun.teleport(at);
+        s.gun.setInterpolationDelay(0);
+        s.gun.setInterpolationDuration(1);
+        s.gun.setTransformation(tr);
+    }
+
+    /** 조준 중 다른 사람에게 보이는 팔 휘두르기 취소 (석궁 자세 유지) */
+    @EventHandler(ignoreCancelled = true)
+    public void onSwing(org.bukkit.event.player.PlayerAnimationEvent event) {
+        State s = states.get(event.getPlayer().getUniqueId());
+        if (s != null && s.on && (s.aim || s.aimU > 0)) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onShootBow(org.bukkit.event.entity.EntityShootBowEvent event) {
+        if (ours(event.getBow())) event.setCancelled(true);
     }
 
     // =========================================================================
@@ -254,7 +357,8 @@ public class Ability97_Walker implements Ability, Listener {
         PersistentDataContainer pdc = p.getPersistentDataContainer();
         if (s.main != null) pdc.set(savedMain, PersistentDataType.BYTE_ARRAY, s.main.serializeAsBytes());
         pdc.set(savedSlot, PersistentDataType.INTEGER, s.slot);
-        inv.setItem(s.slot, pistolItem());
+        inv.setItem(s.slot, pistolItem(false));
+        s.bowItem = false;
         AbilityUtil.setStanceWeapon(p.getUniqueId(), s.main);
         AbilityUtil.setStashed(p.getUniqueId(), true);
         if (s.ammo < 0) s.ammo = maxAmmo(p);
@@ -269,7 +373,7 @@ public class Ability97_Walker implements Ability, Listener {
     private void unequip(Player p, State s) {
         if (!s.on) return;
         s.on = false;
-        setAim(p, s, false);
+        resetAim(p, s);
         PlayerInventory inv = p.getInventory();
         for (int i = 0; i < inv.getSize(); i++) if (ours(inv.getItem(i))) inv.setItem(i, null);
         if (s.main != null) {
@@ -293,11 +397,16 @@ public class Ability97_Walker implements Ability, Listener {
         p.getPersistentDataContainer().remove(savedSlot);
     }
 
-    private ItemStack pistolItem() {
-        ItemStack it = new ItemStack(Material.STICK);
+    /** bow = 장전된 석궁 (모양 숨김, 조준 자세) */
+    private ItemStack pistolItem(boolean bow) {
+        ItemStack it = new ItemStack(bow ? Material.CROSSBOW : Material.STICK);
+        if (bow && it.getItemMeta() instanceof org.bukkit.inventory.meta.CrossbowMeta cm) {
+            cm.addChargedProjectile(new ItemStack(Material.ARROW));
+            it.setItemMeta(cm);
+        }
         ItemMeta meta = it.getItemMeta();
         meta.customName(Component.text("나이트마크", RED).decoration(TextDecoration.ITALIC, false));
-        meta.setItemModel(PISTOL_MODEL);
+        meta.setItemModel(bow ? NamespacedKey.minecraft("air") : PISTOL_MODEL);
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, "pistol");
         it.setItemMeta(meta);
         return it;
@@ -314,13 +423,14 @@ public class Ability97_Walker implements Ability, Listener {
             m.flashError(p, "우클릭으로 조준해야 쏠 수 있습니다");
             return;
         }
-        if (now - s.aimAt < AIM_MS || now < s.nextShot) return;
+        if (s.aimU < 1 || now < s.nextShot) return;
         if (s.ammo <= 0) {
             p.playSound(p.getLocation(), Sound.BLOCK_DISPENSER_FAIL, 0.8f, 1.6f);
             m.flashError(p, "탄약이 없습니다 (Q = 재장전)");
             return;
         }
         s.ammo--;
+        s.recoil = 1;
         s.nextShot = now + Math.round(1000.0 / Math.max(0.1, AbilityUtil.weaponAttackSpeed(p)) * INTERVAL_MULT);
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
@@ -328,7 +438,7 @@ public class Ability97_Walker implements Ability, Listener {
         RayTraceResult rt = w.rayTrace(eye, dir, RANGE, FluidCollisionMode.NEVER, true, RAY,
                 e -> e instanceof LivingEntity le && e != p && AbilityUtil.canHit(p, le) || isHeliPart(e) && !mine(p, e));
         Vector end = rt != null ? rt.getHitPosition() : eye.toVector().add(dir.clone().multiply(RANGE));
-        Vector muzzle = eye.toVector().add(dir.clone().multiply(0.6)).add(AbilityUtil.horizontalRight(p).multiply(0.25)).add(new Vector(0, -0.15, 0));
+        Vector muzzle = eye.toVector().add(dir.clone().multiply(AIM_FWD + 0.25)).add(new Vector(0, -AIM_DOWN + 0.05, 0));
         double len = muzzle.distance(end);
         Vector step = end.clone().subtract(muzzle).normalize().multiply(0.5);
         Vector at = muzzle.clone();
@@ -342,7 +452,10 @@ public class Ability97_Walker implements Ability, Listener {
         } else if (rt != null && rt.getHitBlock() != null) {
             w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 5, 0.05, 0.05, 0.05, 0, rt.getHitBlock().getBlockData());
         }
-        if (s.ammo == 0) p.playSound(p.getLocation(), Sound.BLOCK_DISPENSER_FAIL, 0.6f, 1.4f);
+        if (s.ammo == 0) {                                          // 탄약을 다 쓰면 조준이 풀림
+            p.playSound(p.getLocation(), Sound.BLOCK_DISPENSER_FAIL, 0.6f, 1.4f);
+            setAim(p, s, false);
+        }
     }
 
     /** Q = 재장전 (무장 중) */
@@ -355,6 +468,7 @@ public class Ability97_Walker implements Ability, Listener {
         if (s == null || !s.on || s.reloadUntil > 0) return;
         if (s.ammo >= maxAmmo(p)) return;
         s.reloadUntil = System.currentTimeMillis() + Math.round(RELOAD_SEC * 1000 * hasteMult(p));
+        setAim(p, s, false);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_MIDDLE, 0.8f, 0.9f);
         plugin.getAbilityManager().showActionBar(p);
     }
@@ -388,22 +502,9 @@ public class Ability97_Walker implements Ability, Listener {
         Location at = h.pos.clone();
         at.setYaw(0);
         at.setPitch(0);
-        h.body = w.spawn(at, ItemDisplay.class, d -> {
-            ItemStack it = new ItemStack(Material.STICK);
-            ItemMeta meta = it.getItemMeta();
-            meta.setItemModel(HELI_MODEL);
-            it.setItemMeta(meta);
-            d.setItemStack(it);
-            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-            d.setPersistent(false);
-            d.setViewRange(4f);
-            d.setDisplayWidth(20f);
-            d.setDisplayHeight(8f);
-            d.setShadowRadius(0f);
-            d.setTeleportDuration(2);
-            d.setInterpolationDuration(2);
-            d.addScoreboardTag(HELI_TAG);
-        });
+        h.body = heliPart(w, at, HELI_MODEL, h.yaw);
+        h.rotorUp = heliPart(w, at, ROTOR_UP, h.yaw);
+        h.rotorLow = heliPart(w, at, ROTOR_LOW, h.yaw);
         h.hit = w.spawn(at, Slime.class, sl -> {
             sl.setSize(6);
             sl.setAI(false);
@@ -433,6 +534,27 @@ public class Ability97_Walker implements Ability, Listener {
         m.showActionBar(p);
     }
 
+    private static ItemDisplay heliPart(World w, Location at, NamespacedKey model, float yaw) {
+        return w.spawn(at, ItemDisplay.class, d -> {
+            ItemStack it = new ItemStack(Material.STICK);
+            ItemMeta meta = it.getItemMeta();
+            meta.setItemModel(model);
+            it.setItemMeta(meta);
+            d.setItemStack(it);
+            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+            d.setPersistent(false);
+            d.setViewRange(4f);
+            d.setShadowRadius(0f);
+            d.setTeleportDuration(2);
+            d.setTransformation(heliTf(yaw));
+            d.addScoreboardTag(HELI_TAG);
+        });
+    }
+
+    private static Transformation heliTf(float yaw) {
+        return new Transformation(new Vector3f(), CubeModel.look(yaw, 0), new Vector3f(SCALE, SCALE, SCALE), new Quaternionf());
+    }
+
     /** x, z 에서 fromY 아래로 처음 만나는 단단한 블록 위 (없으면 MIN) */
     private static int groundY(World w, int x, int z, int fromY) {
         for (int y = fromY; y > w.getMinHeight(); y--) {
@@ -457,15 +579,32 @@ public class Ability97_Walker implements Ability, Listener {
         return new Vector(-Math.sin(r), 0, Math.cos(r));
     }
 
-    /** 몸 · 판정 · 좌석을 pos · yaw 에 맞춤 */
+    /** 몸 · 판정 · 좌석을 pos · yaw 에 맞춤 (바뀐 것만 보냄) + 로터 회전 */
     private static void place(Heli h) {
         Location base = h.pos.clone();
         base.setYaw(0);
         base.setPitch(0);
-        h.body.teleport(base);
-        h.body.setInterpolationDelay(0);
-        h.body.setTransformation(new Transformation(new Vector3f(0, 0, 0), CubeModel.look(h.yaw, 0),
-                new Vector3f(SCALE, SCALE, SCALE), new Quaternionf()));
+        h.spin = (h.spin + SPIN_DEG) % 360f;
+        for (ItemDisplay r : new ItemDisplay[]{h.rotorUp, h.rotorLow}) {
+            r.setInterpolationDelay(0);
+            r.setInterpolationDuration(1);
+            r.setTransformation(heliTf(h.yaw + (r == h.rotorUp ? h.spin : -h.spin)));
+        }
+        boolean moved = h.placedAt == null || h.placedAt.distanceSquared(base) > 1e-6;
+        boolean turned = h.placedYaw != h.yaw;
+        if (!moved && !turned) return;
+        if (turned) {
+            h.placedYaw = h.yaw;
+            h.body.setInterpolationDelay(0);
+            h.body.setInterpolationDuration(2);
+            h.body.setTransformation(heliTf(h.yaw));
+        }
+        if (moved) {
+            h.placedAt = base.clone();
+            h.body.teleport(base);
+            h.rotorUp.teleport(base);
+            h.rotorLow.teleport(base);
+        }
         h.hit.teleport(base.clone().add(0, 0.6, 0));
         Vector f = heading(h.yaw), r = new Vector(-f.getZ(), 0, f.getX());
         for (int i = 0; i < 4; i++) {
@@ -509,7 +648,7 @@ public class Ability97_Walker implements Ability, Listener {
 
     private void tickHeli(Player owner, State s, Heli h) {
         World w = h.pos.getWorld();
-        if (!h.body.isValid() || !h.hit.isValid()) {
+        if (!h.body.isValid() || !h.hit.isValid() || !h.rotorUp.isValid() || !h.rotorLow.isValid()) {
             dismiss(owner, s, DISMISS_COOLDOWN, false);
             return;
         }
@@ -573,6 +712,8 @@ public class Ability97_Walker implements Ability, Listener {
         }
         if (h.hit != null) h.hit.remove();
         if (h.body != null) h.body.remove();
+        if (h.rotorUp != null) h.rotorUp.remove();
+        if (h.rotorLow != null) h.rotorLow.remove();
         if (normal && h.pos != null) {
             h.pos.getWorld().spawnParticle(Particle.CLOUD, h.pos.clone().add(0, 1, 0), 30, 3, 1, 3, 0.05);
             h.pos.getWorld().playSound(h.pos, Sound.ENTITY_PHANTOM_FLAP, 1.5f, 0.7f);
@@ -691,9 +832,7 @@ public class Ability97_Walker implements Ability, Listener {
                 if (!p.getWorld().equals(s.heli.pos.getWorld())) dismiss(p, s, DISMISS_COOLDOWN, false);
                 else tickHeli(p, s, s.heli);
             }
-            if (s.on && s.aim && p.isOnline() && now - s.aimAt >= AIM_MS && (now - s.aimAt) < AIM_MS + 60) {
-                p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.5f, 1.9f);   // 조준 완료
-            }
+            if (s.on) updateAim(p, s);
         }
     }
 
@@ -734,8 +873,7 @@ public class Ability97_Walker implements Ability, Listener {
             return;
         }
         s.on = false;
-        s.aim = false;
-        PlayerSpeed.clear(p, SRC_AIM);
+        resetAim(p, s);
         if (s.main != null) event.getDrops().add(s.main);
         s.main = null;
         PlayerInventory inv = p.getInventory();
@@ -806,10 +944,8 @@ public class Ability97_Walker implements Ability, Listener {
             if (s.reloadUntil > 0) parts.add(Component.text(String.format("재장전 %.1fs", (s.reloadUntil - now) / 1000.0), NamedTextColor.GRAY));
             else parts.add(Component.text(s.ammo + "/" + maxAmmo(p), s.ammo > 0 ? NamedTextColor.WHITE : NamedTextColor.RED)
                     .append(Component.text(s.ammo > 0 ? "" : " | 재장전 Q", NamedTextColor.GRAY)));
-            if (s.aim) {
-                long left = AIM_MS - (now - s.aimAt);
-                parts.add(left > 0 ? Component.text(String.format("조준 %.1fs", left / 1000.0), NamedTextColor.GRAY) : Component.text("조준", RED));
-            }
+            if (s.aim) parts.add(s.aimU < 1 ? Component.text(String.format("조준 %.1fs", (1 - s.aimU) * AIM_TICKS / 20.0), NamedTextColor.GRAY) : Component.text("조준", RED));
+            else if (s.aimU > 0) parts.add(Component.text(String.format("내리는 중 %.1fs", s.aimU * AIM_TICKS / 20.0), NamedTextColor.GRAY));
         } else if (s.reloadUntil > 0) {
             parts.add(Component.text(String.format("재장전 %.1fs", (s.reloadUntil - now) / 1000.0), NamedTextColor.GRAY));
         }
@@ -852,6 +988,6 @@ public class Ability97_Walker implements Ability, Listener {
     @Override
     public void interrupt(Player p) {
         State s = states.get(p.getUniqueId());
-        if (s != null && s.aim) setAim(p, s, false);
+        if (s != null && s.on) setAim(p, s, false);
     }
 }

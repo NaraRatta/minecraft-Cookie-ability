@@ -15,7 +15,7 @@
 - 빌드 : `& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.1-bin\4ticwg1pgcbps2hj28r8so764\gradle-9.6.1\bin\gradle.bat" jar` → jar 가 바로 `D:\Plugin-mc` 로 나감 (서버는 다시 켜야 적용)
 - 코드 저장소 : https://github.com/NaraRatta/minecraft-Cookie-ability (공개, main). 작업 끝날 때마다 커밋 + push (gh 로그인 = NaraRatta, 이 PC 에 저장됨)
 - 리소스팩 : `Downloads\auric_rp_3D_vNN.zip` → https://github.com/NaraRatta/minecraft-server-datapack 의 **`auric_rp_3D.zip` 이름 그대로 교체** →
-  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v51 = `d120d007d8ba52e3c5be96c854081546f20287fc`** (v50 + 97 워커 nightmark:sidearm · nightlift:helicopter, 98 대나무 bamboo_stalk:stalk — tools/add_assets_rp.py. v50 = 93944fa0… v48 + 96 횃불 tools/ashwake_rp.py — 불꽃 흔들리는 모델 6벌. v49 = v48 + 96 대머리 불꽃 무기 ashwake:torch_staff (사용자 제공 Ashwake, 불꽃 8프레임 애니메이션). v48 = b5bb0ea6… v47 + 13번 덱섞기 카드 그림 pickacard:red · gold · green · blue, tools/card_rp.py. v47 = v46 + 망치 손잡이 쥐는 자세 tools/crusader_rp.py. v46 = v45 + 94 성전사 망치 duskforge:war_hammer. v45 = v44 + 스택 숫자 왼쪽 위. v44 = v42 + 빼빼로 3종, 손 자세 고침. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
+  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v52 = `799cc337ea16c4689f254d691227413449720f6a`** (v51 + 헬기를 몸 · 위 로터 · 아래 로터로 나눔 tools/nightlift_split.py (로터 축 = 모델 가운데 8,8). v51 = d120d007… v50 + 97 워커 nightmark:sidearm · nightlift:helicopter, 98 대나무 bamboo_stalk:stalk — tools/add_assets_rp.py. v50 = 93944fa0… v48 + 96 횃불 tools/ashwake_rp.py — 불꽃 흔들리는 모델 6벌. v49 = v48 + 96 대머리 불꽃 무기 ashwake:torch_staff (사용자 제공 Ashwake, 불꽃 8프레임 애니메이션). v48 = b5bb0ea6… v47 + 13번 덱섞기 카드 그림 pickacard:red · gold · green · blue, tools/card_rp.py. v47 = v46 + 망치 손잡이 쥐는 자세 tools/crusader_rp.py. v46 = v45 + 94 성전사 망치 duskforge:war_hammer. v45 = v44 + 스택 숫자 왼쪽 위. v44 = v42 + 빼빼로 3종, 손 자세 고침. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
 - 데이터팩 (오릭 장검 등 레시피) : `Downloads\auric_datapack_vNN.zip` → 서버 world/datapacks 에 넣고 /reload. **지금 v16 (장검 조정)**
 - **능력 도감 (합본 + 사용자 메모)** : https://claude.ai/artifact/FdXtfubmRB4jMoHCyYV25M (slug 7679c10f-39ef-4044-8e7b-5f1bdcf0dd30, 2026-12-04~). 옛 "피해표" · "도감" 두 페이지를 합친 것
   - **작업 시작할 때 사용자 메모 읽기** : artifact db 의 `memos` 컬렉션 (db_list / db_query, slug 위). 문서 id = 능력 번호 또는 `general`, 필드 text · updatedAt · reply · replyAt
@@ -360,8 +360,8 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
-- [ ] 97 워커 (2026-12-04, (85)) — 권총 모양 (팩 v51) · 조준 1초 · 사격 간격 · 재장전 Q · 다시 무장해도 탄약 유지 / 헬기 : 방향 (기수가 앞인지 — 반대면 CubeModel.look 에 180도) · 크기 · 좌석 위치 · 조종 (점프 · 달리기 · WASD) · 벽 · 땅 막힘 · 판정 몸 (슬라임 6) 맞기 · 부서짐 · 연료
-- [ ] 98 대나무 (2026-12-04, (85)) — 9단 점프 · 모양 (팩 v51) · 4연타 궤적 방향 · 0.6초 초기화 · 4타 찌르기 넉백 · 앞쪽 투사체 부숨 · 히트스캔 · 근접 상쇄
+- [ ] 97 워커 (2026-12-04, (85)(86)) — 조준 1초 올림 · 석궁 자세 · 반동 · 탄약 0 해제 · 헬기 깜빡임 · 로터 회전 · 권총 모양 (팩 v51) · 조준 1초 · 사격 간격 · 재장전 Q · 다시 무장해도 탄약 유지 / 헬기 : 방향 (기수가 앞인지 — 반대면 CubeModel.look 에 180도) · 크기 · 좌석 위치 · 조종 (점프 · 달리기 · WASD) · 벽 · 땅 막힘 · 판정 몸 (슬라임 6) 맞기 · 부서짐 · 연료
+- [ ] 98 대나무 (2026-12-04, (85)(86)) — 공속 2배 간격 · 4타 뒤 1.2초 · 대나무 디스플레이 휘두르기 · 9단 점프 · 모양 (팩 v51) · 4연타 궤적 방향 · 0.6초 초기화 · 4타 찌르기 넉백 · 앞쪽 투사체 부숨 · 히트스캔 · 근접 상쇄
 - [ ] 96 대머리 (2026-12-04, (83)(84)) — 비 X · 공속 다 찬 뒤에만 평타 · 이름 횃불 · 주변 빛 · 불꽃 흔들림 (팩 v50) · 3초 뒤 무기 모양 (팩 v49) · 칸 바꾸기 / 인벤토리 조작 / 버리기 / 죽음 때 원래 모양 복구 · 부채꼴 궤적 · 위아래 기울기 · 넉백 X · 빛기둥 기울기 (숙이면 앞, 내 화면은 1.6m 앞부터) · 바라보는 대상만 실명 · 화상 · 회복 X · 주변 빛
 - [ ] 95 복제 (2026-12-04, (77)) — 스캔 · 확정 · 몸이 따라다니는지 · 남에게 내가 안 보이고 몸만 보이는지 · 몸을 때리면 나에게 피해 · 채팅 . 해제
   - 몹 : 크기 · 체력 · 공격력 · 비행 (가스트 · 박쥐) · 물고기 숨 · 햇빛 · 물 피해 · 같은 종 무시 · 워든 · 크리퍼 · 블레이즈 · 가스트 · 엔더맨 (블록)
@@ -502,6 +502,17 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-04 (86) — 작성: Claude (Claude Code) — 97 · 98 수정 + 팩 v52
+- 헬기 "엄청 깜빡거림" : 원인 확정 X. 매 틱 몸을 teleport + 강제 interpolation 재시작 하던 것을 바뀐 것만 보내게 (자리 · 방향이 그대로면 안 보냄), 화면 잘림 상자 (displayWidth · Height) 설정 뺌
+  그래도 깜빡이면 다음 후보 = 모델 안 겹친 면 (z-fighting, 8배라 잘 보임) → 모델 수정
+- 헬기 로터 회전 : 팩 v52 에서 몸 (helicopter_body) · rotor_upper · rotor_lower 로 나눔 (Blockbench 그룹 기준). 로터 디스플레이 2개가 틱마다 36도 (위 · 아래 반대) 회전, 보간 1틱
+- 워커 조준 : 손 아이템 = 장전된 석궁 (모양 air) → 석궁 드는 자세, 총은 ItemDisplay (nightmark:sidearm, 0.28배) 를 오른쪽 아래 → 화면 가운데 (눈 아래 0.2, 앞 0.6) 로 1초 동안 올림 (smoothstep). 끄면 1초 동안 내리고 막대기 권총으로
+  조준 다 올라와야 사격, 쏠 때 총이 14도 · 5cm 들렸다 내려옴 (틱마다 ×0.55). 탄약을 다 쓰거나 Q 재장전 = 조준 풀림. 조준 중 다른 사람에게 보내는 팔 휘두르기 취소, 석궁 발사 취소
+- 대나무 : 평타 간격 = 1000 ÷ (무기 공격속도 × 2) ms (검 0.31초), 휘두르기 4틱 (간격이 더 짧으면 그만큼, 최소 2틱). 딜레이는 4타 뒤 1.2초만
+  손 아이템 모양 = air, 대나무 ItemDisplay (0.75배, 아래 1/4 을 잡음) 가 평소 = 오른손에 비스듬히, 1 ~ 3타 = 휘두르는 방향 그대로, 4타 = 앞으로 내밀었다 당김
+- 임의로 정한 값: 로터 36도/틱, 총 크기 0.28 · 자리, 반동 14도, 대나무 평소 자세 · 잡는 곳
+- 확인 필요: 헬기 깜빡임 · 로터 · 기수 방향, 총 방향 (총구가 앞인지 — 반대면 180도), 대나무 잡는 곳 · 궤적
 
 ### 2026-12-04 (85) — 작성: Claude (Claude Code) — 97 워커 · 98 대나무 (새 능력) + 팩 v51
 - 대상: Ability97_Walker.java · Ability98_Bamboo.java, AbilityManager, yml, 팩 v51 (tools/add_assets_rp.py = 사용자 zip 의 assets 네임스페이스를 그대로 합침)
