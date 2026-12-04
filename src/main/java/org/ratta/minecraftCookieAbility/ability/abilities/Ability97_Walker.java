@@ -1,0 +1,857 @@
+package org.ratta.minecraftCookieAbility.ability.abilities;
+
+import io.papermc.paper.entity.TeleportFlag;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.Input;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Slime;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.entity.SlimeSplitEvent;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
+import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.CubeModel;
+import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
+import org.ratta.minecraftCookieAbility.ability.StatBridge;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 97번 - 워커 (Claude, 2026-12-04)   [유틸: 앉기 + F]
+ *   [앉기 + F] 무장 : 든 칸을 권총 (리소스팩 nightmark:sidearm) 으로. 다시 앉기 + F 또는 칸을 바꾸면 해제 (원래 아이템이 돌아옴) — 앉기 + F 해제는 임의로 정한 값
+ *     탄약 8 + 마법 10당 1. 다시 무장해도 탄약은 그대로. Q = 재장전 8초 (기술가속 적용, 그동안 사격 X)
+ *     우클릭 = 조준 토글. 켜고 1초가 지나면 좌클릭 사격 (끌 때까지 계속). 조준 중 이동 -30%, 점프 X
+ *     한 발 = 무장 직전 공격력 75%, 히트스캔 40m — 임의로 정한 값. 간격 = 무장 직전 무기 공격 간격 × 1.2
+ *   [F] (무장하고 5초 뒤) 헬리콥터 (리소스팩 nightlift:helicopter) : 9m 앞에 하늘에서 내려와 착지 — 착지 지점 둘레가 하늘로 뚫려 있어야 함
+ *     우클릭 = 탑승 (주인 = 조종석, 다른 사람 = 남은 3석), 앉기 = 내림. 조종 : 점프 = 상승, 달리기 = 하강, W · S = 앞뒤, A · D = 기체 회전
+ *     체력 = 내 최대 체력 500%. 부서지면 헬기 쿨타임 10분. 내린 상태에서 F = 치움 (쿨타임 3분)
+ *     연료 : 헬기가 있는 동안 초당 1%, 없을 때 초당 0.5% 회복. 연료 0 = 천천히 내려앉은 뒤 사라짐 (쿨타임 3분 — 임의로 정한 값)
+ */
+public class Ability97_Walker implements Ability, Listener {
+
+    // ----- 권총 -----
+    private static final int AMMO_BASE = 8;
+    private static final double AMMO_PER_AP = 10;
+    private static final double SHOT_RATIO = 0.75;
+    private static final double INTERVAL_MULT = 1.2;
+    private static final long AIM_MS = 1000;
+    private static final double AIM_WALK = 0.7;
+    private static final double RELOAD_SEC = 8;
+    private static final double RANGE = 40;                      // — 임의로 정한 값
+    private static final double RAY = 0.15;
+    private static final NamespacedKey PISTOL_MODEL = new NamespacedKey("nightmark", "sidearm");
+    private static final TextColor RED = TextColor.color(0xB0202A);
+    private static final Particle.DustOptions TRACER = new Particle.DustOptions(Color.fromRGB(0xC0202A), 0.6f);
+    private static final String SRC_AIM = "walker_aim";
+
+    // ----- 헬리콥터 -----
+    private static final long HELI_ARM_MS = 5000;
+    private static final double HELI_HP_MULT = 5.0;
+    private static final double FUEL_DRAIN = 1.0, FUEL_REGEN = 0.5;           // 초당 %
+    private static final double DESTROYED_COOLDOWN = 600, DISMISS_COOLDOWN = 180;
+    private static final double LAND_AHEAD = 9;                  // 착지 지점 = 앞 9m — 임의로 정한 값
+    private static final int ARRIVE_TICKS = 60;                  // 하늘 (40m 위) 에서 3초 동안 내려옴 — 임의로 정한 값
+    private static final double ARRIVE_HEIGHT = 40;
+    private static final double MOVE_SPEED = 0.45, CLIMB_SPEED = 0.3, TURN_DEG = 3.5, SINK_SPEED = 0.15;   // 블록/틱 — 임의로 정한 값
+    private static final float SCALE = 8f;
+    private static final NamespacedKey HELI_MODEL = new NamespacedKey("nightlift", "helicopter");
+    private static final String HELI_TAG = "walker_heli";
+    /** 좌석 (앞 + , 오른쪽 + , 위) — 데이터팩 seats.mcfunction 값 */
+    private static final double[][] SEATS = {{1.5, -0.74, 1.51}, {1.5, 0.74, 1.51}, {-1.04, -0.74, 1.51}, {-1.04, 0.74, 1.51}};
+
+    private static final class Heli {
+        ItemDisplay body;
+        Slime hit;
+        final ArmorStand[] seats = new ArmorStand[4];
+        Location pos;                 // 기체 중앙 바닥
+        float yaw;
+        double hp, maxHp;
+        int arrive;                   // 남은 내려오는 틱 (0 = 착지함)
+        Vector from, to;
+        boolean landed;
+        int tick;
+    }
+
+    private static final class State {
+        boolean on;
+        int slot;
+        ItemStack main;
+        double atk;
+        long equippedAt;
+        int ammo = -1;
+        long reloadUntil;             // 0 = 재장전 X
+        boolean aim;
+        long aimAt, nextShot;
+        boolean restoreOnRespawn;
+        double fuel = 100;
+        Heli heli;
+    }
+
+    private final MinecraftCookieAbility plugin;
+    private final Map<UUID, State> states = new HashMap<>();
+    private final NamespacedKey itemKey, savedMain, savedSlot;
+
+    public Ability97_Walker(MinecraftCookieAbility plugin) {
+        this.plugin = plugin;
+        itemKey = new NamespacedKey(plugin, "walker_item");
+        savedMain = new NamespacedKey(plugin, "walker_saved_main");
+        savedSlot = new NamespacedKey(plugin, "walker_saved_slot");
+        PlayerSpeed.init(plugin);
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::tickAll, 1L, 1L);
+    }
+
+    @Override
+    public int id() {
+        return 97;
+    }
+
+    @Override
+    public String name() {
+        return "워커";
+    }
+
+    private State state(UUID id) {
+        return states.computeIfAbsent(id, k -> new State());
+    }
+
+    private boolean ours(ItemStack it) {
+        return it != null && it.hasItemMeta() && it.getItemMeta().getPersistentDataContainer().has(itemKey, PersistentDataType.STRING);
+    }
+
+    private static int maxAmmo(Player p) {
+        return AMMO_BASE + (int) Math.floor(StatBridge.getMagic(p) / AMMO_PER_AP);
+    }
+
+    private static double hasteMult(Player p) {
+        return 1 - Math.max(0, Math.min(90, StatBridge.getSkillHaste(p))) / 100.0;
+    }
+
+    // =========================================================================
+    // 입력
+    // =========================================================================
+
+    @Override
+    public boolean onSwapHand(Player p, AbilityManager m) {
+        State s = state(p.getUniqueId());
+        if (AbilityUtil.isUtilCombo(p) && !p.isInsideVehicle()) {
+            if (s.on) unequip(p, s);
+            else equip(p, s);
+            return true;
+        }
+        if (s.heli != null) {                                       // 내린 상태 F = 헬기 치움
+            if (riding(p, s.heli)) return true;
+            dismiss(p, s, DISMISS_COOLDOWN, true);
+            return true;
+        }
+        if (!s.on) return false;
+        long armed = System.currentTimeMillis() - s.equippedAt;
+        if (armed < HELI_ARM_MS) {
+            m.flashError(p, String.format("권총을 %.1f초 더 들어야 헬리콥터를 부를 수 있습니다", (HELI_ARM_MS - armed) / 1000.0));
+            return true;
+        }
+        if (!m.isReady(p, Cool.AB)) {
+            m.coolSound(p);
+            return true;
+        }
+        if (s.fuel <= 0) {
+            m.flashError(p, "연료가 없습니다");
+            return true;
+        }
+        summon(p, s, m);
+        return true;
+    }
+
+    @Override
+    public boolean onRightClick(Player p, AbilityManager m) {
+        State s = states.get(p.getUniqueId());
+        if (s == null || !s.on) return false;
+        if (m.isFreshRightClick(p)) setAim(p, s, !s.aim);
+        return true;
+    }
+
+    @Override
+    public boolean onLeftClick(Player p, AbilityManager m) {
+        State s = states.get(p.getUniqueId());
+        if (s == null || !s.on) return false;
+        shoot(p, s, m);
+        return true;
+    }
+
+    private void setAim(Player p, State s, boolean on) {
+        s.aim = on;
+        if (on) {
+            s.aimAt = System.currentTimeMillis();
+            PlayerSpeed.set(p, SRC_AIM, AIM_WALK, 1, true);
+            p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 0.7f, 1.4f);
+        } else {
+            PlayerSpeed.clear(p, SRC_AIM);
+        }
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    // =========================================================================
+    // 무장 · 해제
+    // =========================================================================
+
+    private void equip(Player p, State s) {
+        PlayerInventory inv = p.getInventory();
+        s.slot = inv.getHeldItemSlot();
+        ItemStack cur = inv.getItem(s.slot);
+        s.main = cur == null || cur.getType().isAir() ? null : cur.clone();
+        s.atk = StatBridge.getAttackDamage(p);
+        PersistentDataContainer pdc = p.getPersistentDataContainer();
+        if (s.main != null) pdc.set(savedMain, PersistentDataType.BYTE_ARRAY, s.main.serializeAsBytes());
+        pdc.set(savedSlot, PersistentDataType.INTEGER, s.slot);
+        inv.setItem(s.slot, pistolItem());
+        AbilityUtil.setStanceWeapon(p.getUniqueId(), s.main);
+        AbilityUtil.setStashed(p.getUniqueId(), true);
+        if (s.ammo < 0) s.ammo = maxAmmo(p);
+        s.on = true;
+        s.aim = false;
+        s.equippedAt = System.currentTimeMillis();
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_IRON, 0.8f, 1.3f);
+        p.getWorld().playSound(p.getLocation(), Sound.BLOCK_IRON_TRAPDOOR_CLOSE, 0.5f, 1.8f);
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    private void unequip(Player p, State s) {
+        if (!s.on) return;
+        s.on = false;
+        setAim(p, s, false);
+        PlayerInventory inv = p.getInventory();
+        for (int i = 0; i < inv.getSize(); i++) if (ours(inv.getItem(i))) inv.setItem(i, null);
+        if (s.main != null) {
+            ItemStack cur = inv.getItem(s.slot);
+            if (cur == null || cur.getType().isAir()) inv.setItem(s.slot, s.main);
+            else giveOrDrop(p, s.main);
+        }
+        s.main = null;
+        clearSaved(p);
+        AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
+        AbilityUtil.setStashed(p.getUniqueId(), false);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 0.7f, 1.2f);
+    }
+
+    private static void giveOrDrop(Player p, ItemStack it) {
+        for (ItemStack left : p.getInventory().addItem(it).values()) p.getWorld().dropItemNaturally(p.getLocation(), left);
+    }
+
+    private void clearSaved(Player p) {
+        p.getPersistentDataContainer().remove(savedMain);
+        p.getPersistentDataContainer().remove(savedSlot);
+    }
+
+    private ItemStack pistolItem() {
+        ItemStack it = new ItemStack(Material.STICK);
+        ItemMeta meta = it.getItemMeta();
+        meta.customName(Component.text("나이트마크", RED).decoration(TextDecoration.ITALIC, false));
+        meta.setItemModel(PISTOL_MODEL);
+        meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, "pistol");
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    // =========================================================================
+    // 사격 · 재장전
+    // =========================================================================
+
+    private void shoot(Player p, State s, AbilityManager m) {
+        long now = System.currentTimeMillis();
+        if (s.reloadUntil > 0) return;
+        if (!s.aim) {
+            m.flashError(p, "우클릭으로 조준해야 쏠 수 있습니다");
+            return;
+        }
+        if (now - s.aimAt < AIM_MS || now < s.nextShot) return;
+        if (s.ammo <= 0) {
+            p.playSound(p.getLocation(), Sound.BLOCK_DISPENSER_FAIL, 0.8f, 1.6f);
+            m.flashError(p, "탄약이 없습니다 (Q = 재장전)");
+            return;
+        }
+        s.ammo--;
+        s.nextShot = now + Math.round(1000.0 / Math.max(0.1, AbilityUtil.weaponAttackSpeed(p)) * INTERVAL_MULT);
+        World w = p.getWorld();
+        Location eye = p.getEyeLocation();
+        Vector dir = eye.getDirection();
+        RayTraceResult rt = w.rayTrace(eye, dir, RANGE, FluidCollisionMode.NEVER, true, RAY,
+                e -> e instanceof LivingEntity le && e != p && AbilityUtil.canHit(p, le) || isHeliPart(e) && !mine(p, e));
+        Vector end = rt != null ? rt.getHitPosition() : eye.toVector().add(dir.clone().multiply(RANGE));
+        Vector muzzle = eye.toVector().add(dir.clone().multiply(0.6)).add(AbilityUtil.horizontalRight(p).multiply(0.25)).add(new Vector(0, -0.15, 0));
+        double len = muzzle.distance(end);
+        Vector step = end.clone().subtract(muzzle).normalize().multiply(0.5);
+        Vector at = muzzle.clone();
+        for (double d = 0; d < len; d += 0.5, at.add(step)) w.spawnParticle(Particle.DUST, at.getX(), at.getY(), at.getZ(), 1, 0, 0, 0, 0, TRACER);
+        w.spawnParticle(Particle.SMOKE, muzzle.getX(), muzzle.getY(), muzzle.getZ(), 3, 0.03, 0.03, 0.03, 0.01);
+        w.playSound(eye, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1f, 1.5f);
+        w.playSound(eye, Sound.ITEM_CROSSBOW_SHOOT, 0.6f, 1.8f);
+        if (rt != null && rt.getHitEntity() instanceof LivingEntity le) {
+            AbilityUtil.abilityDamage(le, s.atk * SHOT_RATIO, p, s.main, AbilityUtil.Kind.HITSCAN);
+            w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 6, 0.1, 0.1, 0.1, 0.2);
+        } else if (rt != null && rt.getHitBlock() != null) {
+            w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 5, 0.05, 0.05, 0.05, 0, rt.getHitBlock().getBlockData());
+        }
+        if (s.ammo == 0) p.playSound(p.getLocation(), Sound.BLOCK_DISPENSER_FAIL, 0.6f, 1.4f);
+    }
+
+    /** Q = 재장전 (무장 중) */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onDrop(PlayerDropItemEvent event) {
+        if (!ours(event.getItemDrop().getItemStack())) return;
+        event.setCancelled(true);
+        Player p = event.getPlayer();
+        State s = states.get(p.getUniqueId());
+        if (s == null || !s.on || s.reloadUntil > 0) return;
+        if (s.ammo >= maxAmmo(p)) return;
+        s.reloadUntil = System.currentTimeMillis() + Math.round(RELOAD_SEC * 1000 * hasteMult(p));
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_MIDDLE, 0.8f, 0.9f);
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    // =========================================================================
+    // 헬리콥터
+    // =========================================================================
+
+    private void summon(Player p, State s, AbilityManager m) {
+        World w = p.getWorld();
+        Vector fwd = AbilityUtil.horizontalForward(p);
+        Location land = p.getLocation().add(fwd.clone().multiply(LAND_AHEAD));
+        int gy = groundY(w, land.getBlockX(), land.getBlockZ(), (int) Math.floor(p.getLocation().getY()) + 6);
+        if (gy == Integer.MIN_VALUE) {
+            m.flashError(p, "헬리콥터가 내려앉을 땅이 없습니다");
+            return;
+        }
+        land.setY(gy);
+        if (!skyOpen(w, land, fwd)) {
+            m.flashError(p, "위가 막혀 있어 헬리콥터를 부를 수 없습니다");
+            return;
+        }
+        Heli h = new Heli();
+        h.yaw = p.getLocation().getYaw();
+        h.to = land.toVector();
+        h.from = h.to.clone().add(new Vector(0, ARRIVE_HEIGHT, 0)).subtract(fwd.clone().multiply(30));
+        h.arrive = ARRIVE_TICKS;
+        h.pos = h.from.toLocation(w);
+        AttributeInstance mh = p.getAttribute(Attribute.MAX_HEALTH);
+        h.maxHp = h.hp = (mh == null ? 20 : mh.getValue()) * HELI_HP_MULT;
+        Location at = h.pos.clone();
+        at.setYaw(0);
+        at.setPitch(0);
+        h.body = w.spawn(at, ItemDisplay.class, d -> {
+            ItemStack it = new ItemStack(Material.STICK);
+            ItemMeta meta = it.getItemMeta();
+            meta.setItemModel(HELI_MODEL);
+            it.setItemMeta(meta);
+            d.setItemStack(it);
+            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+            d.setPersistent(false);
+            d.setViewRange(4f);
+            d.setDisplayWidth(20f);
+            d.setDisplayHeight(8f);
+            d.setShadowRadius(0f);
+            d.setTeleportDuration(2);
+            d.setInterpolationDuration(2);
+            d.addScoreboardTag(HELI_TAG);
+        });
+        h.hit = w.spawn(at, Slime.class, sl -> {
+            sl.setSize(6);
+            sl.setAI(false);
+            sl.setGravity(false);
+            sl.setSilent(true);
+            sl.setInvisible(true);
+            sl.setCollidable(false);
+            sl.setPersistent(false);
+            sl.setRemoveWhenFarAway(false);
+            sl.addScoreboardTag(HELI_TAG);
+            AbilityUtil.own(sl, p);
+        });
+        for (int i = 0; i < 4; i++) {
+            h.seats[i] = w.spawn(at, ArmorStand.class, a -> {
+                a.setMarker(true);
+                a.setInvisible(true);
+                a.setGravity(false);
+                a.setInvulnerable(true);
+                a.setPersistent(false);
+                a.addScoreboardTag(HELI_TAG);
+            });
+        }
+        s.heli = h;
+        place(h);
+        w.playSound(land, Sound.ENTITY_PHANTOM_FLAP, 2f, 0.5f);
+        p.sendActionBar(Component.text("헬리콥터가 오고 있습니다", NamedTextColor.AQUA));
+        m.showActionBar(p);
+    }
+
+    /** x, z 에서 fromY 아래로 처음 만나는 단단한 블록 위 (없으면 MIN) */
+    private static int groundY(World w, int x, int z, int fromY) {
+        for (int y = fromY; y > w.getMinHeight(); y--) {
+            if (!w.getBlockAt(x, y, z).isPassable()) return y + 1;
+        }
+        return Integer.MIN_VALUE;
+    }
+
+    /** 착지 지점 + 로터 끝 4곳 (6m) 위가 하늘로 뚫림 */
+    private static boolean skyOpen(World w, Location c, Vector fwd) {
+        Vector right = new Vector(-fwd.getZ(), 0, fwd.getX());
+        Vector[] offs = {new Vector(), fwd.clone().multiply(6), fwd.clone().multiply(-6), right.clone().multiply(6), right.clone().multiply(-6)};
+        for (Vector o : offs) {
+            Location q = c.clone().add(o);
+            if (w.getHighestBlockYAt(q) >= c.getY() + 3) return false;
+        }
+        return w.getEnvironment() != World.Environment.NETHER;
+    }
+
+    private static Vector heading(float yaw) {
+        double r = Math.toRadians(yaw);
+        return new Vector(-Math.sin(r), 0, Math.cos(r));
+    }
+
+    /** 몸 · 판정 · 좌석을 pos · yaw 에 맞춤 */
+    private static void place(Heli h) {
+        Location base = h.pos.clone();
+        base.setYaw(0);
+        base.setPitch(0);
+        h.body.teleport(base);
+        h.body.setInterpolationDelay(0);
+        h.body.setTransformation(new Transformation(new Vector3f(0, 0, 0), CubeModel.look(h.yaw, 0),
+                new Vector3f(SCALE, SCALE, SCALE), new Quaternionf()));
+        h.hit.teleport(base.clone().add(0, 0.6, 0));
+        Vector f = heading(h.yaw), r = new Vector(-f.getZ(), 0, f.getX());
+        for (int i = 0; i < 4; i++) {
+            Location at = h.pos.clone().add(f.clone().multiply(SEATS[i][0])).add(r.clone().multiply(SEATS[i][1])).add(0, SEATS[i][2], 0);
+            at.setYaw(h.yaw);
+            at.setPitch(0);
+            h.seats[i].teleport(at, TeleportFlag.EntityState.RETAIN_PASSENGERS);
+        }
+    }
+
+    private static boolean riding(Player p, Heli h) {
+        Entity v = p.getVehicle();
+        if (v == null) return false;
+        for (ArmorStand a : h.seats) if (a == v) return true;
+        return false;
+    }
+
+    private static Player pilot(Heli h) {
+        for (Entity e : h.seats[0].getPassengers()) if (e instanceof Player pl) return pl;
+        return null;
+    }
+
+    private boolean isHeliPart(Entity e) {
+        return e.getScoreboardTags().contains(HELI_TAG) && e instanceof Slime;
+    }
+
+    private static boolean mine(Player p, Entity e) {
+        return e.getScoreboardTags().contains("cookie_own_" + p.getUniqueId());
+    }
+
+    /** 블록에 안 끼는 자리인지 (몸통 · 코 · 꼬리 · 옆) */
+    private static boolean free(World w, Location c, float yaw) {
+        Vector f = heading(yaw), r = new Vector(-f.getZ(), 0, f.getX());
+        double[][] pts = {{0, 0, 0.3}, {0, 0, 1.8}, {0, 0, 3.3}, {4, 0, 1.2}, {-4, 0, 1.6}, {-6.5, 0, 2.2}, {0, 1.6, 1.0}, {0, -1.6, 1.0}};
+        for (double[] q : pts) {
+            Location at = c.clone().add(f.clone().multiply(q[0])).add(r.clone().multiply(q[1])).add(0, q[2], 0);
+            if (!at.getBlock().isPassable()) return false;
+        }
+        return true;
+    }
+
+    private void tickHeli(Player owner, State s, Heli h) {
+        World w = h.pos.getWorld();
+        if (!h.body.isValid() || !h.hit.isValid()) {
+            dismiss(owner, s, DISMISS_COOLDOWN, false);
+            return;
+        }
+        h.tick++;
+        if (h.arrive > 0) {                                        // 하늘에서 내려옴
+            h.arrive--;
+            double k = 1 - (double) h.arrive / ARRIVE_TICKS;
+            double e = 1 - (1 - k) * (1 - k);                      // 끝으로 갈수록 천천히
+            h.pos = h.from.clone().add(h.to.clone().subtract(h.from).multiply(e)).toLocation(w);
+            if (h.arrive == 0) {
+                h.landed = true;
+                w.spawnParticle(Particle.CLOUD, h.pos, 40, 4, 0.2, 4, 0.05);
+            }
+        } else {
+            Player pl = pilot(h);
+            boolean noFuel = s.fuel <= 0;
+            Location next = h.pos.clone();
+            float yaw = h.yaw;
+            if (pl != null && pl.equals(owner) && !noFuel) {
+                Input in = pl.getCurrentInput();
+                if (in.isLeft()) yaw -= TURN_DEG;
+                if (in.isRight()) yaw += TURN_DEG;
+                Vector f = heading(yaw);
+                if (in.isForward()) next.add(f.clone().multiply(MOVE_SPEED));
+                if (in.isBackward()) next.add(f.clone().multiply(-MOVE_SPEED * 0.6));
+                if (in.isJump()) next.add(0, CLIMB_SPEED, 0);
+                if (in.isSprint()) next.add(0, -CLIMB_SPEED, 0);
+            } else {
+                next.add(0, -SINK_SPEED, 0);                       // 조종사가 없거나 연료가 없으면 천천히 내려앉음
+            }
+            if (next.getY() > w.getMaxHeight() - 4) next.setY(w.getMaxHeight() - 4);
+            if (yaw != h.yaw && free(w, h.pos, yaw)) h.yaw = yaw;
+            // 축마다 막히면 그 축만 멈춤
+            Location tryXZ = h.pos.clone();
+            tryXZ.setX(next.getX());
+            tryXZ.setZ(next.getZ());
+            if (free(w, tryXZ, h.yaw)) h.pos = tryXZ;
+            Location tryY = h.pos.clone();
+            tryY.setY(next.getY());
+            boolean grounded = !tryY.clone().add(0, -0.05, 0).getBlock().isPassable() && next.getY() < h.pos.getY();
+            if (!grounded && free(w, tryY, h.yaw)) h.pos = tryY;
+            boolean onGround = !h.pos.clone().add(0, -0.1, 0).getBlock().isPassable();
+            if (noFuel && onGround) {
+                dismiss(owner, s, DISMISS_COOLDOWN, true);
+                return;
+            }
+        }
+        place(h);
+        if (h.tick % 4 == 0) w.playSound(h.pos, Sound.ENTITY_PHANTOM_FLAP, 1.6f, 0.45f);
+        if (h.tick % 10 == 0) w.spawnParticle(Particle.CLOUD, h.pos.clone().add(0, 0.2, 0), 6, 3, 0.1, 3, 0.02);
+    }
+
+    /** 헬기 치움 (cooldown 초, normal = 정상적으로 떠남 연출) */
+    private void dismiss(Player owner, State s, double cooldown, boolean normal) {
+        Heli h = s.heli;
+        if (h == null) return;
+        s.heli = null;
+        for (ArmorStand a : h.seats) if (a != null) {
+            for (Entity e : new ArrayList<>(a.getPassengers())) a.removePassenger(e);
+            a.remove();
+        }
+        if (h.hit != null) h.hit.remove();
+        if (h.body != null) h.body.remove();
+        if (normal && h.pos != null) {
+            h.pos.getWorld().spawnParticle(Particle.CLOUD, h.pos.clone().add(0, 1, 0), 30, 3, 1, 3, 0.05);
+            h.pos.getWorld().playSound(h.pos, Sound.ENTITY_PHANTOM_FLAP, 1.5f, 0.7f);
+        }
+        if (owner != null && owner.isOnline() && cooldown > 0) plugin.getAbilityManager().setCooldown(owner, Cool.AB, cooldown);
+    }
+
+    private void destroy(Player owner, State s) {
+        Heli h = s.heli;
+        if (h == null) return;
+        Location at = h.pos.clone().add(0, 1.5, 0);
+        dismiss(owner, s, DESTROYED_COOLDOWN, false);
+        World w = at.getWorld();
+        w.spawnParticle(Particle.EXPLOSION_EMITTER, at, 2, 1.5, 0.5, 1.5, 0);
+        w.spawnParticle(Particle.FLAME, at, 80, 3, 1, 3, 0.08);
+        w.spawnParticle(Particle.LARGE_SMOKE, at, 50, 3, 1.5, 3, 0.05);
+        w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 2f, 0.7f);
+    }
+
+    /** 헬기 판정 몸 : 맞은 피해 = 헬기 체력. 주인 · 불 · 낙하 등은 X */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onHeliDamage(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Slime sl) || !sl.getScoreboardTags().contains(HELI_TAG)) return;
+        event.setCancelled(true);
+        switch (event.getCause()) {
+            case FIRE, FIRE_TICK, LAVA, FALL, SUFFOCATION, DROWNING, CRAMMING, CONTACT, HOT_FLOOR, CAMPFIRE, FREEZE, WORLD_BORDER -> {
+                return;
+            }
+            default -> {
+            }
+        }
+        Map.Entry<UUID, State> own = ownerOf(sl);
+        if (own == null) return;
+        Entity src = event instanceof EntityDamageByEntityEvent ed ? ed.getDamager() : null;
+        if (src instanceof org.bukkit.entity.Projectile pr && pr.getShooter() instanceof Entity sh) src = sh;
+        if (src != null && src.getUniqueId().equals(own.getKey())) {           // 내 헬기는 내가 못 때림 (안에서 조준점이 판정 몸에 걸려도 사격은 됨)
+            if (src instanceof Player op && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK) {
+                State os = own.getValue();
+                if (os.on) shoot(op, os, plugin.getAbilityManager());
+            }
+            return;
+        }
+        Heli h = own.getValue().heli;
+        h.hp -= event.getDamage();
+        h.pos.getWorld().spawnParticle(Particle.SMOKE, sl.getLocation().add(0, 1.5, 0), 6, 1, 0.5, 1, 0.02);
+        h.pos.getWorld().playSound(sl.getLocation(), Sound.ENTITY_IRON_GOLEM_HURT, 0.8f, 0.6f);
+        if (h.hp <= 0) destroy(Bukkit.getPlayer(own.getKey()), own.getValue());
+    }
+
+    private Map.Entry<UUID, State> ownerOf(Entity e) {
+        for (Map.Entry<UUID, State> en : states.entrySet()) {
+            Heli h = en.getValue().heli;
+            if (h != null && (h.hit == e || h.body == e)) return en;
+        }
+        return null;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onSplit(SlimeSplitEvent event) {
+        if (event.getEntity().getScoreboardTags().contains(HELI_TAG)) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onHeliDeath(EntityDeathEvent event) {
+        if (!(event.getEntity() instanceof Slime sl) || !sl.getScoreboardTags().contains(HELI_TAG)) return;
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+        Map.Entry<UUID, State> own = ownerOf(sl);
+        if (own != null) destroy(Bukkit.getPlayer(own.getKey()), own.getValue());
+    }
+
+    /** 우클릭 = 탑승 (주인 = 조종석, 다른 사람 = 빈 자리) */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onBoard(PlayerInteractEntityEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        Entity e = event.getRightClicked();
+        if (!e.getScoreboardTags().contains(HELI_TAG)) return;
+        event.setCancelled(true);
+        Map.Entry<UUID, State> own = ownerOf(e);
+        if (own == null) return;
+        Heli h = own.getValue().heli;
+        Player p = event.getPlayer();
+        if (!h.landed || p.isInsideVehicle()) return;
+        boolean isOwner = p.getUniqueId().equals(own.getKey());
+        for (int i = isOwner ? 0 : 1; i < (isOwner ? 1 : 4); i++) {
+            if (h.seats[i].getPassengers().isEmpty()) {
+                h.seats[i].addPassenger(p);
+                p.playSound(p.getLocation(), Sound.BLOCK_IRON_DOOR_CLOSE, 0.7f, 1.3f);
+                return;
+            }
+        }
+    }
+
+    // =========================================================================
+    // 틱
+    // =========================================================================
+
+    private void tickAll() {
+        long now = System.currentTimeMillis();
+        for (Map.Entry<UUID, State> en : new ArrayList<>(states.entrySet())) {
+            State s = en.getValue();
+            Player p = Bukkit.getPlayer(en.getKey());
+            if (s.reloadUntil > 0 && now >= s.reloadUntil) {
+                s.reloadUntil = 0;
+                if (p != null) {
+                    s.ammo = maxAmmo(p);
+                    p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.9f, 1.3f);
+                }
+            }
+            if (p == null) continue;
+            if (Bukkit.getCurrentTick() % 20 == 0) {
+                if (s.heli != null) s.fuel = Math.max(0, s.fuel - FUEL_DRAIN);
+                else s.fuel = Math.min(100, s.fuel + FUEL_REGEN);
+            }
+            if (s.heli != null) {
+                if (!p.getWorld().equals(s.heli.pos.getWorld())) dismiss(p, s, DISMISS_COOLDOWN, false);
+                else tickHeli(p, s, s.heli);
+            }
+            if (s.on && s.aim && p.isOnline() && now - s.aimAt >= AIM_MS && (now - s.aimAt) < AIM_MS + 60) {
+                p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.5f, 1.9f);   // 조준 완료
+            }
+        }
+    }
+
+    // =========================================================================
+    // 아이템 보호 · 죽음 · 접속
+    // =========================================================================
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHeld(PlayerItemHeldEvent event) {
+        Player p = event.getPlayer();
+        State s = states.get(p.getUniqueId());
+        if (s != null && s.on) unequip(p, s);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player p)) return;
+        if (ours(event.getCurrentItem()) || ours(event.getCursor())) event.setCancelled(true);
+        else if (event.getHotbarButton() >= 0 && ours(p.getInventory().getItem(event.getHotbarButton()))) event.setCancelled(true);
+        else if (event.getClick() == ClickType.SWAP_OFFHAND && ours(p.getInventory().getItemInMainHand())) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDrag(InventoryDragEvent event) {
+        if (ours(event.getOldCursor())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onDeath(PlayerDeathEvent event) {
+        Player p = event.getEntity();
+        event.getDrops().removeIf(this::ours);
+        State s = states.get(p.getUniqueId());
+        if (s == null) return;
+        if (s.heli != null) dismiss(p, s, DISMISS_COOLDOWN, false);
+        if (!s.on) return;
+        if (event.getKeepInventory()) {
+            s.restoreOnRespawn = true;
+            return;
+        }
+        s.on = false;
+        s.aim = false;
+        PlayerSpeed.clear(p, SRC_AIM);
+        if (s.main != null) event.getDrops().add(s.main);
+        s.main = null;
+        PlayerInventory inv = p.getInventory();
+        for (int i = 0; i < inv.getSize(); i++) if (ours(inv.getItem(i))) inv.setItem(i, null);
+        clearSaved(p);
+        AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
+        AbilityUtil.setStashed(p.getUniqueId(), false);
+    }
+
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent event) {
+        Player p = event.getPlayer();
+        State s = states.get(p.getUniqueId());
+        if (s == null || !s.restoreOnRespawn) return;
+        s.restoreOnRespawn = false;
+        Bukkit.getScheduler().runTask(plugin, () -> unequip(p, s));
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onQuitEvent(PlayerQuitEvent event) {
+        Player p = event.getPlayer();
+        State s = states.get(p.getUniqueId());
+        if (s == null) return;
+        if (s.on) unequip(p, s);
+        if (s.heli != null) dismiss(p, s, 0, false);
+        PlayerSpeed.clear(p, SRC_AIM);
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Player p = event.getPlayer();
+        PlayerInventory inv = p.getInventory();
+        for (int i = 0; i < inv.getSize(); i++) if (ours(inv.getItem(i))) inv.setItem(i, null);
+        PersistentDataContainer pdc = p.getPersistentDataContainer();
+        if (!pdc.has(savedSlot, PersistentDataType.INTEGER)) return;
+        int slot = pdc.getOrDefault(savedSlot, PersistentDataType.INTEGER, 0);
+        byte[] main = pdc.get(savedMain, PersistentDataType.BYTE_ARRAY);
+        if (main != null) {
+            ItemStack it = ItemStack.deserializeBytes(main);
+            ItemStack cur = inv.getItem(slot);
+            if (cur == null || cur.getType().isAir()) inv.setItem(slot, it);
+            else giveOrDrop(p, it);
+        }
+        clearSaved(p);
+    }
+
+    @EventHandler
+    public void onDisable(PluginDisableEvent event) {
+        if (event.getPlugin() != plugin) return;
+        for (Map.Entry<UUID, State> en : states.entrySet()) {
+            Player p = Bukkit.getPlayer(en.getKey());
+            if (p != null && en.getValue().on) unequip(p, en.getValue());
+            dismiss(p, en.getValue(), 0, false);
+        }
+    }
+
+    // =========================================================================
+    // 액션바 · 정리
+    // =========================================================================
+
+    @Override
+    public Component actionBar(Player p, AbilityManager m) {
+        State s = states.get(p.getUniqueId());
+        if (s == null) return null;
+        long now = System.currentTimeMillis();
+        List<Component> parts = new ArrayList<>();
+        if (s.on) {
+            if (s.reloadUntil > 0) parts.add(Component.text(String.format("재장전 %.1fs", (s.reloadUntil - now) / 1000.0), NamedTextColor.GRAY));
+            else parts.add(Component.text(s.ammo + "/" + maxAmmo(p), s.ammo > 0 ? NamedTextColor.WHITE : NamedTextColor.RED)
+                    .append(Component.text(s.ammo > 0 ? "" : " | 재장전 Q", NamedTextColor.GRAY)));
+            if (s.aim) {
+                long left = AIM_MS - (now - s.aimAt);
+                parts.add(left > 0 ? Component.text(String.format("조준 %.1fs", left / 1000.0), NamedTextColor.GRAY) : Component.text("조준", RED));
+            }
+        } else if (s.reloadUntil > 0) {
+            parts.add(Component.text(String.format("재장전 %.1fs", (s.reloadUntil - now) / 1000.0), NamedTextColor.GRAY));
+        }
+        if (s.heli != null) {
+            parts.add(Component.text(String.format("헬기 %d%%", Math.max(0, Math.round(s.heli.hp / s.heli.maxHp * 100))), NamedTextColor.AQUA));
+            parts.add(Component.text(String.format("연료 %d%%", Math.round(s.fuel)), s.fuel > 20 ? NamedTextColor.WHITE : NamedTextColor.RED));
+        } else {
+            double cd = m.get(p, Cool.AB);
+            if (cd > 0) parts.add(Component.text("헬기 " + Cool.format(cd) + "s", NamedTextColor.GRAY));
+            else if (s.on && now - s.equippedAt >= HELI_ARM_MS) parts.add(Component.text("F - 헬기", NamedTextColor.WHITE));
+            if (s.on && s.fuel < 100) parts.add(Component.text(String.format("연료 %d%%", Math.round(s.fuel)), NamedTextColor.GRAY));
+        }
+        if (parts.isEmpty()) return null;
+        Component out = parts.get(0);
+        for (int i = 1; i < parts.size(); i++) out = out.append(Component.text("  |  ", NamedTextColor.DARK_GRAY)).append(parts.get(i));
+        return out;
+    }
+
+    @Override
+    public void clear(UUID uuid) {
+        State s = states.remove(uuid);
+        if (s == null) return;
+        Player p = Bukkit.getPlayer(uuid);
+        if (p != null) {
+            if (s.on) unequip(p, s);
+            PlayerSpeed.clear(p, SRC_AIM);
+        }
+        dismiss(p, s, 0, false);
+    }
+
+    @Override
+    public void onQuit(UUID uuid) {
+        State s = states.get(uuid);
+        if (s == null) return;
+        Player p = Bukkit.getPlayer(uuid);
+        if (p != null && s.on) unequip(p, s);
+        dismiss(p, s, 0, false);
+    }
+
+    @Override
+    public void interrupt(Player p) {
+        State s = states.get(p.getUniqueId());
+        if (s != null && s.aim) setAim(p, s, false);
+    }
+}

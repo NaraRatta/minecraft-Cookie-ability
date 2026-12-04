@@ -15,7 +15,7 @@
 - 빌드 : `& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.1-bin\4ticwg1pgcbps2hj28r8so764\gradle-9.6.1\bin\gradle.bat" jar` → jar 가 바로 `D:\Plugin-mc` 로 나감 (서버는 다시 켜야 적용)
 - 코드 저장소 : https://github.com/NaraRatta/minecraft-Cookie-ability (공개, main). 작업 끝날 때마다 커밋 + push (gh 로그인 = NaraRatta, 이 PC 에 저장됨)
 - 리소스팩 : `Downloads\auric_rp_3D_vNN.zip` → https://github.com/NaraRatta/minecraft-server-datapack 의 **`auric_rp_3D.zip` 이름 그대로 교체** →
-  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v50 = `93944fa036edd327b820f7316cdff301bed2ac93`** (v48 + 96 횃불 tools/ashwake_rp.py — 불꽃 흔들리는 모델 6벌. v49 = v48 + 96 대머리 불꽃 무기 ashwake:torch_staff (사용자 제공 Ashwake, 불꽃 8프레임 애니메이션). v48 = b5bb0ea6… v47 + 13번 덱섞기 카드 그림 pickacard:red · gold · green · blue, tools/card_rp.py. v47 = v46 + 망치 손잡이 쥐는 자세 tools/crusader_rp.py. v46 = v45 + 94 성전사 망치 duskforge:war_hammer. v45 = v44 + 스택 숫자 왼쪽 위. v44 = v42 + 빼빼로 3종, 손 자세 고침. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
+  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v51 = `d120d007d8ba52e3c5be96c854081546f20287fc`** (v50 + 97 워커 nightmark:sidearm · nightlift:helicopter, 98 대나무 bamboo_stalk:stalk — tools/add_assets_rp.py. v50 = 93944fa0… v48 + 96 횃불 tools/ashwake_rp.py — 불꽃 흔들리는 모델 6벌. v49 = v48 + 96 대머리 불꽃 무기 ashwake:torch_staff (사용자 제공 Ashwake, 불꽃 8프레임 애니메이션). v48 = b5bb0ea6… v47 + 13번 덱섞기 카드 그림 pickacard:red · gold · green · blue, tools/card_rp.py. v47 = v46 + 망치 손잡이 쥐는 자세 tools/crusader_rp.py. v46 = v45 + 94 성전사 망치 duskforge:war_hammer. v45 = v44 + 스택 숫자 왼쪽 위. v44 = v42 + 빼빼로 3종, 손 자세 고침. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
 - 데이터팩 (오릭 장검 등 레시피) : `Downloads\auric_datapack_vNN.zip` → 서버 world/datapacks 에 넣고 /reload. **지금 v16 (장검 조정)**
 - **능력 도감 (합본 + 사용자 메모)** : https://claude.ai/artifact/FdXtfubmRB4jMoHCyYV25M (slug 7679c10f-39ef-4044-8e7b-5f1bdcf0dd30, 2026-12-04~). 옛 "피해표" · "도감" 두 페이지를 합친 것
   - **작업 시작할 때 사용자 메모 읽기** : artifact db 의 `memos` 컬렉션 (db_list / db_query, slug 위). 문서 id = 능력 번호 또는 `general`, 필드 text · updatedAt · reply · replyAt
@@ -252,7 +252,7 @@
 - 블록을 보고 좌클릭해도 허공 좌클릭처럼 받고 싶으면 상호작용 거리 속성 0 (CombatStance `setReach`)
 - 손에 든 아이템 모양 숨기기 = `ItemMeta.setItemModel(minecraft:air)` (69·70, 게임 확인 대기)
 
-## 5. 능력 목록 (1~96)
+## 5. 능력 목록 (1~98)
 
 | 번호 | 이름 | 주요 키 | 쿨타임 칸 |
 |---|---|---|---|
@@ -346,6 +346,8 @@
 | 91 | 아이작 뉴턴 | 앉기+F 나무 심기 (좌클릭 설치 · 우클릭/F 취소) → 사과, 점프 꾹 상승 / 사과 Q 던지기 | AB(나무가 사라진 뒤 20초) |
 | 92 | 빼빼로 | 앉기+F 무장 (CombatStance, 9번 = 끝) : 1 일반 (길이 3단계 · F 분신 5명) / 2 아몬드 (초콜릿 30개 → F 강화 40초 · 돌진 · 내려찍기) / 3 초코필드 (다트 · F 발광 사격). 배고픔 비례 공격력 | AB(분신 70초), AC(사격 60초) |
 | 93 | 문도 | 무기 Q 던지기 (100% · 흡혈) / 앉기+F 3초 피해 쌓기 → 폭발 회복 / 5초마다 최대 체력 20% · 15초마다 정화 · 10분마다 부활 | AB(15초), AC(30초), PS(정화 15초), 부활 = 자체 |
+| 98 | 대나무 | 패시브 9단 점프 / 앉기+F 무장 15초 (이속 +40%, 든 무기 모양 = 대나무) : 평타 4연타 25% (넉백 X, 4타 찌르기 넉백 4m), 휘두르는 0.2초 동안 앞쪽 투사체 부숨 · 히트스캔 · 근접 상쇄 | AB (끝난 뒤 30초) |
+| 97 | 워커 | 앉기+F 권총 무장 (탄약 8 + 마법 10당 1, Q 재장전 8초, 우클릭 조준 토글 1초 뒤 사격 75%) / F (무장 5초 뒤) 헬리콥터 소환 · 탑승 · 조종, 체력 500%, 연료 | AB (헬기 : 부서짐 10분, 치움 · 연료 0 3분) |
 | 96 | 대머리 | 패시브 : 도끼 · 검 3초 → 불꽃 무기 (공속 × 1.3 · 이속 +20% · 불타는 대상 +25%, 기본 공격 = 시선 방향 120도 부채꼴 사거리 × 1.2, 넉백 X) / 앉기+F 대머리 빛 : 낮 · 하늘 (횃불 · 랜턴 = 어디서나, 화상 3초) 정수리 빛기둥 폭 1m 30m 9초, 나를 보는 대상 실명 5초 + 화상 8초 + 회복 X | AB (14초, 쓴 때부터) |
 | 95 | 복제 | 앉기+F 스캔 2초 (60m · 10도) → 8초 안 F 변신 / 45초 + 마법 3당 1초, 채팅 . 해제 / 체력 중간값 (300% 까지) · 크기 · 갑옷 · 몹 특성 · 약점 · F 전용 기술 / 플레이어 = 스킨 · 스탯 중간값 · 그 사람 능력 + 쿨 / 죽으면 토템 부활 | AB (풀린 뒤 60초, 취소 2초) |
 | 94 | 성전사 | 앉기+F 무장 (망치 · 방패, 이동 +25%, 칸 바꾸면 해제) / 좌클릭 휘두르기 225% (선딜 0.2초, 1.4초) / F 비스듬히 올려치기 100% + 방패로 쌓은 피해 · 띄우기 · 속박 (1.2초, 자체 4초, 좌클릭 간격 1.4초 동안 X) / 공격 중 피해 -75% · 휘두르는 중 이동 -50% / Q 도약 (위아래 포함) 내려치기 300% | AB(Q 24초), 좌클릭 · F = 공격 간격 공유 |
@@ -358,6 +360,8 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
+- [ ] 97 워커 (2026-12-04, (85)) — 권총 모양 (팩 v51) · 조준 1초 · 사격 간격 · 재장전 Q · 다시 무장해도 탄약 유지 / 헬기 : 방향 (기수가 앞인지 — 반대면 CubeModel.look 에 180도) · 크기 · 좌석 위치 · 조종 (점프 · 달리기 · WASD) · 벽 · 땅 막힘 · 판정 몸 (슬라임 6) 맞기 · 부서짐 · 연료
+- [ ] 98 대나무 (2026-12-04, (85)) — 9단 점프 · 모양 (팩 v51) · 4연타 궤적 방향 · 0.6초 초기화 · 4타 찌르기 넉백 · 앞쪽 투사체 부숨 · 히트스캔 · 근접 상쇄
 - [ ] 96 대머리 (2026-12-04, (83)(84)) — 비 X · 공속 다 찬 뒤에만 평타 · 이름 횃불 · 주변 빛 · 불꽃 흔들림 (팩 v50) · 3초 뒤 무기 모양 (팩 v49) · 칸 바꾸기 / 인벤토리 조작 / 버리기 / 죽음 때 원래 모양 복구 · 부채꼴 궤적 · 위아래 기울기 · 넉백 X · 빛기둥 기울기 (숙이면 앞, 내 화면은 1.6m 앞부터) · 바라보는 대상만 실명 · 화상 · 회복 X · 주변 빛
 - [ ] 95 복제 (2026-12-04, (77)) — 스캔 · 확정 · 몸이 따라다니는지 · 남에게 내가 안 보이고 몸만 보이는지 · 몸을 때리면 나에게 피해 · 채팅 . 해제
   - 몹 : 크기 · 체력 · 공격력 · 비행 (가스트 · 박쥐) · 물고기 숨 · 햇빛 · 물 피해 · 같은 종 무시 · 워든 · 크리퍼 · 블레이즈 · 가스트 · 엔더맨 (블록)
@@ -498,6 +502,20 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-04 (85) — 작성: Claude (Claude Code) — 97 워커 · 98 대나무 (새 능력) + 팩 v51
+- 대상: Ability97_Walker.java · Ability98_Bamboo.java, AbilityManager, yml, 팩 v51 (tools/add_assets_rp.py = 사용자 zip 의 assets 네임스페이스를 그대로 합침)
+- 97 워커 : 94 성전사처럼 든 칸 하나만 권총 (STICK + nightmark:sidearm, PDC walker_item, 원래 아이템 PDC walker_saved_*), 칸 바꾸기 · 앉기+F = 해제. 탄약은 State 에 남음 (다시 무장해도 그대로, 서버 재시작 땐 가득)
+  조준 = PlayerSpeed "walker_aim" 0.7 + 점프 X ("이중 점프 불가" 를 점프 막기로 해석). 사격 = rayTrace 0.15, abilityDamage HITSCAN, 무장 직전 무기 (setStanceWeapon). 재장전 = 8초 × (1 − 기술가속%)
+  헬기 : ItemDisplay (×8, 회전은 transformation 의 CubeModel.look(yaw)) + 판정 슬라임 (크기 6, AI X, 투명, own 태그 → 주인 능력엔 안 맞음, 분열 X) + 좌석 마커 아머스탠드 4 (데이터팩 seats 좌표). 매 틱 teleport (좌석은 RETAIN_PASSENGERS)
+  판정 슬라임이 받은 피해 (불 · 낙하 등 제외) = 헬기 체력. 주인이 안에서 판정 몸을 때려도 사격이 나감. 조종 = getCurrentInput (점프 · 달리기 · 앞뒤 · 좌우 회전), 블록 충돌 = 몸 둘레 8점 isPassable
+  착지 지점 = 앞 9m 땅, 지점 + 로터 끝 4곳 (6m) 의 가장 높은 블록이 땅 + 3 아래여야 함 (네더 X). 하늘 40m · 뒤 30m 에서 3초 동안 내려옴. 조종사 없거나 연료 0 = 초당 3m 내려앉음 (연료 0 이면 땅에 닿을 때 사라짐)
+- 98 대나무 : 96 처럼 든 아이템 모양만 bamboo_stalk:stalk + 이름 "대나무" (PDC bamboo_orig_*). 15초 · 칸 바꾸기 · 인벤토리 조작 · 앉기+F · 죽음 = 끝 → 쿨타임 30초
+  9단 점프 = PlayerInputEvent 점프 새로 누름 + 공중 → 위 속도 0.42 (8번, 땅 · 물 · 비행에서 초기화). 4연타는 94 궤적 방식 (시선 기준 방향 함수, 4틱), 4타 = 선분 판정 폭 0.5 + knockback(4m)
+  막기 : 휘두르는 틱마다 앞쪽 (수평 180도) 사거리 + 1m 안 남의 투사체 remove / EntityDamageEvent (근접 = ENTITY_ATTACK · SWEEP · PLAYER_ATTACK · MOB_ATTACK, 원거리 = PROJECTILE · ARROW (히트스캔 포함) · TRIDENT · MOB_PROJECTILE · FIREBALL) 가 앞에서 오면 취소
+- 사용자 지정: 워커 조준은 켜 두는 동안 계속 사격, 헬기 부서짐 10분 · 스스로 치움 3분, 대나무 쿨타임 끝난 뒤 30초 · 직접 끄기 O, 막기는 앞쪽만
+- 임의로 정한 값: 권총 사거리 40m, 앉기+F 로 권총 해제, 헬기 착지 9m 앞 · 3초 내려옴, 속도 (앞 9m/s · 뒤 60% · 오르내림 6m/s · 회전 70도/s), 연료 0 쿨타임 3분, 대나무 휘두르기 좌우 ±60도 · 3타 위쪽이 왼쪽, 맨손 = 대나무 X
+- 확인 필요: 게임 확인 X — 특히 헬기 기수 방향 · 좌석 높이 · 슬라임 판정 크기
 
 ### 2026-12-04 (84) — 작성: Claude (Claude Code) — 96 대머리 수정 + 팩 v50
 - 대머리 빛 : 비 오는 날 (world.hasStorm) 무조건 X (횃불 · 랜턴을 들어도 — 사용자)
