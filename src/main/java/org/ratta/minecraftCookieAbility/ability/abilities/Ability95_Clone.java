@@ -114,7 +114,7 @@ public class Ability95_Clone implements Ability, Listener {
     private static final int SCAN_TICKS = 40;               // 스캔 2초
     private static final long CONFIRM_MS = 8000;            // 확정 대기 8초
     private static final double MISS_COOLDOWN = 2.0;        // 취소 · 빗나감 (가속 X)
-    private static final double COOLDOWN = 30.0;            // 풀린 뒤
+    private static final double COOLDOWN = 60.0;            // 풀린 뒤 (2026-12-04 30 → 60)
     private static final double DEATH_COOLDOWN = 60.0;      // 죽어서 풀린 뒤
     private static final double BASE_SEC = 30.0;            // 변신 30초
     private static final double AP_PER_SEC = 3.0;           // 마법 3당 +1초
@@ -131,6 +131,8 @@ public class Ability95_Clone implements Ability, Listener {
     private static final double BLAZE_RATIO = 1.0;          // 100% + 불 3초
     private static final long GHAST_MS = 3000;              // 가스트 화염구 간격 (검 기준)
     private static final double GHAST_RATIO = 2.0, GHAST_RADIUS = 2.5;
+    private static final long SNOW_MS = 500;                // 눈골렘 눈덩이 간격 (검 기준, 공격속도 비례)
+    private static final double SNOW_BLAZE_DAMAGE = 3.0;    // 바닐라처럼 블레이즈에게만 피해 3, 나머지는 넉백만
     private static final double TELEPORT_RANGE = 32.0;      // 엔더맨 순간이동
     private static final long TELEPORT_MS = 3000;
     private static final int LAND_AIR = 300;                // 물고기 · 오징어 땅에서 15초 숨
@@ -283,6 +285,7 @@ public class Ability95_Clone implements Ability, Listener {
             case "creeper" -> f.fuse >= 0 ? "펑!" : "F 자폭";
             case "blaze" -> "F 화염구" + ready;
             case "ghast" -> "F 큰 화염구" + ready;
+            case "snow_golem" -> "F 눈덩이" + ready;
             case "enderman" -> "F 순간이동" + ready + (f.carried != null ? " · 앉기 = 블록 놓기" : " · 앉기 = 블록 들기");
             default -> null;
         };
@@ -684,7 +687,10 @@ public class Ability95_Clone implements Ability, Listener {
                 if (f.fuse >= 0) return;
                 f.fuse = CREEPER_FUSE;
                 p.getWorld().playSound(p.getLocation(), Sound.ENTITY_CREEPER_PRIMED, 1.0f, 0.5f);
-                if (f.body instanceof Creeper c) c.setMaxFuseTicks(CREEPER_FUSE + 2);        // 부푸는 모습만 (끝까지 안 차서 몸이 진짜로 터지지 않음)
+                if (f.body instanceof Creeper c) {           // 점화 모습 (하얗게 깜빡이며 부풂) — 몸의 퓨즈는 더 길게 → 몸은 안 터지고 내가 터짐
+                    c.setMaxFuseTicks(CREEPER_FUSE + 6);
+                    c.setIgnited(true);
+                }
             }
             case "blaze", "ghast" -> {
                 if (now < f.nextAction) {
@@ -694,6 +700,17 @@ public class Ability95_Clone implements Ability, Listener {
                 boolean big = f.key.equals("ghast");
                 f.nextAction = now + AbilityUtil.attackInterval(p, big ? GHAST_MS : BLAZE_MS);
                 shootFireball(p, big);
+            }
+            case "snow_golem" -> {
+                if (now < f.nextAction) {
+                    m.coolSound(p);
+                    return;
+                }
+                f.nextAction = now + AbilityUtil.attackInterval(p, SNOW_MS);
+                org.bukkit.entity.Snowball ball = p.launchProjectile(org.bukkit.entity.Snowball.class, p.getEyeLocation().getDirection().normalize().multiply(1.6));
+                plugin.getAbilityManager().tagProjectile(ball, this);
+                p.getWorld().playSound(p.getLocation(), Sound.ENTITY_SNOW_GOLEM_SHOOT, 1.0f, 0.8f);
+                if (f.body != null) f.body.swingMainHand();
             }
             case "enderman" -> {
                 if (now < f.nextAction) {
@@ -730,7 +747,6 @@ public class Ability95_Clone implements Ability, Listener {
 
     private void tickFuse(Player p, Form f) {
         f.fuse--;
-        if (f.body instanceof Creeper c) c.setFuseTicks(Math.max(0, CREEPER_FUSE - f.fuse));
         if (f.fuse > 0) return;
         f.fuse = -1;
         Location at = p.getLocation().add(0, 0.5, 0);
@@ -776,10 +792,20 @@ public class Ability95_Clone implements Ability, Listener {
         Double ratio = fireballs.remove(proj);
         event.setCancelled(true);                // 바닐라 폭발 · 불 X
         proj.remove();
-        if (ratio == null) return;
+        if (ratio == null) ratio = 0.0;
         double atk = StatBridge.getAttackDamage(shooter) * ratio;
         Location at = proj.getLocation();
         World w = at.getWorld();
+        if (proj instanceof org.bukkit.entity.Snowball) {
+            w.spawnParticle(Particle.ITEM_SNOWBALL, at, 8, 0.1, 0.1, 0.1, 0.05);
+            if (event.getHitEntity() instanceof LivingEntity le && AbilityUtil.canHit(shooter, le)) {
+                if (le instanceof org.bukkit.entity.Blaze) AbilityUtil.abilityDamage(le, SNOW_BLAZE_DAMAGE, shooter, AbilityUtil.Kind.PROJECTILE_EXTRA);
+                else le.playHurtAnimation(0);
+                Vector push = proj.getVelocity().setY(0);
+                if (push.lengthSquared() > 1e-6) le.setVelocity(le.getVelocity().add(push.normalize().multiply(0.4).setY(0.15)));
+            }
+            return;
+        }
         if (proj instanceof LargeFireball) {
             w.spawnParticle(Particle.EXPLOSION, at, 3, 0.5, 0.5, 0.5, 0);
             w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, 1.1f);
@@ -1152,6 +1178,11 @@ public class Ability95_Clone implements Ability, Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onBodyInteractAt(PlayerInteractAtEntityEvent event) {
         if (bodies.containsKey(event.getRightClicked().getUniqueId())) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBodyPrime(org.bukkit.event.entity.ExplosionPrimeEvent event) {
+        if (bodies.containsKey(event.getEntity().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
