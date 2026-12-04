@@ -706,6 +706,9 @@ public class Ability95_Clone implements Ability, Listener {
                 body.setRotation(loc.getYaw(), loc.getPitch());
                 body.setBodyYaw(loc.getYaw());
                 body.setFireTicks(p.getFireTicks());
+                if (f.key.equals("allay") && f.tick % 5 == 0 && body.getEquipment() != null) {   // 알레이 = 내가 든 아이템을 들고 있음
+                    body.getEquipment().setItemInMainHand(cloneOrNull(p.getInventory().getItemInMainHand()));
+                }
                 if (body instanceof Mannequin mq) {
                     mq.setPose(p.isSneaking() ? Pose.SNEAKING : p.isSwimming() ? Pose.SWIMMING : Pose.STANDING, true);
                     if (f.tick % 10 == 0 && mq.getEquipment() != null) mq.getEquipment().setItemInMainHand(cloneOrNull(p.getInventory().getItemInMainHand()));
@@ -1696,7 +1699,23 @@ public class Ability95_Clone implements Ability, Listener {
     /** 몸 (주민 등) 과 상호작용 X */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onBodyInteract(PlayerInteractEntityEvent event) {
-        if (bodies.containsKey(event.getRightClicked().getUniqueId())) event.setCancelled(true);
+        UUID owner = bodies.get(event.getRightClicked().getUniqueId());
+        if (owner == null) return;
+        event.setCancelled(true);
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        Form f = forms.get(owner);
+        Player p = plugin.getServer().getPlayer(owner);
+        if (f == null || p == null || !f.key.equals("allay")) return;
+        // 알레이 : 우클릭한 사람의 손 아이템 1개를 받음 → 내 인벤토리로 (돌려받기 X)
+        Player giver = event.getPlayer();
+        ItemStack hand = giver.getInventory().getItemInMainHand();
+        if (hand.getType().isAir()) return;
+        ItemStack one = hand.clone();
+        one.setAmount(1);
+        hand.setAmount(hand.getAmount() - 1);
+        giveOrDrop(p, one);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ALLAY_ITEM_GIVEN, 1.0f, 1.0f);
+        p.sendMessage(Component.text(giver.getName() + " 님이 " + one.getType().getKey().getKey() + " 을(를) 주었습니다", NamedTextColor.AQUA));
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
