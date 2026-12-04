@@ -2,6 +2,8 @@ package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
@@ -74,8 +76,9 @@ import java.util.UUID;
  *   패시브 (무기 변환) : 도끼 · 검을 3초 동안 들고 있으면 변환 (모양 = 리소스팩 ashwake:torch_staff). 든 무기가 바뀌면 (칸 · 종류 · 인벤토리 조작) 풀림
  *     변환 중 : 공격 속도 × 1.3, 이동 속도 +20%, 불타는 대상에게 피해 +25%
  *     기본 공격 = 바라보는 방향 (위아래 포함) 부채꼴 범위 공격 : 반지름 = 상호작용 거리 × 1.2, 각도 120도 — 임의로 정한 값. 피해는 평소 공격과 같음 (차지 비율 · 날카로움 · 발화), 넉백 X
- *     범위 표시 = 94번 궤적처럼 불꽃 + 주황 가루 (오른쪽 → 왼쪽 3틱)
- *   [앉기 + F] 대머리 빛 (쿨타임 14초, 쓴 때부터) : 아침 · 낮 (23000 ~ 12000틱) + 머리 위가 하늘로 뚫린 곳, 네더 · 엔드 X
+ *     범위 표시 = 94번 궤적처럼 불꽃 + 주황 가루 (오른쪽 → 왼쪽 3틱). 공격 쿨타임이 다 차기 전에는 휘두르지 않음 (항상 100% 피해)
+ *     변환된 무기 이름 = "횃불", 내 주변을 밝힘 (클라이언트 빛 블록 15)
+ *   [앉기 + F] 대머리 빛 (쿨타임 14초, 쓴 때부터) : 아침 · 낮 (23000 ~ 12000틱) + 머리 위가 하늘로 뚫린 곳, 네더 · 엔드 X, 비 오는 날 X (횃불이 있어도)
  *     횃불 · 랜턴 (진짜 아이템) 을 양손 중 하나에 들면 어디서나 가능하지만 화상 3초
  *     정수리에서 위로 빛기둥 (폭 1m, 30m, 블록에 막힘) 9초. 고개를 숙이면 앞으로 기울고, 완전히 숙이면 정면
  *     빛기둥 안에서 나를 바라보는 (시선 60도 안 — 임의로 정한 값) 대상 : 실명 5초 + 화상 8초 (횃불 3초), 효과 동안 체력 회복 X, 주변에 빛. 한 번 시전에 대상당 1번 — 임의로 정한 값
@@ -94,6 +97,8 @@ public class Ability96_Bald implements Ability, Listener {
     private static final double HIT_PAD = 0.3;                  // 판정 점이 몸에서 이만큼 떨어져도 맞음 — 임의로 정한 값
     private static final double[] TRAIL_R = {0.45, 0.65, 0.85, 1.0};
     private static final int TRAIL_TICKS = 3;
+    private static final double CHARGE_NEED = 0.95;             // 공격 쿨타임 95% 이상 (네트워크 지연 여유) — 임의로 정한 값
+    private static final int HELD_LIGHT = 15;                   // 변환 중 내 주변 빛 세기
     private static final NamespacedKey MODEL = new NamespacedKey("ashwake", "torch_staff");
     private static final Particle.DustTransition TRAIL = new Particle.DustTransition(Color.fromRGB(0xFF9A2E), Color.fromRGB(0xD8401A), 1.1f);
 
@@ -117,6 +122,7 @@ public class Ability96_Bald implements Ability, Listener {
         boolean converted;
         long lastSwing;
         long lastSwingAt;
+        Location light;             // 변환 중 내 주변 빛 (클라이언트 빛 블록)
         // 빛
         Beam beam;
     }
@@ -138,11 +144,12 @@ public class Ability96_Bald implements Ability, Listener {
     private final MinecraftCookieAbility plugin;
     private final Map<UUID, State> states = new HashMap<>();
     private final Map<UUID, Burned> burned = new HashMap<>();
-    private final NamespacedKey kOrig, kAtkSpeed;
+    private final NamespacedKey kOrig, kOrigName, kAtkSpeed;
 
     public Ability96_Bald(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
         kOrig = new NamespacedKey(plugin, "bald_orig_model");
+        kOrigName = new NamespacedKey(plugin, "bald_orig_name");
         kAtkSpeed = new NamespacedKey(plugin, "bald_atkspeed");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         new BukkitRunnable() {
@@ -185,7 +192,10 @@ public class Ability96_Bald implements Ability, Listener {
         boolean weapon = isWeapon(main);
         long now = System.currentTimeMillis();
         if (s.converted) {
-            if (weapon && slot == s.slot && main.getType() == s.type && tagged(main)) return;
+            if (weapon && slot == s.slot && main.getType() == s.type && tagged(main)) {
+                updateLight(p, s, false);
+                return;
+            }
             revert(p, s);
             s.holdSince = 0;
         }
@@ -221,7 +231,10 @@ public class Ability96_Bald implements Ability, Listener {
         if (meta == null) return;
         NamespacedKey orig = meta.hasItemModel() ? meta.getItemModel() : null;
         meta.getPersistentDataContainer().set(kOrig, PersistentDataType.STRING, orig == null ? "" : orig.toString());
+        meta.getPersistentDataContainer().set(kOrigName, PersistentDataType.STRING,
+                meta.hasCustomName() ? GsonComponentSerializer.gson().serialize(meta.customName()) : "");
         meta.setItemModel(MODEL);
+        meta.customName(Component.text("횃불", NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false));
         main.setItemMeta(meta);
         inv.setItemInMainHand(main);
         AttributeInstance as = p.getAttribute(Attribute.ATTACK_SPEED);
@@ -242,6 +255,7 @@ public class Ability96_Bald implements Ability, Listener {
     /** 변환 풀기 : 인벤토리 (+ 커서) 의 변환된 무기 모양을 모두 원래대로 */
     private void revert(Player p, State s) {
         s.converted = false;
+        updateLight(p, s, true);
         restoreInventory(p);
         AttributeInstance as = p.getAttribute(Attribute.ATTACK_SPEED);
         if (as != null) as.removeModifier(kAtkSpeed);
@@ -264,10 +278,44 @@ public class Ability96_Bald implements Ability, Listener {
         ItemMeta meta = it.getItemMeta();
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
         String orig = pdc.get(kOrig, PersistentDataType.STRING);
+        String name = pdc.get(kOrigName, PersistentDataType.STRING);
         pdc.remove(kOrig);
+        pdc.remove(kOrigName);
         meta.setItemModel(orig == null || orig.isEmpty() ? null : NamespacedKey.fromString(orig));
+        meta.customName(name == null || name.isEmpty() ? null : GsonComponentSerializer.gson().deserialize(name));
         it.setItemMeta(meta);
         return true;
+    }
+
+    /** 변환 중 : 눈 칸 (안 되면 발 칸) 에 빛 블록을 근처 사람에게 보냄. off = 끔 */
+    private void updateLight(Player p, State s, boolean off) {
+        Location want = null;
+        if (!off && p.isOnline() && !p.isDead()) {
+            Block eye = p.getEyeLocation().getBlock(), feet = p.getLocation().getBlock();
+            if (eye.getType().isAir()) want = eye.getLocation();
+            else if (feet.getType().isAir()) want = feet.getLocation();
+        }
+        boolean refresh = Bukkit.getCurrentTick() % 40 == 0;          // 2초마다 다시 보냄 (청크 다시 받기 대비)
+        if (want != null && want.equals(s.light) && !refresh) return;
+        if (s.light != null && !s.light.equals(want)) sendReal(s.light);
+        s.light = want;
+        if (want != null) sendLight(want, HELD_LIGHT);
+    }
+
+    private static void sendLight(Location at, int level) {
+        BlockData light = Material.LIGHT.createBlockData();
+        if (light instanceof Levelled lv) lv.setLevel(level);
+        for (Player v : at.getWorld().getPlayers()) {
+            if (v.getLocation().distanceSquared(at) <= 64 * 64) v.sendBlockChange(at, light);
+        }
+    }
+
+    private static void sendReal(Location at) {
+        if (at.getWorld() == null) return;
+        BlockData real = at.getBlock().getBlockData();
+        for (Player v : at.getWorld().getPlayers()) {
+            if (v.getLocation().distanceSquared(at) <= 80 * 80) v.sendBlockChange(at, real);
+        }
     }
 
     // ----- 기본 공격 = 부채꼴 -----
@@ -300,8 +348,9 @@ public class Ability96_Bald implements Ability, Listener {
         AttributeInstance asAttr = p.getAttribute(Attribute.ATTACK_SPEED);
         double speed = asAttr == null ? 1.6 : Math.max(0.1, asAttr.getValue());
         double charge = s.lastSwing == 0 ? 1 : Math.min(1, (now - s.lastSwing) / (1000.0 / speed));
+        if (charge < CHARGE_NEED) return;                          // 공격 쿨타임이 다 차기 전 = 휘두르기 X (기다리던 시간도 그대로, 2026-12-04)
         s.lastSwing = now;
-        double mult = 0.2 + 0.8 * charge * charge;                // 바닐라 차지 비율
+        double mult = 1.0;
         ItemStack weapon = p.getInventory().getItemInMainHand();
         int sharp = weapon.getEnchantmentLevel(Enchantment.SHARPNESS);
         int fire = weapon.getEnchantmentLevel(Enchantment.FIRE_ASPECT);
@@ -462,6 +511,10 @@ public class Ability96_Bald implements Ability, Listener {
         if (s.beam != null) return true;
         if (!m.isReady(p, Cool.AB)) {
             m.coolSound(p);
+            return true;
+        }
+        if (p.getWorld().hasStorm()) {                              // 비 오는 날 = 횃불을 들어도 X (2026-12-04)
+            m.flashError(p, "비 오는 날에는 쓸 수 없습니다");
             return true;
         }
         boolean torch = holdsTorch(p);
@@ -650,11 +703,7 @@ public class Ability96_Bald implements Ability, Listener {
             revertLight(b);
             if (want == null) continue;
             b.light = want;
-            BlockData light = Material.LIGHT.createBlockData();
-            if (light instanceof Levelled lv) lv.setLevel(LIGHT_LEVEL);
-            for (Player v : want.getWorld().getPlayers()) {
-                if (v.getLocation().distanceSquared(want) <= 64 * 64) v.sendBlockChange(want, light);
-            }
+            sendLight(want, LIGHT_LEVEL);
         }
     }
 
@@ -662,11 +711,7 @@ public class Ability96_Bald implements Ability, Listener {
         if (b.light == null) return;
         Location at = b.light;
         b.light = null;
-        if (at.getWorld() == null) return;
-        BlockData real = at.getBlock().getBlockData();
-        for (Player v : at.getWorld().getPlayers()) {
-            if (v.getLocation().distanceSquared(at) <= 80 * 80) v.sendBlockChange(at, real);
-        }
+        sendReal(at);
     }
 
     private void endBurned(UUID id) {

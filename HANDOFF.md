@@ -15,7 +15,7 @@
 - 빌드 : `& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.1-bin\4ticwg1pgcbps2hj28r8so764\gradle-9.6.1\bin\gradle.bat" jar` → jar 가 바로 `D:\Plugin-mc` 로 나감 (서버는 다시 켜야 적용)
 - 코드 저장소 : https://github.com/NaraRatta/minecraft-Cookie-ability (공개, main). 작업 끝날 때마다 커밋 + push (gh 로그인 = NaraRatta, 이 PC 에 저장됨)
 - 리소스팩 : `Downloads\auric_rp_3D_vNN.zip` → https://github.com/NaraRatta/minecraft-server-datapack 의 **`auric_rp_3D.zip` 이름 그대로 교체** →
-  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v49 = `b68597345fdf3a2d1652641ff9a9c812f43345c6`** (v48 + 96 대머리 불꽃 무기 ashwake:torch_staff (사용자 제공 Ashwake, 불꽃 8프레임 애니메이션). v48 = b5bb0ea6… v47 + 13번 덱섞기 카드 그림 pickacard:red · gold · green · blue, tools/card_rp.py. v47 = v46 + 망치 손잡이 쥐는 자세 tools/crusader_rp.py. v46 = v45 + 94 성전사 망치 duskforge:war_hammer. v45 = v44 + 스택 숫자 왼쪽 위. v44 = v42 + 빼빼로 3종, 손 자세 고침. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
+  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v50 = `93944fa036edd327b820f7316cdff301bed2ac93`** (v48 + 96 횃불 tools/ashwake_rp.py — 불꽃 흔들리는 모델 6벌. v49 = v48 + 96 대머리 불꽃 무기 ashwake:torch_staff (사용자 제공 Ashwake, 불꽃 8프레임 애니메이션). v48 = b5bb0ea6… v47 + 13번 덱섞기 카드 그림 pickacard:red · gold · green · blue, tools/card_rp.py. v47 = v46 + 망치 손잡이 쥐는 자세 tools/crusader_rp.py. v46 = v45 + 94 성전사 망치 duskforge:war_hammer. v45 = v44 + 스택 숫자 왼쪽 위. v44 = v42 + 빼빼로 3종, 손 자세 고침. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
 - 데이터팩 (오릭 장검 등 레시피) : `Downloads\auric_datapack_vNN.zip` → 서버 world/datapacks 에 넣고 /reload. **지금 v16 (장검 조정)**
 - **능력 도감 (합본 + 사용자 메모)** : https://claude.ai/artifact/FdXtfubmRB4jMoHCyYV25M (slug 7679c10f-39ef-4044-8e7b-5f1bdcf0dd30, 2026-12-04~). 옛 "피해표" · "도감" 두 페이지를 합친 것
   - **작업 시작할 때 사용자 메모 읽기** : artifact db 의 `memos` 컬렉션 (db_list / db_query, slug 위). 문서 id = 능력 번호 또는 `general`, 필드 text · updatedAt · reply · replyAt
@@ -358,7 +358,7 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
-- [ ] 96 대머리 (2026-12-04, (83)) — 3초 뒤 무기 모양 (팩 v49) · 칸 바꾸기 / 인벤토리 조작 / 버리기 / 죽음 때 원래 모양 복구 · 부채꼴 궤적 · 위아래 기울기 · 넉백 X · 빛기둥 기울기 (숙이면 앞, 내 화면은 1.6m 앞부터) · 바라보는 대상만 실명 · 화상 · 회복 X · 주변 빛
+- [ ] 96 대머리 (2026-12-04, (83)(84)) — 비 X · 공속 다 찬 뒤에만 평타 · 이름 횃불 · 주변 빛 · 불꽃 흔들림 (팩 v50) · 3초 뒤 무기 모양 (팩 v49) · 칸 바꾸기 / 인벤토리 조작 / 버리기 / 죽음 때 원래 모양 복구 · 부채꼴 궤적 · 위아래 기울기 · 넉백 X · 빛기둥 기울기 (숙이면 앞, 내 화면은 1.6m 앞부터) · 바라보는 대상만 실명 · 화상 · 회복 X · 주변 빛
 - [ ] 95 복제 (2026-12-04, (77)) — 스캔 · 확정 · 몸이 따라다니는지 · 남에게 내가 안 보이고 몸만 보이는지 · 몸을 때리면 나에게 피해 · 채팅 . 해제
   - 몹 : 크기 · 체력 · 공격력 · 비행 (가스트 · 박쥐) · 물고기 숨 · 햇빛 · 물 피해 · 같은 종 무시 · 워든 · 크리퍼 · 블레이즈 · 가스트 · 엔더맨 (블록)
   - 플레이어 : 스킨 · 이름 · 능력 · 쿨타임 복사 · 풀릴 때 무장 아이템 회수 · 스탯 중간값 / 토템 부활 · 3초 뒤 회복 · 갑옷 칸 잠금 · 접속 끊김 복구
@@ -498,6 +498,14 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-04 (84) — 작성: Claude (Claude Code) — 96 대머리 수정 + 팩 v50
+- 대머리 빛 : 비 오는 날 (world.hasStorm) 무조건 X (횃불 · 랜턴을 들어도 — 사용자)
+- 평타 : 공격 쿨타임 95% 이상 찼을 때만 휘두름 (그 전 클릭은 무시, 기다린 시간 유지), 피해 항상 100%
+- 변환된 무기 이름 = "횃불" (금색, 원래 이름은 아이템 PDC bald_orig_name 에 저장 → 복구), 변환 중 내 눈 칸 (안 되면 발 칸) 에 클라이언트 빛 블록 15 (근처 64칸 사람에게, 2초마다 다시)
+- 불꽃이 안 움직이던 문제 : 원본 불꽃 큐브 16개는 위치 고정 + 텍스처는 색만 애니메이션. tools/ashwake_rp.py 가 불꽃을 늘리고 · 기울인 모델 6벌 (torch_staff_f0~5) 을 만들고 아이템 정의를 range_dispatch minecraft:time (source random, wobble) 으로 → 클라이언트가 알아서 계속 바꿈
+- 임의로 정한 값: 공격 쿨타임 95% (지연 여유), 주변 빛 세기 15, 불꽃 흔들림 모양 6벌 (늘림 0.93 ~ 1.16)
+- 확인 필요: 불꽃이 자연스럽게 흔들리는지 (너무 빠르면 wobble · 벌 수 조정), 1인칭 · 3인칭
 
 ### 2026-12-04 (83) — 작성: Claude (Claude Code) — 96 대머리 (새 능력) + 팩 v49
 - 대상: 96번 대머리 (Ability96_Bald.java), AbilityManager 등록, yml, 리소스팩 v49 (Ashwake assets/ashwake 합침, 임시 스크립트 — 같은 방식이면 card_rp.py 처럼 zip 에 assets 추가)
