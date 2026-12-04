@@ -131,6 +131,16 @@ public class Ability95_Clone implements Ability, Listener {
     private static final double BLAZE_RATIO = 1.0;          // 100% + 불 3초
     private static final long GHAST_MS = 3000;              // 가스트 화염구 간격 (검 기준)
     private static final double GHAST_RATIO = 2.0, GHAST_RADIUS = 2.5;
+    private static final long FANG_MS = 3000;               // 소환사 이빨 간격 (검 기준, 공격속도 비례)
+    private static final double FANG_RATIO = 0.8;           // 이빨 하나에 공격력 80%
+    private static final int FANG_COUNT = 16;               // 일직선 16개 (1.25m 간격, 바닐라와 같음)
+    private static final long TONGUE_MS = 1000;             // 개구리 혀 간격 (검 기준, 공격속도 비례)
+    private static final double TONGUE_RANGE = 5.0, TONGUE_RATIO = 1.0;
+    private static final long ROAR_MS = 5000;               // 파괴수 포효 쿨타임 (고정)
+    private static final double ROAR_RADIUS = 4.0, ROAR_RATIO = 0.5;
+    private static final double MOB_WALK_MAX = 1.5;         // 몹 이속 최대 1.5배
+    /** AI 가 이동속도보다 훨씬 느리게 걷게 하는 몹 → 실제 걷는 속도로 따로 */
+    private static final Map<String, Double> MOB_WALK = Map.of("villager", 0.64, "wandering_trader", 0.64, "frog", 0.5, "axolotl", 0.3);
     private static final long SNOW_MS = 500;                // 눈골렘 눈덩이 간격 (검 기준, 공격속도 비례)
     private static final double SNOW_BLAZE_DAMAGE = 3.0;    // 바닐라처럼 블레이즈에게만 피해 3, 나머지는 넉백만
     private static final double TELEPORT_RANGE = 32.0;      // 엔더맨 순간이동
@@ -185,6 +195,9 @@ public class Ability95_Clone implements Ability, Listener {
         int fuse = -1;                   // 크리퍼 자폭 남은 틱 (-1 = 안 함)
         int landAir = LAND_AIR;
         int tick;
+        int tongueTicks, spellTicks, aggroTicks, lastHop;
+        boolean wasOnGround = true;
+        Location lastLoc;
         boolean ending;
     }
 
@@ -195,6 +208,7 @@ public class Ability95_Clone implements Ability, Listener {
     private final Map<UUID, BukkitTask> heals = new HashMap<>();
     private final Map<UUID, Long> noFallUntil = new HashMap<>();
     private final Map<Projectile, Double> fireballs = new HashMap<>(); // 화염구 → 배율
+    private final Map<UUID, Double> fangs = new HashMap<>();           // 소환사 이빨 → 피해
 
     private final NamespacedKey kHp, kAtk, kArmor, kTough, kJump, kKnock, kScale, kSpeed, kBackup, kCopy;
 
@@ -286,6 +300,9 @@ public class Ability95_Clone implements Ability, Listener {
             case "blaze" -> "F 화염구" + ready;
             case "ghast" -> "F 큰 화염구" + ready;
             case "snow_golem" -> "F 눈덩이" + ready;
+            case "evoker" -> "F 이빨 (앉기 = 둘레)" + ready;
+            case "frog" -> "F 혀" + ready;
+            case "ravager" -> "F 포효" + ready;
             case "enderman" -> "F 순간이동" + ready + (f.carried != null ? " · 앉기 = 블록 놓기" : " · 앉기 = 블록 들기");
             default -> null;
         };
@@ -485,7 +502,9 @@ public class Ability95_Clone implements Ability, Listener {
             addMod(p, Attribute.KNOCKBACK_RESISTANCE, kKnock, value(t, Attribute.KNOCKBACK_RESISTANCE, 0) - myKnock);
             // 그 몹이 실제로 걷는 속도 그대로 : 몹 = 이동속도² / 틱, 플레이어 = 0.98 × 이동속도 / 틱 (달리기 중에는 평소 속도)
             double ms = value(t, Attribute.MOVEMENT_SPEED, 0.1);
-            f.mobWalk = Math.max(0.05, ms * ms / (WALK_INPUT * Math.max(0.01, value(p, Attribute.MOVEMENT_SPEED, 0.1))));
+            f.mobWalk = Math.max(0.05, Math.min(MOB_WALK_MAX, ms * ms / (WALK_INPUT * Math.max(0.01, value(p, Attribute.MOVEMENT_SPEED, 0.1)))));
+            Double fixed = MOB_WALK.get(f.key);
+            if (fixed != null) f.mobWalk = fixed;
             f.sprintApplied = p.isSprinting();
             PlayerSpeed.set(p, "clone", f.sprintApplied ? 1 : f.mobWalk, 1, false);
             f.flight = FLYERS.contains(f.key);
@@ -493,7 +512,10 @@ public class Ability95_Clone implements Ability, Listener {
             f.undead = UNDEAD_BURN.contains(f.key);
             f.wetHurt = WET_HURT.contains(f.key);
             f.skeleton = SKELETONS.contains(f.key);
-            if (f.flight) p.setAllowFlight(true);
+            if (f.flight) {
+                p.setAllowFlight(true);
+                p.setFlying(true);
+            }
             if (WATER_BREATH.contains(f.key)) addEffect(p, f, PotionEffectType.WATER_BREATHING);
             if (FIRE_IMMUNE.contains(f.key)) addEffect(p, f, PotionEffectType.FIRE_RESISTANCE);
             for (Entity e : p.getNearbyEntities(32, 32, 32)) {                               // 같은 종류는 나를 놓아줌
@@ -637,6 +659,7 @@ public class Ability95_Clone implements Ability, Listener {
                 f.boomIn = -1;
                 sonicBoom(p);
             }
+            tickMotion(p, f);
             if (f.tick % 2 == 0) m.showActionBar(p);
         }
     }
@@ -653,7 +676,10 @@ public class Ability95_Clone implements Ability, Listener {
             p.setRemainingAir(f.landAir);
             if (f.landAir <= 0 && f.tick % 20 == 0) p.damage(2.0, org.bukkit.damage.DamageSource.builder(org.bukkit.damage.DamageType.DRY_OUT).build());
         }
-        if (f.flight && !p.getAllowFlight()) p.setAllowFlight(true);
+        if (f.flight) {                          // 나는 몹 = 계속 비행 (내려앉을 수 없음)
+            if (!p.getAllowFlight()) p.setAllowFlight(true);
+            if (!p.isFlying()) p.setFlying(true);
+        }
     }
 
     private boolean burnsInSun(Player p) {
@@ -700,6 +726,30 @@ public class Ability95_Clone implements Ability, Listener {
                 boolean big = f.key.equals("ghast");
                 f.nextAction = now + AbilityUtil.attackInterval(p, big ? GHAST_MS : BLAZE_MS);
                 shootFireball(p, big);
+            }
+            case "evoker" -> {
+                if (now < f.nextAction) {
+                    m.coolSound(p);
+                    return;
+                }
+                f.nextAction = now + AbilityUtil.attackInterval(p, FANG_MS);
+                evokerFangs(p, f);
+            }
+            case "frog" -> {
+                if (now < f.nextAction) {
+                    m.coolSound(p);
+                    return;
+                }
+                f.nextAction = now + AbilityUtil.attackInterval(p, TONGUE_MS);
+                frogTongue(p, f);
+            }
+            case "ravager" -> {
+                if (now < f.nextAction) {
+                    m.coolSound(p);
+                    return;
+                }
+                f.nextAction = now + ROAR_MS;
+                ravagerRoar(p, f);
             }
             case "snow_golem" -> {
                 if (now < f.nextAction) {
@@ -856,6 +906,167 @@ public class Ability95_Clone implements Ability, Listener {
             return true;
         }
         return false;
+    }
+
+    // ----- 소환사 · 개구리 · 파괴수 (2026-12-04) -----
+
+    /** 소환사 : 바라보는 방향 일직선 이빨 16개 (앉기 = 내 둘레 2겹) — 이빨 하나에 공격력 80% */
+    private void evokerFangs(Player p, Form f) {
+        Location base = p.getLocation();
+        double dmg = StatBridge.getAttackDamage(p) * FANG_RATIO;
+        float yaw = base.getYaw();
+        if (p.isSneaking()) {
+            double a0 = Math.toRadians(yaw + 90);
+            for (int i = 0; i < 5; i++) {
+                double a = a0 + i * Math.PI * 2 / 5;
+                spawnFang(p, base.getX() + Math.cos(a) * 1.5, base.getZ() + Math.sin(a) * 1.5, base.getY(), 0, dmg, yaw);
+            }
+            for (int i = 0; i < 8; i++) {
+                double a = a0 + i * Math.PI * 2 / 8 + Math.PI / 8;
+                spawnFang(p, base.getX() + Math.cos(a) * 2.5, base.getZ() + Math.sin(a) * 2.5, base.getY(), 3, dmg, yaw);
+            }
+        } else {
+            Vector dir = AbilityUtil.horizontalForward(p);
+            double y = base.getY();
+            for (int i = 0; i < FANG_COUNT; i++) {
+                double d = 1.25 * (i + 1);
+                Double ny = spawnFang(p, base.getX() + dir.getX() * d, base.getZ() + dir.getZ() * d, y, i, dmg, yaw);
+                if (ny != null) y = ny;
+            }
+        }
+        if (f.body instanceof org.bukkit.entity.Spellcaster sc) {
+            sc.setSpell(org.bukkit.entity.Spellcaster.Spell.FANGS);       // 팔 들고 주문 거는 모습
+            f.spellTicks = 20;
+        }
+        p.getWorld().playSound(base, Sound.ENTITY_EVOKER_CAST_SPELL, 1.0f, 1.0f);
+    }
+
+    /** 바닥을 찾아 이빨 하나 (위로 2칸 ~ 아래로 3칸). 바닥 높이를 돌려줌 (없으면 null) */
+    private Double spawnFang(Player p, double x, double z, double y, int delay, double dmg, float yaw) {
+        World w = p.getWorld();
+        for (int dy = 2; dy >= -3; dy--) {
+            Block at = w.getBlockAt((int) Math.floor(x), (int) Math.floor(y) + dy, (int) Math.floor(z));
+            if (!at.isPassable() || !at.getRelative(0, -1, 0).isSolid()) continue;
+            Location loc = new Location(w, x, at.getY(), z, yaw, 0);
+            org.bukkit.entity.EvokerFangs fang = w.spawn(loc, org.bukkit.entity.EvokerFangs.class, e -> {
+                e.setOwner(p);
+                e.setAttackDelay(delay);
+                e.setPersistent(false);
+            });
+            fangs.put(fang.getUniqueId(), dmg);
+            UUID fid = fang.getUniqueId();
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> fangs.remove(fid), delay + 40L);
+            return (double) at.getY();
+        }
+        return null;
+    }
+
+    /** 이빨 피해 = 내 공격력 기준으로 바꿈 */
+    @EventHandler(priority = EventPriority.LOW)
+    public void onFang(EntityDamageByEntityEvent event) {
+        if (!(event.getDamager() instanceof org.bukkit.entity.EvokerFangs fang)) return;
+        Double dmg = fangs.get(fang.getUniqueId());
+        if (dmg == null) return;
+        event.setCancelled(true);
+        if (bodies.containsKey(event.getEntity().getUniqueId())) return;
+        if (!(fang.getOwner() instanceof Player p) || !p.isOnline()) return;
+        if (event.getEntity() instanceof LivingEntity le && AbilityUtil.canHit(p, le)) AbilityUtil.abilityDamage(le, dmg, p);
+    }
+
+    /** 개구리 : 혀로 앞 5m 안 대상 하나를 때리고 끌어옴 (공격력 100%) */
+    private void frogTongue(Player p, Form f) {
+        Location eye = p.getEyeLocation();
+        Vector dir = eye.getDirection().normalize();
+        LivingEntity best = null;
+        double bestAng = 30;
+        for (Entity e : p.getNearbyEntities(TONGUE_RANGE, TONGUE_RANGE, TONGUE_RANGE)) {
+            if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le)) continue;
+            Vector to = le.getBoundingBox().getCenter().subtract(eye.toVector());
+            if (to.length() > TONGUE_RANGE + le.getWidth() / 2) continue;
+            double ang = Math.toDegrees(dir.angle(to));
+            if (ang > bestAng || !p.hasLineOfSight(le)) continue;
+            best = le;
+            bestAng = ang;
+        }
+        if (f.body != null) {
+            f.body.setPose(Pose.USING_TONGUE, true);
+            f.tongueTicks = 10;
+        }
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_FROG_TONGUE, 1.0f, 1.0f);
+        if (best == null) return;
+        AbilityUtil.abilityDamage(best, StatBridge.getAttackDamage(p) * TONGUE_RATIO, p);
+        Vector pull = p.getLocation().toVector().subtract(best.getLocation().toVector());
+        if (pull.lengthSquared() > 1e-6 && !AbilityUtil.isCcImmune(best)) best.setVelocity(pull.normalize().multiply(0.6).setY(0.25));
+        p.getWorld().playSound(best.getLocation(), Sound.ENTITY_FROG_EAT, 1.0f, 1.0f);
+    }
+
+    /** 파괴수 : 포효 — 반경 4m 공격력 50% + 크게 밀쳐냄 */
+    private void ravagerRoar(Player p, Form f) {
+        Location at = p.getLocation();
+        World w = p.getWorld();
+        if (f.body != null) playMotion(f.body, EntityEffect.RAVAGER_ROARED);
+        w.playSound(at, Sound.ENTITY_RAVAGER_ROAR, 1.5f, 1.0f);
+        w.spawnParticle(Particle.POOF, at.clone().add(0, 1, 0), 40, ROAR_RADIUS / 2, 0.5, ROAR_RADIUS / 2, 0.1);
+        double dmg = StatBridge.getAttackDamage(p) * ROAR_RATIO;
+        for (Entity e : w.getNearbyEntities(at, ROAR_RADIUS, ROAR_RADIUS, ROAR_RADIUS)) {
+            if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le)) continue;
+            if (AbilityUtil.distanceToBody(at.toVector(), le) > ROAR_RADIUS) continue;
+            AbilityUtil.abilityDamage(le, dmg, p);
+            Vector push = le.getLocation().toVector().subtract(at.toVector()).setY(0);
+            if (push.lengthSquared() < 1e-6) push = AbilityUtil.horizontalForward(p);
+            if (!AbilityUtil.isCcImmune(le)) le.setVelocity(push.normalize().multiply(1.2).setY(0.45));
+        }
+    }
+
+    /** 공격 모션 : 철골렘 · 파괴수 · 워든 · 호글린 · 조글린 = 그 몹 공격 동작, 나머지 = 팔 휘두르기 + 1초 동안 공격 자세 (좀비 팔 들기 등) */
+    private void attackMotion(Form f) {
+        LivingEntity b = f.body;
+        EntityEffect fx = switch (f.key) {
+            case "iron_golem" -> EntityEffect.IRON_GOLEN_ATTACK;
+            case "ravager" -> EntityEffect.RAVAGER_ATTACK;
+            case "warden" -> EntityEffect.WARDEN_ATTACK;
+            case "hoglin" -> EntityEffect.HOGLIN_ATTACK;
+            case "zoglin" -> EntityEffect.ZOGLIN_ATTACK;
+            default -> null;
+        };
+        if (fx != null && playMotion(b, fx)) return;
+        b.swingMainHand();
+        if (b instanceof Mob mob) {
+            mob.setAggressive(true);
+            f.aggroTicks = 20;
+        }
+    }
+
+    private static boolean playMotion(LivingEntity b, EntityEffect fx) {
+        try {
+            b.playEffect(fx);
+            return true;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    /** 매 틱 몸 모션 : 개구리 혀 · 주문 · 공격 자세 풀기, 토끼는 움직이면 깡충 */
+    private void tickMotion(Player p, Form f) {
+        LivingEntity b = f.body;
+        Location now = p.getLocation();
+        boolean ground = p.isOnGround();
+        if (b != null) {
+            if (f.tongueTicks > 0 && --f.tongueTicks == 0) b.setPose(Pose.STANDING, false);
+            if (f.spellTicks > 0 && --f.spellTicks == 0 && b instanceof org.bukkit.entity.Spellcaster sc) sc.setSpell(org.bukkit.entity.Spellcaster.Spell.NONE);
+            if (f.aggroTicks > 0 && --f.aggroTicks == 0 && b instanceof Mob mob) mob.setAggressive(false);
+            if (b instanceof org.bukkit.entity.Rabbit && f.lastLoc != null && f.lastLoc.getWorld() == now.getWorld()) {
+                double dx = now.getX() - f.lastLoc.getX(), dz = now.getZ() - f.lastLoc.getZ();
+                boolean moving = dx * dx + dz * dz > 0.0025;
+                boolean jumped = f.wasOnGround && !ground && now.getY() > f.lastLoc.getY();
+                if (jumped || moving && ground && f.tick - f.lastHop >= 8) {
+                    playMotion(b, EntityEffect.RABBIT_JUMP);
+                    f.lastHop = f.tick;
+                }
+            }
+        }
+        f.wasOnGround = ground;
+        f.lastLoc = now;
     }
 
     /** 엔더맨 : 앉기 = 바라보는 블록 들기 / 들고 있으면 놓기 */
@@ -1194,7 +1405,7 @@ public class Ability95_Clone implements Ability, Listener {
     @EventHandler(ignoreCancelled = true)
     public void onSwing(PlayerAnimationEvent event) {
         Form f = forms.get(event.getPlayer().getUniqueId());
-        if (f != null && f.body != null) f.body.swingMainHand();
+        if (f != null && f.body != null) attackMotion(f);
     }
 
     /** 새로 들어온 사람에게도 숨김 + 서버가 꺼지는 중 변신했던 사람 되돌림 */
