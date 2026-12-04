@@ -89,7 +89,7 @@ import java.util.UUID;
  *   조준점 가장 가까운 대상 (60m, 조준점 10도 안, 벽 너머 X) 을 2초 스캔 (선딜, 공격속도 영향 X, 사거리를 벗어나도 계속).
  *   스캔이 끝나고 8초 안에 F = 그 대상으로 변신 확정 (대상이 살아 있어야 함). 앉기 + F = 취소. 취소 · 빗나감 = 쿨타임 2초 (가속 X)
  *
- *   변신 : 30초 + 마법 3당 1초. 채팅에 "." 만 보내면 풀림, 복제한 대상이 죽어도 바로 풀림
+ *   변신 : 45초 + 마법 3당 1초. 채팅에 "." 만 보내면 풀림, 복제한 대상이 죽어도 바로 풀림
  *     - 최대 체력 = 나와 대상의 중간값 (내 최대 체력의 300% 까지), 현재 체력 비율 유지
  *     - 크기 = 대상 키에 맞춤 (그 크기로 변신할 수 있는 자리에서만)
  *     - 대상의 갑옷을 그대로 입음 (진짜 방어력, 내구도 X, 갑옷 칸 잠김) → 풀리면 원래 갑옷
@@ -116,7 +116,7 @@ public class Ability95_Clone implements Ability, Listener {
     private static final double MISS_COOLDOWN = 2.0;        // 취소 · 빗나감 (가속 X)
     private static final double COOLDOWN = 60.0;            // 풀린 뒤 (2026-12-04 30 → 60)
     private static final double DEATH_COOLDOWN = 60.0;      // 죽어서 풀린 뒤
-    private static final double BASE_SEC = 30.0;            // 변신 30초
+    private static final double BASE_SEC = 45.0;            // 변신 45초 (2026-12-04 30 → 45)
     private static final double AP_PER_SEC = 3.0;           // 마법 3당 +1초
     private static final double HP_CAP = 3.0;               // 최대 체력 300% 까지
     private static final double END_HEAL = 0.2;             // 풀린 뒤 3초 뒤 20% 회복
