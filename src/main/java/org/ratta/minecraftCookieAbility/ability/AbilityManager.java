@@ -103,6 +103,7 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability92_Pepero;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability93_Mundo;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability94_Crusader;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability95_Clone;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability96_Bald;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -243,6 +244,7 @@ public class AbilityManager {
         register(new Ability93_Mundo(plugin));        // 93번 - 문도
         register(new Ability94_Crusader(plugin));     // 94번 - 성전사
         register(new Ability95_Clone(plugin));        // 95번 - 복제
+        register(new Ability96_Bald(plugin));         // 96번 - 대머리
     }
 
     private void register(Ability ability) {
