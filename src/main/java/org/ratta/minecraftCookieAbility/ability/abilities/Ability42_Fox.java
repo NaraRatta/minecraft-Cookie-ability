@@ -72,6 +72,7 @@ public class Ability42_Fox implements Ability {
         long modeUntil;              // 질주 끝 (0 = 아님)
         int dashesLeft;
         boolean dashing;
+        long readyAt;                // 쿨타임이 다 돈 시각 (5초 뒤 UI 끔)
     }
 
     private static final class Charm {
@@ -114,11 +115,17 @@ public class Ability42_Fox implements Ability {
 
     /** 지금 쓸 기술 : true = 영혼구슬 */
     private boolean current(Player p, AbilityManager m, State s) {
-        boolean orb = s.orbNext;
-        Cool mine = orb ? Cool.AC : Cool.AB, other = orb ? Cool.AB : Cool.AC;
-        if (m.isReady(p, mine)) return orb;
-        if (m.isReady(p, other)) return !orb;
-        return m.get(p, mine) <= m.get(p, other) ? orb : !orb;     // 둘 다 쿨타임 = 먼저 끝나는 쪽
+        return s.orbNext;                                          // 2026-12-04 : 그냥 번갈아 (차례인 기술이 쿨타임이면 기다림)
+    }
+
+    /** 기술이 맞힐 때마다 체력 4 회복 (2026-12-04) */
+    private static final double HIT_HEAL = 4.0;
+
+    private static void healOnHit(Player p) {
+        if (p == null || !p.isOnline() || p.isDead()) return;
+        AttributeInstance mh = p.getAttribute(Attribute.MAX_HEALTH);
+        double max = mh == null ? 20 : mh.getValue();
+        p.setHealth(Math.min(max, p.getHealth() + HIT_HEAL));
     }
 
     // =========================================================================
@@ -201,6 +208,7 @@ public class Ability42_Fox implements Ability {
                 w.spawnParticle(Particle.DUST, end.toLocation(w), 3, 0.1, 0.1, 0.1, 0, PINK);
                 if (hit != null) {
                     applyCharm(p, hit, ms);
+                    healOnHit(p);
                     cancel();
                     return;
                 }
@@ -323,6 +331,7 @@ public class Ability42_Fox implements Ability {
                     done.add(e.getUniqueId());
                     e.setNoDamageTicks(0);
                     AbilityUtil.abilityDamage(e, atk * ratio, p, weapon, AbilityUtil.Kind.PROJECTILE);
+                    healOnHit(p);
                     w.spawnParticle(Particle.SOUL, e.getLocation().add(0, e.getHeight() / 2, 0), 6, 0.2, 0.3, 0.2, 0.02);
                 }
             }
@@ -430,7 +439,13 @@ public class Ability42_Fox implements Ability {
                     .append(Component.text("  |  ", NamedTextColor.DARK_GRAY)).append(skill);
         }
         double ps = m.get(p, Cool.PS);
-        if (!anyCd && ps <= 0 && !s.orbNext) return null;          // 다 준비 + 처음 상태면 표시 X
+        if (!anyCd && ps <= 0) {                                    // 다 준비 → 5초 뒤 표시 X (2026-12-04)
+            long now = System.currentTimeMillis();
+            if (s.readyAt == 0) s.readyAt = now;
+            if (now - s.readyAt >= 5000) return null;
+        } else {
+            s.readyAt = 0;
+        }
         Component out = skill;
         if (ps > 0) out = out.append(Component.text("  |  질주 " + Cool.format(ps) + "s", NamedTextColor.GRAY));
         return out;

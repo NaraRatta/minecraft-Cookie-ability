@@ -32,7 +32,10 @@ public class AbilityListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSwapHand(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
-        if (AbilityUtil.isSilenced(player)) return;          // 80번 납치 중 = 능력 X
+        if (AbilityUtil.isSilenced(player) || Root.isDisarmed(player)) {   // 해킹 (매혹 · 납치 등) · 무장해제 중 = F 자체를 막음 (손 바꾸기도 X, 2026-12-04)
+            event.setCancelled(true);
+            return;
+        }
         Ability ability = manager.getAbility(player);
         if (ability != null && ability.onSwapHand(player, manager)) {
             event.setCancelled(true); // 능력이 입력을 썼으면 실제 손 바꾸기는 하지 않음

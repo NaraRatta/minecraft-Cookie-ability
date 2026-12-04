@@ -284,6 +284,17 @@ public class Ability94_Crusader implements Ability, Listener {
         return it == null || it.getType().isAir() ? null : it.clone();
     }
 
+    /** 좌클릭 때 : 망치 · 방패 손이 뒤바뀌어 있으면 (방패가 오른손 · 망치가 왼손) 원래대로 (2026-12-04) */
+    private void fixHands(Player p) {
+        PlayerInventory inv = p.getInventory();
+        ItemStack main = inv.getItemInMainHand(), off = inv.getItemInOffHand();
+        boolean mainShield = ours(main) && main.getType() == Material.SHIELD;
+        boolean offHammer = ours(off) && off.getType() != Material.SHIELD;
+        if (!mainShield && !offHammer) return;
+        inv.setItemInMainHand(off.getType().isAir() ? null : off.clone());
+        inv.setItemInOffHand(main.getType().isAir() ? null : main.clone());
+    }
+
     private ItemStack hammerItem() {
         ItemStack it = new ItemStack(Material.STICK);
         ItemMeta meta = it.getItemMeta();
@@ -336,6 +347,7 @@ public class Ability94_Crusader implements Ability, Listener {
     public boolean onLeftClick(Player p, AbilityManager manager) {
         State s = states.get(p.getUniqueId());
         if (s == null || !s.on) return false;
+        fixHands(p);
         long now = System.currentTimeMillis();
         if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return true;
         long interval = AbilityUtil.attackInterval(p, BASIC_DELAY_MS);
