@@ -540,6 +540,29 @@ public final class AbilityUtil {
         ccImmune.add(test);
     }
 
+    /**
+     * 파티클로 그린 능력 투사체가 target 에 닿을 때 (2026-12-04, 42번부터) : 진짜 투사체처럼
+     *   엔더맨 = 피함 (아무 데로 순간이동) → DODGED, 방패로 막는 중 + 투사체가 앞쪽 → BLOCKED (막는 소리), 나머지 → HIT
+     *   from = 투사체가 지금 있는 곳
+     */
+    public enum ProjectileResult { HIT, BLOCKED, DODGED }
+
+    public static ProjectileResult projectileHit(LivingEntity target, Vector from) {
+        if (target instanceof org.bukkit.entity.Enderman en) {
+            en.teleportRandomly();
+            return ProjectileResult.DODGED;
+        }
+        if (target instanceof org.bukkit.entity.HumanEntity h && h.isBlocking()) {
+            Vector look = h.getEyeLocation().getDirection().setY(0);
+            Vector toProj = from.clone().subtract(h.getLocation().toVector()).setY(0);
+            if (look.lengthSquared() > 1e-6 && toProj.lengthSquared() > 1e-6 && look.normalize().dot(toProj.normalize()) > 0) {
+                h.getWorld().playSound(h.getLocation(), org.bukkit.Sound.ITEM_SHIELD_BLOCK, 1f, 1f);
+                return ProjectileResult.BLOCKED;
+            }
+        }
+        return ProjectileResult.HIT;
+    }
+
     public static boolean isCcImmune(org.bukkit.entity.Entity e) {
         if (e == null) return false;
         for (java.util.function.Predicate<org.bukkit.entity.Entity> t : ccImmune) if (t.test(e)) return true;

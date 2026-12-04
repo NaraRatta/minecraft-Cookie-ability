@@ -183,6 +183,7 @@ public class Ability42_Fox implements Ability {
         new BukkitRunnable() {
             Vector pos = eye.toVector();
             double traveled = 0;
+            final Set<UUID> dodged = new HashSet<>();
 
             @Override
             public void run() {
@@ -197,7 +198,7 @@ public class Ability42_Fox implements Ability {
                 LivingEntity hit = null;
                 double best = Double.MAX_VALUE;
                 for (LivingEntity e : w.getNearbyLivingEntities(pos.clone().midpoint(end).toLocation(w), step / 2 + 2)) {
-                    if (!AbilityUtil.canHit(p, e) || AbilityUtil.distanceToSegment(pos, end, e) > CHARM_HIT) continue;
+                    if (!AbilityUtil.canHit(p, e) || dodged.contains(e.getUniqueId()) || AbilityUtil.distanceToSegment(pos, end, e) > CHARM_HIT) continue;
                     double d = e.getLocation().toVector().distanceSquared(pos);
                     if (d < best) {
                         best = d;
@@ -207,10 +208,17 @@ public class Ability42_Fox implements Ability {
                 w.spawnParticle(Particle.HEART, end.toLocation(w), 1, 0.05, 0.05, 0.05, 0);
                 w.spawnParticle(Particle.DUST, end.toLocation(w), 3, 0.1, 0.1, 0.1, 0, PINK);
                 if (hit != null) {
-                    applyCharm(p, hit, ms);
-                    healOnHit(p);
-                    cancel();
-                    return;
+                    var r = AbilityUtil.projectileHit(hit, pos);        // 투사체 판정 : 방패에 막힘 · 엔더맨은 피함 (2026-12-04)
+                    if (r == AbilityUtil.ProjectileResult.DODGED) {
+                        dodged.add(hit.getUniqueId());
+                    } else {
+                        if (r == AbilityUtil.ProjectileResult.HIT) {
+                            applyCharm(p, hit, ms);
+                            healOnHit(p);
+                        }
+                        cancel();
+                        return;
+                    }
                 }
                 traveled += step;
                 pos = end;
@@ -302,21 +310,27 @@ public class Ability42_Fox implements Ability {
                     RayTraceResult wall = w.rayTraceBlocks(pos.toLocation(w), dir, Math.max(0.01, step), FluidCollisionMode.NEVER, true);
                     next = wall != null ? wall.getHitPosition().subtract(dir.clone().multiply(0.1)) : pos.clone().add(dir.clone().multiply(step));
                     traveled += step;
-                    hits(pos, next, hitOut, ORB_OUT);
-                    if (wall != null || traveled >= ORB_RANGE - 1e-3) back = true;     // 벽 · 최대 거리 = 돌아옴
+                    boolean blocked = hits(pos, next, hitOut, ORB_OUT);
+                    if (blocked || wall != null || traveled >= ORB_RANGE - 1e-3) back = true;     // 방패 · 벽 · 최대 거리 = 돌아옴
                 } else {
                     Vector target = p.getLocation().toVector().add(new Vector(0, 1.1, 0));
                     Vector to = target.clone().subtract(pos);
                     double dist = to.length();
                     backSpeed = Math.min(PROJ_SPEED, backSpeed + ORB_ACCEL);          // 다시 빨라짐
                     if (dist <= backSpeed + 0.5) {
-                        hits(pos, target, hitBack, ORB_BACK);
+                        if (hits(pos, target, hitBack, ORB_BACK)) {
+                            cancel();
+                            return;
+                        }
                         w.playSound(target.toLocation(w), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.4f);
                         cancel();
                         return;
                     }
                     next = pos.clone().add(to.multiply(backSpeed / dist));             // 돌아올 땐 지형을 지나감
-                    hits(pos, next, hitBack, ORB_BACK);
+                    if (hits(pos, next, hitBack, ORB_BACK)) {                          // 돌아오다 방패에 막히면 사라짐
+                        cancel();
+                        return;
+                    }
                 }
                 Location at = next.toLocation(w);
                 w.spawnParticle(Particle.SOUL_FIRE_FLAME, at, 2, 0.08, 0.08, 0.08, 0.005);
@@ -324,16 +338,21 @@ public class Ability42_Fox implements Ability {
                 pos = next;
             }
 
-            private void hits(Vector a, Vector b, Set<UUID> done, double ratio) {
+            /** true = 방패에 막힘 */
+            private boolean hits(Vector a, Vector b, Set<UUID> done, double ratio) {
                 for (LivingEntity e : w.getNearbyLivingEntities(a.clone().midpoint(b).toLocation(w), a.distance(b) / 2 + 2)) {
                     if (!AbilityUtil.canHit(p, e) || done.contains(e.getUniqueId())) continue;
                     if (AbilityUtil.distanceToSegment(a, b, e) > ORB_HIT) continue;
                     done.add(e.getUniqueId());
+                    var r = AbilityUtil.projectileHit(e, a);              // 투사체 판정 (2026-12-04)
+                    if (r == AbilityUtil.ProjectileResult.DODGED) continue;
+                    if (r == AbilityUtil.ProjectileResult.BLOCKED) return true;
                     e.setNoDamageTicks(0);
                     AbilityUtil.abilityDamage(e, atk * ratio, p, weapon, AbilityUtil.Kind.PROJECTILE);
                     healOnHit(p);
                     w.spawnParticle(Particle.SOUL, e.getLocation().add(0, e.getHeight() / 2, 0), 6, 0.2, 0.3, 0.2, 0.02);
                 }
+                return false;
             }
         }.runTaskTimer(plugin, 0L, 1L);
     }
