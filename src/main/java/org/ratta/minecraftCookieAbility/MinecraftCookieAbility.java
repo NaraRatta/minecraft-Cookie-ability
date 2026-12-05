@@ -33,10 +33,14 @@ public final class MinecraftCookieAbility extends JavaPlugin {
 
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
             // /ck-ability <대상> <번호>
+            AbilityDescriptions descriptions = new AbilityDescriptions(this);
             event.registrar().register(
-                    new AbilityCommand(abilityStorage, abilityManager, new AbilityDescriptions(this)).build(),
+                    new AbilityCommand(abilityStorage, abilityManager, descriptions).build(),
                     "플레이어에게 능력을 부여합니다. (사용법: /ck-ability <닉네임|@선택자> <번호>, 0 = 해제)"
             );
+            // /info [플레이어] — 내 능력 설명 다시 보기 / (OP) 다른 사람 능력 번호
+            event.registrar().register(new InfoCommand(abilityStorage, descriptions).build(),
+                    "내 능력 설명을 다시 봅니다. (OP : /info <플레이어> = 그 사람의 능력 번호)");
             // [테스트] /move-test <초>
             event.registrar().register(
                     moveTest.build(),

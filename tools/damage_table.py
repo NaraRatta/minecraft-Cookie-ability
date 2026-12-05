@@ -16,7 +16,40 @@ import json
 import re
 import sys
 
-TAG = re.compile(r"\{(ad|ap|cdx|cd|cc|ok|g):([^}]*)\}")   # 색 표시 (2026-12-05) — 계수는 표시를 뺀 글에서 뽑음
+KINDS = ("ad", "ap", "cdx", "cd", "cc", "ok", "g", "w", "d", "r")
+
+
+def flatten(s):
+    """색 · 마우스 표시 {종류:글자|설명|…} → 계수를 뽑을 평문 : 글자 (설명 설명) (2026-12-06)"""
+    out, i = [], 0
+    while i < len(s):
+        if s[i] == "{":
+            c = s.find(":", i)
+            if 0 < c - i <= 4 and s[i + 1:c] in KINDS:
+                parts, cur, depth, j = [], [], 0, c + 1
+                while j < len(s):
+                    ch = s[j]
+                    if ch == "{":
+                        depth += 1
+                    if ch == "}":
+                        if depth == 0:
+                            break
+                        depth -= 1
+                    if ch == "|" and depth == 0:
+                        parts.append("".join(cur)); cur = []; j += 1; continue
+                    cur.append(ch); j += 1
+                if j < len(s):
+                    parts.append("".join(cur))
+                    if s[i + 1:c] in ("d", "r"):
+                        out.append("(" + " ".join(flatten(p) for p in parts) + ")")
+                    else:
+                        out.append(flatten(parts[0]))
+                        if len(parts) > 1:
+                            out.append(" (" + " ".join(flatten(p) for p in parts[1:]) + ")")
+                    i = j + 1
+                    continue
+        out.append(s[i]); i += 1
+    return "".join(out)
 NUM = r"(\d+(?:\.\d+)?)"
 UNIT_AFTER = re.compile(r"^\s*(m|초|칸|개|발|틱|블록|%|마리|번|회|단계|칸|레벨)")
 NOT_DMG = ("받은", "분신", "막은", "이동", "속도", "체력", "회복", "확률", "감소", "흡혈", "방어", "넉백", "공격속도", "쿨타임", "가속", "과열", "탄퍼짐", "차지율", "배고픔", "할인", "환급", "수수료")
@@ -132,7 +165,6 @@ MANUAL = {
     32: ("add", [E("막기 반격 (막은 피해 부분 제외)", 0.40, note="공격력 40% + 막은 피해 × (10% + 마법 4당 1%)")]),
     38: ("replace_line", [E("해골 (3개)", 0, 0.5, None, 3, "3 + 마법 50%")]),
     64: ("add", [E("로노바 (날아간 거리 0m)", 0.50, note="공격력 × (50% + 1m 당 0.5% + 마법 2당 1%) — 거리 0m 기준, 마법은 아래 계산에 포함"),]),
-    70: ("add", [E("2 샷건 알당 (10알)", 0.20, note="알당 20% × 10알")]),
     71: ("add", [E("만월 (총)", 0.60), E("만월 스킬 표식 추가", 1.00), E("절단 (검)", 0.60), E("절단 보조 특성", 0.25),
                  E("중력 (총)", 0.80), E("중력 스킬 맞힌 대상", 1.00), E("화염 (총, 관통)", 1.20), E("화염 보조 특성", 0.30),
                  E("반월 (검, 가까이)", 2.00, note="200% 에서 1m 당 3% 감소")]),
@@ -157,7 +189,7 @@ def main():
         a = abil[i]
         rows = []
         for li, line in enumerate(a["lines"]):
-            for e in parse_line(TAG.sub(lambda m: m.group(2), line)):
+            for e in parse_line(flatten(line)):
                 e["line"] = li
                 rows.append(e)
         if i in MANUAL:
