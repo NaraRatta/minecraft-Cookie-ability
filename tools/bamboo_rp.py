@@ -15,14 +15,29 @@ import zipfile
 MODEL = 'assets/bamboo_stalk/models/item/stalk.json'
 GRIP_Y = -1.6          # 모델에서 손이 잡는 높이 (px) — Ability98 GRIP_UP 0.6 블록과 같음
 K = 0.5
-# 3인칭 표시 공간 : 회전 x 0 = 앞으로 눕힘, 84 = 세로 (원본). 원본 사진으로 잰 손 위치 ≈ (0, 1.8, 0.7) px.
-# v54 (55도, 가운데에서 5px 아래를 쥠) 도 앞에서 보면 세로 지팡이 → v55 : 45도 앞 위로, 끝에서 3.5px 를 쥠, 크기 0.65 (길이 약 1.56 블록)
-HOLD_DEG, HOLD_SCALE, GRIP_FROM_END = 45, 0.65, 3.5
-_half = 19.2 * HOLD_SCALE                       # 모델 길이 38.4 px 의 절반 × 크기
-_s = _half - GRIP_FROM_END                      # 손 → 모델 가운데 거리
-_c, _n = __import__('math').cos(__import__('math').radians(HOLD_DEG)), __import__('math').sin(__import__('math').radians(HOLD_DEG))
-HOLD = {'rotation': [HOLD_DEG, 0, -6], 'translation': [0, round(1.8 + _s * _c, 2), round(0.7 + _s * _n, 2)],
-        'scale': [HOLD_SCALE] * 3}             # 임의로 정한 값
+import math
+# 3인칭 표시 공간 (게임 사진으로 확인, 2026-12-05) : +X = 앞, +Y = 왼쪽, +Z = 위. 회전 = rotationXYZ (Z 먼저 → Y → X)
+#   v55 [45,0,-6] 은 x 회전이 좌우로 기울여 대나무가 몸 앞을 가로지름 (사용자 사진). 세우기 = x 90, 앞으로 숙이기 = z 음수
+#   원본 [84,0,-12] · 사진 (아래 35% 를 쥠) 으로 잰 손 위치 ≈ (-1, 1.7, 0) px
+HAND = (-1.0, 1.7, 0.0)
+HOLD_ROT, HOLD_SCALE, GRIP_FROM_END = (95, 0, -45), 0.65, 3.5   # 앞 위로 45도, 살짝 바깥쪽 — 임의로 정한 값
+
+
+def _rot(v, rx, ry, rz):
+    x, y, z = v
+    a = math.radians(rz)
+    x, y = x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)
+    a = math.radians(ry)
+    x, z = x * math.cos(a) + z * math.sin(a), -x * math.sin(a) + z * math.cos(a)
+    a = math.radians(rx)
+    y, z = y * math.cos(a) - z * math.sin(a), y * math.sin(a) + z * math.cos(a)
+    return x, y, z
+
+
+_dir = _rot((0, 1, 0), *HOLD_ROT)
+_s = 19.2 * HOLD_SCALE - GRIP_FROM_END          # 손 → 모델 가운데 (모델 길이 38.4 px)
+HOLD = {'rotation': list(HOLD_ROT), 'translation': [round(HAND[i] + _s * _dir[i], 2) for i in range(3)],
+        'scale': [HOLD_SCALE] * 3}
 
 
 def main():
@@ -31,7 +46,7 @@ def main():
         items = {it.filename: zi.read(it.filename) for it in zi.infolist()}
     m = json.loads(items[MODEL].decode('utf-8'))
     m['display']['thirdperson_righthand'] = HOLD
-    m['display']['thirdperson_lefthand'] = {**HOLD, 'rotation': [HOLD_DEG, 0, 6]}
+    m['display']['thirdperson_lefthand'] = HOLD
     print('hold', HOLD)
     items[MODEL] = json.dumps(m, ensure_ascii=False).encode('utf-8')
 

@@ -89,7 +89,9 @@ public class Ability98_Bamboo implements Ability, Listener {
     private static final int[] SEQ = {0, 1, 2, 0, 1, 2, 3};     // 1 2 3 1 2 3 4 타 (사용자 2026-12-05)
     private static final int FX_TICKS = 4;                      // 휘두르기 이펙트 하나 = 0.2초
     private static final long THRUST_DELAY_MS = 1200;           // 4타 뒤 딜레이 (사용자)
-    private static final float PROP_SCALE = 0.75f;              // 대나무 디스플레이 크기 (전시용과 같음)
+    private static final float PROP_SCALE = 0.65f;              // 대나무 디스플레이 크기 (손에 든 크기와 같음)
+    // 휘두를 때 쥐는 곳 (눈 기준 오른쪽 · 아래 · 앞) : 얼굴 · 가슴 한가운데 → 오른손 쪽 명치 앞 (2026-12-05 사진 : 얼굴에서 튀어나오고 몸을 뚫음) — 임의로 정한 값
+    private static final double GRIP_RIGHT = 0.3, GRIP_DOWN = 0.6, GRIP_FWD = 0.4;
     // 휘두르기 전용 모델 (tools/bamboo_rp.py) : 잡는 곳 = 모델 가운데, 크기 1/2 → 디스플레이에서 2배. 회전 축이 손이라 끝이 흔들리지 않음
     private static final NamespacedKey PROP_MODEL = new NamespacedKey("bamboo_stalk", "stalk_prop");
     private static final NamespacedKey AIR = NamespacedKey.minecraft("air");
@@ -537,25 +539,25 @@ public class Ability98_Bamboo implements Ability, Listener {
             if (s.t > 2) return;                                   // 끝 자세로 보간 중
             dir = path(s.swing).apply(s.t <= 1 ? 0 : 1);
             if (s.t == 2) dur = Math.max(1, s.swingTicks - 1);
-            right = 0.12;
-            down = 0.35;
-            fwd = 0.3;
+            right = GRIP_RIGHT;
+            down = GRIP_DOWN;
+            fwd = GRIP_FWD;
         } else if (s.swing == 3) {                                 // 찌르기 : 당긴 자세 → 쭉 내밀기 → (끝나면) 당김
             if (s.t > 2) return;
             dir = new Vector3f(0, -0.05f, 1);
-            right = 0.12;
-            down = 0.3;
-            fwd = s.t <= 1 ? 0.1 : 0.8;
+            right = GRIP_RIGHT * 0.6;
+            down = GRIP_DOWN - 0.1;
+            fwd = s.t <= 1 ? 0.15 : 0.85;
         } else if (s.lastSwing >= 0 && s.lastSwing < 3) {         // 콤보 사이 : 방금 휘두른 끝 자세 그대로 (평소 자세로 튀었다 돌아오지 않게)
             dir = path(s.lastSwing).apply(1);
-            right = 0.12;
-            down = 0.35;
-            fwd = 0.3;
+            right = GRIP_RIGHT;
+            down = GRIP_DOWN;
+            fwd = GRIP_FWD;
         } else if (s.lastSwing == 3) {                             // 찌른 뒤 : 당긴 자세
             dir = new Vector3f(0, -0.05f, 1);
-            right = 0.12;
-            down = 0.3;
-            fwd = 0.1;
+            right = GRIP_RIGHT * 0.6;
+            down = GRIP_DOWN - 0.1;
+            fwd = 0.15;
         } else {
             dir = sph(-15, -40);                                   // 평소 : 오른손에 비스듬히 (끝이 왼쪽 위)
         }
