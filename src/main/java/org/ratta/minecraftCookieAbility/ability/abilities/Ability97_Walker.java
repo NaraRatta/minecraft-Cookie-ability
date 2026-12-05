@@ -103,15 +103,17 @@ public class Ability97_Walker implements Ability, Listener {
     // ----- 헬리콥터 -----
     private static final long HELI_ARM_MS = 5000;
     private static final double HELI_HP_MULT = 5.0;
-    private static final double FUEL_DRAIN = 1.0, FUEL_REGEN = 0.5;           // 초당 %
-    private static final double DESTROYED_COOLDOWN = 600, DISMISS_COOLDOWN = 180;
+    // 연료 (사용자 2026-12-05) : 공중에 떠 있을 때만 2초당 1%. 안 쓴 (공중에 안 뜬) 시간이 30초 쌓이면 초당 0.5% 충전 시작
+    private static final double FUEL_DRAIN = 0.5, FUEL_REGEN = 0.5;           // 초당 %
+    private static final int FUEL_IDLE_SEC = 30;
+    private static final double DESTROYED_COOLDOWN = 600, DISMISS_COOLDOWN = 10;   // 치우기 · 연료 0 뒤 다시 부르기 10초 (사용자 2026-12-05), 부서지면 10분 그대로
     private static final double LAND_AHEAD = 7;                  // 착지 지점 = 앞 7m — 임의로 정한 값
     private static final int ARRIVE_TICKS = 60;                  // 하늘 (40m 위) 에서 3초 동안 내려옴 — 임의로 정한 값
     private static final double ARRIVE_HEIGHT = 40;
     // 관성 (2026-12-04) : 누르면 속도가 붙고, 떼면 서서히 멈춤. 최고 속도 = 가속 ÷ (1 − 감쇠) — 임의로 정한 값
     // 수평 (사용자 2026-12-05) : 기본 속도 (100%) = 조종사 이동 속도의 160%. W 를 누르는 동안 출력이 0 → 50% 는 빠르게 (0.5초), 50 → 150% 는 서서히 (4초)
     //   실제 속도는 출력을 천천히 따라감 (관성) → S 를 눌러도 한동안 앞으로 미끄러짐. 손을 떼면 출력이 서서히 줄어듦
-    private static final double SPEED_OF_PLAYER = 1.6, THROTTLE_MAX = 1.5, THROTTLE_MIN = -0.3;
+    private static final double SPEED_OF_PLAYER = 1.6 * 1.3, THROTTLE_MAX = 1.5, THROTTLE_MIN = -0.3;   // 기본 속도 +30% (사용자 2026-12-05 "너무 느리다")
     private static final double THROTTLE_FAST = 0.05, THROTTLE_SLOW = 0.0125;   // 틱당 : 0~50% 10틱, 50~150% 80틱 — 임의로 정한 값
     private static final double THROTTLE_BRAKE = 0.03, THROTTLE_IDLE = 0.985;   // S = 틱당 -3%, 손 뗌 = 틱당 ×0.985 — 임의로 정한 값
     private static final double MOMENTUM = 0.07;                                 // 실제 속도가 목표를 따라가는 비율 (틱당) — 임의로 정한 값
@@ -121,7 +123,8 @@ public class Ability97_Walker implements Ability, Listener {
     private static final double CRASH_SPEED = 0.1;                               // 이보다 느리게 닿으면 그냥 멈춤 (2m/s) — 임의로 정한 값
     private static final double AIR_GAP = 1.5;                                   // 바닥에서 이만큼 떠 있어야 "공중"
     private static final Particle.DustOptions CRASH_RED = new Particle.DustOptions(Color.fromRGB(0xFF2A1A), 2.2f);
-    private static final double TURN_ACCEL = 0.5, TURN_DRAG = 0.82;        // 회전 : 최고 약 2.8도/틱
+    private static final double TURN_ACCEL = 0.35, TURN_DRAG = 0.9;        // 회전 : 최고 3.5도/틱 (예전 2.8), 감쇠를 줄여 관성 (떼도 0.5초쯤 더 돎) — 임의로 정한 값
+    private static final int ROTOR_TICKS = 4;                               // 로터 모습은 4틱마다 보내고 4틱 동안 보간 (최적화)
     private static final double SINK_SPEED = 0.15;
     private static final float SCALE = 6f;                       // 데이터팩 원래 8배 → 6배 (사용자 : 크기 줄이기)
     private static final double K = SCALE / 8.0;                 // 좌석 · 충돌 점도 같은 비율로
@@ -170,6 +173,7 @@ public class Ability97_Walker implements Ability, Listener {
         long aimAt, nextShot;
         boolean restoreOnRespawn;
         double fuel = 100;
+        int idleSec;                  // 공중에 안 뜬 채 지난 초 (30 이 되면 충전)
         Heli heli;
     }
 
@@ -605,10 +609,13 @@ public class Ability97_Walker implements Ability, Listener {
         base.setYaw(0);
         base.setPitch(0);
         h.spin = (h.spin + SPIN_DEG) % 360f;
-        for (ItemDisplay r : new ItemDisplay[]{h.rotorUp, h.rotorLow}) {
-            r.setInterpolationDelay(0);
-            r.setInterpolationDuration(1);
-            r.setTransformation(heliTf(h.yaw + (r == h.rotorUp ? h.spin : -h.spin)));
+        if (h.tick % ROTOR_TICKS == 0) {                           // 4틱 (144도) 마다 한 번 보내고 클라이언트가 그 사이를 보간 → 로터 패킷 1/4
+            float ahead = SPIN_DEG * ROTOR_TICKS;
+            for (ItemDisplay r : new ItemDisplay[]{h.rotorUp, h.rotorLow}) {
+                r.setInterpolationDelay(0);
+                r.setInterpolationDuration(ROTOR_TICKS);
+                r.setTransformation(heliTf(h.yaw + (r == h.rotorUp ? h.spin + ahead : -h.spin - ahead)));
+            }
         }
         boolean moved = h.placedAt == null || h.placedAt.distanceSquared(base) > 1e-6;
         boolean turned = h.placedYaw != h.yaw;
@@ -731,6 +738,12 @@ public class Ability97_Walker implements Ability, Listener {
             h.vel.setX(h.vel.getX() + (want.getX() - h.vel.getX()) * MOMENTUM);
             h.vel.setZ(h.vel.getZ() + (want.getZ() - h.vel.getZ()) * MOMENTUM);
             h.yawVel *= TURN_DRAG;
+            // 최적화 : 아주 작은 속도는 0 으로 (계속 미세하게 움직여 매 틱 부품 8개를 옮기지 않게)
+            if (Math.abs(h.throttle) < 0.01) h.throttle = 0;
+            if (Math.abs(h.yawVel) < 0.05) h.yawVel = 0;
+            if (Math.abs(h.vel.getX()) < 0.003) h.vel.setX(0);
+            if (Math.abs(h.vel.getZ()) < 0.003) h.vel.setZ(0);
+            if (Math.abs(h.vel.getY()) < 0.003) h.vel.setY(0);
             Location next = h.pos.clone().add(h.vel);
             float yaw = (float) (h.yaw + h.yawVel);
             if (next.getY() > w.getMaxHeight() - 4) next.setY(w.getMaxHeight() - 4);
@@ -774,7 +787,7 @@ public class Ability97_Walker implements Ability, Listener {
             }
         }
         place(h);
-        updateCamera(h);
+        if (h.tick % 10 == 0) updateCamera(h);                     // 최적화 : 탄 사람 확인은 0.5초마다
         if (h.tick % 4 == 0) w.playSound(h.pos, Sound.ENTITY_PHANTOM_FLAP, 1.6f, 0.45f);
         if (h.tick % 10 == 0) w.spawnParticle(Particle.CLOUD, h.pos.clone().add(0, 0.2, 0), 6, 3, 0.1, 3, 0.02);
     }
@@ -958,8 +971,14 @@ public class Ability97_Walker implements Ability, Listener {
             }
             if (p == null) continue;
             if (Bukkit.getCurrentTick() % 20 == 0) {
-                if (s.heli != null) s.fuel = Math.max(0, s.fuel - FUEL_DRAIN);
-                else s.fuel = Math.min(100, s.fuel + FUEL_REGEN);
+                boolean flying = s.heli != null && s.heli.arrive == 0 && airborne(s.heli.pos);
+                if (flying) {
+                    s.fuel = Math.max(0, s.fuel - FUEL_DRAIN);
+                    s.idleSec = 0;
+                } else if (++s.idleSec >= FUEL_IDLE_SEC) {
+                    s.idleSec = FUEL_IDLE_SEC;
+                    s.fuel = Math.min(100, s.fuel + FUEL_REGEN);
+                }
             }
             if (s.heli != null) {
                 if (!p.getWorld().equals(s.heli.pos.getWorld())) dismiss(p, s, DISMISS_COOLDOWN, false);
@@ -1090,7 +1109,8 @@ public class Ability97_Walker implements Ability, Listener {
             double cd = m.get(p, Cool.AB);
             if (cd > 0) parts.add(Component.text("헬기 " + Cool.format(cd) + "s", NamedTextColor.GRAY));
             else if (s.on && now - s.equippedAt >= HELI_ARM_MS) parts.add(Component.text("F - 헬기", NamedTextColor.WHITE));
-            if (s.on && s.fuel < 100) parts.add(Component.text(String.format("연료 %d%%", Math.round(s.fuel)), NamedTextColor.GRAY));
+            if (s.on && s.fuel < 100) parts.add(Component.text(String.format("연료 %d%%", Math.round(s.fuel))
+                    + (s.idleSec < FUEL_IDLE_SEC ? String.format(" (충전까지 %d초)", FUEL_IDLE_SEC - s.idleSec) : " 충전 중"), NamedTextColor.GRAY));
         }
         if (parts.isEmpty()) return null;
         Component out = parts.get(0);
