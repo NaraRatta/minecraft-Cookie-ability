@@ -930,7 +930,13 @@ public class Ability84_Terrifier implements Ability, Listener {
                 continue;
             }
             Vector dir = f.vel.clone().normalize();
-            RayTraceResult blk = w.rayTraceBlocks(f.pos, dir, f.vel.length(), FluidCollisionMode.NEVER, true);
+            if (isWater(f.pos.getBlock())) {                     // 물에 닿으면 사라짐 (2026-12-05)
+                w.spawnParticle(Particle.SMOKE, f.pos, 2, 0.05, 0.05, 0.05, 0.01);
+                it.remove();
+                continue;
+            }
+            RayTraceResult blk = w.rayTraceBlocks(f.pos, dir, f.vel.length(), FluidCollisionMode.ALWAYS, true);
+            boolean water = blk != null && blk.getHitBlock() != null && isWater(blk.getHitBlock());
             Vector a = f.pos.toVector();
             Vector b = blk != null ? blk.getHitPosition() : a.clone().add(f.vel);
             for (LivingEntity e : w.getNearbyLivingEntities(f.pos, 2.5)) {
@@ -939,6 +945,11 @@ public class Ability84_Terrifier implements Ability, Listener {
                 f.spray.hit.add(e.getUniqueId());
                 skillDamage(p, e, FLAME_DMG, W_FLAME);
                 e.setFireTicks(Math.max(e.getFireTicks(), 40));
+            }
+            if (water) {
+                w.spawnParticle(Particle.SMOKE, b.getX(), b.getY(), b.getZ(), 2, 0.08, 0.08, 0.08, 0.01);
+                it.remove();
+                continue;
             }
             w.spawnParticle(Particle.FLAME, b.getX(), b.getY(), b.getZ(), 2, 0.08, 0.08, 0.08, 0.01);
             if (blk != null) {
@@ -959,6 +970,12 @@ public class Ability84_Terrifier implements Ability, Listener {
             f.dist += f.vel.length();
             f.vel.setY(f.vel.getY() - FLAME_GRAVITY * AbilityUtil.arcOf(f));
         }
+    }
+
+    private static boolean isWater(org.bukkit.block.Block b) {
+        Material m = b.getType();
+        if (m == Material.WATER || m == Material.BUBBLE_COLUMN) return true;
+        return b.getBlockData() instanceof org.bukkit.block.data.Waterlogged wl && wl.isWaterlogged();
     }
 
     private void tickPatches(Player p, State s, long now, int tick) {
