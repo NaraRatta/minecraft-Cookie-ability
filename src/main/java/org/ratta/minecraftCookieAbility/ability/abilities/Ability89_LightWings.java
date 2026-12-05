@@ -55,7 +55,7 @@ import java.util.UUID;
  *     3 유성 올리기 : 폭 1.5m · 길이 4m + 마법 30당 1m, 50% + 위로 6m
  *     4 유성 찌르기 : 1초 동안 0.1초마다 (공격속도 영향) 10%, 공격 사거리의 150%. 찌르는 동안 다음 기술 X
  *     5 단죄        : 범위 = 유성 올리기, 150%. 공중 대상은 떨어뜨리고 50% 더 (225%)
- *     6 단죄의 성흔 : 10m 안 바닥에 X 를 남기고 바로 순간이동, 칼이 꽂히며 폭 (지름) 2.5m + 마법 28당 1m 안 200%. 쓰면 바로 끝 (회복 O)
+ *     6 단죄의 성흔 : (9m + 내 공격 사거리) 안 바닥에 X 를 남기고 바로 순간이동, 칼이 꽂히며 폭 (지름) 2.5m + 마법 28당 1m 안 200%. 쓰면 바로 끝 (회복 O)
  *   [패시브] 능력으로 피해를 주면 10초 동안 나는 배고픔 카운트가 멈춤 (2026-12-05)
  */
 public class Ability89_LightWings extends WingFlight {
@@ -83,7 +83,8 @@ public class Ability89_LightWings extends WingFlight {
     private static final int THRUST_TICKS = 20;
     private static final double THRUST_EVERY = 2, THRUST_RATIO = 0.135, THRUST_REACH = 1.5, THRUST_PLUS = 1;
     private static final double JUDGE_RATIO = 1.75, JUDGE_AIR = 1.5, JUDGE_DROP = 2.0;
-    private static final double STIGMA_RANGE = 11, STIGMA_WIDTH = 2.5, STIGMA_PER_AP = 28, STIGMA_RATIO = 2.25;
+    private static final double STIGMA_BASE = 9;                 // 순간이동 거리 = 9m + 내 공격 사거리 (2026-12-05, 기본 3 → 12m)
+    private static final double STIGMA_WIDTH = 2.5, STIGMA_PER_AP = 28, STIGMA_RATIO = 2.25;
     private static final double SLASH_RATIO = 1.1;               // 2026-12-04 메모 : 기술 1 ~ 6 = 110 · 160 · 70 · 13.5 · 175 · 225%, 사거리 모두 +1m
     private static final long GUARD_MS = 300;                    // 2번 (간파 찌르기) 말고 기술을 쓰면 0.3초 동안 받는 피해 −50%
     private static final double GUARD_MULT = 0.5;
@@ -214,7 +215,7 @@ public class Ability89_LightWings extends WingFlight {
             }
             case 4 -> judge(p, atk, weapon, METEOR_LEN * RANGE_MULT);
             default -> {
-                Location at = Root.isRooted(p) ? null : AbilityUtil.findFloor(p, STIGMA_RANGE);
+                Location at = Root.isRooted(p) ? null : AbilityUtil.findFloor(p, stigmaRange(p));
                 if (at == null) {
                     if (manager.isFreshRightClick(p)) manager.flashError(p, "바닥 지정 불가");
                     return false;
@@ -239,7 +240,7 @@ public class Ability89_LightWings extends WingFlight {
         if (s.dash != null) tickDash(p, s);
         if (s.thrustLeft > 0) tickThrust(p, s);
         if (s.next == NAMES.length - 1 && p.getTicksLived() % 3 == 0) {        // 성흔 자리 미리보기 (나만)
-            Location at = AbilityUtil.findFloor(p, STIGMA_RANGE);
+            Location at = AbilityUtil.findFloor(p, stigmaRange(p));
             if (at != null) cross(at, 0.8, p);
         }
         if (System.currentTimeMillis() >= s.until && s.dash == null && s.thrustLeft <= 0) finish(p, true);
@@ -420,6 +421,11 @@ public class Ability89_LightWings extends WingFlight {
                 }
             }, k);
         }
+    }
+
+    private static double stigmaRange(Player p) {
+        AttributeInstance r = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
+        return STIGMA_BASE + (r == null ? 3 : r.getValue());
     }
 
     // ----- 4 유성 찌르기 -----
