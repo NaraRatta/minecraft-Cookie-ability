@@ -77,12 +77,17 @@ public class Ability98_Bamboo implements Ability, Listener {
     private static final double JUMP_VY = 0.42;
     private static final int GROUND_GRACE = 3;                  // 땅을 떠난 뒤 3틱이 지나야 공중 점프 — 임의로 정한 값
 
-    private static final long ARM_MS = 15000;
+    private static final long ARM_MS = 18000;                    // 기본 18초 + 마법 5당 1초 (사용자 2026-12-05)
+    private static final double ARM_MS_PER_AP = 1000.0 / 5;
+    private static final long WINDUP_MS = 1000;                 // 켤 때 선딜 1초 (그동안 평타 X)
+    private static final long HIT_EXTEND_MS = 1000, HIT_EXTEND_MAX_MS = 10000;   // 평타 적중마다 +1초, 최대 +10초
     private static final double COOLDOWN = 30;
     private static final double MOVE_MULT = 1.4;
     private static final double REACH_MULT = 1.1, THRUST_REACH_MULT = 1.4;
-    private static final int SWING_TICKS = 4;                   // 0.2초 (공격 간격이 더 짧으면 그만큼)
-    private static final double ATK_SPEED_MULT = 2.0;           // 평타 간격 = 무기 공격 간격 ÷ 2 (사용자 2026-12-04)
+    private static final int SWING_TICKS = 3;                   // 0.15초 (공격 간격이 더 짧으면 그만큼, 사용자 2026-12-05)
+    private static final double ATK_SPEED_MULT = 2.3;           // 평타 간격 = 무기 공격 간격 ÷ 2.3 (공격 속도 230%, 사용자 2026-12-05)
+    private static final int[] SEQ = {0, 1, 2, 0, 1, 2, 3};     // 1 2 3 1 2 3 4 타 (사용자 2026-12-05)
+    private static final int FX_TICKS = 4;                      // 휘두르기 이펙트 하나 = 0.2초
     private static final long THRUST_DELAY_MS = 1200;           // 4타 뒤 딜레이 (사용자)
     private static final float PROP_SCALE = 0.75f;              // 대나무 디스플레이 크기 (전시용과 같음)
     // 휘두르기 전용 모델 (tools/bamboo_rp.py) : 잡는 곳 = 모델 가운데, 크기 1/2 → 디스플레이에서 2배. 회전 축이 손이라 끝이 흔들리지 않음
@@ -94,7 +99,8 @@ public class Ability98_Bamboo implements Ability, Listener {
     private static final double THRUST_WIDTH = 0.5;
     private static final double THRUST_KNOCK = 4.0;
     private static final double SAMPLE_STEP = 0.3, HIT_PAD = 0.25;
-    private static final double[] TRAIL_R = {0.45, 0.65, 0.85, 1.0};
+    private static final double FX_MIN_R = 0.4, FX_STEP = 0.18;
+    private static final Color FX_IN = Color.fromRGB(0xD8F7A8), FX_MID = Color.fromRGB(0x9BE35C), FX_EDGE = Color.fromRGB(0x2E9E2E);
     private static final Particle.DustOptions LIME = new Particle.DustOptions(Color.fromRGB(0xA8E86A), 1.0f);
     private static final Particle.DustOptions GREEN = new Particle.DustOptions(Color.fromRGB(0x2E8B2E), 1.1f);
     private static final NamespacedKey MODEL = new NamespacedKey("bamboo_stalk", "stalk");
@@ -112,7 +118,8 @@ public class Ability98_Bamboo implements Ability, Listener {
         // 무장
         boolean on;
         int slot = -1;
-        long until;
+        long until, readyAt;
+        long extended;                // 적중으로 늘어난 시간 (최대 HIT_EXTEND_MAX_MS)
         // 평타
         int combo;                    // 다음 타 (0 ~ 3)
         int swing = -1;               // 지금 휘두르는 타 (-1 = 없음)
@@ -122,6 +129,7 @@ public class Ability98_Bamboo implements Ability, Listener {
         org.bukkit.entity.ItemDisplay prop;   // 손 대신 그리는 대나무 (휘두르는 대로 움직임)
         double reach, dmg;
         final Set<UUID> hit = new HashSet<>();
+        boolean landed;               // 이번 타가 맞혔는지 (지속시간 연장은 한 타에 한 번)
     }
 
     private final MinecraftCookieAbility plugin;
@@ -220,7 +228,10 @@ public class Ability98_Bamboo implements Ability, Listener {
         s.on = true;
         s.handHidden = false;
         s.slot = inv.getHeldItemSlot();
-        s.until = System.currentTimeMillis() + ARM_MS;
+        long now0 = System.currentTimeMillis();
+        s.readyAt = now0 + WINDUP_MS;
+        s.until = s.readyAt + ARM_MS + Math.round(StatBridge.getMagic(p) * ARM_MS_PER_AP);
+        s.extended = 0;
         s.combo = 0;
         s.swing = -1;
         s.lastSwing = -1;
@@ -279,13 +290,14 @@ public class Ability98_Bamboo implements Ability, Listener {
         State s = states.get(p.getUniqueId());
         if (s == null || !s.on) return false;
         long now = System.currentTimeMillis();
-        if (s.swing >= 0 || now < s.nextAttack) return true;
+        if (s.swing >= 0 || now < s.nextAttack || now < s.readyAt) return true;   // 선딜 동안 X
         if (now - s.lastEnd > COMBO_RESET_MS) s.combo = 0;
         long interval = Math.round(1000.0 / (Math.max(0.1, AbilityUtil.weaponAttackSpeed(p)) * ATK_SPEED_MULT));
         s.swingTicks = (int) Math.max(2, Math.min(SWING_TICKS, Math.round(interval / 50.0)));
         s.nextAttack = now + interval;
-        s.swing = s.combo;
-        s.combo = (s.combo + 1) % 4;
+        s.swing = SEQ[s.combo];
+        s.combo = (s.combo + 1) % SEQ.length;
+        s.landed = false;
         s.t = 0;
         s.hit.clear();
         AttributeInstance ri = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
@@ -335,7 +347,7 @@ public class Ability98_Bamboo implements Ability, Listener {
             DoubleFunction<Vector3f> f = path(s.swing);
             double k0 = (s.t - 1) / (double) s.swingTicks, k1 = s.t / (double) s.swingTicks;
             List<Vector> pts = new ArrayList<>();
-            int steps = 5;
+            int steps = 6;
             for (int j = 0; j <= steps; j++) {
                 Vector3f d3 = look.transform(f.apply(k0 + (k1 - k0) * j / steps));
                 Vector d = new Vector(d3.x, d3.y, d3.z);
@@ -348,11 +360,15 @@ public class Ability98_Bamboo implements Ability, Listener {
                     }
                     pts.add(q);
                 }
-                for (double fr : TRAIL_R) {
-                    double r = s.reach * fr;
-                    if (r > max + 1e-6) break;
+                // 이펙트 : 손 가까이부터 끝까지 부채꼴을 채움. TRAIL 입자 = 정확히 FX_TICKS (0.2초) 뒤 사라짐, 휘두르는 쪽으로 살짝 끌림
+                Vector3f n3 = look.transform(f.apply(Math.min(1, k0 + (k1 - k0) * (j + 1) / steps)));
+                Vector tangent = new Vector(n3.x, n3.y, n3.z).subtract(d);
+                for (double r = FX_MIN_R; r <= max + 1e-6; r += FX_STEP) {
                     Vector q = ev.clone().add(d.clone().multiply(r));
-                    w.spawnParticle(Particle.DUST, q.getX(), q.getY(), q.getZ(), 1, 0, 0, 0, 0, fr >= 1.0 ? GREEN : LIME);
+                    Location to = q.clone().add(tangent.clone().multiply(r * 0.5)).toLocation(w);
+                    boolean edge = r > max - FX_STEP;
+                    w.spawnParticle(Particle.TRAIL, q.getX(), q.getY(), q.getZ(), edge ? 2 : 1, 0.02, 0.02, 0.02, 0,
+                            new Particle.Trail(to, edge ? FX_EDGE : (r < max * 0.5 ? FX_IN : FX_MID), FX_TICKS), true);
                 }
             }
             for (LivingEntity e : w.getNearbyLivingEntities(eye, s.reach + 2)) {
@@ -365,6 +381,7 @@ public class Ability98_Bamboo implements Ability, Listener {
                 }
                 if (!touched) continue;
                 s.hit.add(e.getUniqueId());
+                landed(s);
                 e.setNoDamageTicks(0);
                 AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(e, s.dmg, p));
                 w.spawnParticle(Particle.DUST, e.getLocation().add(0, e.getHeight() / 2, 0), 6, 0.2, 0.3, 0.2, 0, GREEN);
@@ -380,6 +397,15 @@ public class Ability98_Bamboo implements Ability, Listener {
         }
     }
 
+    /** 평타가 맞으면 지속시간 +1초 (한 타에 한 번, 합쳐서 최대 +10초) */
+    private static void landed(State s) {
+        if (s.landed || s.extended >= HIT_EXTEND_MAX_MS) return;
+        s.landed = true;
+        long add = Math.min(HIT_EXTEND_MS, HIT_EXTEND_MAX_MS - s.extended);
+        s.extended += add;
+        s.until += add;
+    }
+
     private void thrust(Player p, State s, World w, Location eye) {
         Vector dir = eye.getDirection();
         Vector a = eye.toVector();
@@ -387,14 +413,17 @@ public class Ability98_Bamboo implements Ability, Listener {
         var rt = w.rayTraceBlocks(eye, dir, len, org.bukkit.FluidCollisionMode.NEVER, true);
         if (rt != null) len = rt.getHitPosition().distance(a);
         Vector b = a.clone().add(dir.clone().multiply(len));
-        for (double d = 0.4; d <= len; d += 0.25) {
+        for (double d = FX_MIN_R; d <= len; d += FX_STEP * 0.7) {
             Vector q = a.clone().add(dir.clone().multiply(d));
-            w.spawnParticle(Particle.DUST, q.getX(), q.getY(), q.getZ(), 1, 0.02, 0.02, 0.02, 0, d > len - 0.5 ? GREEN : LIME);
+            Location to = q.clone().add(dir.clone().multiply(0.6)).toLocation(w);
+            w.spawnParticle(Particle.TRAIL, q.getX(), q.getY(), q.getZ(), 3, 0.06, 0.06, 0.06, 0,
+                    new Particle.Trail(to, d > len - 0.5 ? FX_EDGE : FX_MID, FX_TICKS), true);
         }
         for (LivingEntity e : w.getNearbyLivingEntities(a.clone().midpoint(b).toLocation(w), len / 2 + 2)) {
             if (!AbilityUtil.canHit(p, e) || s.hit.contains(e.getUniqueId())) continue;
             if (AbilityUtil.distanceToSegment(a, b, e) > THRUST_WIDTH / 2) continue;
             s.hit.add(e.getUniqueId());
+            landed(s);
             e.setNoDamageTicks(0);
             AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(e, s.dmg, p));
             Vector rel = e.getLocation().toVector().subtract(p.getLocation().toVector());
@@ -623,7 +652,9 @@ public class Ability98_Bamboo implements Ability, Listener {
     public Component actionBar(Player p, AbilityManager m) {
         State s = states.get(p.getUniqueId());
         if (s != null && s.on) {
-            return Component.text(String.format("대나무 %.1fs", Math.max(0, s.until - System.currentTimeMillis()) / 1000.0), BAMBOO);
+            long now = System.currentTimeMillis();
+            if (now < s.readyAt) return Component.text(String.format("대나무 준비 %.1fs", (s.readyAt - now) / 1000.0), NamedTextColor.GRAY);
+            return Component.text(String.format("대나무 %.1fs", Math.max(0, s.until - now) / 1000.0), BAMBOO);
         }
         double cd = m.get(p, Cool.AB);
         return cd > 0 ? Component.text("대나무 " + Cool.format(cd) + "s", NamedTextColor.GRAY) : null;
