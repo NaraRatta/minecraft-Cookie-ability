@@ -109,8 +109,18 @@ public class Ability97_Walker implements Ability, Listener {
     private static final int ARRIVE_TICKS = 60;                  // 하늘 (40m 위) 에서 3초 동안 내려옴 — 임의로 정한 값
     private static final double ARRIVE_HEIGHT = 40;
     // 관성 (2026-12-04) : 누르면 속도가 붙고, 떼면 서서히 멈춤. 최고 속도 = 가속 ÷ (1 − 감쇠) — 임의로 정한 값
-    private static final double ACCEL = 0.035, DRAG = 0.93;                 // 앞뒤 : 최고 0.5 블록/틱 (10m/s)
-    private static final double CLIMB_ACCEL = 0.03, VDRAG = 0.86;          // 오르내림 : 최고 약 0.21 블록/틱
+    // 수평 (사용자 2026-12-05) : 기본 속도 (100%) = 조종사 이동 속도의 160%. W 를 누르는 동안 출력이 0 → 50% 는 빠르게 (0.5초), 50 → 150% 는 서서히 (4초)
+    //   실제 속도는 출력을 천천히 따라감 (관성) → S 를 눌러도 한동안 앞으로 미끄러짐. 손을 떼면 출력이 서서히 줄어듦
+    private static final double SPEED_OF_PLAYER = 1.6, THROTTLE_MAX = 1.5, THROTTLE_MIN = -0.3;
+    private static final double THROTTLE_FAST = 0.05, THROTTLE_SLOW = 0.0125;   // 틱당 : 0~50% 10틱, 50~150% 80틱 — 임의로 정한 값
+    private static final double THROTTLE_BRAKE = 0.03, THROTTLE_IDLE = 0.985;   // S = 틱당 -3%, 손 뗌 = 틱당 ×0.985 — 임의로 정한 값
+    private static final double MOMENTUM = 0.07;                                 // 실제 속도가 목표를 따라가는 비율 (틱당) — 임의로 정한 값
+    // 오르내림 : 예전 최고 약 0.21 블록/틱 → 30% 빠르게 0.28, 누르는 동안 1초에 걸쳐 점점 빨라짐
+    private static final double CLIMB_MAX = 0.28, CLIMB_RAMP = 0.05, CLIMB_RELEASE = 0.08;
+    // 공중에서 옆 · 위로 지형에 부딪히면 추락 (빨간 이펙트 · 빙글빙글 · 땅에 닿으면 파괴)
+    private static final double CRASH_SPEED = 0.1;                               // 이보다 느리게 닿으면 그냥 멈춤 (2m/s) — 임의로 정한 값
+    private static final double AIR_GAP = 1.5;                                   // 바닥에서 이만큼 떠 있어야 "공중"
+    private static final Particle.DustOptions CRASH_RED = new Particle.DustOptions(Color.fromRGB(0xFF2A1A), 2.2f);
     private static final double TURN_ACCEL = 0.5, TURN_DRAG = 0.82;        // 회전 : 최고 약 2.8도/틱
     private static final double SINK_SPEED = 0.15;
     private static final float SCALE = 6f;                       // 데이터팩 원래 8배 → 6배 (사용자 : 크기 줄이기)
@@ -132,6 +142,8 @@ public class Ability97_Walker implements Ability, Listener {
         final ItemDisplay[] seats = new ItemDisplay[4];   // 좌석 = 빈 디스플레이 (매 틱 위치 갱신 → 아머스탠드 (3틱마다) 보다 부드러움)
         Vector vel = new Vector();
         double yawVel;
+        double throttle, climb;       // 앞뒤 출력 (-0.3 ~ 1.5), 오르내림 (-1 ~ 1)
+        boolean crashing;
         final java.util.Set<UUID> cam = new java.util.HashSet<>();   // 카메라 거리를 늘려 준 사람
         Location pos;                 // 기체 중앙 바닥
         float yaw;
@@ -670,24 +682,54 @@ public class Ability97_Walker implements Ability, Listener {
                 h.landed = true;
                 w.spawnParticle(Particle.CLOUD, h.pos, 40, 4, 0.2, 4, 0.05);
             }
+        } else if (h.crashing) {                                   // 추락 : 조종 X, 빙글빙글 돌며 떨어짐 → 땅에 닿으면 파괴
+            h.yawVel = Math.min(28, h.yawVel + 1.2);
+            h.yaw = (float) (h.yaw + h.yawVel);
+            h.vel.setY(Math.max(-1.2, h.vel.getY() - 0.04));
+            h.vel.setX(h.vel.getX() * 0.9);
+            h.vel.setZ(h.vel.getZ() * 0.9);
+            Location tryXZ = h.pos.clone().add(h.vel.getX(), 0, h.vel.getZ());
+            if (free(w, tryXZ, h.yaw)) h.pos = tryXZ;
+            else {
+                h.vel.setX(0);
+                h.vel.setZ(0);
+            }
+            Location tryY = h.pos.clone().add(0, h.vel.getY(), 0);
+            if (free(w, tryY, h.yaw) && tryY.clone().add(0, -0.05, 0).getBlock().isPassable()) h.pos = tryY;
+            else {
+                place(h);
+                destroy(owner, s);
+                return;
+            }
+            Location c = h.pos.clone().add(0, 1.2 * K, 0);
+            w.spawnParticle(Particle.DUST, c, 14, 2.2 * K, 0.8, 2.2 * K, 0, CRASH_RED);
+            w.spawnParticle(Particle.LARGE_SMOKE, c, 4, 1, 0.5, 1, 0.02);
+            if (h.tick % 5 == 0) w.playSound(c, Sound.ENTITY_IRON_GOLEM_HURT, 1.4f, 0.6f);
         } else {
             Player pl = pilot(h);
             boolean noFuel = s.fuel <= 0;
+            double base = baseSpeed(owner);
+            Vector f = heading(h.yaw);
             if (pl != null && pl.equals(owner) && !noFuel) {
                 Input in = pl.getCurrentInput();
                 if (in.isLeft()) h.yawVel -= TURN_ACCEL;
                 if (in.isRight()) h.yawVel += TURN_ACCEL;
-                Vector f = heading(h.yaw);
-                if (in.isForward()) h.vel.add(f.clone().multiply(ACCEL));
-                if (in.isBackward()) h.vel.add(f.clone().multiply(-ACCEL * 0.6));
-                if (in.isJump()) h.vel.setY(h.vel.getY() + CLIMB_ACCEL);
-                if (in.isSprint()) h.vel.setY(h.vel.getY() - CLIMB_ACCEL);
-                h.vel.setY(h.vel.getY() * VDRAG);
+                if (in.isForward() && !in.isBackward()) h.throttle = Math.min(THROTTLE_MAX, h.throttle + (h.throttle < 0.5 ? THROTTLE_FAST : THROTTLE_SLOW));
+                else if (in.isBackward() && !in.isForward()) h.throttle = Math.max(THROTTLE_MIN, h.throttle - THROTTLE_BRAKE);
+                else h.throttle *= THROTTLE_IDLE;
+                int up = (in.isJump() ? 1 : 0) - (in.isSprint() ? 1 : 0);
+                if (up != 0) h.climb = Math.max(-1, Math.min(1, h.climb + up * CLIMB_RAMP));
+                else h.climb = Math.abs(h.climb) <= CLIMB_RELEASE ? 0 : h.climb - Math.signum(h.climb) * CLIMB_RELEASE;
+                h.vel.setY(h.vel.getY() + (h.climb * CLIMB_MAX - h.vel.getY()) * 0.3);
             } else {
+                h.throttle *= THROTTLE_IDLE;
+                h.climb = 0;
                 h.vel.setY(h.vel.getY() + (-SINK_SPEED - h.vel.getY()) * 0.1);   // 조종사가 없거나 연료가 없으면 천천히 내려앉음
             }
-            h.vel.setX(h.vel.getX() * DRAG);
-            h.vel.setZ(h.vel.getZ() * DRAG);
+            // 수평 관성 : 실제 속도가 (기수 방향 × 출력 × 기본 속도) 를 천천히 따라감
+            Vector want = f.clone().multiply(h.throttle * base);
+            h.vel.setX(h.vel.getX() + (want.getX() - h.vel.getX()) * MOMENTUM);
+            h.vel.setZ(h.vel.getZ() + (want.getZ() - h.vel.getZ()) * MOMENTUM);
             h.yawVel *= TURN_DRAG;
             Location next = h.pos.clone().add(h.vel);
             float yaw = (float) (h.yaw + h.yawVel);
@@ -696,20 +738,35 @@ public class Ability97_Walker implements Ability, Listener {
                 if (free(w, h.pos, yaw)) h.yaw = yaw;
                 else h.yawVel = 0;
             }
-            // 축마다 막히면 그 축만 멈춤
+            boolean airborne = airborne(h.pos);
+            double hSpeed = Math.hypot(h.vel.getX(), h.vel.getZ());
+            boolean crash = false;
+            // 축마다 막히면 그 축만 멈춤 (공중에서 빠르게 옆 · 위로 부딪히면 추락)
             Location tryXZ = h.pos.clone();
             tryXZ.setX(next.getX());
             tryXZ.setZ(next.getZ());
             if (free(w, tryXZ, h.yaw)) h.pos = tryXZ;
             else {
+                if (airborne && hSpeed >= CRASH_SPEED) crash = true;
                 h.vel.setX(0);
                 h.vel.setZ(0);
+                h.throttle = 0;
             }
             Location tryY = h.pos.clone();
             tryY.setY(next.getY());
             boolean grounded = !tryY.clone().add(0, -0.05, 0).getBlock().isPassable() && next.getY() < h.pos.getY();
             if (!grounded && free(w, tryY, h.yaw)) h.pos = tryY;
-            else h.vel.setY(0);
+            else {
+                if (airborne && h.vel.getY() >= CRASH_SPEED * 0.5) crash = true;   // 위로 부딪힘
+                h.vel.setY(0);
+                h.climb = 0;
+            }
+            if (crash) {
+                startCrash(h);
+                place(h);
+                updateCamera(h);
+                return;
+            }
             boolean onGround = !h.pos.clone().add(0, -0.1, 0).getBlock().isPassable();
             if (noFuel && onGround) {
                 dismiss(owner, s, DISMISS_COOLDOWN, true);
@@ -720,6 +777,33 @@ public class Ability97_Walker implements Ability, Listener {
         updateCamera(h);
         if (h.tick % 4 == 0) w.playSound(h.pos, Sound.ENTITY_PHANTOM_FLAP, 1.6f, 0.45f);
         if (h.tick % 10 == 0) w.spawnParticle(Particle.CLOUD, h.pos.clone().add(0, 0.2, 0), 6, 3, 0.1, 3, 0.02);
+    }
+
+    /** 헬기 기본 속도 (블록/틱) = 조종사 이동 속도의 160% (이동 속도 속성 0.1 = 걷기 4.317m/s = 0.2158 블록/틱) */
+    private static double baseSpeed(Player owner) {
+        AttributeInstance a = owner.getAttribute(Attribute.MOVEMENT_SPEED);
+        double attr = a == null ? 0.1 : Math.max(0.05, Math.min(0.3, a.getValue()));
+        return attr * 2.1585 * SPEED_OF_PLAYER;
+    }
+
+    /** 바닥에서 AIR_GAP 이상 떠 있는지 (기체 바닥 아래 몇 칸이 비어 있는지) */
+    private static boolean airborne(Location pos) {
+        for (double d = 0.1; d <= AIR_GAP; d += 0.5) if (!pos.clone().add(0, -d, 0).getBlock().isPassable()) return false;
+        return true;
+    }
+
+    private static void startCrash(Heli h) {
+        h.crashing = true;
+        h.throttle = 0;
+        h.climb = 0;
+        h.yawVel = 6;
+        h.vel.setY(Math.min(h.vel.getY(), 0));
+        World w = h.pos.getWorld();
+        Location c = h.pos.clone().add(0, 1.2 * K, 0);
+        w.spawnParticle(Particle.DUST, c, 60, 2.5 * K, 1, 2.5 * K, 0, CRASH_RED);
+        w.spawnParticle(Particle.EXPLOSION, c, 3, 1, 0.5, 1, 0);
+        w.playSound(c, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, 1.4f);
+        w.playSound(c, Sound.BLOCK_ANVIL_LAND, 1f, 0.6f);
     }
 
     /** 헬기에 탄 사람 = 3인칭 카메라 거리 +CAMERA_PLUS (내리면 원래대로) */
