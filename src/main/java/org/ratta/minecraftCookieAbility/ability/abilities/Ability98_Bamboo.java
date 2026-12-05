@@ -86,7 +86,8 @@ public class Ability98_Bamboo implements Ability, Listener {
     private static final double REACH_MULT = 1.1, THRUST_REACH_MULT = 1.4;
     private static final int SWING_TICKS = 3;                   // 0.15초 (공격 간격이 더 짧으면 그만큼, 사용자 2026-12-05)
     private static final double ATK_SPEED_MULT = 2.3;           // 평타 간격 = 무기 공격 간격 ÷ 2.3 (공격 속도 230%, 사용자 2026-12-05)
-    private static final int[] SEQ = {0, 1, 2, 0, 1, 2, 3};     // 1 2 3 1 2 3 4 타 (사용자 2026-12-05)
+    private static final int THRUST = 4;                        // 찌르기 = 5타
+    private static final int[] SEQ = {0, 1, 2, 3, 0, 1, 2, 3, THRUST};   // 1 2 3 4 1 2 3 4 5 타 (사용자 2026-12-05, 4타 = 아래 → 위 올려치기)
     private static final int FX_TICKS = 4;                      // 휘두르기 이펙트 하나 = 0.2초
     private static final long THRUST_DELAY_MS = 1200;           // 4타 뒤 딜레이 (사용자)
     private static final float PROP_SCALE = 0.65f;              // 대나무 디스플레이 크기 (손에 든 크기와 같음)
@@ -305,10 +306,10 @@ public class Ability98_Bamboo implements Ability, Listener {
         s.hit.clear();
         AttributeInstance ri = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
         double reach = ri == null ? 3.0 : ri.getValue();
-        s.reach = reach * (s.swing == 3 ? THRUST_REACH_MULT : REACH_MULT);
+        s.reach = reach * (s.swing == THRUST ? THRUST_REACH_MULT : REACH_MULT);
         s.dmg = StatBridge.getAttackDamage(p) * RATIO;
         World w = p.getWorld();
-        if (s.swing == 3) w.playSound(p.getLocation(), Sound.ITEM_TRIDENT_THROW, 0.8f, 1.6f);
+        if (s.swing == THRUST) w.playSound(p.getLocation(), Sound.ITEM_TRIDENT_THROW, 0.8f, 1.6f);
         else w.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.6f, 1.5f + s.swing * 0.1f);
         return true;
     }
@@ -329,6 +330,10 @@ public class Ability98_Bamboo implements Ability, Listener {
                 return sph(a, a * TAN15);
             };
             case 1 -> k -> sph(-ARC_DEG + 2 * ARC_DEG * k, 0);    // 왼쪽 → 오른쪽 수평
+            case 3 -> k -> {                                       // 4타 : 아래 → 위 올려치기, 3타와 반대로 아래가 왼쪽 · 위가 오른쪽 25도
+                double dip = 60 - 120 * k;
+                return sph(-dip * TAN25, dip);
+            };
             default -> k -> {                                      // 위 → 아래, 위쪽이 왼쪽으로 25도
                 double dip = -60 + 120 * k;
                 return sph(dip * TAN25, dip);
@@ -344,7 +349,7 @@ public class Ability98_Bamboo implements Ability, Listener {
         Quaternionf look = CubeModel.look(eye.getYaw(), eye.getPitch());
         Vector ev = eye.toVector();
         guard(p, s, eye);
-        if (s.swing == 3) {
+        if (s.swing == THRUST) {
             if (s.t == 1) thrust(p, s, w, eye);
         } else {
             DoubleFunction<Vector3f> f = path(s.swing);
@@ -395,7 +400,7 @@ public class Ability98_Bamboo implements Ability, Listener {
             long now = System.currentTimeMillis();
             s.lastEnd = now;
             s.lastSwing = s.swing;
-            if (s.swing == 3) s.nextAttack = now + THRUST_DELAY_MS;     // 4타만 딜레이
+            if (s.swing == THRUST) s.nextAttack = now + THRUST_DELAY_MS;     // 5타 (찌르기) 만 딜레이
             s.swing = -1;
         }
     }
@@ -535,25 +540,25 @@ public class Ability98_Bamboo implements Ability, Listener {
         double right = 0.3, down = 0.45, fwd = 0.3;
         // 떨림 대책 (2026-12-05) : 매 틱 자세를 보내면 패킷 도착 간격이 고르지 않아 보간이 끊김 → 휘두르기는 "시작 자세 (1틱) → 끝 자세 (나머지 틱 동안 한 번에 보간)" 두 번만 보냄
         int dur = 1;
-        if (s.swing >= 0 && s.swing < 3) {
+        if (s.swing >= 0 && s.swing < THRUST) {
             if (s.t > 2) return;                                   // 끝 자세로 보간 중
             dir = path(s.swing).apply(s.t <= 1 ? 0 : 1);
             if (s.t == 2) dur = Math.max(1, s.swingTicks - 1);
             right = GRIP_RIGHT;
             down = GRIP_DOWN;
             fwd = GRIP_FWD;
-        } else if (s.swing == 3) {                                 // 찌르기 : 당긴 자세 → 쭉 내밀기 → (끝나면) 당김
+        } else if (s.swing == THRUST) {                                 // 찌르기 : 당긴 자세 → 쭉 내밀기 → (끝나면) 당김
             if (s.t > 2) return;
             dir = new Vector3f(0, -0.05f, 1);
             right = GRIP_RIGHT * 0.6;
             down = GRIP_DOWN - 0.1;
             fwd = s.t <= 1 ? 0.15 : 0.85;
-        } else if (s.lastSwing >= 0 && s.lastSwing < 3) {         // 콤보 사이 : 방금 휘두른 끝 자세 그대로 (평소 자세로 튀었다 돌아오지 않게)
+        } else if (s.lastSwing >= 0 && s.lastSwing < THRUST) {         // 콤보 사이 : 방금 휘두른 끝 자세 그대로 (평소 자세로 튀었다 돌아오지 않게)
             dir = path(s.lastSwing).apply(1);
             right = GRIP_RIGHT;
             down = GRIP_DOWN;
             fwd = GRIP_FWD;
-        } else if (s.lastSwing == 3) {                             // 찌른 뒤 : 당긴 자세
+        } else if (s.lastSwing == THRUST) {                             // 찌른 뒤 : 당긴 자세
             dir = new Vector3f(0, -0.05f, 1);
             right = GRIP_RIGHT * 0.6;
             down = GRIP_DOWN - 0.1;
