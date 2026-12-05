@@ -27,19 +27,18 @@ import org.bukkit.entity.Warden;
 import org.bukkit.entity.Wither;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityTargetEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCreativeEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
-import org.bukkit.event.player.PlayerAnimationEvent;
-import org.bukkit.event.player.PlayerAnimationType;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
-import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.CrossbowMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.Objective;
@@ -49,11 +48,12 @@ import org.bukkit.util.Vector;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
-import org.ratta.minecraftCookieAbility.ability.Ability;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WingFlight;
+import org.ratta.minecraftCookieAbility.ability.Wings;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -64,24 +64,24 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * 99번 - 열심히 먹엉 ㅎㅎ (Claude, 2026-12-05) — 모델 : 사용자 제공 Little Bakery (빵 6종) · Grand Strawberry Cake
- *   [우클릭 꾹] 2초 준비 (검 기준, 공격속도 영향). 무기 공격 쿨타임이 다 찼을 때만 시작 (같은 종류 무기로 바꾼 것은 괜찮음)
- *   [우클릭 꾹 + F] 음식 던지기 — 간격 = 공격 간격 × 1.2. ap 30 당 0.05초 간격으로 1개 더
+ * 99번 - 열심히 먹엉 ㅎㅎ (Claude, 2026-12-05) — 모델 : 사용자 제공 Little Bakery (빵 6종) · Grand Strawberry Cake · 요리사의 날개
+ *   [앉기 + F] 요리사의 날개 꺼내기 · 넣기, 비행 · 활공 · 배고픔 = 88 · 89 공통 규칙 (WingFlight). 아래 기술은 날개를 꺼낸 동안만
+ *   [우클릭 (무기)] 음식 던지기 — 간격 = 공격 간격 × 1.2. ap 30 당 0.05초 간격으로 1개 더
  *        맞으면 배고픔 +1 → 배고픔이 꽉 차면 포화 +1 → 포화도 꽉 찬 뒤 맞을 때마다 스코어보드 can't_another_bite +1 (대상마다 따로)
  *        스코어가 대상 방어력 (갑옷 포함) 에 닿으면 그때부터 방어 무시 피해 공격력 75%. 플레이어 = 30초, 몹 = 20초 (내부 값) 변동 없으면 0
  *        맞은 대상의 배고픔 · 포화 · 스코어를 액션바에 표시. 내 편 몹이 이 대상을 함께 공격
- *   [우클릭 꾹 + Q] 음식 5개 (0.05초 간격). 5개 모두 한 대상에 맞으면 테이밍
+ *   [Q] 음식 5개 (0.05초 간격). 5개 모두 한 대상에 맞으면 테이밍
  *        몹 (슬라임 · 마그마큐브 · 위더 · 엔더드래곤 · 워든 · 엘더가디언 제외) = 내 편 : 나를 안 때림, 30m 멀어지면 따라옴, 50m 넘으면 내 옆으로 순간이동,
  *        누가 (나 빼고) 때리면 반격. 내가 나가면 바로 사라짐, 20분 뒤 사라짐
  *        플레이어 = 채팅으로 알리고 20초 동안 그 플레이어가 나에게 주는 피해 0
  *   음식 : 최대 60 + ap 5 당 1개, 3초마다 1개 (기술가속 O). 30초 동안 안 쓰면 초당 5개
- *   [앉기 + F] 거대한 케이크 준비 (검 공격 간격 × 2) → 모델 크기만큼 내려침. 맞은 대상 배고픔 강제 +10 (넘친 만큼 포화 → 스코어),
- *        스코어가 방어력에 닿은 뒤 넘친 1 당 공격력 75% (방어 무시)
+ *   [F] 거대한 케이크 : 준비 (검 공격 간격 × 2) 동안 머리 위에 들고 따라다님 (우클릭 · Q X, 인벤토리를 열면 취소)
+ *        준비가 끝나면 석궁 자세로 내 앞에 내려침. 공중이면 케이크를 든 채 땅에 닿을 때까지 떨어짐
+ *        맞은 대상 배고픔 강제 +10 (넘친 만큼 포화 → 스코어), 스코어가 방어력에 닿은 뒤 넘친 1 당 공격력 75% (방어 무시). 쿨타임 = 내려친 때부터
  */
-public class Ability99_Bakery implements Ability, Listener {
+public class Ability99_Bakery extends WingFlight {
 
     private static final long SWORD_SWING_MS = 625;                 // 검 공격 간격 (1 ÷ 1.6)
-    private static final long PREP_MS = 2000;                       // 우클릭 준비 (검 기준)
     private static final double THROW_GAP_MULT = 1.2;               // 던지는 간격 = 공격 간격 × 1.2
     private static final double AP_PER_EXTRA = 30;                  // ap 30 당 1개 더 (0.05초 = 1틱 간격)
     private static final int AMMO_BASE = 60;
@@ -96,17 +96,20 @@ public class Ability99_Bakery implements Ability, Listener {
     private static final float SAT_MAX = 20f;
     private static final float MOB_SAT_START = 5f;                  // 몹의 처음 포화 (플레이어 처음 접속 값) — 임의로 정한 값
     private static final int VOLLEY = 5;                            // Q : 5개
-    private static final double VOLLEY_COOLDOWN = 15;               // Q 쿨타임 (AB) — 임의로 정한 값
+    private static final double VOLLEY_COOLDOWN = 15;               // Q 쿨타임 (PS, AB 는 날개 다시 꺼내기) — 임의로 정한 값
     private static final long PEACE_MS = 20_000;                    // 플레이어 테이밍 : 20초 동안 나에게 피해 0
     private static final double ALLY_FOLLOW = 30, ALLY_TP = 50;
     private static final long ALLY_LIFE_MS = 20 * 60_000L;          // 20분
     private static final long CAKE_PREP_MS = SWORD_SWING_MS * 2;    // 케이크 준비 = 검 공격 간격 × 2
-    private static final double CAKE_COOLDOWN = 20;                 // 앉기+F (AC) — 사용자 확인 (기본 20초)
+    private static final double CAKE_COOLDOWN = 20;                 // F (AC) — 사용자 확인 (기본 20초)
     private static final float CAKE_SCALE = 6f;                     // 케이크 크기 (지름 약 4.9m · 높이 약 3.1m) — 임의로 정한 값
     private static final double CAKE_RADIUS = 13.0 / 16 * CAKE_SCALE / 2, CAKE_HEIGHT = 8.3 / 16 * CAKE_SCALE;
-    private static final double CAKE_DIST = 4;                      // 내 앞 4m 바닥에 — 임의로 정한 값
-    private static final double CAKE_DROP_H = 6;                    // 준비 동안 6m 위에 떠 있음 — 임의로 정한 값
-    private static final int CAKE_FALL_TICKS = 4, CAKE_STAY_TICKS = 20;
+    private static final double CAKE_FRONT = CAKE_RADIUS + 0.6;     // 내려칠 때 케이크 가운데 = 내 앞 약 3m — 임의로 정한 값
+    private static final float HOLD_GAP = 0.3f;                     // 들고 있을 때 머리 위 틈
+    private static final int SWING_DOWN_TICKS = 3;                  // 머리 위 → 앞으로 내리는 시간 — 임의로 정한 값
+    private static final double SLAM_FALL = 1.6;                    // 공중에서 들고 떨어지는 속도 (블록/틱) — 임의로 정한 값
+    private static final int SLAM_MAX_TICKS = 100;                  // 5초 넘게 떨어지면 그 자리에서 — 임의로 정한 값
+    private static final int CAKE_STAY_TICKS = 20;
     private static final int CAKE_HUNGER = 10;
     private static final double FOOD_SPEED = 1.4, FOOD_GRAVITY = 0.03;   // — 임의로 정한 값
     private static final int FOOD_LIFE = 40;                        // 2초 — 임의로 정한 값
@@ -116,10 +119,10 @@ public class Ability99_Bakery implements Ability, Listener {
     private static final String[] FOODS = {"bread", "cake", "cookie", "croissant", "cupcake", "donut"};
     private static final NamespacedKey CAKE_MODEL = new NamespacedKey("grand_cake", "strawberry_tiers");
     private static final String OBJECTIVE = "can't_another_bite";
-    private static final TextColor PINK = TextColor.color(0xFF9EC4);
+    private static final int PINK_RGB = 0xFF9EC4;
+    private static final TextColor PINK = TextColor.color(PINK_RGB);
     private static final long GUI_DROP_WINDOW_MS = 100;
 
-    private final MinecraftCookieAbility plugin;
     private final Map<UUID, State> states = new HashMap<>();
     private final List<Food> foods = new ArrayList<>();
     private final Map<UUID, Belly> bellies = new HashMap<>();          // 몹 (내부 값)
@@ -131,15 +134,11 @@ public class Ability99_Bakery implements Ability, Listener {
     private Objective objective;
 
     private static final class State {
-        long prepStart, prepMs;
-        boolean prepReady;
         long nextThrow;
         double ammo = -1;               // -1 = 꽉 참 (처음)
         double regen;
         long lastUse;
-        long lastSwing;
-        boolean sameKindSwitch;
-        final List<int[]> pending = new ArrayList<>();      // {틱, 연발 번호 (0 = F)}
+        final List<int[]> pending = new ArrayList<>();      // {틱, 연발 번호 (0 = 우클릭)}
         double pendingAtk;
         final Map<Integer, Map<UUID, Integer>> volleyHits = new HashMap<>();
         UUID infoTarget;
@@ -170,17 +169,20 @@ public class Ability99_Bakery implements Ability, Listener {
         long until;
     }
 
+    private enum Phase { HOLD, SLAM, LANDED }
+
     private static final class Cake {
         ItemDisplay d;
-        Location ground;
+        Phase phase = Phase.HOLD;
         long readyAt;
-        int fallTick = -1, stayTick;
+        int ticks;
+        Vector fwd;
+        Location ground;
         double atk;
     }
 
     public Ability99_Bakery(MinecraftCookieAbility plugin) {
-        this.plugin = plugin;
-        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        super(plugin, Wings.PASTRY, Sound.ENTITY_ENDER_DRAGON_FLAP, PINK_RGB, "음식 던지기");
         Bukkit.getScheduler().runTaskTimer(plugin, this::tickAll, 1L, 1L);
     }
 
@@ -222,86 +224,42 @@ public class Ability99_Bakery implements Ability, Listener {
     }
 
     // =========================================================================
-    // 우클릭 준비
+    // 우클릭 · Q : 던지기
     // =========================================================================
-
-    private static String kind(ItemStack it) {
-        if (it == null || it.getType().isAir()) return "HAND";
-        String n = it.getType().name();
-        int i = n.lastIndexOf('_');
-        return i < 0 ? n : n.substring(i + 1);
-    }
-
-    /** 무기 공격 쿨타임이 다 찼는지 (같은 종류 무기로 바꿔서 줄어든 것은 무시) */
-    private static boolean weaponReady(Player p, State s) {
-        if (p.getAttackCooldown() >= 0.95f) return true;
-        return s.sameKindSwitch && System.currentTimeMillis() - s.lastSwing >= AbilityUtil.attackInterval(p, SWORD_SWING_MS);
-    }
 
     @Override
     public boolean onRightClick(Player p, AbilityManager m) {
-        State s = state(p);
-        if (s.prepStart != 0) return false;
-        if (AbilityUtil.isSilenced(p)) return false;
-        if (!weaponReady(p, s)) {
-            if (m.isFreshRightClick(p)) m.coolSound(p);
-            return false;
-        }
-        s.prepStart = System.currentTimeMillis();
-        s.prepMs = AbilityUtil.attackInterval(p, PREP_MS);
-        s.prepReady = false;
-        m.showActionBar(p);
-        return false;
-    }
-
-    private static boolean prepared(State s) {
-        return s.prepStart != 0 && s.prepReady;
-    }
-
-    // =========================================================================
-    // F : 던지기 / 앉기+F : 케이크
-    // =========================================================================
-
-    @Override
-    public boolean onSwapHand(Player p, AbilityManager m) {
-        if (AbilityUtil.isUtilCombo(p)) {
-            tryCake(p, m);
-            return true;
-        }
-        if (m.isHoldingRightClick(p) || state(p).prepStart != 0) {
-            tryThrow(p, m, false);
-            return true;
-        }
-        return false;
+        if (!canRightClick(p)) return false;
+        tryThrow(p, m, false);
+        return true;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDrop(PlayerDropItemEvent event) {
         Player p = event.getPlayer();
-        if (!owns(p)) return;
+        if (!owns(p) || !worn(p.getUniqueId())) return;          // 날개를 꺼낸 동안만 Q = 한아름
         if (System.currentTimeMillis() - lastInventoryClick.getOrDefault(p.getUniqueId(), 0L) <= GUI_DROP_WINDOW_MS) return;
-        AbilityManager m = plugin.getAbilityManager();
-        if (!m.isHoldingRightClick(p) && state(p).prepStart == 0) return;      // 우클릭을 안 누르고 있으면 보통 버리기
         event.setCancelled(true);
-        tryThrow(p, m, true);
+        tryThrow(p, plugin.getAbilityManager(), true);
     }
 
     private void tryThrow(Player p, AbilityManager m, boolean volley) {
         State s = state(p);
+        if (s.cake != null && s.cake.phase != Phase.LANDED) return;        // 케이크를 든 동안 X
         if (AbilityUtil.isSilenced(p)) return;
         long now = System.currentTimeMillis();
-        if (!prepared(s) || now < s.nextThrow) {           // 준비 · 던지는 간격 대기 = 쿨타임 (소리만, 규칙 14)
-            m.coolSound(p);
+        if (now < s.nextThrow) {                                           // 던지는 간격 (우클릭을 꾹 누르면 알아서 이어 던짐)
+            if (volley) m.coolSound(p);
             return;
         }
-        if (volley && !m.isReady(p, Cool.AB)) {
+        if (volley && !m.isReady(p, Cool.PS)) {
             m.coolSound(p);
             return;
         }
         double have = ammo(p, s);
         int need = volley ? VOLLEY : 1;
         if (have < need) {
-            m.flashError(p, volley ? "음식이 부족해요 (5개 필요)" : "음식이 없어요");
+            if (volley || m.isFreshRightClick(p)) m.flashError(p, volley ? "음식이 부족해요 (5개 필요)" : "음식이 없어요");
             return;
         }
         int tick = Bukkit.getCurrentTick();
@@ -311,7 +269,7 @@ public class Ability99_Bakery implements Ability, Listener {
             id = ++volleySeq;
             count = VOLLEY;
             s.ammo = have - VOLLEY;                         // 미리 5개
-            m.setCooldown(p, Cool.AB, VOLLEY_COOLDOWN);
+            m.setCooldown(p, Cool.PS, VOLLEY_COOLDOWN);
         } else {
             count = 1 + (int) Math.floor(StatBridge.getMagic(p) / AP_PER_EXTRA);
         }
@@ -319,6 +277,7 @@ public class Ability99_Bakery implements Ability, Listener {
         s.pendingAtk = StatBridge.getAttackDamage(p);
         s.nextThrow = now + Math.round(AbilityUtil.attackInterval(p, SWORD_SWING_MS) * THROW_GAP_MULT);
         s.lastUse = now;
+        p.swingMainHand();
         m.showActionBar(p);
     }
 
@@ -660,8 +619,16 @@ public class Ability99_Bakery implements Ability, Listener {
     }
 
     // =========================================================================
-    // 케이크 (앉기 + F)
+    // F : 케이크 (머리 위에 들기 → 내 앞에 내려치기)
     // =========================================================================
+
+    @Override
+    public boolean onSwapHand(Player p, AbilityManager m) {
+        if (AbilityUtil.isUtilCombo(p)) return super.onSwapHand(p, m);     // 날개 꺼내기 · 넣기
+        if (!worn(p.getUniqueId())) return false;
+        tryCake(p, m);
+        return true;
+    }
 
     private void tryCake(Player p, AbilityManager m) {
         State s = state(p);
@@ -670,15 +637,7 @@ public class Ability99_Bakery implements Ability, Listener {
             m.coolSound(p);
             return;
         }
-        Location ground = AbilityUtil.floorAhead(p, CAKE_DIST, 3, 6, 1);
-        if (ground == null) {
-            Vector fwd = AbilityUtil.horizontalForward(p);
-            ground = p.getLocation().add(fwd.multiply(CAKE_DIST));
-        }
-        ground.setYaw(0);
-        ground.setPitch(0);
         Cake c = new Cake();
-        c.ground = ground;
         long prep = AbilityUtil.attackInterval(p, CAKE_PREP_MS);
         c.readyAt = System.currentTimeMillis() + prep;
         c.atk = StatBridge.getAttackDamage(p);
@@ -686,60 +645,124 @@ public class Ability99_Bakery implements Ability, Listener {
         ItemMeta meta = it.getItemMeta();
         meta.setItemModel(CAKE_MODEL);
         it.setItemMeta(meta);
-        float yaw = (float) Math.toRadians(-p.getLocation().getYaw());
+        Location at = p.getLocation();
+        at.setYaw(0);
+        at.setPitch(0);
+        float yaw = yawRad(p);
         int prepTicks = (int) Math.max(1, prep / 50);
-        c.d = p.getWorld().spawn(ground.clone().add(0, CAKE_DROP_H, 0), ItemDisplay.class, d -> {
+        c.d = p.getWorld().spawn(at, ItemDisplay.class, d -> {
             d.setPersistent(false);
             d.setItemStack(it);
             d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
             d.setViewRange(2f);
-            d.setTransformation(cakeTr(CAKE_SCALE * 0.2f, yaw));
+            d.setTransformation(holdTr(CAKE_SCALE * 0.2f, yaw));
         });
+        p.addPassenger(c.d);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (c.d.isValid()) {
+            if (s.cake == c && c.phase == Phase.HOLD && c.d.isValid()) {
                 c.d.setInterpolationDelay(0);
                 c.d.setInterpolationDuration(prepTicks);
-                c.d.setTransformation(cakeTr(CAKE_SCALE, yaw));
+                c.d.setTransformation(holdTr(CAKE_SCALE, yaw));
             }
         }, 1L);
         s.cake = c;
-        m.setCooldown(p, Cool.AC, CAKE_COOLDOWN);
-        p.getWorld().playSound(ground, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 0.6f);
+        p.getWorld().playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 0.6f);
+        m.showActionBar(p);
     }
 
-    private static Transformation cakeTr(float sc, float yaw) {
-        return new Transformation(new Vector3f(0, sc * 0.5f, 0), new Quaternionf().rotateY(yaw), new Vector3f(sc), new Quaternionf());
+    private static float yawRad(Player p) {
+        return (float) Math.toRadians(-p.getLocation().getYaw());
     }
 
-    private void tickCake(Player p, State s, long now, int tick) {
+    /** 머리 위 (탑승한 디스플레이 기준점 = 발 + 키) */
+    private static Transformation holdTr(float sc, float yaw) {
+        return new Transformation(new Vector3f(0, HOLD_GAP + sc * 0.5f, 0), new Quaternionf().rotateY(yaw), new Vector3f(sc), new Quaternionf());
+    }
+
+    /** 내 앞 바닥 (발 높이) */
+    private static Transformation frontTr(Player p, Vector fwd, float yaw) {
+        float h = (float) p.getHeight();
+        return new Transformation(new Vector3f((float) (fwd.getX() * CAKE_FRONT), -h + CAKE_SCALE * 0.5f, (float) (fwd.getZ() * CAKE_FRONT)),
+                new Quaternionf().rotateY(yaw), new Vector3f(CAKE_SCALE), new Quaternionf());
+    }
+
+    private void tickCake(Player p, State s) {
         Cake c = s.cake;
         if (c == null) return;
-        World w = c.ground.getWorld();
-        if (c.fallTick < 0) {
-            if (tick % 2 == 0) {                                // 떨어질 자리 표시
-                for (int i = 0; i < 24; i++) {
-                    double a = Math.PI * 2 * i / 24;
-                    w.spawnParticle(Particle.DUST, c.ground.getX() + Math.cos(a) * CAKE_RADIUS, c.ground.getY() + 0.1, c.ground.getZ() + Math.sin(a) * CAKE_RADIUS,
-                            1, 0, 0, 0, 0, new Particle.DustOptions(Color.fromRGB(0xFF9EC4), 1.2f));
+        if (c.phase != Phase.LANDED && (p.isDead() || !worn(p.getUniqueId()) || c.d == null || !c.d.isValid() || c.d.getVehicle() != p)) {
+            cancelCake(p, s);
+            return;
+        }
+        switch (c.phase) {
+            case HOLD -> {
+                c.ticks++;
+                if (c.ticks % 2 == 0 && c.ticks > 2) {              // 내가 보는 쪽으로 돌림
+                    c.d.setInterpolationDelay(0);
+                    c.d.setInterpolationDuration(2);
+                    c.d.setTransformation(holdTr(CAKE_SCALE, yawRad(p)));
+                }
+                if (System.currentTimeMillis() >= c.readyAt) startSlam(p, c);
+            }
+            case SLAM -> {
+                c.ticks++;
+                boolean ground = p.isOnGround() || groundNear(p);
+                if (c.ticks >= SWING_DOWN_TICKS && ground || c.ticks >= SLAM_MAX_TICKS) {
+                    impact(p, s, c);
+                    return;
+                }
+                if (!ground) {                                      // 케이크를 든 채 그대로 떨어짐
+                    p.setFlying(false);
+                    p.setVelocity(new Vector(0, -SLAM_FALL, 0));
+                    p.setFallDistance(0);
                 }
             }
-            if (now >= c.readyAt) {
-                c.fallTick = 0;
-                c.d.setTeleportDuration(CAKE_FALL_TICKS);
-                c.d.teleport(c.ground);
-                w.playSound(c.ground, Sound.ENTITY_PHANTOM_SWOOP, 1f, 0.6f);
+            case LANDED -> {
+                if (++c.ticks >= CAKE_STAY_TICKS) {
+                    c.ground.getWorld().spawnParticle(Particle.BLOCK, c.ground.clone().add(0, 1, 0), 40, CAKE_RADIUS * 0.6, 1, CAKE_RADIUS * 0.6, 0,
+                            Material.CAKE.createBlockData());
+                    c.d.remove();
+                    s.cake = null;
+                }
             }
-            return;
         }
-        if (c.fallTick < CAKE_FALL_TICKS) {
-            if (++c.fallTick == CAKE_FALL_TICKS) cakeSlam(p, c);
-            return;
-        }
-        if (++c.stayTick >= CAKE_STAY_TICKS) {
-            w.spawnParticle(Particle.BLOCK, c.ground.clone().add(0, 1, 0), 40, CAKE_RADIUS * 0.6, 1, CAKE_RADIUS * 0.6, 0, Material.CAKE.createBlockData());
-            c.d.remove();
-            s.cake = null;
-        }
+    }
+
+    private static boolean groundNear(Player p) {
+        return p.getWorld().hasCollisionsIn(p.getBoundingBox().shift(0, -0.3, 0).expand(-0.02)) || p.isInWater();
+    }
+
+    private void startSlam(Player p, Cake c) {
+        c.phase = Phase.SLAM;
+        c.ticks = 0;
+        c.fwd = AbilityUtil.horizontalForward(p);
+        float yaw = yawRad(p);
+        c.d.setInterpolationDelay(0);
+        c.d.setInterpolationDuration(SWING_DOWN_TICKS);
+        c.d.setTransformation(frontTr(p, c.fwd, yaw));
+        stopBoost(p);
+        p.setFlying(false);
+        crossbowPose(p, true);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PHANTOM_SWOOP, 1f, 0.6f);
+    }
+
+    private void impact(Player p, State s, Cake c) {
+        Location feet = p.getLocation();
+        c.ground = feet.clone().add(c.fwd.clone().multiply(CAKE_FRONT));
+        c.ground.setYaw(0);
+        c.ground.setPitch(0);
+        c.phase = Phase.LANDED;
+        c.ticks = 0;
+        Transformation tr = c.d.getTransformation();
+        p.removePassenger(c.d);
+        c.d.setTeleportDuration(0);
+        c.d.teleport(c.ground);
+        c.d.setInterpolationDuration(0);
+        c.d.setTransformation(new Transformation(new Vector3f(0, CAKE_SCALE * 0.5f, 0), tr.getLeftRotation(), tr.getScale(), new Quaternionf()));
+        crossbowPose(p, false);
+        p.setVelocity(new Vector());
+        p.setFallDistance(0);
+        plugin.getAbilityManager().setCooldown(p, Cool.AC, CAKE_COOLDOWN);
+        cakeSlam(p, c);
     }
 
     private void cakeSlam(Player p, Cake c) {
@@ -766,9 +789,53 @@ public class Ability99_Bakery implements Ability, Listener {
         }
     }
 
-    private void removeCake(State s) {
-        if (s.cake != null && s.cake.d != null) s.cake.d.remove();
+    /** 준비 · 내려치기 도중 취소 (쿨타임 X) */
+    private void cancelCake(Player p, State s) {
+        Cake c = s.cake;
+        if (c == null) return;
+        if (c.d != null) {
+            if (p != null && c.d.isValid()) c.d.getWorld().spawnParticle(Particle.POOF, p.getLocation().add(0, p.getHeight() + 1, 0), 10, 0.6, 0.4, 0.6, 0.02);
+            c.d.remove();
+        }
+        if (p != null && c.phase == Phase.SLAM) crossbowPose(p, false);
         s.cake = null;
+    }
+
+    /** 석궁 자세 : 보이지 않는 장전된 석궁을 왼손에 든 것처럼 보냄 (실제 인벤토리는 그대로) */
+    private static void crossbowPose(Player p, boolean on) {
+        ItemStack it;
+        if (on) {
+            it = new ItemStack(Material.CROSSBOW);
+            if (it.getItemMeta() instanceof CrossbowMeta cm) {
+                cm.addChargedProjectile(new ItemStack(Material.ARROW));
+                cm.setItemModel(NamespacedKey.minecraft("air"));
+                it.setItemMeta(cm);
+            }
+        } else {
+            it = p.getInventory().getItemInOffHand();
+        }
+        for (Player v : p.getWorld().getPlayers()) v.sendEquipmentChange(p, EquipmentSlot.OFF_HAND, it);
+        if (!on) p.updateInventory();
+    }
+
+    @Override
+    protected boolean moving(Player p) {
+        State s = states.get(p.getUniqueId());
+        return s != null && s.cake != null && s.cake.phase == Phase.SLAM;   // 내려치는 동안 비행이 띄우지 않게
+    }
+
+    /** 케이크를 드는 동안 인벤토리를 열면 취소 */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInvOpen(InventoryOpenEvent event) {
+        if (event.getPlayer() instanceof Player p) holdInterrupted(p);
+    }
+
+    private void holdInterrupted(Player p) {
+        State s = states.get(p.getUniqueId());
+        if (s != null && s.cake != null && s.cake.phase == Phase.HOLD) {
+            cancelCake(p, s);
+            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.7f, 0.6f);
+        }
     }
 
     // =========================================================================
@@ -786,13 +853,13 @@ public class Ability99_Bakery implements Ability, Listener {
                 int[] pd = it.next();
                 if (pd[0] > tick) continue;
                 it.remove();
-                if (pd[1] == 0) {                               // F (추가분 포함) : 던질 때 1개씩
+                if (pd[1] == 0) {                               // 우클릭 (추가분 포함) : 던질 때 1개씩
                     if (ammo(p, s) < 1) continue;
                     s.ammo -= 1;
                 }
                 spawnFood(p, s, pd[1]);
             }
-            tickCake(p, s, now, tick);
+            tickCake(p, s);
         }
         tickFoods();
         if (tick % 20 == 0) {
@@ -805,7 +872,6 @@ public class Ability99_Bakery implements Ability, Listener {
     public void onTick(Player p, AbilityManager m) {
         State s = state(p);
         long now = System.currentTimeMillis();
-        // 음식 충전
         int max = maxAmmo(p);
         double have = ammo(p, s);
         if (have < max) {
@@ -825,45 +891,19 @@ public class Ability99_Bakery implements Ability, Listener {
         } else {
             s.regen = 0;
         }
-        // 준비
-        if (s.prepStart != 0) {
-            if (!m.isHoldingRightClick(p) || AbilityUtil.isSilenced(p)) {
-                s.prepStart = 0;
-                s.prepReady = false;
-            } else if (!s.prepReady && now - s.prepStart >= s.prepMs) {
-                s.prepReady = true;
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.7f, 1.6f);
-            }
-            m.showActionBar(p);
-        }
-        if (s.cake != null || s.infoUntil > now) m.showActionBar(p);
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onSwing(PlayerAnimationEvent event) {
-        if (event.getAnimationType() != PlayerAnimationType.ARM_SWING || !owns(event.getPlayer())) return;
-        State s = state(event.getPlayer());
-        s.lastSwing = System.currentTimeMillis();
-        s.sameKindSwitch = false;
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onHeld(PlayerItemHeldEvent event) {
-        Player p = event.getPlayer();
-        if (!owns(p)) return;
-        ItemStack from = p.getInventory().getItem(event.getPreviousSlot());
-        ItemStack to = p.getInventory().getItem(event.getNewSlot());
-        state(p).sameKindSwitch = kind(from).equals(kind(to));
+        if (s.cake != null || s.infoUntil > now || !m.isReady(p, Cool.PS) || !m.isReady(p, Cool.AC)) m.showActionBar(p);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onInvClick(InventoryClickEvent event) {
         lastInventoryClick.put(event.getWhoClicked().getUniqueId(), System.currentTimeMillis());
+        if (event.getWhoClicked() instanceof Player p) holdInterrupted(p);     // 내 인벤토리는 열어도 신호가 없어서 클릭으로 확인
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onInvDrag(InventoryDragEvent event) {
         lastInventoryClick.put(event.getWhoClicked().getUniqueId(), System.currentTimeMillis());
+        if (event.getWhoClicked() instanceof Player p) holdInterrupted(p);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -871,13 +911,15 @@ public class Ability99_Bakery implements Ability, Listener {
         lastInventoryClick.put(event.getWhoClicked().getUniqueId(), System.currentTimeMillis());
     }
 
+    @Override
     @EventHandler
     public void onDisable(PluginDisableEvent event) {
         if (event.getPlugin() != plugin) return;
         for (Food f : foods) if (f.d != null) f.d.remove();
         foods.clear();
-        for (State s : states.values()) removeCake(s);
+        for (Map.Entry<UUID, State> en : states.entrySet()) cancelCake(Bukkit.getPlayer(en.getKey()), en.getValue());
         for (UUID id : new ArrayList<>(allies.keySet())) removeAlly(id);
+        super.onDisable(event);
     }
 
     // =========================================================================
@@ -885,20 +927,24 @@ public class Ability99_Bakery implements Ability, Listener {
     // =========================================================================
 
     @Override
+    protected Component rightBar(Player p) {
+        State s = state(p);
+        int max = maxAmmo(p);
+        int have = (int) Math.floor(ammo(p, s));
+        return Component.text("우클릭 - 음식 " + have + "/" + max, have > 0 ? NamedTextColor.WHITE : NamedTextColor.GRAY);
+    }
+
+    @Override
     public Component actionBar(Player p, AbilityManager m) {
         State s = state(p);
         long now = System.currentTimeMillis();
         List<Component> parts = new ArrayList<>();
-        if (s.prepStart != 0) {
-            if (s.prepReady) parts.add(Component.text("준비 완료 · F 던지기 · Q 한아름", PINK));
-            else parts.add(Component.text("준비 " + Cool.format(Math.max(0, s.prepStart + s.prepMs - now) / 1000.0) + "s", NamedTextColor.GRAY));
-        }
-        int max = maxAmmo(p);
-        int have = (int) Math.floor(ammo(p, s));
-        if (have < max || s.prepStart != 0) parts.add(Component.text("음식 " + have + "/" + max, have > 0 ? NamedTextColor.WHITE : NamedTextColor.GRAY));
-        if (!m.isReady(p, Cool.AB)) parts.add(Component.text("한아름 " + Cool.format(m.get(p, Cool.AB)) + "s", NamedTextColor.GRAY));
-        if (s.cake != null) parts.add(Component.text("케이크!", PINK));
-        else if (!m.isReady(p, Cool.AC)) parts.add(Component.text("케이크 " + Cool.format(m.get(p, Cool.AC)) + "s", NamedTextColor.GRAY));
+        Component base = super.actionBar(p, m);
+        if (base != null) parts.add(base);
+        else if (worn(p.getUniqueId()) || ammo(p, s) < maxAmmo(p)) parts.add(rightBar(p).color(NamedTextColor.GRAY));
+        if (!m.isReady(p, Cool.PS)) parts.add(Component.text("Q 한아름 " + Cool.format(m.get(p, Cool.PS)) + "s", NamedTextColor.GRAY));
+        if (s.cake != null && s.cake.phase != Phase.LANDED) parts.add(Component.text("케이크!", PINK));
+        else if (!m.isReady(p, Cool.AC)) parts.add(Component.text("F 케이크 " + Cool.format(m.get(p, Cool.AC)) + "s", NamedTextColor.GRAY));
         if (s.infoUntil > now && s.infoTarget != null) {
             Component info = targetInfo(s.infoTarget, now);
             if (info != null) parts.add(info);
@@ -942,23 +988,29 @@ public class Ability99_Bakery implements Ability, Listener {
     // =========================================================================
 
     @Override
+    protected void stow(Player p) {
+        State s = states.get(p.getUniqueId());
+        if (s != null) cancelCake(p, s);                    // 날개를 넣으면 케이크도 취소
+        super.stow(p);
+    }
+
+    @Override
     public void clear(UUID uuid) {
+        super.clear(uuid);                                  // → onQuit
         State s = states.remove(uuid);
-        if (s != null) removeCake(s);
-        removeAlliesOf(uuid);
+        if (s != null) cancelCake(Bukkit.getPlayer(uuid), s);
     }
 
     @Override
     public void onQuit(UUID uuid) {
         State s = states.get(uuid);
         if (s != null) {                                    // 진행 중인 것만 끝내고 음식 개수는 남김 (규칙 12)
-            removeCake(s);
+            cancelCake(Bukkit.getPlayer(uuid), s);
             s.pending.clear();
-            s.prepStart = 0;
-            s.prepReady = false;
             s.volleyHits.clear();
         }
         removeAlliesOf(uuid);                               // 내 편 몹은 나가면 바로 사라짐
+        super.onQuit(uuid);
     }
 
     @Override
