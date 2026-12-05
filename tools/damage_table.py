@@ -16,6 +16,7 @@ import json
 import re
 import sys
 
+TAG = re.compile(r"\{(ad|ap|cdx|cd|cc|ok|g):([^}]*)\}")   # 색 표시 (2026-12-05) — 계수는 표시를 뺀 글에서 뽑음
 NUM = r"(\d+(?:\.\d+)?)"
 UNIT_AFTER = re.compile(r"^\s*(m|초|칸|개|발|틱|블록|%|마리|번|회|단계|칸|레벨)")
 NOT_DMG = ("받은", "분신", "막은", "이동", "속도", "체력", "회복", "확률", "감소", "흡혈", "방어", "넉백", "공격속도", "쿨타임", "가속", "과열", "탄퍼짐", "차지율", "배고픔", "할인", "환급", "수수료")
@@ -156,7 +157,7 @@ def main():
         a = abil[i]
         rows = []
         for li, line in enumerate(a["lines"]):
-            for e in parse_line(line):
+            for e in parse_line(TAG.sub(lambda m: m.group(2), line)):
                 e["line"] = li
                 rows.append(e)
         if i in MANUAL:

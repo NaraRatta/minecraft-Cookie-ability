@@ -52,7 +52,8 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
 .keys{font-size:13.5px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
 .desc{margin:10px 0 0;padding-left:18px}
 .desc li{margin:2px 0;overflow-wrap:anywhere}
-.desc li.cont{list-style:none;margin-left:-2px;color:var(--muted)}
+.desc li.cont{list-style:none;margin-left:-2px}
+.desc .k{font-weight:700}.desc .ad{color:light-dark(#c25e00,#ffa040)}.desc .ap{color:light-dark(#0a7fb0,#6fd6ff)}.desc .cd{color:light-dark(#8a5cd6,#d2b4ff)}.desc .cdx{color:light-dark(#5b23a8,#9a5ce6)}.desc .cc{color:light-dark(#c62828,#ff5555)}.desc .ok{color:light-dark(#4c8a10,#a6e85a)}.desc .g,.desc li.note{color:var(--muted)}
 table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
 td{padding:5px 0;border-top:1px dashed var(--line);vertical-align:top}
 td.c{padding-right:12px;overflow-wrap:anywhere}
@@ -109,6 +110,11 @@ td.v{text-align:right;font:700 14px var(--mono);color:var(--dmg);white-space:now
 const DATA = /*DATA*/[];
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+const descLine = (l) => {
+  if (l.startsWith("※")) return esc(l.replace(/\{(?:ad|ap|cdx|cd|cc|ok|g):([^}]*)\}/g, "$1"));
+  let h = esc(l).replace(/\{(ad|ap|cdx|cd|cc|ok|g):([^}]*)\}/g, (_, t, s) => "<span class=" + t + ">" + s + "</span>");
+  return h.replace(/^(\[[^\]]*\])/, "<span class=k>$1</span>");
+};
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const memos = new Map();     // id → 저장된 문서 {text, updatedAt, reply, replyAt}
 const drafts = new Map();    // id → 아직 저장 안 된 글
@@ -153,7 +159,7 @@ function render() {
     return "<article class=ab id=a" + a.id + "><div class=head><span class=id>" + a.id + "</span><span class=name>" + esc(a.name) + "</span>" +
       (a.dmg.length ? "<span class=max title='이 능력에서 가장 큰 한 번 피해'>최고 " + fmt(a.max) + "</span>" : "") + "</div>" +
       (a.keys ? "<div class=keys>" + esc(a.keys) + (a.cool ? " · " + esc(a.cool) : "") + "</div>" : "") +
-      "<ul class=desc>" + a.lines.map((l) => "<li" + (l.startsWith("  ") ? " class=cont" : "") + ">" + esc(l.trim()) + "</li>").join("") + "</ul>" + dmg +
+      "<ul class=desc>" + a.lines.map((l) => "<li" + (l.trim().startsWith("※") ? " class=note" : l.startsWith("  ") ? " class=cont" : "") + ">" + descLine(l.trim()) + "</li>").join("") + "</ul>" + dmg +
       "<div class=memo><textarea data-id=" + a.id + " aria-label='" + a.id + "번 메모' placeholder='메모 (바꿀 점, 버그, 아이디어…)'></textarea>" +
       "<div class=st data-st=" + a.id + "></div><div class=reply data-reply=" + a.id + " hidden></div></div></article>";
   }).join("") : "<p class=empty>맞는 능력이 없어요.</p>";
