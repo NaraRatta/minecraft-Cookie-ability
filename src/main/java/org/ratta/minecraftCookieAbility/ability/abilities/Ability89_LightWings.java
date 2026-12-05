@@ -17,6 +17,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.server.PluginDisableEvent;
@@ -55,8 +56,19 @@ import java.util.UUID;
  *     4 유성 찌르기 : 1초 동안 0.1초마다 (공격속도 영향) 10%, 공격 사거리의 150%. 찌르는 동안 다음 기술 X
  *     5 단죄        : 범위 = 유성 올리기, 150%. 공중 대상은 떨어뜨리고 50% 더 (225%)
  *     6 단죄의 성흔 : 10m 안 바닥에 X 를 남기고 바로 순간이동, 칼이 꽂히며 폭 (지름) 2.5m + 마법 28당 1m 안 200%. 쓰면 바로 끝 (회복 O)
+ *   [패시브] 능력으로 피해를 주면 10초 동안 나는 배고픔 카운트가 멈춤 (2026-12-05)
  */
 public class Ability89_LightWings extends WingFlight {
+
+    private static final long HUNGER_PAUSE_MS = 10_000;
+
+    /** 능력 피해를 주면 배고픔 카운트 10초 멈춤 */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onAbilityHit(EntityDamageByEntityEvent event) {
+        if (!(event.getDamager() instanceof Player p) || event.getEntity() == p || !AbilityUtil.isDealingAbilityDamage()) return;
+        if (plugin.getAbilityManager() == null || plugin.getAbilityManager().getAbility(p) != this) return;
+        pauseHunger(p, HUNGER_PAUSE_MS);
+    }
 
     private static final String[] NAMES = {"간파 베기", "간파 찌르기", "유성 올리기", "유성 찌르기", "단죄", "단죄의 성흔"};
     private static final long DURATION_MS = 7000, EXTEND_BELOW_MS = 3000, EXTEND_MS = 500, GAP_MS = 300;

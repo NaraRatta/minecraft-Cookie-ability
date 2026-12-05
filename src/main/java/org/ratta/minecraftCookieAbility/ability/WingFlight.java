@@ -72,6 +72,7 @@ public abstract class WingFlight extends WingAbility {
         int hungerCount;
         long lastFly;
         long fallSafeUntil;
+        long hungerPauseUntil;       // 이때까지 배고픔 카운트 멈춤 (89 : 능력 피해, 2026-12-05)
     }
 
     protected final MinecraftCookieAbility plugin;
@@ -333,8 +334,15 @@ public abstract class WingFlight extends WingAbility {
     private void hunger(Player p, Flight s, long now) {
         if (now - s.lastFly > COUNT_KEEP_MS) s.hungerCount = 0;
         s.lastFly = now;
+        if (now < s.hungerPauseUntil) return;
         boolean sat = p.hasPotionEffect(PotionEffectType.SATURATION);
         count(p, s, sat ? (s.boosting ? RATE_SAT_BOOST : RATE_SAT) : (s.boosting ? RATE_BOOST : RATE));
+    }
+
+    /** ms 동안 배고픔 카운트를 멈춤 (세던 값은 그대로) */
+    protected void pauseHunger(Player p, long ms) {
+        Flight s = flight(p);
+        s.hungerPauseUntil = Math.max(s.hungerPauseUntil, System.currentTimeMillis() + ms);
     }
 
     /** 배고픔 카운트를 seconds 초만큼 더함 (10초가 차면 배고픔 1) */
