@@ -100,6 +100,7 @@ public class Ability99_Bakery extends WingFlight {
     private static final long PEACE_MS = 20_000;                    // 플레이어 테이밍 : 20초 동안 나에게 피해 0
     private static final double ALLY_FOLLOW = 30, ALLY_TP = 50;
     private static final long ALLY_LIFE_MS = 20 * 60_000L;          // 20분
+    private static final double ALLY_GROUND_DEPTH = 128;            // 주인 아래 땅을 찾는 깊이 (없으면 주인 위치) — 임의로 정한 값
     private static final long CAKE_PREP_MS = SWORD_SWING_MS * 2;    // 케이크 준비 = 검 공격 간격 × 2
     private static final double CAKE_COOLDOWN = 20;                 // F (AC) — 사용자 확인 (기본 20초)
     private static final float CAKE_SCALE = 6f;                     // 케이크 크기 (지름 약 4.9m · 높이 약 3.1m) — 임의로 정한 값
@@ -552,17 +553,23 @@ public class Ability99_Bakery extends WingFlight {
                 removeAlly(id);
                 continue;
             }
+            // 기준 = 주인이 공중에 있으면 그 아래 땅 (날개로 날아도 몹이 하늘로 순간이동하지 않게, 2026-12-05)
+            Location anchor = o.getLocation();
+            if (!o.isOnGround()) {
+                Location g = AbilityUtil.groundBelow(anchor, ALLY_GROUND_DEPTH);
+                if (g != null) anchor = g;
+            }
             boolean otherWorld = mob.getWorld() != o.getWorld();
-            double d = otherWorld ? Double.MAX_VALUE : mob.getLocation().distance(o.getLocation());
+            double d = otherWorld ? Double.MAX_VALUE : mob.getLocation().distance(anchor);
             if (d > ALLY_TP) {
                 ThreadLocalRandom r = ThreadLocalRandom.current();
-                Location to = o.getLocation().add(r.nextDouble(-2, 2), 0, r.nextDouble(-2, 2));
-                if (!to.getBlock().isPassable()) to = o.getLocation();
+                Location to = anchor.clone().add(r.nextDouble(-2, 2), 0, r.nextDouble(-2, 2));
+                if (!to.getBlock().isPassable()) to = anchor.clone();
                 mob.setTarget(null);
                 mob.teleport(to);
             } else if (d > ALLY_FOLLOW) {
                 mob.setTarget(null);
-                mob.getPathfinder().moveTo(o, 1.3);
+                mob.getPathfinder().moveTo(anchor, 1.3);
             }
         }
     }
