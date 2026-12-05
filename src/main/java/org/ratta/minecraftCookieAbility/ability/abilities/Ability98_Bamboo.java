@@ -85,7 +85,7 @@ public class Ability98_Bamboo implements Ability, Listener {
     private static final double MOVE_MULT = 1.4;
     private static final double REACH_MULT = 1.1, THRUST_REACH_MULT = 1.4;
     private static final int SWING_TICKS = 3;                   // 0.15초 (공격 간격이 더 짧으면 그만큼, 사용자 2026-12-05)
-    private static final double ATK_SPEED_MULT = 2.3;           // 평타 간격 = 무기 공격 간격 ÷ 2.3 (공격 속도 230%, 사용자 2026-12-05)
+    private static final double ATK_SPEED_MULT = 3.45;          // 평타 간격 = 무기 공격 간격 ÷ 3.45 (공격 속도 230% × 1.5 = 345%, 사용자 2026-12-05 "지금에서 50% 더")
     private static final int THRUST = 4;                        // 찌르기 = 5타
     private static final int[] SEQ = {0, 1, 2, 3, 0, 1, 2, 3, THRUST};   // 1 2 3 4 1 2 3 4 5 타 (사용자 2026-12-05, 4타 = 아래 → 위 올려치기)
     private static final int FX_TICKS = 4;                      // 휘두르기 이펙트 하나 = 0.2초
