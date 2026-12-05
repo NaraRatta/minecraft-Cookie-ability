@@ -15,7 +15,14 @@ import zipfile
 MODEL = 'assets/bamboo_stalk/models/item/stalk.json'
 GRIP_Y = -1.6          # 모델에서 손이 잡는 높이 (px) — Ability98 GRIP_UP 0.6 블록과 같음
 K = 0.5
-HOLD = {'rotation': [55, 0, -10], 'translation': [0, 5, 4.5], 'scale': [0.75, 0.75, 0.75]}   # 임의로 정한 값
+# 3인칭 표시 공간 : 회전 x 0 = 앞으로 눕힘, 84 = 세로 (원본). 원본 사진으로 잰 손 위치 ≈ (0, 1.8, 0.7) px.
+# v54 (55도, 가운데에서 5px 아래를 쥠) 도 앞에서 보면 세로 지팡이 → v55 : 45도 앞 위로, 끝에서 3.5px 를 쥠, 크기 0.65 (길이 약 1.56 블록)
+HOLD_DEG, HOLD_SCALE, GRIP_FROM_END = 45, 0.65, 3.5
+_half = 19.2 * HOLD_SCALE                       # 모델 길이 38.4 px 의 절반 × 크기
+_s = _half - GRIP_FROM_END                      # 손 → 모델 가운데 거리
+_c, _n = __import__('math').cos(__import__('math').radians(HOLD_DEG)), __import__('math').sin(__import__('math').radians(HOLD_DEG))
+HOLD = {'rotation': [HOLD_DEG, 0, -6], 'translation': [0, round(1.8 + _s * _c, 2), round(0.7 + _s * _n, 2)],
+        'scale': [HOLD_SCALE] * 3}             # 임의로 정한 값
 
 
 def main():
@@ -24,7 +31,8 @@ def main():
         items = {it.filename: zi.read(it.filename) for it in zi.infolist()}
     m = json.loads(items[MODEL].decode('utf-8'))
     m['display']['thirdperson_righthand'] = HOLD
-    m['display']['thirdperson_lefthand'] = {**HOLD, 'rotation': [55, 0, 10]}
+    m['display']['thirdperson_lefthand'] = {**HOLD, 'rotation': [HOLD_DEG, 0, 6]}
+    print('hold', HOLD)
     items[MODEL] = json.dumps(m, ensure_ascii=False).encode('utf-8')
 
     prop = {k: v for k, v in m.items() if k not in ('elements', 'display')}

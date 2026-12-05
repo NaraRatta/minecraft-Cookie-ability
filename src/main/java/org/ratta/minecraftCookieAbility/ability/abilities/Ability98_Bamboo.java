@@ -127,6 +127,7 @@ public class Ability98_Bamboo implements Ability, Listener {
         long nextAttack, lastEnd;
         int lastSwing = -1;           // 마지막으로 끝난 타 (콤보 사이엔 그 끝 자세를 유지)
         org.bukkit.entity.ItemDisplay prop;   // 손 대신 그리는 대나무 (휘두르는 대로 움직임)
+        org.bukkit.util.Transformation sent;  // 마지막으로 보낸 자세 (같으면 안 보냄)
         double reach, dmg;
         final Set<UUID> hit = new HashSet<>();
         boolean landed;               // 이번 타가 맞혔는지 (지속시간 연장은 한 타에 한 번)
@@ -530,17 +531,21 @@ public class Ability98_Bamboo implements Ability, Listener {
         Quaternionf look = CubeModel.look(eye.getYaw(), eye.getPitch());
         Vector3f dir;
         double right = 0.3, down = 0.45, fwd = 0.3;
+        // 떨림 대책 (2026-12-05) : 매 틱 자세를 보내면 패킷 도착 간격이 고르지 않아 보간이 끊김 → 휘두르기는 "시작 자세 (1틱) → 끝 자세 (나머지 틱 동안 한 번에 보간)" 두 번만 보냄
+        int dur = 1;
         if (s.swing >= 0 && s.swing < 3) {
-            dir = path(s.swing).apply(Math.min(1, s.t / (double) s.swingTicks));
+            if (s.t > 2) return;                                   // 끝 자세로 보간 중
+            dir = path(s.swing).apply(s.t <= 1 ? 0 : 1);
+            if (s.t == 2) dur = Math.max(1, s.swingTicks - 1);
             right = 0.12;
             down = 0.35;
             fwd = 0.3;
-        } else if (s.swing == 3) {                                 // 찌르기 : 앞으로 쭉 내밀었다 당김
-            double k = Math.min(1, s.t / (double) s.swingTicks);
+        } else if (s.swing == 3) {                                 // 찌르기 : 당긴 자세 → 쭉 내밀기 → (끝나면) 당김
+            if (s.t > 2) return;
             dir = new Vector3f(0, -0.05f, 1);
             right = 0.12;
             down = 0.3;
-            fwd = 0.1 + 0.7 * Math.sin(Math.PI * Math.min(1, k * 1.3));
+            fwd = s.t <= 1 ? 0.1 : 0.8;
         } else if (s.lastSwing >= 0 && s.lastSwing < 3) {         // 콤보 사이 : 방금 휘두른 끝 자세 그대로 (평소 자세로 튀었다 돌아오지 않게)
             dir = path(s.lastSwing).apply(1);
             right = 0.12;
@@ -566,6 +571,8 @@ public class Ability98_Bamboo implements Ability, Listener {
         float sc = PROP_SCALE * 2;                                 // 전용 모델은 1/2 크기
         org.bukkit.util.Transformation tr = new org.bukkit.util.Transformation(hand, rot, new Vector3f(sc, sc, sc), new Quaternionf());
         if (s.prop != null && (!s.prop.isValid() || s.prop.getWorld() != p.getWorld() || s.prop.getVehicle() != p)) removeProp(s);
+        if (s.prop != null && tr.equals(s.sent)) return;
+        s.sent = tr;
         if (s.prop == null) {
             ItemStack it = new ItemStack(org.bukkit.Material.STICK);
             ItemMeta meta = it.getItemMeta();
@@ -580,14 +587,15 @@ public class Ability98_Bamboo implements Ability, Listener {
             p.addPassenger(s.prop);
             return;
         }
+        s.prop.setInterpolationDuration(dur);
         s.prop.setInterpolationDelay(0);
-        s.prop.setInterpolationDuration(2);                         // 2틱에 걸쳐 따라감 (빠른 휘두르기가 덜 튐)
         s.prop.setTransformation(tr);
     }
 
     private static void removeProp(State s) {
         if (s.prop != null) s.prop.remove();
         s.prop = null;
+        s.sent = null;
     }
 
     // =========================================================================
