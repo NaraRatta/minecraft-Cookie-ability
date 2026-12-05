@@ -89,6 +89,8 @@ public class Ability98_Bamboo implements Ability, Listener {
     private static final float SPIN_SCALE = 1.2f;              // 회전할 때 대나무 크기 배율 (길이 약 1.9 블록, 세로로 돌아도 땅에 안 닿게) — 임의로 정한 값
     // 회전 모습 (사용자 2026-12-05) : 오른쪽에서 세로로 돌리다가 → 왼쪽 → 다시 오른쪽. 대나무 가운데를 축으로 (봉 돌리기)
     private static final double SPIN_SIDE = 0.55;              // 몸 옆으로 떨어진 거리 — 임의로 정한 값
+    private static final double SPIN_DOWN = 0.6, SPIN_FWD = 0.25;   // 회전 중심 (눈 기준 아래 · 앞)
+    private static final double SPIN_HEIGHT = 3.0;             // 판정 높이 (발밑부터)
     private static final float PROP_CENTER = 4.8f / 16f;       // 전용 모델에서 잡는 곳 → 대나무 가운데 (크기 1 기준, 블록)
     private static final double COOLDOWN = 30;
     private static final double MOVE_MULT = 1.4;
@@ -430,6 +432,12 @@ public class Ability98_Bamboo implements Ability, Listener {
         s.until += HIT_EXTEND_MS;
     }
 
+    /** 회전 중 대나무가 몸 옆 어디에 있는지 (+ = 오른쪽) : 오른쪽 → 왼쪽 → 오른쪽, 양 끝에서 잠깐씩 머묾 */
+    private static double spinSide(int tick) {
+        double ph = Math.cos(2 * Math.PI * tick / (SPIN_MS / 50.0));
+        return SPIN_SIDE * Math.max(-1, Math.min(1, ph * 2.2));
+    }
+
     private static boolean spinning(State s) {
         return s != null && s.on && s.spinUntil != 0;
     }
@@ -471,25 +479,38 @@ public class Ability98_Bamboo implements Ability, Listener {
         Location eye = p.getEyeLocation();
         Location c = p.getLocation().add(0, 1.0, 0);
         Quaternionf flat = CubeModel.look(eye.getYaw(), 0);
-        // 이펙트 : 이번 틱에 지나간 부채꼴을 손 가까이부터 3m 까지 채움 (TRAIL 0.2초)
+        // 이펙트 = 대나무 모습 그대로 (2026-12-05 사용자) : 옆에서 세로로 도는 대나무가 이번 틱에 지나간 자리를 양 끝까지 채움 (TRAIL 0.2초)
+        Vector3f off = flat.transform(new Vector3f((float) -spinSide(s.spinTick), (float) -SPIN_DOWN, (float) SPIN_FWD));
+        Vector mid = new Vector(eye.getX() + off.x, eye.getY() + off.y, eye.getZ() + off.z);
+        double half = 19.2 / 16.0 * PROP_SCALE * SPIN_SCALE;        // 대나무 길이의 절반 (블록)
         for (int j = 0; j <= 4; j++) {
             double a = from + (s.spinAngle - from) * j / 4.0;
-            Vector3f d3 = flat.transform(sph(a, 8));
-            Vector3f n3 = flat.transform(sph(a + SPIN_DEG / 4.0, 8));
+            Vector3f d3 = flat.transform(new Quaternionf().rotationX((float) Math.toRadians(a)).transform(new Vector3f(0, 1, 0)));
+            Vector3f n3 = flat.transform(new Quaternionf().rotationX((float) Math.toRadians(a + SPIN_DEG / 4.0)).transform(new Vector3f(0, 1, 0)));
             Vector d = new Vector(d3.x, d3.y, d3.z), tangent = new Vector(n3.x, n3.y, n3.z).subtract(d);
-            for (double r = 0.6; r <= SPIN_RADIUS + 1e-6; r += 0.25) {
-                Vector q = c.toVector().add(d.clone().multiply(r));
-                boolean edge = r > SPIN_RADIUS - 0.25;
-                w.spawnParticle(Particle.TRAIL, q.getX(), q.getY(), q.getZ(), 1, 0.03, 0.03, 0.03, 0,
-                        new Particle.Trail(q.clone().add(tangent.clone().multiply(r * 0.5)).toLocation(w), edge ? FX_EDGE : (r < 1.5 ? FX_IN : FX_MID), FX_TICKS), true);
+            for (int sgn = -1; sgn <= 1; sgn += 2) {               // 가운데 → 양 끝
+                for (double r = 0.15; r <= half + 0.3 + 1e-6; r += 0.15) {
+                    Vector q = mid.clone().add(d.clone().multiply(r * sgn));
+                    boolean edge = r > half;
+                    w.spawnParticle(Particle.TRAIL, q.getX(), q.getY(), q.getZ(), 1, 0.02, 0.02, 0.02, 0,
+                            new Particle.Trail(q.clone().add(tangent.clone().multiply(r * sgn * 0.5)).toLocation(w), edge ? FX_EDGE : (r < half * 0.5 ? FX_IN : FX_MID), FX_TICKS), true);
+                }
             }
         }
         if (s.spinTick % 4 == 1) w.playSound(c, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.7f, 1.2f + (s.spinTick % 8) * 0.03f);
         if (s.spinTick % SPIN_HIT_TICKS != 0) return;
         double dmg = StatBridge.getAttackDamage(p) * SPIN_RATIO;
-        for (LivingEntity e : w.getNearbyLivingEntities(c, SPIN_RADIUS + 1)) {
+        // 판정 : 내 둘레 반경 3m (수평) × 발밑부터 높이 3m 원기둥 — 몸이 조금이라도 걸치면
+        Location feet = p.getLocation();
+        BoundingBox zone = new BoundingBox(feet.getX() - SPIN_RADIUS, feet.getY(), feet.getZ() - SPIN_RADIUS,
+                feet.getX() + SPIN_RADIUS, feet.getY() + SPIN_HEIGHT, feet.getZ() + SPIN_RADIUS);
+        for (LivingEntity e : w.getNearbyLivingEntities(c, SPIN_RADIUS + 2)) {
             if (!AbilityUtil.canHit(p, e)) continue;
-            if (AbilityUtil.distanceToBody(c.toVector(), e) > SPIN_RADIUS) continue;
+            BoundingBox b = e.getBoundingBox();
+            if (!b.overlaps(zone)) continue;
+            double dx = Math.max(b.getMinX() - feet.getX(), Math.max(0, feet.getX() - b.getMaxX()));
+            double dz = Math.max(b.getMinZ() - feet.getZ(), Math.max(0, feet.getZ() - b.getMaxZ()));
+            if (dx * dx + dz * dz > SPIN_RADIUS * SPIN_RADIUS) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(e, dmg, p));
             extend(s);
@@ -653,10 +674,9 @@ public class Ability98_Bamboo implements Ability, Listener {
         if (s.spinUntil != 0) {                                    // 회전 베기 : 오른쪽 세로 → 왼쪽 세로 → 오른쪽 (시선 수평 기준)
             look = CubeModel.look(eye.getYaw(), 0);
             dir = new Vector3f(0, 1, 0);                           // 회전은 아래에서 rotationX 로 따로
-            double ph = Math.cos(2 * Math.PI * s.spinTick / (SPIN_MS / 50.0));   // 1 → -1 → 1 (오른쪽 → 왼쪽 → 오른쪽)
-            right = SPIN_SIDE * Math.max(-1, Math.min(1, ph * 2.2));   // 양쪽에서 잠깐씩 머묾
-            down = 0.6;
-            fwd = 0.25;
+            right = spinSide(s.spinTick);
+            down = SPIN_DOWN;
+            fwd = SPIN_FWD;
             scaleMul = SPIN_SCALE;
         } else if (s.swing >= 0 && s.swing < THRUST) {
             if (s.t > 2) return;                                   // 끝 자세로 보간 중
