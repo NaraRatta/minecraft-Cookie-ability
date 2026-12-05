@@ -74,7 +74,8 @@ import java.util.concurrent.ThreadLocalRandom;
  *        몹 (슬라임 · 마그마큐브 · 위더 · 엔더드래곤 · 워든 · 엘더가디언 제외) = 내 편 : 나를 안 때림, 30m 멀어지면 따라옴, 50m 넘으면 내 옆으로 순간이동,
  *        누가 (나 빼고) 때리면 반격. 내가 나가면 바로 사라짐, 20분 뒤 사라짐
  *        플레이어 = 채팅으로 알리고 20초 동안 그 플레이어가 나에게 주는 피해 0
- *   음식 : 최대 60 + ap 5 당 1개, 3초마다 1개 (기술가속 O). 30초 동안 안 쓰면 초당 5개
+ *   음식 : 최대 60 + ap 5 당 1개, 3초마다 1개 (기술가속 O). 15초 동안 안 쓰면 초당 6개
+ *   [패시브] 포화까지 꽉 찬 대상에게 던진 음식이 맞으면 내 배고픔 +1 (8초마다)
  *   [F] 거대한 케이크 : 준비 (검 공격 간격 × 2) 동안 머리 위에 들고 따라다님 (우클릭 · Q X, 인벤토리를 열면 취소)
  *        준비가 끝나면 석궁 자세로 내 앞에 내려침. 공중이면 케이크를 든 채 땅에 닿을 때까지 떨어짐
  *        맞은 대상 배고픔 강제 +10 (넘친 만큼 포화 → 스코어), 스코어가 방어력에 닿은 뒤 넘친 1 당 공격력 75% (방어 무시). 쿨타임 = 내려친 때부터
@@ -87,8 +88,9 @@ public class Ability99_Bakery extends WingFlight {
     private static final int AMMO_BASE = 60;
     private static final double AP_PER_AMMO = 5;
     private static final double REGEN_SEC = 3;                      // 3초마다 1개 (기술가속 O)
-    private static final long IDLE_MS = 30_000;                     // 30초 안 쓰면
-    private static final double IDLE_PER_SEC = 5;                   // 초당 5개
+    private static final long IDLE_MS = 15_000;                     // 15초 안 쓰면 (2026-12-05 : 30 → 15)
+    private static final double IDLE_PER_SEC = 6;                   // 초당 6개 (2026-12-05 : 5 → 6)
+    private static final long SELF_FEED_MS = 8000;                  // 패시브 : 포화가 꽉 찬 대상을 맞히면 내 배고픔 +1, 8초마다
     private static final double DMG_MULT = 0.75;                    // 넘친 1 당 공격력 75%
     private static final long PLAYER_RESET_MS = 30_000;             // 스코어보드 30초 변동 없으면 0
     private static final long MOB_RESET_MS = 20_000;                // 몹 내부 값 20초 변동 없으면 처음으로
@@ -144,6 +146,7 @@ public class Ability99_Bakery extends WingFlight {
         final Map<Integer, Map<UUID, Integer>> volleyHits = new HashMap<>();
         UUID infoTarget;
         long infoUntil;
+        long selfFeedAt;
         Cake cake;
     }
 
@@ -365,8 +368,14 @@ public class Ability99_Bakery extends WingFlight {
         w.spawnParticle(Particle.ITEM, c, 8, 0.2, 0.2, 0.2, 0.05, f.d.getItemStack());
         w.playSound(c, Sound.ENTITY_GENERIC_EAT, 0.8f, 1.1f);
         if (p == null) return;
-        feed(p, e, 1, f.atk);
+        int over = feed(p, e, 1, f.atk);
         State s = state(p);
+        long now = System.currentTimeMillis();
+        if (over > 0 && now >= s.selfFeedAt && p.getFoodLevel() < FOOD_MAX) {     // 패시브 : 나도 한입
+            s.selfFeedAt = now + SELF_FEED_MS;
+            p.setFoodLevel(p.getFoodLevel() + 1);
+            p.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EAT, 0.6f, 1.4f);
+        }
         s.infoTarget = e.getUniqueId();
         s.infoUntil = System.currentTimeMillis() + INFO_MS;
         plugin.getAbilityManager().showActionBar(p);
@@ -414,10 +423,10 @@ public class Ability99_Bakery extends WingFlight {
         return a == null ? 0 : (int) Math.ceil(a.getValue() - 1e-6);
     }
 
-    /** units 만큼 먹임 : 배고픔 → 포화 → 넘친 것마다 스코어 +1, 스코어 ≥ 방어력이면 1 당 공격력 75% 방어 무시 피해 */
-    private void feed(Player owner, LivingEntity e, int units, double atk) {
+    /** units 만큼 먹임 : 배고픔 → 포화 → 넘친 것마다 스코어 +1, 스코어 ≥ 방어력이면 1 당 공격력 75% 방어 무시 피해. 돌려주는 값 = 넘친 수 */
+    private int feed(Player owner, LivingEntity e, int units, double atk) {
         int need = armorNeed(e);
-        int dmgUnits = 0;
+        int dmgUnits = 0, over = 0;
         long now = System.currentTimeMillis();
         if (e instanceof Player t) {
             int food = t.getFoodLevel();
@@ -429,6 +438,7 @@ public class Ability99_Bakery extends WingFlight {
                 if (food < FOOD_MAX) food++;
                 else if (sat < SAT_MAX) sat = Math.min(SAT_MAX, sat + 1);
                 else {
+                    over++;
                     stack++;
                     stackChanged = true;
                     if (stack >= need) dmgUnits++;
@@ -446,6 +456,7 @@ public class Ability99_Bakery extends WingFlight {
                 if (b.food < FOOD_MAX) b.food++;
                 else if (b.sat < SAT_MAX) b.sat = Math.min(SAT_MAX, b.sat + 1);
                 else {
+                    over++;
                     b.stack++;
                     if (b.stack >= need) dmgUnits++;
                 }
@@ -458,6 +469,7 @@ public class Ability99_Bakery extends WingFlight {
             e.getWorld().spawnParticle(Particle.DUST, e.getBoundingBox().getCenter().toLocation(e.getWorld()), 10, 0.3, 0.4, 0.3, 0,
                     new Particle.DustOptions(Color.fromRGB(0xFF6FA8), 1.2f));
         }
+        return over;
     }
 
     private Belly belly(LivingEntity e, long now) {
@@ -985,9 +997,10 @@ public class Ability99_Bakery extends WingFlight {
             stack = b.stack;
             name = e.customName() != null ? net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(e.customName()) : e.getName();
         }
-        int need = armorNeed(le);
-        return Component.text(name + " 배고픔 " + food + "/" + FOOD_MAX + " · 포화 " + (int) Math.floor(sat) + "/" + (int) SAT_MAX
-                + " · 한입 더 " + stack + "/" + need, PINK);
+        // 배고픔이 덜 찼으면 포화는 오를 수 없음 → 지금 차는 것 하나만 (2026-12-05)
+        if (food < FOOD_MAX) return Component.text(name + " 배고픔 " + food + "/" + FOOD_MAX, PINK);
+        if (sat < SAT_MAX) return Component.text(name + " 포화 " + (int) Math.floor(sat) + "/" + (int) SAT_MAX, PINK);
+        return Component.text(name + " 한입 더 " + stack + "/" + armorNeed(le), PINK);
     }
 
     // =========================================================================

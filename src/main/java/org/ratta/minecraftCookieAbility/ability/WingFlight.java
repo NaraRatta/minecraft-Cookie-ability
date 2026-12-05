@@ -385,7 +385,7 @@ public abstract class WingFlight extends WingAbility {
         if (starving(p)) return Component.text("배고파서 날 수 없음", NamedTextColor.RED);
         Flight s = flight(p);
         Component right = canRightClick(p) ? rightBar(p) : null;
-        Component glide = s.over ? null : s.boosting ? Component.text("활공!", color) : Component.text("달리기 - 활공", NamedTextColor.WHITE);
+        Component glide = s.boosting && !s.over ? Component.text("활공!", color) : null;      // "달리기 - 활공" 안내는 뺌 (2026-12-05)
         if (right == null) return glide;
         return glide == null ? right : right.append(Component.text("  |  ", NamedTextColor.DARK_GRAY)).append(glide);
     }
