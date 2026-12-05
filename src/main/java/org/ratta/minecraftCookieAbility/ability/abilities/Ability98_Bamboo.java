@@ -86,7 +86,10 @@ public class Ability98_Bamboo implements Ability, Listener {
     private static final double SPIN_COOLDOWN = 30, SPIN_RADIUS = 3.0, SPIN_RATIO = 0.15;
     private static final int SPIN_HIT_TICKS = 2;
     private static final float SPIN_DEG = 48f;                 // 틱당 회전 (1.5초에 4바퀴) — 임의로 정한 값
-    private static final float SPIN_SCALE = 1.6f;              // 회전할 때 대나무 크기 배율 ("크게") — 임의로 정한 값
+    private static final float SPIN_SCALE = 1.2f;              // 회전할 때 대나무 크기 배율 (길이 약 1.9 블록, 세로로 돌아도 땅에 안 닿게) — 임의로 정한 값
+    // 회전 모습 (사용자 2026-12-05) : 오른쪽에서 세로로 돌리다가 → 왼쪽 → 다시 오른쪽. 대나무 가운데를 축으로 (봉 돌리기)
+    private static final double SPIN_SIDE = 0.55;              // 몸 옆으로 떨어진 거리 — 임의로 정한 값
+    private static final float PROP_CENTER = 4.8f / 16f;       // 전용 모델에서 잡는 곳 → 대나무 가운데 (크기 1 기준, 블록)
     private static final double COOLDOWN = 30;
     private static final double MOVE_MULT = 1.4;
     private static final double REACH_MULT = 1.1, THRUST_REACH_MULT = 1.4;
@@ -647,12 +650,13 @@ public class Ability98_Bamboo implements Ability, Listener {
         // 떨림 대책 (2026-12-05) : 매 틱 자세를 보내면 패킷 도착 간격이 고르지 않아 보간이 끊김 → 휘두르기는 "시작 자세 (1틱) → 끝 자세 (나머지 틱 동안 한 번에 보간)" 두 번만 보냄
         int dur = 1;
         float scaleMul = 1f;
-        if (s.spinUntil != 0) {                                    // 회전 베기 : 몸 둘레로 수평 (머리 위아래와 상관없이)
+        if (s.spinUntil != 0) {                                    // 회전 베기 : 오른쪽 세로 → 왼쪽 세로 → 오른쪽 (시선 수평 기준)
             look = CubeModel.look(eye.getYaw(), 0);
-            dir = sph(s.spinAngle, 8);
-            right = 0;
-            down = 0.62;
-            fwd = 0;
+            dir = new Vector3f(0, 1, 0);                           // 회전은 아래에서 rotationX 로 따로
+            double ph = Math.cos(2 * Math.PI * s.spinTick / (SPIN_MS / 50.0));   // 1 → -1 → 1 (오른쪽 → 왼쪽 → 오른쪽)
+            right = SPIN_SIDE * Math.max(-1, Math.min(1, ph * 2.2));   // 양쪽에서 잠깐씩 머묾
+            down = 0.6;
+            fwd = 0.25;
             scaleMul = SPIN_SCALE;
         } else if (s.swing >= 0 && s.swing < THRUST) {
             if (s.t > 2) return;                                   // 끝 자세로 보간 중
@@ -690,6 +694,10 @@ public class Ability98_Bamboo implements Ability, Listener {
         dir.normalize();
         Quaternionf rot = new Quaternionf(look).mul(new Quaternionf().rotationTo(0, 1, 0, dir.x, dir.y, dir.z));   // 모델 +Y = 대나무 끝
         float sc = PROP_SCALE * 2 * scaleMul;                      // 전용 모델은 1/2 크기
+        if (s.spinUntil != 0) {                                    // 앞으로 굴러가듯 세로 회전 (위 → 앞 → 아래), 대나무 가운데가 손 자리에 오게
+            rot = new Quaternionf(look).mul(new Quaternionf().rotationX((float) Math.toRadians(s.spinAngle)));
+            hand.add(rot.transform(new Vector3f(0, -PROP_CENTER * sc, 0)));
+        }
         org.bukkit.util.Transformation tr = new org.bukkit.util.Transformation(hand, rot, new Vector3f(sc, sc, sc), new Quaternionf());
         if (s.prop != null && (!s.prop.isValid() || s.prop.getWorld() != p.getWorld() || s.prop.getVehicle() != p)) removeProp(s);
         if (s.prop != null && tr.equals(s.sent)) return;
