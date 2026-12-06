@@ -67,7 +67,7 @@ import java.util.UUID;
  *     중력은 항상 → 휘두르지 않으면 떨어짐. 손 쪽이 먼저, 닻은 사슬에 끌려 뒤늦게
  *   (푼 상태) [F] 끌기 : 닻을 나한테로 3m 끌어옴, 1초마다 (최대 사거리는 그대로)
  *   내려둔 상태 : 사슬은 바닥에 누움. 사슬 길이보다 멀어지면 닻이 끌려옴 (초속 9m + 넘친 1m 당 5m, 최대 40m, 그동안 벽 · 바닥 무시)
- *   피해 : 닻 (마지막 마디) 으로만. 빠르게 움직일 때 몸까지 2.9m 안 (2026-12-06 : +2m) 대상에게 공격력 100%, 같은 대상 0.5초에 한 번
+ *   피해 : 닻 (마지막 마디) 으로만, 휘두르는 2초 + 끝난 뒤 닻이 초속 6m 아래로 느려질 때까지만 (던지기 · 끌기 · 끌려오기는 X, 2026-12-06 사용자). 빠르게 움직일 때 몸까지 2.9m 안 (2026-12-06 : +2m) 대상에게 공격력 100%, 같은 대상 0.5초에 한 번
  *     공격력 = 날개를 꺼내기 직전 들고 있던 무기, 무기 효과 · 내구도 = 투명 아이템으로 바뀐 칸의 원래 아이템
  *   소리 : 휘두르기 1번에 1번 (피해가 들어가는 빠르기가 되면) 겉날개 바람 소리 · 끝나면 멈춤, 던질 때 한 번, 블록에 부딪히면 쇠 부딪는 소리, 대상을 맞히면 둔탁한 타격 소리 (서로 다름)
  */
@@ -142,6 +142,7 @@ public class Ability100_FormerSailor extends WingFlight {
         long tugReady;
         boolean clanged;                                        // 이번 틱 닻이 블록에 부딪힘
         boolean hidden;                                         // 든 칸을 투명 아이템으로 바꿔 둠 (사슬을 푼 동안만)
+        boolean armed;                                          // 피해를 줄 수 있음 = 휘두르는 중 + 끝난 뒤 닻이 느려질 때까지
         boolean swingSounded;                                   // 이번 휘두르기 소리를 냈음
         long clangAt;
         Mode mode = Mode.FREE;
@@ -210,6 +211,7 @@ public class Ability100_FormerSailor extends WingFlight {
         long now = System.currentTimeMillis();
         if (s.mode != Mode.FREE || s.swing || now < s.swingReady) return true;
         s.swing = true;
+        s.armed = true;
         s.swingSounded = false;
         s.swingUntil = now + SWING_MS;
         s.aim = p.getEyeLocation().getDirection();
@@ -252,6 +254,7 @@ public class Ability100_FormerSailor extends WingFlight {
         if (s.swing) stopSwingSound(s);
         s.mode = Mode.RETRACT;
         s.modeTick = 0;
+        s.armed = false;
         s.swing = false;
         s.tugLeft = 0;
         s.from = new Vector[LINKS + 1];
@@ -313,6 +316,7 @@ public class Ability100_FormerSailor extends WingFlight {
         if (s.head != null) s.head.remove();
         s.head = null;
         s.out = false;
+        s.armed = false;
         s.swing = false;
         s.chasing = false;
         s.following = false;
@@ -782,10 +786,13 @@ public class Ability100_FormerSailor extends WingFlight {
     }
 
     private void hits(Player p, State s) {
-        if (s.following || s.mode == Mode.RETRACT) return;
+        if (!s.armed || s.following || s.mode == Mode.RETRACT) return;
         Vector hook = s.pos[LINKS];
         double speed = hook.distance(s.prev[LINKS]);
-        if (speed < HIT_MIN_SPEED) return;
+        if (speed < HIT_MIN_SPEED) {
+            if (!s.swing) s.armed = false;                      // 휘두르기가 끝나고 닻이 느려지면 피해 끝
+            return;
+        }
         long now = System.currentTimeMillis();
         Location at = hook.toLocation(s.world);
         double r = HIT_RADIUS + 2;
