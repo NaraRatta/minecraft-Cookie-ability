@@ -80,6 +80,8 @@ public class Ability100_StormTether implements Ability, Listener {
     private static final NamespacedKey M_LINK = new NamespacedKey("storm_tether", "link");
     private static final NamespacedKey M_HEAD = new NamespacedKey("storm_tether", "head");
     private static final NamespacedKey M_GRIP = new NamespacedKey("storm_tether", "grip");
+    // 아이템 디스플레이는 모델을 Y 축으로 180도 돌려 그림 → 미리 되돌려서 모델 +X 가 계산한 방향을 보게 (2026-12-06 : 닻이 거꾸로 따라옴)
+    private static final Quaternionf FLIP = new Quaternionf().rotationY((float) Math.PI);
     private static final TextColor VIOLET = TextColor.color(0xB48CFF);
 
     private enum Mode { FREE, RETRACT, THROW }
@@ -463,7 +465,7 @@ public class Ability100_StormTether implements Ability, Listener {
         l.setPitch(0);
         d.teleport(l);
         d.setInterpolationDelay(0);
-        d.setTransformation(new Transformation(translation, new Quaternionf(q), new Vector3f(SCALE), new Quaternionf()));
+        d.setTransformation(new Transformation(translation, new Quaternionf(q), new Vector3f(SCALE), new Quaternionf(FLIP)));
     }
 
     /** 모델 +X 를 dir 쪽으로 */
