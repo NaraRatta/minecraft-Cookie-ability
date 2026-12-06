@@ -33,6 +33,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.HealBan;
+import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 
@@ -47,6 +48,7 @@ import java.util.UUID;
 /**
  * 102번 - 시계공 (Claude, 2026-12-06. 사용자 : "AI 추천 능력" 자리 — Claude 가 정한 기획)   [유틸: 앉기 + F] [공격: 우클릭 + F]
  *   [패시브] 시간 기록 : 최근 3초 동안의 내 위치 · 체력을 0.1초마다 기억
+ *   [패시브] 여유 : 좌 · 우클릭을 3초 동안 안 누르면 이동 속도 +20%. 누르면 사라지고 다시 셈 (2026-12-07 사용자)
  *   [앉기 + F] 되감기 : 0.5초 동안 지나온 길을 거꾸로 따라가 3초 전 자리로 돌아감 (그동안 피해 X).
  *     도착하면 체력이 3초 전보다 낮을 때 잃은 만큼의 50% + 마법 1당 1% (최대 100%) 를 되돌림 (치유 금지면 X). 쿨타임 20초
  *   [우클릭 + F] 태엽 낙인 : 시계를 던짐 (투사체, 초속 40m · 15m, 빗나갈 수 있음 — 2026-12-06 사용자). 맞은 대상에 시계가 붙고 3초 뒤 "째깍"
@@ -72,6 +74,10 @@ public class Ability102_Clockmaker implements Ability, Listener {
     private final Map<UUID, ArrayDeque<Snap>> history = new HashMap<>();
     private final Map<UUID, Rewind> rewinds = new HashMap<>();
     private final List<Mark> marks = new ArrayList<>();
+    private final Map<UUID, Long> lastClick = new HashMap<>();
+    private static final long IDLE_MS = 3000;                   // 여유 : 3초 (사용자)
+    private static final double IDLE_SPEED = 1.2;               // 이동 속도 +20% (사용자)
+    private static final String SPEED_SRC = "clockmaker_idle";
     private final List<Bolt> bolts = new ArrayList<>();
 
     private record Snap(Location loc, double hp) {}
@@ -105,7 +111,39 @@ public class Ability102_Clockmaker implements Ability, Listener {
     public Ability102_Clockmaker(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        PlayerSpeed.init(plugin);
         Bukkit.getScheduler().runTaskTimer(plugin, this::tickFast, 1L, 1L);
+    }
+
+    // ----- 여유 : 3초 동안 좌 · 우클릭 X → 이동 속도 +20% -----
+
+    private void clicked(Player p) {
+        lastClick.put(p.getUniqueId(), System.currentTimeMillis());
+        if (PlayerSpeed.has(p, SPEED_SRC)) PlayerSpeed.clear(p, SPEED_SRC);
+    }
+
+    @Override
+    public boolean onLeftClick(Player player, AbilityManager manager) {
+        clicked(player);
+        return false;
+    }
+
+    @Override
+    public boolean onRightClick(Player player, AbilityManager manager) {
+        clicked(player);
+        return false;
+    }
+
+    private void tickIdle(Player p) {
+        long last = lastClick.computeIfAbsent(p.getUniqueId(), k -> System.currentTimeMillis());
+        boolean idle = System.currentTimeMillis() - last >= IDLE_MS;
+        boolean on = PlayerSpeed.has(p, SPEED_SRC);
+        if (idle && !on) {
+            PlayerSpeed.set(p, SPEED_SRC, IDLE_SPEED, 1, false);
+            p.getWorld().spawnParticle(Particle.DUST, p.getLocation().add(0, 0.2, 0), 6, 0.3, 0.05, 0.3, 0, new Particle.DustOptions(TEAL, 0.8f));
+        } else if (!idle && on) {
+            PlayerSpeed.clear(p, SPEED_SRC);
+        }
     }
 
     @Override
@@ -133,6 +171,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
 
     @Override
     public void onTick(Player p, AbilityManager m) {
+        tickIdle(p);
         if (rewinds.containsKey(p.getUniqueId())) return;
         ArrayDeque<Snap> h = history.computeIfAbsent(p.getUniqueId(), k -> new ArrayDeque<>());
         Location loc = p.getLocation();
@@ -444,6 +483,9 @@ public class Ability102_Clockmaker implements Ability, Listener {
     @Override
     public void onQuit(UUID uuid) {
         rewinds.remove(uuid);
+        lastClick.remove(uuid);
+        Player gone = Bukkit.getPlayer(uuid);
+        if (gone != null) PlayerSpeed.clear(gone, SPEED_SRC);
         history.remove(uuid);
         bolts.removeIf(b -> {
             if (!b.owner.equals(uuid)) return false;
