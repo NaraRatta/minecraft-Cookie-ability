@@ -91,6 +91,8 @@ public final class Root implements Listener {
     public static void apply(LivingEntity e, long ms, Particle particle, boolean allowRise) {
         if (e == null || e.isDead() || ms <= 0) return;
         if (AbilityUtil.isCcImmune(e)) return;              // 86번 돼지 탑승 등 면역
+        ms = Cc.ms(e, Cc.Type.ROOT, ms);                    // CC 중앙 관리
+        if (ms <= 0) return;
         long until = System.currentTimeMillis() + ms;
         Entry r = roots.get(e.getUniqueId());
         if (r == null) {
@@ -139,6 +141,8 @@ public final class Root implements Listener {
     public static void disarm(LivingEntity e, long ms) {
         if (e == null || e.isDead() || ms <= 0) return;
         if (AbilityUtil.isCcImmune(e)) return;
+        ms = Cc.ms(e, Cc.Type.DISARM, ms);
+        if (ms <= 0) return;
         org.ratta.minecraftCookieAbility.stat.Disarm.init(plugin);
         org.ratta.minecraftCookieAbility.stat.Disarm.apply(e, ms);
     }
@@ -151,6 +155,8 @@ public final class Root implements Listener {
     public static void hack(Player p, long ms) {
         if (p == null || ms <= 0) return;
         if (AbilityUtil.isCcImmune(p)) return;
+        ms = Cc.ms(p, Cc.Type.HACK, ms);
+        if (ms <= 0) return;
         AbilityUtil.silence(p.getUniqueId(), System.currentTimeMillis() + ms);
     }
 
@@ -158,6 +164,8 @@ public final class Root implements Listener {
     public static void stagger(LivingEntity e, long ms) {
         if (e == null || e.isDead() || ms <= 0) return;
         if (AbilityUtil.isCcImmune(e)) return;
+        ms = Cc.ms(e, Cc.Type.STAGGER, ms);
+        if (ms <= 0) return;
         apply(e, ms);
         disarm(e, ms);
         long until = System.currentTimeMillis() + ms;

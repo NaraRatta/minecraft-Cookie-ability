@@ -60,6 +60,8 @@ public final class Slow implements Listener {
 
     public static void apply(LivingEntity e, String source, double mult, long ms) {
         if (e == null || e.isDead() || ms <= 0 || AbilityUtil.isCcImmune(e)) return;
+        ms = Cc.ms(e, Cc.Type.SLOW, ms);                    // CC 중앙 관리
+        if (ms <= 0) return;
         Target t = targets.computeIfAbsent(e.getUniqueId(), k -> new Target());
         t.e = e;
         t.entries.put(source, new Entry(mult, System.currentTimeMillis() + ms));

@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -356,7 +357,7 @@ public class Ability27_GiantSword implements Ability, Listener {
         int fire = b.item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.FIRE_ASPECT);
         if (fire > 0) e.setFireTicks(Math.max(e.getFireTicks(), 80 * fire));
         int kb = b.item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.KNOCKBACK);
-        if (kb > 0) e.setVelocity(AbilityUtil.knockback(push, 3.0 * kb, 0.3));
+        if (kb > 0) Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(push, 3.0 * kb, 0.3));
     }
 
     /** 검 피해 = 그 검의 무기 공격력 + 인챈트 추가 피해 + 플레이어 공격력(손에 든 무기 제외) — 20번과 같은 계산 */

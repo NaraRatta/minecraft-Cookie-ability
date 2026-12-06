@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -301,7 +302,7 @@ public class Ability89_LightWings extends WingFlight {
     private void push(LivingEntity e, double y) {
         if (Root.isRooted(e)) return;
         plugin.getServer().getScheduler().runTask(plugin, () -> {
-            if (e.isValid() && !e.isDead()) e.setVelocity(new Vector(0, y, 0));
+            if (e.isValid() && !e.isDead()) Cc.push(e, Cc.Type.LAUNCH, new Vector(0, y, 0));
         });
     }
 

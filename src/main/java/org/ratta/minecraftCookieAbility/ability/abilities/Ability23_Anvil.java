@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -192,7 +193,7 @@ public class Ability23_Anvil implements Ability {
         for (LivingEntity e : world.getNearbyLivingEntities(at, CANNON_RADIUS + 1)) {
             if (!AbilityUtil.canHit(player, e)) continue;
             if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 1, 0)), e) > CANNON_RADIUS) continue;
-            e.setVelocity(velocity);
+            Cc.push(e, Cc.Type.KNOCKBACK, velocity);
         }
         player.setVelocity(velocity);
         UUID uuid = player.getUniqueId();

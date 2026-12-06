@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -648,7 +649,7 @@ public class Ability63_Bike implements Ability, Listener {
             r.rammed.put(le.getUniqueId(), now);
             le.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(le, dmg, p);
-            le.setVelocity(le.getVelocity().add(h.clone().multiply(sp * RAM_KNOCK / 20.0).setY(0.35)));
+            Cc.push(le, Cc.Type.KNOCKBACK, le.getVelocity().add(h.clone().multiply(sp * RAM_KNOCK / 20.0).setY(0.35)));
             r.world.playSound(le.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 0.8f);
         }
         if (r.rammed.size() > 64) r.rammed.values().removeIf(v -> now - v >= RAM_GAP_MS);

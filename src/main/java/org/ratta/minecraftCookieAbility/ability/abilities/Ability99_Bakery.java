@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -519,7 +520,7 @@ public class Ability99_Bakery extends WingFlight {
             w.playSound(c, Sound.ENTITY_PLAYER_BURP, 1f, 1f);
             return;
         }
-        if (!(e instanceof Mob mob) || untamable(e) || allies.containsKey(e.getUniqueId())) return;
+        if (!(e instanceof Mob mob) || untamable(e) || allies.containsKey(e.getUniqueId()) || Cc.blocked(e, Cc.Type.TAME)) return;
         Ally a = new Ally();
         a.owner = p.getUniqueId();
         a.until = System.currentTimeMillis() + ALLY_LIFE_MS;

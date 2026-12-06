@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -190,7 +191,7 @@ public class Ability21_WaveFountain implements Ability, Listener {
                     if (!AbilityUtil.canHit(owner, e)) continue;
                     if (AbilityUtil.distanceToSegment(from, pos, e) > DROP_HIT_RADIUS || !hit.add(e.getUniqueId())) continue;
                     AbilityUtil.abilityDamage(e, damage, owner);
-                    e.setVelocity(AbilityUtil.knockback(dir, DROP_KNOCKBACK, 0.3));
+                    Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(dir, DROP_KNOCKBACK, 0.3));
                 }
             }
         }.runTaskTimer(plugin, 0L, 1L);
@@ -250,7 +251,7 @@ public class Ability21_WaveFountain implements Ability, Listener {
                     for (LivingEntity e : world.getNearbyLivingEntities(at.clone().add(0, 1, 0), WAVE_RADIUS + 0.5, 1.5, WAVE_RADIUS + 0.5)) {
                         if (!AbilityUtil.canHit(owner, e) || !hit.add(e.getUniqueId())) continue;
                         AbilityUtil.abilityDamage(e, damage, owner);
-                        e.setVelocity(AbilityUtil.knockback(forward, WAVE_KNOCKBACK, 0.45));
+                        Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(forward, WAVE_KNOCKBACK, 0.45));
                     }
                 }
                 if (!any) cancel();

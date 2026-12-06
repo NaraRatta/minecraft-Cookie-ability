@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -829,7 +830,7 @@ public class Ability91_Newton implements Ability, Listener {
         World w = e.getWorld();
         w.playSound(e.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 1.0f, 1.4f);
         if (lifts.containsKey(e.getUniqueId()) || immune.getOrDefault(e.getUniqueId(), 0L) > System.currentTimeMillis()
-                || AbilityUtil.isCcImmune(e)) return;
+                || AbilityUtil.isCcImmune(e) || Cc.blocked(e, Cc.Type.LAUNCH)) return;
         Lift l = new Lift();
         l.target = e;
         l.owner = ap.owner;

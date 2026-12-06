@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -468,9 +469,9 @@ public class Ability94_Crusader implements Ability, Listener {
             Vector kb = rel.lengthSquared() < 1e-4 ? fwd.clone() : rel.normalize();
             if (launch) {                                          // 강공격 : 띄우고 속박 (뜨는 건 허용)
                 Root.apply(e, HEAVY_ROOT_MS + (long) Math.floor(StatBridge.getMagic(p) / 10) * HEAVY_ROOT_PER_10AP, Particle.WITCH, true);
-                e.setVelocity(kb.multiply(0.15).setY(HEAVY_LAUNCH));
+                Cc.push(e, Cc.Type.LAUNCH, kb.multiply(0.15).setY(HEAVY_LAUNCH));
             } else {
-                e.setVelocity(e.getVelocity().add(kb.multiply(knock).setY(KNOCK_UP)));
+                Cc.push(e, Cc.Type.KNOCKBACK, e.getVelocity().add(kb.multiply(knock).setY(KNOCK_UP)));
             }
             Location at = e.getLocation().add(0, e.getHeight() / 2, 0);
             w.spawnParticle(Particle.DUST, at, 10, 0.25, 0.3, 0.25, 0, SPARK);

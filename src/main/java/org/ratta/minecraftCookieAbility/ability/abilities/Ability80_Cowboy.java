@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import io.papermc.paper.entity.TeleportFlag;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import net.kyori.adventure.text.Component;
@@ -1285,7 +1286,7 @@ public class Ability80_Cowboy extends CombatStance {
         Extra x = extras.get(p.getUniqueId());
         if (x == null) return;
         if (isCaptive(le.getUniqueId())) return;
-        if (AbilityUtil.isCcImmune(le)) return;                // 86번 돼지 탑승 등 납치 면역
+        if (AbilityUtil.isCcImmune(le) || Cc.blocked(le, Cc.Type.KIDNAP)) return;   // 86번 돼지 탑승 등 납치 면역 · CC 중앙 관리
         if (wh.toCar) {
             if (x.car == null || !seatCaptive(x.car, le)) plugin.getAbilityManager().flashError(p, "차에 빈자리가 없습니다");
             return;
@@ -1294,7 +1295,7 @@ public class Ability80_Cowboy extends CombatStance {
         if (le.getVehicle() != null) le.leaveVehicle();
         x.captive = le.getUniqueId();
         x.kidnapReady = Long.MAX_VALUE;            // 쿨타임은 던지거나 풀린 뒤부터
-        x.captiveUntil = System.currentTimeMillis() + KIDNAP_BASE_MS + (long) (Math.floor(StatBridge.getMagic(p) / KIDNAP_AP_PER_S) * 1000);
+        x.captiveUntil = System.currentTimeMillis() + Cc.ms(le, Cc.Type.KIDNAP, KIDNAP_BASE_MS + (long) (Math.floor(StatBridge.getMagic(p) / KIDNAP_AP_PER_S) * 1000));
         if (le instanceof Player v) {
             AbilityUtil.silence(v.getUniqueId(), x.captiveUntil);
             v.sendActionBar(Component.text("납치당했습니다!", NamedTextColor.RED));
@@ -1335,7 +1336,7 @@ public class Ability80_Cowboy extends CombatStance {
         if (dest == null) dest = p.getLocation().add(f.clone().multiply(-KIDNAP_BEHIND));
         keepLookTeleport(le, dest);
         le.setFallDistance(0);
-        le.setVelocity(new Vector());
+        Cc.push(le, Cc.Type.KIDNAP, new Vector());
         if (le instanceof Player v) AbilityUtil.silence(v.getUniqueId(), x.captiveUntil);
         if (now % 500 < 50) p.getWorld().spawnParticle(Particle.DUST, le.getLocation().add(0, le.getHeight() + 0.3, 0), 3, 0.2, 0.1, 0.2, 0,
                 new Particle.DustOptions(Color.fromRGB(120, 70, 30), 1.0f));
@@ -1379,7 +1380,7 @@ public class Ability80_Cowboy extends CombatStance {
         }
         Vector v = p.getEyeLocation().getDirection().normalize().multiply(THROW_SPEED);
         v.setY(Math.max(v.getY(), 0) + THROW_LIFT);
-        le.setVelocity(v);
+        Cc.push(le, Cc.Type.KIDNAP, v);
         AttributeInstance maxHp = p.getAttribute(Attribute.MAX_HEALTH);
         double max = maxHp == null ? 20 : maxHp.getValue();
         p.setHealth(Math.min(max, p.getHealth() + max * KIDNAP_HEAL));
@@ -1994,7 +1995,7 @@ public class Ability80_Cowboy extends CombatStance {
             double sp = Math.abs(c.speed);
             double k = Math.max(0, Math.min(1, (sp - ROADKILL_SPEED) / (CAR_MAX - ROADKILL_SPEED)));
             AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, c.atk * (ROADKILL_MIN + (ROADKILL_MAX - ROADKILL_MIN) * k), p));
-            le.setVelocity(le.getVelocity().add(h.clone().multiply(Math.signum(c.speed) * sp * ROADKILL_KNOCK / 20.0).setY(0.35)));
+            Cc.push(le, Cc.Type.KNOCKBACK, le.getVelocity().add(h.clone().multiply(Math.signum(c.speed) * sp * ROADKILL_KNOCK / 20.0).setY(0.35)));
             c.world.playSound(le.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 0.7f);
             c.world.playSound(le.getLocation(), Sound.BLOCK_WOOD_BREAK, 1.0f, 0.6f);
         }

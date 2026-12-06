@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -406,7 +407,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
         int fire = item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.FIRE_ASPECT);
         if (fire > 0) target.setFireTicks(Math.max(target.getFireTicks(), 80 * fire));
         int kb = item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.KNOCKBACK);
-        if (kb > 0) target.setVelocity(AbilityUtil.knockback(direction, 3.0 * kb, 0.3));
+        if (kb > 0) Cc.push(target, Cc.Type.KNOCKBACK, AbilityUtil.knockback(direction, 3.0 * kb, 0.3));
     }
 
     private static void placeDisplay(Sword s, Vector facing, World world) {

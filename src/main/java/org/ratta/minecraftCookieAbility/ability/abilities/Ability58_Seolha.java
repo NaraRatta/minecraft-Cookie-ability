@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -1221,7 +1222,7 @@ public class Ability58_Seolha implements Ability, Listener {
                     } else if ((target < c && vr > 0) || (target > c && vr < 0)) {
                         v.subtract(r.clone().multiply(vr));
                     }
-                    le.setVelocity(v);
+                    Cc.push(le, Cc.Type.KNOCKBACK, v);
                     if (moving && le != p && targetable(le, p) && hit.add(le.getUniqueId())) {
                         AbilityUtil.abilityDamage(le, attack(p) * WALL_HIT, p);
                         w.playSound(le.getLocation(), Sound.ENTITY_PLAYER_HURT_FREEZE, 0.8f, 1f);
@@ -1244,7 +1245,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 double vr = v.dot(r);
                 double want = -Math.signum(ll) * Math.min(0.8, 0.15 + Math.abs(ll) * 0.2);
                 v.add(r.clone().multiply(want - vr));
-                le.setVelocity(v);
+                Cc.push(le, Cc.Type.KNOCKBACK, v);
             }
         }
 
@@ -1461,7 +1462,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 hit.add(le.getUniqueId());
                 le.setNoDamageTicks(0);
                 AbilityUtil.abilityDamage(le, attack(p) * LAUNCH_HIT, p);
-                le.setVelocity(dir.clone().multiply(LAUNCH_KNOCK).setY(0.3));
+                Cc.push(le, Cc.Type.KNOCKBACK, dir.clone().multiply(LAUNCH_KNOCK).setY(0.3));
                 w.spawnParticle(Particle.BLOCK, le.getLocation().add(0, 1, 0), 15, 0.3, 0.4, 0.3, 0, Material.ICE.createBlockData());
                 w.playSound(le.getLocation(), Sound.BLOCK_GLASS_BREAK, 0.8f, 1.2f);
             }
@@ -1901,7 +1902,7 @@ public class Ability58_Seolha implements Ability, Listener {
             double blocks = WIND_GROUND_BLOCKS + StatBridge.getMagic(p) * 0.1;
             Vector v = d.clone().multiply(blocks / 8.0 * (ground ? 1 : 2));
             if (ground && v.getY() < 0.35) v.setY(Math.max(v.getY(), 0.35));   // 땅 마찰에 바로 멈추지 않게 살짝 띄움
-            le.setVelocity(v);
+            Cc.push(le, Cc.Type.KNOCKBACK, v);
         }
         for (double t = 0; t <= WIND_LEN; t += 1.0) {
             Location at = a.clone().add(d.clone().multiply(t)).toLocation(w);
@@ -2019,7 +2020,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 AbilityUtil.abilityDamage(le, attack(p) * STORM_DAMAGE, p);
                 if (!le.isOnGround()) {                          // 공중 → 떨어뜨림 (낙하 피해 그대로)
                     if (le.isGliding()) le.setGliding(false);
-                    le.setVelocity(new Vector(0, -3, 0));
+                    Cc.push(le, Cc.Type.LAUNCH, new Vector(0, -3, 0));
                 }
                 slow(le, SLOW_TICKS);
                 w.spawnParticle(Particle.SNOWFLAKE, le.getLocation().add(0, le.getHeight() / 2, 0), 12, 0.3, 0.4, 0.3, 0.05);

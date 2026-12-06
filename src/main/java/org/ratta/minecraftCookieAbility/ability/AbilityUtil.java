@@ -572,6 +572,11 @@ public final class AbilityUtil {
     public static void silence(java.util.UUID id, long untilMs) {
         org.bukkit.entity.Player sp = org.bukkit.Bukkit.getPlayer(id);
         if (sp != null && isCcImmune(sp)) return;
+        if (sp != null) {
+            long now = System.currentTimeMillis();
+            untilMs = now + Cc.ms(sp, Cc.Type.SILENCE, untilMs - now);   // CC 중앙 관리
+            if (untilMs <= now) return;
+        }
         silenced.merge(id, untilMs, Math::max);
     }
 

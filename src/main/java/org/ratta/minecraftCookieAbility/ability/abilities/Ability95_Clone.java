@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -1020,7 +1021,7 @@ public class Ability95_Clone implements Ability, Listener {
                 if (le instanceof org.bukkit.entity.Blaze) AbilityUtil.abilityDamage(le, SNOW_BLAZE_DAMAGE, shooter, AbilityUtil.Kind.PROJECTILE_EXTRA);
                 else le.playHurtAnimation(0);
                 Vector push = proj.getVelocity().setY(0);
-                if (push.lengthSquared() > 1e-6) le.setVelocity(le.getVelocity().add(push.normalize().multiply(0.4).setY(0.15)));
+                if (push.lengthSquared() > 1e-6) Cc.push(le, Cc.Type.KNOCKBACK, le.getVelocity().add(push.normalize().multiply(0.4).setY(0.15)));
             }
             return;
         }
@@ -1164,7 +1165,7 @@ public class Ability95_Clone implements Ability, Listener {
         if (best == null) return;
         AbilityUtil.abilityDamage(best, StatBridge.getAttackDamage(p) * TONGUE_RATIO, p);
         Vector pull = p.getLocation().toVector().subtract(best.getLocation().toVector());
-        if (pull.lengthSquared() > 1e-6 && !AbilityUtil.isCcImmune(best)) best.setVelocity(pull.normalize().multiply(0.6).setY(0.25));
+        if (pull.lengthSquared() > 1e-6 && !AbilityUtil.isCcImmune(best)) Cc.push(best, Cc.Type.PULL, pull.normalize().multiply(0.6).setY(0.25));
         p.getWorld().playSound(best.getLocation(), Sound.ENTITY_FROG_EAT, 1.0f, 1.0f);
     }
 
@@ -1182,7 +1183,7 @@ public class Ability95_Clone implements Ability, Listener {
             AbilityUtil.abilityDamage(le, dmg, p);
             Vector push = le.getLocation().toVector().subtract(at.toVector()).setY(0);
             if (push.lengthSquared() < 1e-6) push = AbilityUtil.horizontalForward(p);
-            if (!AbilityUtil.isCcImmune(le)) le.setVelocity(push.normalize().multiply(1.2).setY(0.45));
+            if (!AbilityUtil.isCcImmune(le)) Cc.push(le, Cc.Type.KNOCKBACK, push.normalize().multiply(1.2).setY(0.45));
         }
     }
 

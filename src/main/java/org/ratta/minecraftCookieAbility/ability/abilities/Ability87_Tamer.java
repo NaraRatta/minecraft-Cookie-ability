@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import com.destroystokyo.paper.entity.Pathfinder;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -507,14 +508,14 @@ public class Ability87_Tamer implements Ability, Listener {
             // 플레이어 = 순간이동 대신 입 쪽으로 당기는 속도 (매 틱 teleport 하면 화면이 고정됨, 2026-12-02)
             Vector pull = mouth.toVector().subtract(le.getLocation().toVector());
             if (pull.length() > 1.0) pull.normalize();
-            le.setVelocity(pull);
+            Cc.push(le, Cc.Type.PULL, pull);
         } else {
             if (!le.getWorld().hasCollisionsIn(to)) {
                 mouth.setYaw(le.getLocation().getYaw());
                 mouth.setPitch(le.getLocation().getPitch());
                 le.teleport(mouth);
             }
-            le.setVelocity(new Vector());
+            Cc.push(le, Cc.Type.HOLD, new Vector());
         }
         le.setFallDistance(0);
         if (canFight(le) && ((Mob) le).getTarget() != r.wolf) ((Mob) le).setTarget(r.wolf);   // 물린 몹은 늑대를 먼저

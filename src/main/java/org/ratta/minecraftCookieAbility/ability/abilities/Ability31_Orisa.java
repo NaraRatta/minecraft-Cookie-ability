@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
@@ -290,7 +291,7 @@ public class Ability31_Orisa implements Ability, Listener {
             int fire = j.item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.FIRE_ASPECT);
             if (fire > 0) e.setFireTicks(Math.max(e.getFireTicks(), 80 * fire));
             Vector knockDir = dir.clone().normalize();
-            e.setVelocity(AbilityUtil.knockback(knockDir, knock, 0.3));
+            Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(knockDir, knock, 0.3));
             watchWall(owner, e, knockDir);
             world.playSound(e.getLocation(), Sound.ITEM_TRIDENT_HIT, 1.0f, 1.0f);
         }

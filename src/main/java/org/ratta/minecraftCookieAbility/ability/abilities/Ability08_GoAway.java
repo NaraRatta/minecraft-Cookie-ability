@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -109,7 +110,7 @@ public class Ability08_GoAway implements Ability {
             target.setNoDamageTicks(0);
             AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(target, attack * HIT_RATIO, player));   // 넉백은 아래 밀치기로
             if (!AbilityUtil.isCcImmune(target)) target.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOWNESS, SLOW_TICKS, SLOW_AMP));
-            target.setVelocity(AbilityUtil.knockback(pushDir, PUSH_BASE + ap * PUSH_PER_AP, PUSH_LIFT));
+            Cc.push(target, Cc.Type.KNOCKBACK, AbilityUtil.knockback(pushDir, PUSH_BASE + ap * PUSH_PER_AP, PUSH_LIFT));
             watchWallHit(player, target, pushDir, attack * WALL_DAMAGE_RATIO);
         }
 

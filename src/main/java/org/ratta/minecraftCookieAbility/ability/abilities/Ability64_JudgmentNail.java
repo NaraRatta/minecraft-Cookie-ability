@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -785,7 +786,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
             if (!AbilityUtil.canHit(owner, le)) continue;
             if (AbilityUtil.distanceToBody(at, le) > radius) continue;
             AbilityUtil.abilityDamage(le, damage, owner);
-            le.setVelocity(le.getVelocity().setY(Math.max(le.getVelocity().getY(), LIFT)));
+            Cc.push(le, Cc.Type.LAUNCH, le.getVelocity().setY(Math.max(le.getVelocity().getY(), LIFT)));
         }
     }
 

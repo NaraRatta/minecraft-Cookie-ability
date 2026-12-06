@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -844,7 +845,7 @@ public class Ability48_Doctor implements Ability, Listener {
     private void launchAndRoot(LivingEntity e) {
         Vector up = new Vector(0, AbilityUtil.upwardSpeedForHeight(LAUNCH_HEIGHT), 0);
         plugin.getServer().getScheduler().runTask(plugin, () -> {
-            if (e.isValid() && !e.isDead()) e.setVelocity(up);
+            if (e.isValid() && !e.isDead()) Cc.push(e, Cc.Type.LAUNCH, up);
         });
         root(e, ROOT_TICKS);
     }

@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -278,7 +279,7 @@ public class Ability49_BrassSet implements Ability, Listener {
             if (across > half) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, p);
-            e.setVelocity(f.clone().multiply(0.6).setY(0.25));
+            Cc.push(e, Cc.Type.KNOCKBACK, f.clone().multiply(0.6).setY(0.25));
         }
         giveShield(p, s, used * PUNCH_SHIELD_RATIO);
         drawTrapezoid(p, origin, f, r);
@@ -403,7 +404,7 @@ public class Ability49_BrassSet implements Ability, Listener {
                 double left = PULL_TICKS - t + 1;
                 Vector v = to.multiply(1.0 / left);
                 v.setY(Math.max(v.getY(), 0.05));
-                e.setVelocity(v);
+                Cc.push(e, Cc.Type.KIDNAP, v);
             }
         }.runTaskTimer(plugin, 0L, 1L);
     }
@@ -493,7 +494,7 @@ public class Ability49_BrassSet implements Ability, Listener {
         LivingEntity best = null;
         double bestScore = Double.MAX_VALUE;
         for (LivingEntity e : p.getWorld().getNearbyLivingEntities(p.getLocation(), KIDNAP_GRAB_RANGE + 1)) {
-            if (!AbilityUtil.canHit(p, e)) continue;
+            if (!AbilityUtil.canHit(p, e) || Cc.blocked(e, Cc.Type.KIDNAP)) continue;
             double dist = AbilityUtil.distanceToBody(eye.toVector(), e);
             if (dist > KIDNAP_GRAB_RANGE) continue;
             Vector to = e.getBoundingBox().getCenter().subtract(eye.toVector());

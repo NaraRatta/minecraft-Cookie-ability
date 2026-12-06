@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -308,7 +309,7 @@ public class Ability51_Jason implements Ability, Listener {
                             AbilityUtil.abilityDamage(le, sp.damage, owner, AbilityUtil.Kind.PROJECTILE);
                             Vector kb = AbilityUtil.knockback(sp.vel, SPEAR_KNOCKBACK, 0.45);
                             plugin.getServer().getScheduler().runTask(plugin, () -> {
-                                if (le.isValid() && !le.isDead()) le.setVelocity(kb);
+                                if (le.isValid() && !le.isDead()) Cc.push(le, Cc.Type.KNOCKBACK, kb);
                             });
                         }
                         sp.world.playSound(sp.pos.toLocation(sp.world), Sound.ITEM_TRIDENT_HIT, 1.0f, 0.9f);

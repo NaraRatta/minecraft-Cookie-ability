@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -665,12 +666,12 @@ public class Ability39_Rampage implements Ability, Listener {
         t.stuckEntity = null;
         t.returnHits.clear();
         if (victim == null || !victim.isValid() || victim.isDead() || !victim.getWorld().equals(owner.getWorld())) return;
-        victim.setVelocity(new Vector(0, PULL_LIFT, 0));                    // 1) 살짝 위로
+        Cc.push(victim, Cc.Type.PULL, new Vector(0, PULL_LIFT, 0));                    // 1) 살짝 위로
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {      // 2) 내 쪽으로
             if (!victim.isValid() || victim.isDead() || !owner.isOnline() || !victim.getWorld().equals(owner.getWorld())) return;
             Vector toMe = owner.getLocation().toVector().subtract(victim.getLocation().toVector());
             double dist = Math.min(PULL_DISTANCE, Math.max(0, toMe.clone().setY(0).length() - 1.5)); // 내 앞을 지나치지 않게
-            victim.setVelocity(AbilityUtil.knockback(toMe, dist, 0.25));
+            Cc.push(victim, Cc.Type.PULL, AbilityUtil.knockback(toMe, dist, 0.25));
         }, PULL_DELAY_TICKS);
     }
 

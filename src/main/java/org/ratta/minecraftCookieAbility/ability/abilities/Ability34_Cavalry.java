@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -394,7 +395,7 @@ public class Ability34_Cavalry implements Ability, Listener {
                         if (!hit.add(e.getUniqueId())) continue;
                         e.setNoDamageTicks(0);
                         AbilityUtil.abilityDamage(e, damage, q);
-                        e.setVelocity(AbilityUtil.knockback(dir, 4.0, 0.4));
+                        Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(dir, 4.0, 0.4));
                     }
                     if (t % 3 == 0) h.getWorld().spawnParticle(Particle.CLOUD, h.getLocation(), 2, 0.4, 0.1, 0.4, 0.01);
                 }

@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -269,7 +270,7 @@ public class Ability43_SlideKick implements Ability, Listener {
             AbilityUtil.abilityDamage(e, attack * HIT_RATIO, owner);
             Vector v = s.dir.clone().multiply(launch).setY(launch);
             plugin.getServer().getScheduler().runTask(plugin, () -> {
-                if (e.isValid() && !e.isDead()) e.setVelocity(v);
+                if (e.isValid() && !e.isDead()) Cc.push(e, Cc.Type.LAUNCH, v);
             });
             e.getWorld().spawnParticle(Particle.SWEEP_ATTACK, e.getLocation().add(0, 0.6, 0), 1);
         }

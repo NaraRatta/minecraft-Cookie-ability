@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import io.papermc.paper.entity.TeleportFlag;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import net.kyori.adventure.text.Component;
@@ -1608,7 +1609,7 @@ public class Ability79_Gunner extends CombatStance {
             double k = Math.max(0, Math.min(1, (sp - ROADKILL_SPEED) / (TRUCK_MAX - ROADKILL_SPEED)));
             AbilityUtil.abilityDamage(le, atk(p) * (ROADKILL_MIN + (ROADKILL_MAX - ROADKILL_MIN) * k), p);
             Vector push = h.clone().multiply(Math.signum(t.speed) * sp * ROADKILL_KNOCK / 20.0).setY(0.35);
-            le.setVelocity(le.getVelocity().add(push));
+            Cc.push(le, Cc.Type.KNOCKBACK, le.getVelocity().add(push));
             t.world.playSound(le.getLocation(), Sound.ENTITY_IRON_GOLEM_HURT, 1.0f, 0.6f);
             t.world.playSound(le.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 0.7f);
         }

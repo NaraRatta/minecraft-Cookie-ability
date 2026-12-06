@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -564,7 +565,7 @@ public class Ability98_Bamboo implements Ability, Listener {
             e.setNoDamageTicks(0);
             AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(e, s.dmg, p));
             Vector rel = e.getLocation().toVector().subtract(p.getLocation().toVector());
-            e.setVelocity(AbilityUtil.knockback(rel.lengthSquared() < 1e-4 ? dir : rel, THRUST_KNOCK, 0.25));
+            Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(rel.lengthSquared() < 1e-4 ? dir : rel, THRUST_KNOCK, 0.25));
             w.spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() / 2, 0), 8, 0.2, 0.3, 0.2, 0.3);
             w.playSound(e.getLocation(), Sound.BLOCK_BAMBOO_BREAK, 1f, 0.8f);
         }

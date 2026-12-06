@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import io.papermc.paper.entity.TeleportFlag;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -383,7 +384,7 @@ public class Ability86_Barbarian implements Ability, Listener {
         LivingEntity c = r.carried;
         if (c == null) return;
         if (c.isDead() || !c.isValid() || c.getWorld() != w || r.dashLeft <= 0) {
-            if (c.isValid() && !c.isDead()) c.setVelocity(r.dashDir.clone().multiply(0.6).setY(0.25));   // 끝날 때 살짝 밀림
+            if (c.isValid() && !c.isDead()) Cc.push(c, Cc.Type.KNOCKBACK, r.dashDir.clone().multiply(0.6).setY(0.25));   // 끝날 때 살짝 밀림
             r.carried = null;
             return;
         }

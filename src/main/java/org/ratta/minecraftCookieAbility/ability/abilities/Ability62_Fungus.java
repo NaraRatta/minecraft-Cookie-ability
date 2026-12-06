@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -723,7 +724,7 @@ public class Ability62_Fungus implements Ability, Listener {
             if (s.fire > 0) le.setFireTicks(Math.max(le.getFireTicks(), 80 * s.fire));
             if (s.knock > 0) {
                 Vector away = le.getLocation().toVector().subtract(a.c()).setY(0);
-                le.setVelocity(le.getVelocity().add(AbilityUtil.knockback(away, 3.0 * s.knock, 0.3)));
+                Cc.push(le, Cc.Type.KNOCKBACK, le.getVelocity().add(AbilityUtil.knockback(away, 3.0 * s.knock, 0.3)));
             }
         }
     }

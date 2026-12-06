@@ -147,6 +147,7 @@ public class AbilityManager {
     public AbilityManager(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
         this.projectileKey = new NamespacedKey(plugin, "ability_projectile");
+        Cc.init(plugin);                                     // CC 중앙 관리 (포션 CC 배율)
         registerAll();
     }
 

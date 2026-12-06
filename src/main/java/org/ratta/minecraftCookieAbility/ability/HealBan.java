@@ -82,7 +82,7 @@ public final class HealBan implements Listener {
 
     /** @return 걸렸으면 true (재생이 없거나 · 이미 걸렸거나 · 상태이상 면역이면 false) */
     public static boolean apply(LivingEntity target, Player owner) {
-        if (bans.containsKey(target.getUniqueId()) || !target.hasPotionEffect(PotionEffectType.REGENERATION) || AbilityUtil.isCcImmune(target)) return false;
+        if (bans.containsKey(target.getUniqueId()) || !target.hasPotionEffect(PotionEffectType.REGENERATION) || AbilityUtil.isCcImmune(target) || Cc.blocked(target, Cc.Type.HEAL_BAN)) return false;
         Ban b = new Ban();
         b.target = target;
         b.owner = owner.getUniqueId();

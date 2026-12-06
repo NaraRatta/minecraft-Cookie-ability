@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -202,7 +203,7 @@ public class Ability30_Wriothesley implements Ability, Listener {
             AbilityUtil.abilityDamage(e, damage, p);
             Vector v = e.getVelocity();
             v.setY(launch);
-            e.setVelocity(v);
+            Cc.push(e, Cc.Type.LAUNCH, v);
             hitAny = true;
         }
         Vector mine = p.getVelocity();

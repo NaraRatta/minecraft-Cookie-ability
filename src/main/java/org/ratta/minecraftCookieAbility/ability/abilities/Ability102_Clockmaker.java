@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -411,7 +412,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
         // 째깍 — 되돌리고 피해
         World w = t.getWorld();
         Location from = t.getLocation();
-        if (!AbilityUtil.isCcImmune(t)) {
+        if (!AbilityUtil.isCcImmune(t) && !Cc.blocked(t, Cc.Type.TELEPORT)) {
             Location to = k.at.clone();
             to.setYaw(from.getYaw());
             to.setPitch(from.getPitch());

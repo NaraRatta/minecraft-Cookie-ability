@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -304,7 +305,7 @@ public class Ability09_HandAxe implements Ability {
                 Vector at = hit.getHitPosition();
                 if (hit.getHitEntity() instanceof LivingEntity victim) {
                     if (t.damage > 0) AbilityUtil.abilityDamage(victim, t.damage, player, AbilityUtil.Kind.PROJECTILE);
-                    victim.setVelocity(AbilityUtil.knockback(dir, t.knockback, 0.35));
+                    Cc.push(victim, Cc.Type.KNOCKBACK, AbilityUtil.knockback(dir, t.knockback, 0.35));
                     t.hitTarget = victim;
                     t.stuckEntity = victim;
                     t.stuckOffset = at.clone().subtract(victim.getLocation().toVector());
@@ -341,7 +342,7 @@ public class Ability09_HandAxe implements Ability {
 
         if (byPlayer && t.hitTarget != null && t.hitTarget.isValid() && t.hitTarget.getWorld().equals(player.getWorld())) {
             Vector toMe = player.getLocation().toVector().subtract(t.hitTarget.getLocation().toVector());
-            t.hitTarget.setVelocity(AbilityUtil.knockback(toMe, RECALL_PULL, 0.35));
+            Cc.push(t.hitTarget, Cc.Type.PULL, AbilityUtil.knockback(toMe, RECALL_PULL, 0.35));
         }
         t.stuckEntity = null;
         t.world.playSound(t.pos.toLocation(t.world), Sound.ITEM_TRIDENT_RETURN, 1.0f, 1.0f);

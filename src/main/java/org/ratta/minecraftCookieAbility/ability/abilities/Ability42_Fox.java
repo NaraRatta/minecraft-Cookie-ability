@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -229,6 +230,8 @@ public class Ability42_Fox implements Ability {
 
     private void applyCharm(Player owner, LivingEntity e, long ms) {
         if (AbilityUtil.isCcImmune(e)) return;
+        ms = Cc.ms(e, Cc.Type.CHARM, ms);                     // CC 중앙 관리
+        if (ms <= 0) return;
         Root.disarm(e, ms);
         if (e instanceof Player t) {
             Root.hack(t, ms);
@@ -265,14 +268,14 @@ public class Ability42_Fox implements Ability {
             if (Root.isRooted(e)) continue;                        // 다른 속박이 우선
             Vector to = owner.getLocation().toVector().subtract(e.getLocation().toVector()).setY(0);
             if (to.lengthSquared() < 1.5 * 1.5) {
-                if (!(e instanceof Mob)) e.setVelocity(new Vector(0, e.getVelocity().getY(), 0));
+                if (!(e instanceof Mob)) Cc.push(e, Cc.Type.CHARM, new Vector(0, e.getVelocity().getY(), 0));
             } else if (e instanceof Mob mob) {
                 mob.getPathfinder().moveTo(owner.getLocation(), CHARM_WALK);
             } else {
                 AttributeInstance sp = e.getAttribute(Attribute.MOVEMENT_SPEED);
                 double speed = (sp == null ? 0.1 : sp.getBaseValue()) * SPEED_PER_ATTRIBUTE * CHARM_WALK;
                 Vector v = to.normalize().multiply(speed);
-                e.setVelocity(v.setY(e.getVelocity().getY()));
+                Cc.push(e, Cc.Type.CHARM, v.setY(e.getVelocity().getY()));
             }
             if (now % 500 < 50) e.getWorld().spawnParticle(Particle.HEART, e.getLocation().add(0, e.getHeight() + 0.3, 0), 1, 0.2, 0.1, 0.2, 0);
         }

@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -295,7 +296,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
     private static void knockToward(LivingEntity e, Vector to, double stop, double lift) {
         Vector diff = to.clone().subtract(e.getLocation().toVector());
         double dist = Math.max(0, Math.hypot(diff.getX(), diff.getZ()) - stop);
-        e.setVelocity(AbilityUtil.knockback(diff, dist, lift));
+        Cc.push(e, Cc.Type.PULL, AbilityUtil.knockback(diff, dist, lift));
     }
 
     private Grapple launch(Player p, boolean hook) {
@@ -453,7 +454,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
             t.teleport(fixed);
             double out = (v.getX() * dx + v.getZ() * dz) / now;      // 바깥쪽 속도는 없앰
             if (out > 0) v.subtract(new Vector(dx / now * out, 0, dz / now * out));
-            t.setVelocity(v);
+            Cc.push(t, Cc.Type.HOLD, v);
             cur = fixed;
         }
         g.prevTarget = cur.toVector();

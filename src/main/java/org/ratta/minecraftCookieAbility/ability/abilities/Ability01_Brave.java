@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -133,7 +134,7 @@ public class Ability01_Brave implements Ability {
             if (entity.getLocation().distanceSquared(center) > radiusSq) continue; // 정사각형 범위 → 원형 범위
 
             entity.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, weaknessTicks, 0));
-            if (entity instanceof Mob mob) {
+            if (entity instanceof Mob mob && !Cc.blocked(entity, Cc.Type.TAUNT)) {
                 mob.setTarget(player); // 몹이 나를 노리게 함
             }
         }

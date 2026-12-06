@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.Cc;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -204,7 +205,7 @@ public class Ability06_Bomb implements Ability {
             Vector push = target.getLocation().toVector().subtract(c).setY(0);
             if (push.lengthSquared() < 1e-4) push = new Vector(Math.random() - 0.5, 0, Math.random() - 0.5);
             push.normalize().multiply(KNOCKBACK).setY(KNOCKBACK_UP);
-            target.setVelocity(target.getVelocity().add(push));
+            Cc.push(target, Cc.Type.KNOCKBACK, target.getVelocity().add(push));
         }
 
         // 지형을 부수지 않는 연출용 폭발
