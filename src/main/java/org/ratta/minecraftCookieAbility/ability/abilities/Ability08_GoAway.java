@@ -26,6 +26,7 @@ import org.ratta.minecraftCookieAbility.ability.Tokens;
  *   - 넉백 거리 = 3m + 마법 1당 0.1m
  *   - 밀려나던 엔티티가 벽에 부딪히면 공격력의 130% 피해
  *   - 내 앞 2m 안에 지형(벽)이 있으면 나도 반대 방향으로 밀려남: 4m + 마법 1당 0.05m
+ *   - 2026-12-07 사용자 : 밀친 대상마다 공격력 50% 피해 + 구속 II 2초, 범위 3m + 마법 30당 1m
  * 쿨타임: cool_ab 6초
  */
 public class Ability08_GoAway implements Ability {
@@ -38,6 +39,9 @@ public class Ability08_GoAway implements Ability {
     private static final double PUSH_BASE = 9.0;             // 넉백 거리 (m) (2026-12-04 메모 : 3 → 9m)
     private static final double PUSH_PER_AP = 0.1;           // 마법 1당 넉백 +0.1m
     private static final double PUSH_LIFT = 0.3;             // 밀 때 살짝 띄우는 세기
+    private static final double RANGE_AP_PER_M = 30;         // 마법 30당 범위 +1m (사용자)
+    private static final double HIT_RATIO = 0.5;             // 밀칠 때 피해 50% (사용자)
+    private static final int SLOW_TICKS = 40, SLOW_AMP = 1;  // 구속 II 2초 (사용자)
     private static final double WALL_DAMAGE_RATIO = 1.3;     // 벽 충돌 피해 = 공격력 × 130%
     private static final int WALL_CHECK_TICKS = 20;          // 밀린 뒤 벽 충돌을 확인하는 시간 (1초)
     private static final double SELF_WALL_RANGE = 2.0;       // 내 앞 이 거리 안에 벽이 있으면 나도 밀려남
@@ -94,13 +98,17 @@ public class Ability08_GoAway implements Ability {
         World world = player.getWorld();
 
         // 1) 전방 엔티티 밀쳐내기
-        for (LivingEntity target : world.getNearbyLivingEntities(origin, RANGE + 1.5)) {
+        double range = RANGE + Math.floor(ap / RANGE_AP_PER_M);
+        for (LivingEntity target : world.getNearbyLivingEntities(origin, range + 1.5)) {
             if (!AbilityUtil.canHit(player, target)) continue;
             Vector to = target.getLocation().toVector().subtract(origin.toVector()).setY(0);
-            if (AbilityUtil.distanceToBody(origin.toVector().add(new Vector(0, 1, 0)), target) > RANGE) continue;
+            if (AbilityUtil.distanceToBody(origin.toVector().add(new Vector(0, 1, 0)), target) > range) continue;
             if (to.lengthSquared() > 1e-4 && to.clone().normalize().dot(forward) < CONE_COS) continue; // 앞쪽만
 
             Vector pushDir = to.lengthSquared() > 1e-4 ? to.normalize() : forward.clone();
+            target.setNoDamageTicks(0);
+            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(target, attack * HIT_RATIO, player));   // 넉백은 아래 밀치기로
+            if (!AbilityUtil.isCcImmune(target)) target.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOWNESS, SLOW_TICKS, SLOW_AMP));
             target.setVelocity(AbilityUtil.knockback(pushDir, PUSH_BASE + ap * PUSH_PER_AP, PUSH_LIFT));
             watchWallHit(player, target, pushDir, attack * WALL_DAMAGE_RATIO);
         }

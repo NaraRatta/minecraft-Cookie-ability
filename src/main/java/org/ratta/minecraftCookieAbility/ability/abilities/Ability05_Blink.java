@@ -8,10 +8,18 @@ import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.Bukkit;
+import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
+import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.HealBan;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -24,14 +32,30 @@ import org.ratta.minecraftCookieAbility.ability.Cool;
  *   - A / S / D (W 없이)                      : 그 방향으로 수평 이동 (S = 뒤, A = 왼쪽, D = 오른쪽, 조합 가능)
  *   - 단단한 지형은 넘지 못하고 그 앞에서 멈춤. 풀·꽃·물처럼 통과 가능한 블록은 지나갈 수 있음.
  *
+ *   - 점멸 뒤 2초 동안 받은 피해를 모아 두었다가, 2초가 끝나면 그만큼 다시 회복 (치유 금지면 X) — 2026-12-07 사용자
+ *
  * 쿨타임: cool_ab
  */
-public class Ability05_Blink implements Ability {
+public class Ability05_Blink implements Ability, Listener {
 
     // ===== 수치 설정 =====
     private static final double DISTANCE = 7.0;     // 점멸 거리 (m)
     private static final double COOLDOWN = 11.0;    // 쿨타임 (cool_ab)
     private static final double STEP = 0.25;        // 경로 검사 간격 (m) — 작을수록 얇은 벽도 정확히 막음
+    private static final long REWIND_MS = 2000;     // 점멸 뒤 받은 피해를 모으는 시간 (사용자)
+
+    private static final class Guard {
+        long until;
+        double taken;
+    }
+
+    private final MinecraftCookieAbility plugin;
+    private final java.util.Map<java.util.UUID, Guard> guards = new java.util.HashMap<>();
+
+    public Ability05_Blink(MinecraftCookieAbility plugin) {
+        this.plugin = plugin;
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
 
     @Override
     public int id() {
@@ -70,7 +94,38 @@ public class Ability05_Blink implements Ability {
         world.playSound(to, Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1.3f);
 
         manager.setCooldown(player, Cool.AB, COOLDOWN);
+        startGuard(player);
         return true;
+    }
+
+    /** 점멸 뒤 2초 : 받은 피해를 모았다가 끝나면 회복 */
+    private void startGuard(Player player) {
+        Guard g = new Guard();
+        g.until = System.currentTimeMillis() + REWIND_MS;
+        java.util.UUID id = player.getUniqueId();
+        guards.put(id, g);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (guards.get(id) != g) return;
+            guards.remove(id);
+            Player p = Bukkit.getPlayer(id);
+            if (p == null || p.isDead() || g.taken <= 0 || HealBan.isBanned(p)) return;
+            double max = p.getAttribute(Attribute.MAX_HEALTH).getValue();
+            p.setHealth(Math.min(max, p.getHealth() + g.taken));
+            p.getWorld().spawnParticle(Particle.REVERSE_PORTAL, p.getLocation().add(0, 1, 0), 30, 0.3, 0.6, 0.3, 0.05);
+            p.getWorld().playSound(p.getLocation(), Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 0.6f, 1.6f);
+        }, REWIND_MS / 50);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDamage(EntityDamageEvent event) {
+        Guard g = guards.get(event.getEntity().getUniqueId());
+        if (g == null || System.currentTimeMillis() > g.until) return;
+        g.taken += event.getFinalDamage();
+    }
+
+    @Override
+    public void clear(java.util.UUID uuid) {
+        guards.remove(uuid);
     }
 
     /** 누르고 있는 키에 따른 점멸 방향 (길이 1) */
@@ -112,6 +167,12 @@ public class Ability05_Blink implements Ability {
     @Override
     public Component actionBar(Player player, AbilityManager manager) {
         double ab = manager.get(player, Cool.AB);
+        Guard g = guards.get(player.getUniqueId());
+        if (g != null && System.currentTimeMillis() < g.until) {
+            return Component.text(String.format("되감기 %.1fs (%.1f)", (g.until - System.currentTimeMillis()) / 1000.0, g.taken), NamedTextColor.LIGHT_PURPLE)
+                    .append(Component.text("  |  ", NamedTextColor.DARK_GRAY))
+                    .append(Component.text("점멸 쿨타임 : " + Cool.format(ab) + "s", NamedTextColor.GRAY));
+        }
         if (ab > 0) return Component.text("점멸 쿨타임 : " + Cool.format(ab) + "s", NamedTextColor.GRAY);
         return null;
     }

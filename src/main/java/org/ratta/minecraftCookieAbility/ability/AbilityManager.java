@@ -157,9 +157,9 @@ public class AbilityManager {
     private void registerAll() {
         register(new Ability01_Brave(plugin));      // 1번 - 난 용감하다!
         register(new Ability02_Meditation());       // 2번 - 명상
-        register(new Ability03_SpeedPotion());      // 3번 - 속도의 포션
+        register(new Ability03_SpeedPotion(plugin));      // 3번 - 속도의 포션
         register(new Ability04_StoneCarving());     // 4번 - 돌맹이 깍기
-        register(new Ability05_Blink());            // 5번 - 점멸
+        register(new Ability05_Blink(plugin));            // 5번 - 점멸
         register(new Ability06_Bomb(plugin));       // 6번 - 폭탄이다!
         register(new Ability07_Rope(plugin));       // 7번 - 줄연결
         register(new Ability08_GoAway(plugin));     // 8번 - 저리가!

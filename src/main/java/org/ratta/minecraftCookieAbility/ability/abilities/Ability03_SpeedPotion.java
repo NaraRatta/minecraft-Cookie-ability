@@ -6,11 +6,17 @@ import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityPotionEffectEvent;
 import org.bukkit.entity.ThrownPotion;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
@@ -30,23 +36,29 @@ import java.util.UUID;
  *                               가속 = 신속, 저속 = 구속
  *                               던지는 거리: 마법(ap) 1당 던지는 속도 +0.1
  * 포션은 최대 5개, 8초마다 1개씩 충전 (cool_ab = 다음 충전까지 남은 시간)
+ * [패시브] 구속 (저속 포션) 에 걸리지 않음 (2026-12-07 사용자)
+ * [패시브] 10초에 한 번, 내가 주는 피해 +30% (cool_ps). 포션을 던질 때마다 이 쿨타임 1초 감소 (2026-12-07 사용자)
+ * 던지는 속도 : 기본 0.5 + 0.4 (초속 +8m, 2026-12-07 사용자) = 0.9 + 마법 1당 0.1
  *
  * 액션바: 포션이 5개가 아닐 때, 또는 모드 전환 후 1.5초 동안(cool_ac)
  *         "현재상태 : 가속 , 현재 포션갯수 3/5개"   (충전 시간은 표시하지 않음)
  */
-public class Ability03_SpeedPotion implements Ability {
+public class Ability03_SpeedPotion implements Ability, Listener {
 
     // ===== 수치 설정 =====
     private static final int MAX_POTIONS = 5;                 // 최대 포션 개수
     private static final double RECHARGE = 8.0;               // 포션 1개 충전 시간 (cool_ab)
     private static final double SWITCH_DISPLAY = 1.5;         // 모드 전환 후 액션바 표시 시간 (cool_ac)
-    private static final double BASE_THROW_SPEED = 0.5;      // 기본 던지는 속도 (바닐라 투척 포션과 같음)
+    private static final double BASE_THROW_SPEED = 0.9;      // 기본 던지는 속도 : 바닐라 투척 포션 0.5 + 0.4 (초속 +8m, 2026-12-07 사용자)
     private static final double THROW_SPEED_PER_AP = 0.1;    // 마법 1당 던지는 속도 증가
     // 잔류형 포션 구름은 원래 효과 시간의 1/4 만 걸어 주므로, 실제로 걸릴 시간 × 4 로 넣습니다.
     private static final int SPEED_TICKS = 5 * 20 * 4;       // 신속 (구름 안에서 한 번 맞을 때 5초)
     private static final int SPEED_LEVEL = 1;                 // 신속 단계 (0 = I, 1 = II)
     private static final int SLOW_TICKS = 3 * 20 * 4;        // 구속 (구름 안에서 한 번 맞을 때 3초)
     private static final int SLOW_LEVEL = 1;                  // 구속 단계 (0 = I, 1 = II)
+    private static final double EMPOWER_MULT = 1.3;           // 10초에 한 번 피해 +30% (사용자)
+    private static final double EMPOWER_COOLDOWN = 10;        // cool_ps
+    private static final double EMPOWER_REFUND = 1;           // 포션 던질 때마다 −1초
     private static final long STAND_GRACE_MS = 1000;          // 앉기를 풀고 이 시간 동안은 F 를 눌러도 아무 일 X (손 바꾸기 막음, 2026-12-04 메모)
 
     private static final class State {
@@ -56,6 +68,16 @@ public class Ability03_SpeedPotion implements Ability {
     }
 
     private final Map<UUID, State> states = new HashMap<>();
+    private final MinecraftCookieAbility plugin;
+
+    public Ability03_SpeedPotion(MinecraftCookieAbility plugin) {
+        this.plugin = plugin;
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
+
+    private boolean owns(Player p) {
+        return plugin.getAbilityManager().getAbility(p) == this;
+    }
 
     @Override
     public int id() {
@@ -110,6 +132,8 @@ public class Ability03_SpeedPotion implements Ability {
         if (wasFull) manager.setCooldown(player, Cool.AB, RECHARGE); // 가득 차 있었으면 지금부터 충전 시작
 
         throwPotion(player, state.slowMode);
+        double ps = manager.get(player, Cool.PS);
+        if (ps > 0) manager.set(player, Cool.PS, Math.max(0, ps - EMPOWER_REFUND));
         return true;
     }
 
@@ -145,11 +169,36 @@ public class Ability03_SpeedPotion implements Ability {
     public void onTick(Player player, AbilityManager manager) {
         State state = state(player);
         if (player.isSneaking()) state.lastSneak = System.currentTimeMillis();
+        if (player.hasPotionEffect(PotionEffectType.SLOWNESS)) player.removePotionEffect(PotionEffectType.SLOWNESS);   // 혹시 걸렸으면 바로 풂
         if (state.potions >= MAX_POTIONS) return;
         if (!manager.isReady(player, Cool.AB)) return;
 
         state.potions++;
         if (state.potions < MAX_POTIONS) manager.setCooldown(player, Cool.AB, RECHARGE); // 아직 덜 찼으면 다음 충전
+    }
+
+    // =========================================================================
+    // 패시브
+    // =========================================================================
+
+    /** 구속에 걸리지 않음 */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPotion(EntityPotionEffectEvent event) {
+        if (!(event.getEntity() instanceof Player p) || !owns(p)) return;
+        if (event.getNewEffect() != null && event.getNewEffect().getType().equals(PotionEffectType.SLOWNESS)) event.setCancelled(true);
+    }
+
+    /** 10초에 한 번 내가 주는 피해 +30% */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onDeal(EntityDamageEvent event) {
+        if (!(event.getDamageSource().getCausingEntity() instanceof Player p) || p == event.getEntity() || !owns(p)) return;
+        if (!(event.getEntity() instanceof org.bukkit.entity.LivingEntity) || event.getDamage() <= 0) return;
+        AbilityManager m = plugin.getAbilityManager();
+        if (!m.isReady(p, Cool.PS)) return;
+        event.setDamage(event.getDamage() * EMPOWER_MULT);
+        m.setCooldown(p, Cool.PS, EMPOWER_COOLDOWN);
+        p.getWorld().playSound(event.getEntity().getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.8f, 1.3f);
+        p.getWorld().spawnParticle(org.bukkit.Particle.ENCHANTED_HIT, event.getEntity().getLocation().add(0, event.getEntity().getHeight() / 2, 0), 10, 0.3, 0.4, 0.3, 0);
     }
 
     // =========================================================================
@@ -161,7 +210,9 @@ public class Ability03_SpeedPotion implements Ability {
         State state = state(player);
         boolean notFull = state.potions < MAX_POTIONS;
         boolean justSwitched = !manager.isReady(player, Cool.AC);
-        if (!notFull && !justSwitched) return null;
+        double ps = manager.get(player, Cool.PS);
+        Component empower = ps > 0 ? Component.text("  |  ", NamedTextColor.DARK_GRAY).append(Component.text("강화 " + Cool.format(ps) + "s", NamedTextColor.GRAY)) : Component.empty();
+        if (!notFull && !justSwitched) return ps > 0 ? Component.text("강화 " + Cool.format(ps) + "s", NamedTextColor.GRAY) : null;
 
         return Component.text()
                 .append(Component.text("현재상태 : ", NamedTextColor.GRAY))
@@ -169,6 +220,7 @@ public class Ability03_SpeedPotion implements Ability {
                         ? Component.text("저속", NamedTextColor.BLUE)
                         : Component.text("가속", NamedTextColor.AQUA))
                 .append(Component.text(" , 현재 포션갯수 " + state.potions + "/" + MAX_POTIONS + "개", NamedTextColor.GRAY))
+                .append(empower)
                 .build();
     }
 

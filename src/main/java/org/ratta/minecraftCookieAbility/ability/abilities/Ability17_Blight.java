@@ -45,6 +45,7 @@ import java.util.UUID;
  *   - 벽에 부딪히면 재돌진할 수 있는 남은 시간을 액션바 막대로 보여 줌
  *   - 돌진 중(재돌진 대기 포함) 받은 피해의 90% 회복, 물 위를 걸을 수 있음, 화염 저항, 저항 II
  *   - 끝나면 구속 II · 실명 2초. 구속·실명 상태에서는 처음 시전 불가
+ *   - 끝난 뒤 부작용 2초 동안에도 받은 피해 90% 회복 (2026-12-07 사용자)
  */
 public class Ability17_Blight implements Ability, Listener {
 
@@ -57,7 +58,7 @@ public class Ability17_Blight implements Ability, Listener {
     private static final long REDASH_WINDOW_MS = 2500;      // 벽 충돌 후 재돌진 가능 시간
     private static final int MAX_TOKENS = 5;                // 토큰 (돌진 한 번 = 1개)
     private static final double TOKEN_RECHARGE = 4.0;       // 1개당 충전 (cool_ab)
-    private static final double SLASH_RATIO = 4.0;          // 좌클릭 광역 = 공격력 400%
+    private static final double SLASH_RATIO = 3.0;          // 좌클릭 광역 = 공격력 300% (2026-12-07 사용자 : 400 → 300%)
     private static final double SLASH_REACH_MULT = 2.0;     // 길이 = 평타 사거리 × 2
     private static final double SLASH_HALF_WIDTH = 0.7;     // 폭 1.4m (2026-12-04 메모)
     private static final double HEAL_RATIO = 0.9;           // 받은 피해 90% 회복
@@ -75,6 +76,7 @@ public class Ability17_Blight implements Ability, Listener {
     private final MinecraftCookieAbility plugin;
     private final Map<UUID, Rush> rushes = new HashMap<>();
     private final Map<UUID, Integer> tokens = new HashMap<>();
+    private final Map<UUID, Long> afterUntil = new HashMap<>();     // 부작용 동안도 90% 회복
 
     public Ability17_Blight(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
@@ -290,6 +292,7 @@ public class Ability17_Blight implements Ability, Listener {
 
     private void end(Player player, Rush rush, AbilityManager manager) {
         rushes.remove(player.getUniqueId());
+        afterUntil.put(player.getUniqueId(), System.currentTimeMillis() + END_DEBUFF_TICKS * 50L);
         player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, END_DEBUFF_TICKS, 1));
         player.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, END_DEBUFF_TICKS, 0));
         manager.showActionBar(player);
@@ -299,10 +302,13 @@ public class Ability17_Blight implements Ability, Listener {
     // 피해
     // =========================================================================
 
-    /** 돌진 중 받은 피해의 90% 회복 */
+    /** 돌진 중 + 끝난 뒤 부작용 2초 동안 받은 피해의 90% 회복 */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onHurt(EntityDamageEvent event) {
-        if (!(event.getEntity() instanceof Player player) || !rushes.containsKey(player.getUniqueId())) return;
+        if (!(event.getEntity() instanceof Player player)) return;
+        Long after = afterUntil.get(player.getUniqueId());
+        boolean inAfter = after != null && System.currentTimeMillis() < after;
+        if (!rushes.containsKey(player.getUniqueId()) && !inAfter) return;
         double heal = event.getFinalDamage() * HEAL_RATIO;
         if (heal <= 0) return;
         plugin.getServer().getScheduler().runTask(plugin, () -> {
@@ -338,6 +344,7 @@ public class Ability17_Blight implements Ability, Listener {
     @Override
     public void clear(UUID uuid) {
         rushes.remove(uuid);
+        afterUntil.remove(uuid);
         tokens.remove(uuid);
     }
 
@@ -345,5 +352,6 @@ public class Ability17_Blight implements Ability, Listener {
     @Override
     public void onQuit(UUID uuid) {
         rushes.remove(uuid);
+        afterUntil.remove(uuid);
     }
 }
