@@ -108,6 +108,7 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability97_Walker;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability98_Bamboo;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability99_Bakery;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability100_FormerSailor;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability101_SkySwing;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -253,6 +254,7 @@ public class AbilityManager {
         register(new Ability98_Bamboo(plugin));       // 98번 - 대나무
         register(new Ability99_Bakery(plugin));       // 99번 - 열심히 먹엉 ㅎㅎ
         register(new Ability100_FormerSailor(plugin)); // 100번 - 전직 범선가
+        register(new Ability101_SkySwing(plugin));    // 101번 - 하늘을 나는 그네
     }
 
     private void register(Ability ability) {
