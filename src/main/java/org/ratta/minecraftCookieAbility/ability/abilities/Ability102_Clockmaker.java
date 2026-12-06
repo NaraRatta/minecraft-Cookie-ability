@@ -33,7 +33,6 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.HealBan;
-import org.ratta.minecraftCookieAbility.ability.Hitscan;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 
@@ -50,8 +49,8 @@ import java.util.UUID;
  *   [패시브] 시간 기록 : 최근 3초 동안의 내 위치 · 체력을 0.1초마다 기억
  *   [앉기 + F] 되감기 : 0.5초 동안 지나온 길을 거꾸로 따라가 3초 전 자리로 돌아감 (그동안 피해 X).
  *     도착하면 체력이 3초 전보다 낮을 때 잃은 만큼의 50% + 마법 1당 1% (최대 100%) 를 되돌림 (치유 금지면 X). 쿨타임 20초
- *   [우클릭 + F] 태엽 낙인 : 바라보는 대상 (15m) 에 시계를 붙임. 3초 뒤 "째깍" — 대상이 낙인 찍힌 자리로 되돌아가고 (CC 면역이면 X)
- *     공격력 120% + 그 3초 동안 대상이 받은 피해의 30% 만큼 피해. 쿨타임 14초
+ *   [우클릭 + F] 태엽 낙인 : 시계를 던짐 (투사체, 초속 40m · 15m, 빗나갈 수 있음 — 2026-12-06 사용자). 맞은 대상에 시계가 붙고 3초 뒤 "째깍"
+ *     — 대상이 낙인 찍힌 자리로 되돌아가고 (CC 면역이면 X) 공격력 50% + 그 3초 동안 대상이 받은 피해의 100% 만큼 피해. 쿨타임 14초 (던질 때부터)
  */
 public class Ability102_Clockmaker implements Ability, Listener {
 
@@ -65,12 +64,15 @@ public class Ability102_Clockmaker implements Ability, Listener {
     private static final double HEAL_BASE = 0.5, HEAL_PER_AP = 0.01;
     private static final double MARK_RANGE = 15, MARK_COOLDOWN = 14;
     private static final int MARK_TICKS = 60;                   // 3초
-    private static final double MARK_RATIO = 1.2, ECHO_RATIO = 0.3;
+    private static final double MARK_RATIO = 0.5, ECHO_RATIO = 1.0;   // 2026-12-06 사용자 : 120% + 30% → 50% + 받은 피해 100%
+    private static final double BOLT_SPEED = 2.0;               // 시계 투사체 틱당 2m (초속 40m) — 임의로 정한 값
+    private static final double BOLT_HIT = 0.4;                 // 맞는 여유 — 임의로 정한 값
 
     private final MinecraftCookieAbility plugin;
     private final Map<UUID, ArrayDeque<Snap>> history = new HashMap<>();
     private final Map<UUID, Rewind> rewinds = new HashMap<>();
     private final List<Mark> marks = new ArrayList<>();
+    private final List<Bolt> bolts = new ArrayList<>();
 
     private record Snap(Location loc, double hp) {}
 
@@ -78,6 +80,16 @@ public class Ability102_Clockmaker implements Ability, Listener {
         List<Snap> path;            // 지금 → 3초 전 순서
         int tick;
         double startHp;
+    }
+
+    private static final class Bolt {
+        UUID owner;
+        World world;
+        Vector pos, dir;
+        double atk, travelled;
+        ItemStack weapon;
+        ItemDisplay clock;
+        final java.util.Set<UUID> dodged = new java.util.HashSet<>();
     }
 
     private static final class Mark {
@@ -232,35 +244,109 @@ public class Ability102_Clockmaker implements Ability, Listener {
             m.coolSound(p);
             return;
         }
-        Location eye = p.getEyeLocation();
-        RayTraceResult hit = p.getWorld().rayTrace(eye, eye.getDirection(), MARK_RANGE, FluidCollisionMode.NEVER, true, 0.3, Hitscan.targets(p));
-        if (hit == null || !(hit.getHitEntity() instanceof LivingEntity le)) {
-            m.flashError(p, "대상이 없습니다");
-            return;
-        }
-        for (Mark k : marks) if (k.target == le && k.owner.equals(p.getUniqueId())) return;
         m.setCooldown(p, Cool.AC, MARK_COOLDOWN);
-        Mark k = new Mark();
-        k.owner = p.getUniqueId();
-        k.target = le;
-        k.at = le.getLocation();
-        k.atk = StatBridge.getAttackDamage(p);
-        k.weapon = AbilityUtil.mainHand(p).clone();
-        k.clock = le.getWorld().spawn(clockSpot(le), ItemDisplay.class, d -> {
+        Bolt b = new Bolt();
+        b.owner = p.getUniqueId();
+        b.world = p.getWorld();
+        b.dir = p.getEyeLocation().getDirection().normalize();
+        b.pos = p.getEyeLocation().toVector().add(b.dir.clone().multiply(0.5));
+        b.atk = StatBridge.getAttackDamage(p);
+        b.weapon = AbilityUtil.mainHand(p).clone();
+        b.clock = b.world.spawn(b.pos.toLocation(b.world), ItemDisplay.class, d -> {
             d.setItemStack(new ItemStack(Material.CLOCK));
             d.setPersistent(false);
             d.setBillboard(Display.Billboard.CENTER);
             d.setTeleportDuration(1);
             d.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(0.6f), new Quaternionf()));
         });
-        marks.add(k);
-        // 시계공 → 대상 줄
-        World w = p.getWorld();
-        Vector a = eye.toVector(), b = hit.getHitPosition();
-        double len = a.distance(b);
-        for (double t = 0.5; t < len; t += 0.5) w.spawnParticle(Particle.DUST, a.clone().add(b.clone().subtract(a).multiply(t / len)).toLocation(w), 1, 0, 0, 0, 0, new Particle.DustOptions(BRASS, 0.8f));
-        w.playSound(le.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 1.8f);
+        bolts.add(b);
+        b.world.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 1.8f);
+        b.world.playSound(p.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 0.8f, 0.8f);
         p.swingMainHand();
+    }
+
+    /** 날아가는 시계 (투사체). 다 됐으면 true (맞으면 시계는 낙인으로 넘어감) */
+    private boolean tickBolt(Bolt b) {
+        Player p = Bukkit.getPlayer(b.owner);
+        if (p == null) {
+            b.clock.remove();
+            return true;
+        }
+        double step = Math.min(BOLT_SPEED, MARK_RANGE - b.travelled);
+        if (step <= 0) {
+            miss(b);
+            return true;
+        }
+        boolean wallHit = false;
+        RayTraceResult wall = b.world.rayTraceBlocks(b.pos.toLocation(b.world), b.dir, step, FluidCollisionMode.NEVER, true);
+        if (wall != null) {
+            step = wall.getHitPosition().distance(b.pos);
+            wallHit = true;
+        }
+        Vector a = b.pos.clone(), end = b.pos.clone().add(b.dir.clone().multiply(step));
+        LivingEntity best = null;
+        double bestD = Double.MAX_VALUE;
+        for (Entity en : b.world.getNearbyEntities(org.bukkit.util.BoundingBox.of(a, end).expand(BOLT_HIT + 1))) {
+            if (!(en instanceof LivingEntity le) || !AbilityUtil.canHit(p, le) || b.dodged.contains(le.getUniqueId())) continue;
+            if (AbilityUtil.distanceToSegment(a, end, le) > BOLT_HIT) continue;
+            double d = le.getLocation().toVector().distanceSquared(a);
+            if (d < bestD) {
+                bestD = d;
+                best = le;
+            }
+        }
+        if (best != null) {
+            AbilityUtil.ProjectileResult res = AbilityUtil.projectileHit(best, a);
+            if (res == AbilityUtil.ProjectileResult.DODGED) {
+                b.dodged.add(best.getUniqueId());
+            } else if (res == AbilityUtil.ProjectileResult.BLOCKED) {
+                miss(b);
+                return true;
+            } else {
+                attach(p, b, best);
+                return true;
+            }
+        }
+        double seg = end.distance(a);
+        for (double s = 0; s < seg; s += 0.5) b.world.spawnParticle(Particle.DUST, a.clone().add(b.dir.clone().multiply(s)).toLocation(b.world), 1, 0, 0, 0, 0, new Particle.DustOptions(BRASS, 0.8f));
+        b.pos = end;
+        b.travelled += seg;
+        if (b.clock.isValid()) b.clock.teleport(b.pos.toLocation(b.world));
+        if (wallHit) {
+            miss(b);
+            return true;
+        }
+        return false;
+    }
+
+    /** 빗나감 : 시계가 작은 소리와 함께 사라짐 */
+    private static void miss(Bolt b) {
+        b.world.playSound(b.pos.toLocation(b.world), Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, 0.9f);
+        b.world.spawnParticle(Particle.DUST, b.pos.toLocation(b.world), 6, 0.15, 0.15, 0.15, 0, new Particle.DustOptions(BRASS, 0.8f));
+        b.clock.remove();
+    }
+
+    /** 맞음 : 대상에게 낙인 (이미 내 낙인이 있으면 새로 시작) */
+    private void attach(Player p, Bolt b, LivingEntity le) {
+        for (Iterator<Mark> it = marks.iterator(); it.hasNext(); ) {
+            Mark old = it.next();
+            if (old.target == le && old.owner.equals(b.owner)) {
+                old.clock.remove();
+                it.remove();
+            }
+        }
+        Mark k = new Mark();
+        k.owner = b.owner;
+        k.target = le;
+        k.at = le.getLocation();
+        k.atk = b.atk;
+        k.weapon = b.weapon;
+        k.clock = b.clock;
+        if (k.clock.isValid()) k.clock.teleport(clockSpot(le));
+        marks.add(k);
+        le.getWorld().playSound(le.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 1.8f);
+        le.getWorld().playSound(le.getLocation(), Sound.ITEM_LODESTONE_COMPASS_LOCK, 0.8f, 1.6f);
+        plugin.getAbilityManager().showActionBar(p);
     }
 
     private static Location clockSpot(LivingEntity e) {
@@ -317,6 +403,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
             }
             tickRewind(p, rewinds.get(id));
         }
+        bolts.removeIf(this::tickBolt);
         for (Iterator<Mark> it = marks.iterator(); it.hasNext(); ) {
             Mark k = it.next();
             if (tickMark(k)) {
@@ -357,7 +444,12 @@ public class Ability102_Clockmaker implements Ability, Listener {
     @Override
     public void onQuit(UUID uuid) {
         rewinds.remove(uuid);
-        history.remove(uuid);                                   // 다시 들어왔을 때 나가기 전 자리로 되감지 않게
+        history.remove(uuid);
+        bolts.removeIf(b -> {
+            if (!b.owner.equals(uuid)) return false;
+            b.clock.remove();
+            return true;
+        });                                   // 다시 들어왔을 때 나가기 전 자리로 되감지 않게
         for (Iterator<Mark> it = marks.iterator(); it.hasNext(); ) {
             Mark k = it.next();
             if (k.owner.equals(uuid)) {
