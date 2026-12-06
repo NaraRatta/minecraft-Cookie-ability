@@ -66,7 +66,7 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * 99번 - 열심히 먹엉 ㅎㅎ (Claude, 2026-12-05) — 모델 : 사용자 제공 Little Bakery (빵 6종) · Grand Strawberry Cake · 요리사의 날개
  *   [앉기 + F] 요리사의 날개 꺼내기 · 넣기, 비행 · 활공 · 배고픔 = 88 · 89 공통 규칙 (WingFlight). 아래 기술은 날개를 꺼낸 동안만
- *   [우클릭 (무기)] 음식 던지기 — 간격 = 공격 간격 × 1.2. ap 30 당 0.05초 간격으로 1개 더
+ *   [우클릭 (무기)] 음식 던지기 — 간격 = 공격 간격 × 1.2. 한 번에 2개, ap 30 당 2개 더 (0.05초 간격, 2026-12-06)
  *        맞으면 배고픔 +1 → 배고픔이 꽉 차면 포화 +1 → 포화도 꽉 찬 뒤 맞을 때마다 스코어보드 can't_another_bite +1 (대상마다 따로)
  *        스코어가 대상 방어력 (갑옷 포함) 에 닿으면 그때부터 방어 무시 피해 공격력 75%. 플레이어 = 30초, 몹 = 20초 (내부 값) 변동 없으면 0
  *        맞은 대상의 배고픔 · 포화 · 스코어를 액션바에 표시. 내 편 몹이 이 대상을 함께 공격
@@ -84,7 +84,9 @@ public class Ability99_Bakery extends WingFlight {
 
     private static final long SWORD_SWING_MS = 625;                 // 검 공격 간격 (1 ÷ 1.6)
     private static final double THROW_GAP_MULT = 1.2;               // 던지는 간격 = 공격 간격 × 1.2
-    private static final double AP_PER_EXTRA = 30;                  // ap 30 당 1개 더 (0.05초 = 1틱 간격)
+    private static final int THROW_BASE = 2;                        // 우클릭 한 번에 2개 (2026-12-06 상향 : 1 → 2)
+    private static final double AP_PER_EXTRA = 30;                  // ap 30 당
+    private static final int THROW_PER_EXTRA = 2;                   // 2개 더 (2026-12-06 : 1 → 2), 0.05초 = 1틱 간격
     private static final int AMMO_BASE = 60;
     private static final double AP_PER_AMMO = 5;
     private static final double REGEN_SEC = 3;                      // 3초마다 1개 (기술가속 O)
@@ -275,7 +277,7 @@ public class Ability99_Bakery extends WingFlight {
             s.ammo = have - VOLLEY;                         // 미리 5개
             m.setCooldown(p, Cool.PS, VOLLEY_COOLDOWN);
         } else {
-            count = 1 + (int) Math.floor(StatBridge.getMagic(p) / AP_PER_EXTRA);
+            count = THROW_BASE + THROW_PER_EXTRA * (int) Math.floor(StatBridge.getMagic(p) / AP_PER_EXTRA);
         }
         for (int i = 0; i < count; i++) s.pending.add(new int[]{tick + i, id});
         s.pendingAtk = StatBridge.getAttackDamage(p);
