@@ -2443,11 +2443,10 @@ public class Ability57_Builder implements Ability, Listener {
             plugin.getAbilityManager().flashError(p, problem);
             return;
         }
-        List<int[]> cells = shapeCells(sel);
-        cells.sort(Comparator.<int[]>comparingInt(c -> c[1]).thenComparingInt(c -> c[0]).thenComparingInt(c -> c[2]));
         Material mat = sel.material;
         int slot = sel.worker;
         Location spawnAt = sel.decoy != null && sel.decoy.isValid() ? sel.decoy.getLocation() : sel.anchor;
+        List<int[]> cells = buildOrder(shapeCells(sel), spawnAt.getBlockX(), spawnAt.getBlockZ());
         exitMenu(p, s);                                          // 나는 원래 자리로
         // 💡 재료는 미리 빼지 않고 실제로 한 칸 놓을 때마다 1개씩 뺌 (못 놓은 칸 재료가 사라지는 일 없음)
         Worker w = new Worker();
@@ -2461,6 +2460,66 @@ public class Ability57_Builder implements Ability, Listener {
         s.workers[slot] = w;
         startWorkerTask(p, s, slot, w);
         p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.6f, 1.5f);
+    }
+
+    /**
+     * 건축 순서 (2026-12-06 사용자 : 왔다 갔다 줄이기) — 아래층부터, 같은 층 안에서는 "지금 칸에서 가장 가까운 남은 칸" 을 다음으로.
+     * 거리가 같으면 방금 가던 방향을 그대로 이어감 → 네모는 바깥에서 안으로 도는 나선, 동그라미는 둘레를 따라 돎.
+     * 다음 층은 이전 층 마지막 칸 근처에서 시작. 가까운 칸 찾기는 칸 격자에서 고리 모양으로 넓혀 가며 (큰 판도 빠르게)
+     */
+    private static List<int[]> buildOrder(List<int[]> cells, int startX, int startZ) {
+        java.util.TreeMap<Integer, List<int[]>> layers = new java.util.TreeMap<>();
+        for (int[] c : cells) layers.computeIfAbsent(c[1], k -> new ArrayList<>()).add(c);
+        List<int[]> out = new ArrayList<>(cells.size());
+        int cx = startX, cz = startZ, dx = 0, dz = 0;
+        for (List<int[]> layer : layers.values()) {
+            int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+            for (int[] c : layer) {
+                minX = Math.min(minX, c[0]);
+                maxX = Math.max(maxX, c[0]);
+                minZ = Math.min(minZ, c[2]);
+                maxZ = Math.max(maxZ, c[2]);
+            }
+            int w = maxX - minX + 1, h = maxZ - minZ + 1;
+            int[][] grid = new int[w][h];                       // 0 = 없음, 아니면 layer 번호 + 1
+            for (int i = 0; i < layer.size(); i++) grid[layer.get(i)[0] - minX][layer.get(i)[2] - minZ] = i + 1;
+            for (int left = layer.size(); left > 0; left--) {
+                int bx = 0, bz = 0;
+                long bestD = Long.MAX_VALUE;
+                boolean bestStraight = false;
+                int maxR = Math.max(Math.max(Math.abs(cx - minX), Math.abs(cx - maxX)), Math.max(Math.abs(cz - minZ), Math.abs(cz - maxZ)));
+                for (int r = 0; r <= maxR; r++) {
+                    if ((long) r * r > bestD) break;                // 이 고리의 칸은 모두 r 이상 떨어짐
+                    int x0 = Math.max(minX, cx - r), x1 = Math.min(maxX, cx + r), z0 = Math.max(minZ, cz - r), z1 = Math.min(maxZ, cz + r);
+                    for (int x = x0; x <= x1; x++) {
+                        boolean edgeX = x == cx - r || x == cx + r;
+                        for (int z = z0; z <= z1; z++) {
+                            if (!edgeX && z != cz - r && z != cz + r) {   // 고리 안쪽은 건너뜀
+                                if (cz + r > z1) break;
+                                z = cz + r - 1;
+                                continue;
+                            }
+                            if (grid[x - minX][z - minZ] == 0) continue;
+                            long ddx = x - cx, ddz = z - cz, d = ddx * ddx + ddz * ddz;
+                            boolean straight = ddx == dx && ddz == dz;
+                            if (d < bestD || (d == bestD && straight && !bestStraight)) {
+                                bestD = d;
+                                bx = x;
+                                bz = z;
+                                bestStraight = straight;
+                            }
+                        }
+                    }
+                }
+                out.add(layer.get(grid[bx - minX][bz - minZ] - 1));
+                grid[bx - minX][bz - minZ] = 0;
+                dx = bx - cx;
+                dz = bz - cz;
+                cx = bx;
+                cz = bz;
+            }
+        }
+        return out;
     }
 
     /** 모양에 들어가는 칸들 */
