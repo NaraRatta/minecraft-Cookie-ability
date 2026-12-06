@@ -17,7 +17,9 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerInputEvent;
 import org.bukkit.event.player.PlayerToggleFlightEvent;
 import org.bukkit.inventory.ItemStack;
@@ -49,12 +51,13 @@ import java.util.UUID;
 
 /**
  * 101번 - 하늘을 나는 그네 (Claude, 2026-12-06)   [유틸: 앉기 + F] [공격: 우클릭 + F]
- *   [앉기 + F] 그랩 : 바라보는 쪽 6m + 마법 4당 1m 안의 블록에 줄을 검. 토큰 2개, 11초마다 1개 충전 (걸려 있는 동안은 충전 멈춤)
+ *   낙하 피해 : 그랩 · 도약 · 돌진 중에는 없음, 달리기로 도약 · 돌진을 쓴 뒤 3초 동안도 없음 (2026-12-06 사용자)
+ *   [앉기 + F] 그랩 : 바라보는 쪽 9m + 마법 4당 1m 안의 블록에 줄을 검. 토큰 2개, 11초마다 1개 충전 (걸려 있는 동안은 충전 멈춤)
  *     걸었을 때의 거리 = 줄 길이. 그보다 멀어질 수 없음 → 공중이면 관성 그대로 그네처럼 아래로 부채꼴
  *     점프 꾹 = 줄 감기 (초당 4m), 앉기 꾹 = 줄 풀기 (초당 4m), 방향키 = 그 쪽으로 힘을 줌. 30초 뒤 자동으로 끊어짐
  *     걸려 있는 동안 다시 앉기 + F = 새로 걸기 (토큰 1)
- *   [걸린 동안 달리기] 줄을 끊고 바라보는 쪽으로 4m 도약
- *   [도약 뒤 땅에 닿기 전 달리기] 삼지창 회전 돌진 8m + 마법 8당 1m, 지나간 대상마다 공격력 135%
+ *   [걸린 동안 달리기] 줄을 끊고 바라보는 쪽으로 6m 도약
+ *   [도약 뒤 땅에 닿기 전 달리기] 삼지창 회전 돌진 15m + 마법 8당 1m, 지나간 대상마다 공격력 135%
  *     땅에 닿기 전에 그랩을 다시 걸면 남은 돌진은 사라짐
  *   [우클릭 + F] 못 : 내 앞에 바라보는 방향으로 못을 만들고, 0.5초 뒤 초속 200m 로 날아가 지나간 대상마다 공격력 175% (투사체 · 관통). 쿨타임 12초
  */
@@ -63,7 +66,7 @@ public class Ability101_SkySwing implements Ability, Listener {
     private static final TextColor COLOR = TextColor.color(0x7EC8E3);
 
     // 그랩 (사용자 : 6m + 마법 4당 1m, 감기 · 풀기 초당 4m, 토큰 2 · 11초, 30초 자동 끊김)
-    private static final double GRAB_BASE = 6, GRAB_AP_PER_M = 4;
+    private static final double GRAB_BASE = 9, GRAB_AP_PER_M = 4;            // 2026-12-06 : 6m → 9m (사용자)
     private static final double REEL_PER_TICK = 4.0 / 20;
     private static final double MIN_LEN = 1.5;                  // 줄 최소 길이 — 임의로 정한 값
     private static final long HOOK_MS = 30000;
@@ -73,9 +76,10 @@ public class Ability101_SkySwing implements Ability, Listener {
     private static final double PULL_BACK = 0.6, PULL_MAX = 0.8; // 줄보다 멀어졌을 때 되돌리는 힘 — 임의로 정한 값
     private static final double SNAP_OVER = 8;                  // 순간이동 등으로 이만큼 넘게 멀어지면 끊어짐 — 임의로 정한 값
     // 도약 · 돌진 (사용자 : 4m, 8m + 마법 8당 1m, 135%)
-    private static final double LEAP = 4, LEAP_SPEED = 1.0;     // 틱당 1m × 4틱 — 속도는 임의로 정한 값
-    private static final double DASH_BASE = 8, DASH_AP_PER_M = 8, DASH_RATIO = 1.35;
+    private static final double LEAP = 6, LEAP_SPEED = 1.0;     // 틱당 1m × 6틱 (2026-12-06 : 4m → 6m 사용자) — 속도는 임의로 정한 값
+    private static final double DASH_BASE = 15, DASH_AP_PER_M = 8, DASH_RATIO = 1.35;
     private static final double DASH_SPEED = 1.2, DASH_REACH = 0.6;   // 89 간파 찌르기와 같은 빠르기 · 여유 — 임의로 정한 값
+    private static final long FALL_SAFE_MS = 3000;              // 달리기로 쓴 뒤 낙하 피해 X (사용자)
     private static final long GROUND_GRACE_MS = 250;            // 도약 직후 땅 판정 무시 — 임의로 정한 값
     // 못 (사용자 : 0.5초 뒤 초속 200m, 175%, 쿨타임 12초)
     private static final int NAIL_DELAY_TICKS = 10;
@@ -109,6 +113,7 @@ public class Ability101_SkySwing implements Ability, Listener {
         Vector leapVel;
         Dash dash;
         boolean sprintKey;
+        long fallSafeUntil;
     }
 
     private static final class Dash {
@@ -195,6 +200,15 @@ public class Ability101_SkySwing implements Ability, Listener {
     @EventHandler(ignoreCancelled = true)
     public void onToggleFlight(PlayerToggleFlightEvent event) {
         if (event.isFlying() && flightGranted.contains(event.getPlayer().getUniqueId())) event.setCancelled(true);
+    }
+
+    /** 그랩 · 도약 · 돌진 중, 그리고 달리기로 쓴 뒤 3초 동안 낙하 피해 X */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onFall(EntityDamageEvent event) {
+        if (event.getCause() != EntityDamageEvent.DamageCause.FALL || !(event.getEntity() instanceof Player p)) return;
+        State s = states.get(p.getUniqueId());
+        if (s == null || !owns(p)) return;
+        if (s.anchor != null || s.leapTicks > 0 || s.dash != null || System.currentTimeMillis() < s.fallSafeUntil) event.setCancelled(true);
     }
 
     // =========================================================================
@@ -337,6 +351,7 @@ public class Ability101_SkySwing implements Ability, Listener {
         s.leapTicks = (int) Math.round(LEAP / LEAP_SPEED);
         s.leapt = true;
         s.leapAt = System.currentTimeMillis();
+        s.fallSafeUntil = Math.max(s.fallSafeUntil, s.leapAt + FALL_SAFE_MS);
         p.setVelocity(s.leapVel);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, 1f, 1.2f);
         p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 10, 0.3, 0.1, 0.3, 0.04);
@@ -352,6 +367,7 @@ public class Ability101_SkySwing implements Ability, Listener {
         d.atk = StatBridge.getAttackDamage(p);
         d.weapon = AbilityUtil.mainHand(p).clone();
         s.dash = d;
+        s.fallSafeUntil = Math.max(s.fallSafeUntil, System.currentTimeMillis() + FALL_SAFE_MS);
         p.startRiptideAttack((int) Math.ceil(d.left / DASH_SPEED) + 1, 0f, new ItemStack(Material.TRIDENT));      // 회전 모습만 (피해 0)
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_2, 0.9f, 1.2f);
         plugin.getAbilityManager().showActionBar(p);
