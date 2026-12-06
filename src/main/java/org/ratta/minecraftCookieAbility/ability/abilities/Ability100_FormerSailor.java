@@ -10,6 +10,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.SoundCategory;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Display;
@@ -67,7 +68,7 @@ import java.util.UUID;
  *   내려둔 상태 : 사슬은 바닥에 누움. 사슬 길이보다 멀어지면 닻이 천천히 끌려옴 (그동안 벽 · 바닥 무시)
  *   피해 : 닻 (마지막 마디) 으로만. 빠르게 움직일 때 몸까지 2.9m 안 (2026-12-06 : +2m) 대상에게 공격력 100%, 같은 대상 0.5초에 한 번
  *     공격력 = 날개를 꺼내기 직전 들고 있던 무기, 무기 효과 · 내구도 = 투명 아이템으로 바뀐 칸의 원래 아이템
- *   소리 : 닻이 빠르게 움직이면 휘두르는 소리, 블록에 부딪히면 쇠 부딪는 소리, 대상을 맞히면 둔탁한 타격 소리 (서로 다름)
+ *   소리 : 휘두르기 1번에 1번 (피해가 들어가는 빠르기가 되면) 겉날개 바람 소리 · 끝나면 멈춤, 던질 때 한 번, 블록에 부딪히면 쇠 부딪는 소리, 대상을 맞히면 둔탁한 타격 소리 (서로 다름)
  */
 public class Ability100_FormerSailor extends WingFlight {
 
@@ -101,8 +102,10 @@ public class Ability100_FormerSailor extends WingFlight {
     private static final long HIT_GAP_MS = 500;
     private static final double RATIO = 1.0;
     // 소리 — 임의로 정한 값
-    private static final double WHOOSH_SPEED = 0.45;
-    private static final long WHOOSH_GAP_MS = 300, CLANG_GAP_MS = 250;
+    private static final long CLANG_GAP_MS = 250;
+    // 휘두르는 소리 (2026-12-06 사용자) : 휘두르기 1번에 1번, 피해가 들어가는 빠르기가 됐을 때 — 겉날개 바람 소리 (길게), 휘두르기가 끝나면 멈춤
+    private static final Sound SWING_SOUND = Sound.ITEM_ELYTRA_FLYING;
+    private static final SoundCategory SWING_CAT = SoundCategory.NEUTRAL;   // 진짜 겉날개 소리 (PLAYERS) 는 멈추지 않게 다른 분류
     private static final double HEAD_RING = 0.9 / 16 * SCALE;
     private static final float HEAD_TURN = 0.3f;
     private static final NamespacedKey M_LINK = new NamespacedKey("storm_tether", "link");
@@ -136,7 +139,8 @@ public class Ability100_FormerSailor extends WingFlight {
         double tugLeft;
         long tugReady;
         boolean clanged;                                        // 이번 틱 닻이 블록에 부딪힘
-        long whooshAt, clangAt;
+        boolean swingSounded;                                   // 이번 휘두르기 소리를 냈음
+        long clangAt;
         Mode mode = Mode.FREE;
         int modeTick;
         Vector[] from;
@@ -203,6 +207,7 @@ public class Ability100_FormerSailor extends WingFlight {
         long now = System.currentTimeMillis();
         if (s.mode != Mode.FREE || s.swing || now < s.swingReady) return true;
         s.swing = true;
+        s.swingSounded = false;
         s.swingUntil = now + SWING_MS;
         s.aim = p.getEyeLocation().getDirection();
         s.chasing = false;
@@ -257,6 +262,7 @@ public class Ability100_FormerSailor extends WingFlight {
             }
             if (s.swing && System.currentTimeMillis() >= s.swingUntil) {
                 s.swing = false;
+                stopSwingSound(s);
                 s.chasing = false;
                 s.swingReady = System.currentTimeMillis() + SWING_REST_MS;
                 plugin.getAbilityManager().showActionBar(p);
@@ -279,6 +285,7 @@ public class Ability100_FormerSailor extends WingFlight {
 
     /** 사슬을 지움 (감은 상태) */
     private static void pack(State s) {
+        if (s.swing) stopSwingSound(s);
         for (ItemDisplay d : s.links) d.remove();
         s.links.clear();
         if (s.head != null) s.head.remove();
@@ -311,6 +318,7 @@ public class Ability100_FormerSailor extends WingFlight {
         s.mode = Mode.THROW;
         s.modeTick = 0;
         s.throwDir = p.getEyeLocation().getDirection();
+        s.world.playSound(hand.toLocation(s.world), Sound.ITEM_TRIDENT_THROW, 0.8f, 0.8f);     // 던질 때 한 번
         render(s);
     }
 
@@ -724,17 +732,16 @@ public class Ability100_FormerSailor extends WingFlight {
     // 소리 · 피해
     // =========================================================================
 
-    /** 휘두르는 소리 (빠를 때) · 블록에 부딪는 소리 */
+    /** 휘두르는 소리 (휘두르기 1번에 1번, 피해가 들어가는 빠르기일 때) · 블록에 부딪는 소리 */
     private static void sounds(State s) {
         long now = System.currentTimeMillis();
         Vector hook = s.pos[LINKS];
         Location at = hook.toLocation(s.world);
         double speed = hook.distance(s.prev[LINKS]);
-        if (speed > WHOOSH_SPEED && now - s.whooshAt >= WHOOSH_GAP_MS) {
-            s.whooshAt = now;
-            float pitch = (float) Math.min(1.6, 0.6 + speed * 0.5);
-            s.world.playSound(at, Sound.ITEM_TRIDENT_THROW, 0.7f, pitch);
-            s.world.playSound(at, Sound.BLOCK_CHAIN_STEP, 0.5f, 1.4f);
+        if (s.swing && !s.swingSounded && !s.following && speed >= HIT_MIN_SPEED) {
+            s.swingSounded = true;
+            s.world.playSound(s.pos[0].toLocation(s.world), SWING_SOUND, SWING_CAT, 0.8f, 1.3f);
+            s.world.playSound(at, Sound.BLOCK_CHAIN_STEP, 0.6f, 1.4f);
         }
         if (s.clanged && now - s.clangAt >= CLANG_GAP_MS) {
             s.clangAt = now;
@@ -742,6 +749,14 @@ public class Ability100_FormerSailor extends WingFlight {
             s.world.playSound(at, Sound.BLOCK_CHAIN_HIT, 1f, 0.7f);
             s.world.spawnParticle(Particle.CRIT, at, 8, 0.15, 0.15, 0.15, 0.1);
         }
+    }
+
+    /** 휘두르기가 끝나면 긴 바람 소리를 멈춤 (근처 사람 모두) */
+    private static void stopSwingSound(State s) {
+        if (!s.swingSounded || s.world == null || s.pos[0] == null) return;
+        Location at = s.pos[0].toLocation(s.world);
+        for (Player near : s.world.getPlayers())
+            if (near.getLocation().distanceSquared(at) < 64 * 64) near.stopSound(SWING_SOUND, SWING_CAT);
     }
 
     private void hits(Player p, State s) {
