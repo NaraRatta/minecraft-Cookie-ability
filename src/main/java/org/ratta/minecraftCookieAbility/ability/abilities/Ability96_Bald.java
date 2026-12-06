@@ -74,12 +74,12 @@ import java.util.UUID;
 /**
  * 96번 - 대머리 (Claude, 2026-12-04)   [유틸: 앉기 + F]
  *   패시브 (무기 변환) : 도끼 · 검을 3초 동안 들고 있으면 변환 (모양 = 리소스팩 ashwake:torch_staff). 든 무기가 바뀌면 (칸 · 종류 · 인벤토리 조작) 풀림
- *     변환 중 : 공격 속도 × 1.3, 이동 속도 +20%, 불타는 대상에게 피해 +25%
+ *     변환 중 : 공격 속도 × 1.3, 이동 속도 +20%, 불타는 대상에게 피해 +25% · 때릴 때마다 화상 +1.5초
  *     기본 공격 = 바라보는 방향 (위아래 포함) 부채꼴 범위 공격 : 반지름 = 상호작용 거리 × 1.2, 각도 120도 — 임의로 정한 값. 피해는 평소 공격과 같음 (차지 비율 · 날카로움 · 발화), 넉백 X
  *     범위 표시 = 94번 궤적처럼 불꽃 + 주황 가루 (오른쪽 → 왼쪽 3틱). 공격 쿨타임이 다 차기 전에는 휘두르지 않음 (항상 100% 피해)
  *     변환된 무기 이름 = "횃불", 내 주변을 밝힘 (클라이언트 빛 블록 15)
  *   [앉기 + F] 대머리 빛 (쿨타임 14초, 쓴 때부터) : 아침 · 낮 (23000 ~ 12000틱) + 머리 위가 하늘로 뚫린 곳, 네더 · 엔드 X, 비 오는 날 X (횃불이 있어도)
- *     횃불 · 랜턴 (진짜 아이템) 을 양손 중 하나에 들면 어디서나 가능하지만 화상 3초
+ *     횃불 · 랜턴 (진짜 아이템) 을 양손 중 하나에 들거나 무기가 횃불로 변환된 상태면 어디서나 가능하지만 화상 3초
  *     정수리에서 위로 빛기둥 (폭 1m, 30m, 블록에 막힘) 9초. 고개를 숙이면 앞으로 기울고, 완전히 숙이면 정면
  *     빛기둥 안에서 나를 바라보는 (시선 60도 안 — 임의로 정한 값) 대상 : 실명 5초 + 화상 8초 (횃불 3초), 효과 동안 체력 회복 X, 주변에 빛. 한 번 시전에 대상당 1번 — 임의로 정한 값
  */
@@ -90,6 +90,7 @@ public class Ability96_Bald implements Ability, Listener {
     private static final double ATK_SPEED_BONUS = 0.3;          // × 1.3
     private static final double MOVE_MULT = 1.2;                // +20%
     private static final double BURN_BONUS = 1.25;              // 불타는 대상 +25%
+    private static final int BURN_EXTEND_TICKS = 30;            // 불타는 대상을 부채꼴로 때릴 때마다 화상 +1.5초 (사용자)
     private static final double REACH_MULT = 1.2;
     private static final double FAN_HALF_DEG = 60;              // 부채꼴 120도 — 임의로 정한 값
     private static final double FAN_STEP_DEG = 7.5;
@@ -413,10 +414,12 @@ public class Ability96_Bald implements Ability, Listener {
                 }
             }
             if (!touched) continue;
-            double d = e.getFireTicks() > 0 ? dmg * BURN_BONUS : dmg;
+            boolean burning = e.getFireTicks() > 0;
+            double d = burning ? dmg * BURN_BONUS : dmg;
             e.setNoDamageTicks(0);
             AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(e, d, p));
             if (fire > 0) e.setFireTicks(Math.max(e.getFireTicks(), 80 * fire));
+            if (burning && e.isValid() && !e.isDead()) e.setFireTicks(e.getFireTicks() + BURN_EXTEND_TICKS);   // 불타는 대상을 때릴 때마다 화상 +1.5초 (2026-12-06 사용자)
             Location at = e.getLocation().add(0, e.getHeight() / 2, 0);
             w.spawnParticle(Particle.FLAME, at, 6, 0.2, 0.3, 0.2, 0.02);
             if (!any) {
@@ -517,7 +520,7 @@ public class Ability96_Bald implements Ability, Listener {
             m.flashError(p, "비 오는 날에는 쓸 수 없습니다");
             return true;
         }
-        boolean torch = holdsTorch(p);
+        boolean torch = holdsTorch(p) || s.converted;              // 변환된 횃불 무기도 진짜 횃불처럼 (2026-12-06 사용자)
         if (!torch && !sunny(p)) {
             m.flashError(p, "낮에 하늘이 보이는 곳에서만 쓸 수 있습니다 (횃불 · 랜턴을 들면 어디서나)");
             return true;
