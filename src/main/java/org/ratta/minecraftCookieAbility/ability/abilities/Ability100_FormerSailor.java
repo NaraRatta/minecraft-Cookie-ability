@@ -57,15 +57,16 @@ import java.util.UUID;
  * 100번 - 전직 범선가 (Claude, 2026-12-06. 처음 이름 "스톰 테더" 테스트 판)
  *   모델 : 날개 = GPT 범선가 날개 (auric:sailor_wing_0~2_l/r), 사슬 · 닻 = GPT Storm Tether (storm_tether:link · head)
  *   [앉기 + F] 범선가 날개 꺼내기 · 넣기, 비행 · 활공 · 배고픔 = 공통 규칙 (WingFlight, 88 · 89 · 99 와 같음)
- *     날개를 꺼낸 동안 들고 있던 칸 = 투명 아이템 (빈손처럼 + Q 신호를 받기 위해). 다른 칸으로 바꾸면 투명 아이템이 그 칸으로 옮겨감
- *     날개를 넣으면 / 죽으면 / 나가면 원래 아이템 복구 (서버가 갑자기 꺼졌으면 다음 접속 때, PDC)
+ *     (2026-12-06 사용자) 사슬을 푼 동안만 들고 있던 칸 = 투명 아이템 (빈손처럼). 회수하면 · 다른 칸으로 바꾸면 (바로 회수) 원래 아이템을 돌려줌
+ *     날개를 넣으면 / 죽으면 / 나가면도 복구 (서버가 갑자기 꺼졌으면 다음 접속 때, PDC)
+ *     날개를 꺼낸 동안 Q 로는 아이템을 버리지 않음 (인벤토리 창에서는 버림). 빈손이면 Q 신호가 안 와서 못 풂
  *   [Q] 풀기 · 회수 : 기본은 회수 상태 (사슬 없음). Q = 바라보는 쪽으로 닻을 곧게 던져 사슬을 풂, 다시 Q = 손으로 빠르게 회수 (다 감기면 사라짐)
  *     던지는 중 · 감는 중에는 Q X (완전히 회수한 뒤에 다시 던짐)
  *   (푼 상태) [좌클릭] 2초 동안 휘두르기 → 끝나고 1초 뒤 다시 (2026-12-06 사용자)
  *     시선이 "겨냥 방향" 에서 30도 넘게 벗어나면 겨냥이 시선을 쫓아가고 (틱당 최대 20도), 쫓는 동안만 마디를 "손 + 겨냥 × i 칸" 쪽으로 끌어 속도를 줌
  *     중력은 항상 → 휘두르지 않으면 떨어짐. 손 쪽이 먼저, 닻은 사슬에 끌려 뒤늦게
  *   (푼 상태) [F] 끌기 : 닻을 나한테로 3m 끌어옴, 1초마다 (최대 사거리는 그대로)
- *   내려둔 상태 : 사슬은 바닥에 누움. 사슬 길이보다 멀어지면 닻이 천천히 끌려옴 (그동안 벽 · 바닥 무시)
+ *   내려둔 상태 : 사슬은 바닥에 누움. 사슬 길이보다 멀어지면 닻이 끌려옴 (초속 9m + 넘친 1m 당 5m, 최대 40m, 그동안 벽 · 바닥 무시)
  *   피해 : 닻 (마지막 마디) 으로만. 빠르게 움직일 때 몸까지 2.9m 안 (2026-12-06 : +2m) 대상에게 공격력 100%, 같은 대상 0.5초에 한 번
  *     공격력 = 날개를 꺼내기 직전 들고 있던 무기, 무기 효과 · 내구도 = 투명 아이템으로 바뀐 칸의 원래 아이템
  *   소리 : 휘두르기 1번에 1번 (피해가 들어가는 빠르기가 되면) 겉날개 바람 소리 · 끝나면 멈춤, 던질 때 한 번, 블록에 부딪히면 쇠 부딪는 소리, 대상을 맞히면 둔탁한 타격 소리 (서로 다름)
@@ -91,7 +92,8 @@ public class Ability100_FormerSailor extends WingFlight {
     private static final double TURN_MAX = Math.toRadians(20);
     private static final double PULL_NEAR = 0.35, PULL_FAR = 0.08;
     private static final double MAX_NODE_SPEED = 1.4;
-    private static final double FOLLOW_SPEED = 0.18;            // 내려둔 상태에서 끌려오는 속도 (틱당)
+    // 내려둔 상태에서 끌려오는 속도 (틱당) = 0.45 + 넘친 거리 × 0.25, 최대 2.0 (2026-12-06 : 0.18 은 너무 느림) — 임의로 정한 값
+    private static final double FOLLOW_SPEED = 0.45, FOLLOW_PER_M = 0.25, FOLLOW_MAX = 2.0;
     // F 끌기 (3m · 1초 = 사용자)
     private static final double TUG = 3, TUG_SPEED = 0.6, TUG_NEAR = 0.8;   // 틱당 0.6블록, 손 0.8m 앞에서 멈춤 — 임의로 정한 값
     private static final long TUG_GAP_MS = 1000;
@@ -139,6 +141,7 @@ public class Ability100_FormerSailor extends WingFlight {
         double tugLeft;
         long tugReady;
         boolean clanged;                                        // 이번 틱 닻이 블록에 부딪힘
+        boolean hidden;                                         // 든 칸을 투명 아이템으로 바꿔 둠 (사슬을 푼 동안만)
         boolean swingSounded;                                   // 이번 휘두르기 소리를 냈음
         long clangAt;
         Mode mode = Mode.FREE;
@@ -215,26 +218,45 @@ public class Ability100_FormerSailor extends WingFlight {
         return true;
     }
 
-    /** Q : 풀기 · 회수 (투명 아이템을 버리려는 신호) */
+    private static final long GUI_DROP_WINDOW_MS = 300;        // 인벤토리 창에서 버린 것은 Q 로 안 침
+    private final Map<UUID, Long> lastInventoryClick = new HashMap<>();
+
+    /** Q : 풀기 · 회수. 날개를 꺼낸 동안 Q 로는 아이템을 버리지 않음 (빈손이면 게임이 Q 신호를 안 보냄) */
     @EventHandler(priority = EventPriority.LOW)
     public void onDrop(PlayerDropItemEvent event) {
-        if (!ours(event.getItemDrop().getItemStack())) return;
-        event.setCancelled(true);
         Player p = event.getPlayer();
+        boolean mine = ours(event.getItemDrop().getItemStack());
+        if (mine) event.setCancelled(true);
         State s = states.get(p.getUniqueId());
-        if (s == null || !worn(p.getUniqueId())) return;
+        if (s == null || !worn(p.getUniqueId()) || !owns(p)) return;
+        if (!mine && System.currentTimeMillis() - lastInventoryClick.getOrDefault(p.getUniqueId(), 0L) <= GUI_DROP_WINDOW_MS) return;
+        event.setCancelled(true);
         if (s.mode != Mode.FREE) return;                        // 던지는 중 · 감는 중
-        if (!s.out) throwOut(p, s);
-        else {
-            s.mode = Mode.RETRACT;
-            s.modeTick = 0;
-            s.swing = false;
-            s.tugLeft = 0;
-            s.from = new Vector[LINKS + 1];
-            for (int i = 0; i <= LINKS; i++) s.from[i] = s.pos[i].clone();
-            p.getWorld().playSound(p.getLocation(), Sound.BLOCK_CHAIN_BREAK, 0.8f, 1.6f);
+        if (!s.out) {
+            // 취소된 버리기는 이 틱 끝에 아이템을 손에 되돌려 놓으므로, 투명 아이템으로 바꾸기는 다음 틱에
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (states.get(p.getUniqueId()) != s || s.out || s.mode != Mode.FREE || !worn(p.getUniqueId())) return;
+                hideHand(p, s, p.getInventory().getHeldItemSlot());
+                throwOut(p, s);
+                plugin.getAbilityManager().showActionBar(p);
+            });
+            return;
         }
+        startRetract(p, s);
         plugin.getAbilityManager().showActionBar(p);
+    }
+
+    /** 회수 시작 : 원래 아이템은 바로 돌려주고, 사슬은 손으로 감김 */
+    private void startRetract(Player p, State s) {
+        restoreHand(p, s);
+        if (s.swing) stopSwingSound(s);
+        s.mode = Mode.RETRACT;
+        s.modeTick = 0;
+        s.swing = false;
+        s.tugLeft = 0;
+        s.from = new Vector[LINKS + 1];
+        for (int i = 0; i <= LINKS; i++) s.from[i] = s.pos[i].clone();
+        p.getWorld().playSound(p.getLocation(), Sound.BLOCK_CHAIN_BREAK, 0.8f, 1.6f);
     }
 
     // =========================================================================
@@ -248,7 +270,6 @@ public class Ability100_FormerSailor extends WingFlight {
             boolean on = owns(p) && worn(id) && !p.isDead();
             if (on && s == null) {
                 s = new State();
-                hideHand(p, s, p.getInventory().getHeldItemSlot());
                 states.put(id, s);
                 plugin.getAbilityManager().showActionBar(p);
             } else if (!on && s != null) {
@@ -258,6 +279,7 @@ public class Ability100_FormerSailor extends WingFlight {
             if (s == null || !s.out) continue;
             if (p.getWorld() != s.world) {                      // 다른 월드 : 사슬은 감은 상태로
                 pack(s);
+                restoreHand(p, s);
                 continue;
             }
             if (s.swing && System.currentTimeMillis() >= s.swingUntil) {
@@ -360,6 +382,7 @@ public class Ability100_FormerSailor extends WingFlight {
 
     private void hideHand(Player p, State s, int slot) {
         PlayerInventory inv = p.getInventory();
+        s.hidden = true;
         s.atk = StatBridge.getAttackDamage(p);                     // 아이템을 바꾸기 전 무기 기준
         s.slot = slot;
         ItemStack cur = inv.getItem(slot);
@@ -374,6 +397,8 @@ public class Ability100_FormerSailor extends WingFlight {
     }
 
     private void restoreHand(Player p, State s) {
+        if (!s.hidden) return;
+        s.hidden = false;
         PlayerInventory inv = p.getInventory();
         for (int i = 0; i < inv.getSize(); i++) if (ours(inv.getItem(i))) inv.setItem(i, null);
         put(p, s.slot, s.saved);
@@ -396,26 +421,21 @@ public class Ability100_FormerSailor extends WingFlight {
         pdc.remove(savedSlot);
     }
 
-    /** 다른 칸으로 바꾸면 투명 아이템이 그 칸으로 옮겨감 (원래 칸은 되돌림) */
+    /** 사슬을 푼 채 다른 칸으로 바꾸면 바로 회수 + 원래 아이템을 돌려줌 */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onHeld(PlayerItemHeldEvent event) {
         Player p = event.getPlayer();
         State s = states.get(p.getUniqueId());
-        if (s == null) return;
-        double atk = s.atk;
-        PlayerInventory inv = p.getInventory();
-        if (ours(inv.getItem(s.slot))) inv.setItem(s.slot, null);
-        put(p, s.slot, s.saved);
-        s.saved = null;
-        AbilityUtil.setStashed(p.getUniqueId(), false);
-        AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
-        hideHand(p, s, event.getNewSlot());
-        s.atk = atk;                                            // 공격력은 날개를 꺼낼 때 무기 기준 그대로 (무기 효과 · 내구도는 새 칸 아이템)
+        if (s == null || !s.hidden) return;
+        if (s.out && s.mode != Mode.RETRACT) startRetract(p, s);
+        else restoreHand(p, s);
+        plugin.getAbilityManager().showActionBar(p);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player p)) return;
+        lastInventoryClick.put(p.getUniqueId(), System.currentTimeMillis());
         if (ours(event.getCurrentItem()) || ours(event.getCursor())) event.setCancelled(true);
         else if (event.getHotbarButton() >= 0 && ours(p.getInventory().getItem(event.getHotbarButton()))) event.setCancelled(true);
     }
@@ -445,6 +465,7 @@ public class Ability100_FormerSailor extends WingFlight {
 
     @EventHandler(priority = EventPriority.LOW)
     public void onQuitEvent(PlayerQuitEvent event) {            // 저장되기 전에 원래 아이템으로
+        lastInventoryClick.remove(event.getPlayer().getUniqueId());
         end(event.getPlayer());
     }
 
@@ -571,7 +592,8 @@ public class Ability100_FormerSailor extends WingFlight {
         s.following = !tugging && !s.swing && dist > LINKS * SEG + 0.05;
         if (s.following) {
             Vector toHand = hand.clone().subtract(s.pos[LINKS]).normalize();
-            Vector hook = s.pos[LINKS].clone().add(toHand.multiply(FOLLOW_SPEED));
+            double over = dist - LINKS * SEG;
+            Vector hook = s.pos[LINKS].clone().add(toHand.multiply(Math.min(FOLLOW_MAX, FOLLOW_SPEED + over * FOLLOW_PER_M)));
             s.prev[LINKS] = hook.clone();
             s.pos[LINKS] = hook;
             s.seg = Math.max(SEG, hook.distance(hand) / LINKS);
