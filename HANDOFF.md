@@ -15,7 +15,7 @@
 - 빌드 : `& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.1-bin\4ticwg1pgcbps2hj28r8so764\gradle-9.6.1\bin\gradle.bat" jar` → jar 가 바로 `D:\Plugin-mc` 로 나감 (서버는 다시 켜야 적용)
 - 코드 저장소 : https://github.com/NaraRatta/minecraft-Cookie-ability (공개, main). 작업 끝날 때마다 커밋 + push (gh 로그인 = NaraRatta, 이 PC 에 저장됨)
 - 리소스팩 : `Downloads\auric_rp_3D_vNN.zip` → https://github.com/NaraRatta/minecraft-server-datapack 의 **`auric_rp_3D.zip` 이름 그대로 교체** →
-  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v59 = `bd0613d9155041ea2d30c00b3abb78177d057c96`** (v58 + 99 요리사의 날개 auric:pastry_wing_0~2_l/r · 텍스처 pastry_chef_cream · membrane (사용자 제공 Pastry_Chef_Wings, 원본은 88 demon_wing 을 덮어쓰는 팩이라 이름만 바꿔 따로 넣음, 88 과 같은 3조각 틀). v58 = 29574c91… (v57 + 99 열심히 먹엉 빵 6종 little_bakery:bread · cake · cookie · croissant · cupcake · donut + 거대 케이크 grand_cake:strawberry_tiers (사용자 제공 Little Bakery · Grand Strawberry Cake, items 정의는 직접 추가, 원본의 minecraft/blockstates/light.json 은 넣지 않음 — 빛 블록을 바꿔 버림) — tools/add_assets_rp.py. v57 = a9f24aa8… (v53 + 대나무 손 자세 [35,0,-5] (검처럼 앞 위 35도, 끝에서 3px 쥠, 크기 0.65) + stalk_prop — tools/bamboo_rp.py. 3인칭 표시 공간 = 바닐라대로 +X 오른쪽 · +Y 앞 · +Z 위 (v56 사진으로 확인). v56 = 6296e89f… [95,0,-45] (끝이 오른쪽 바깥 — 축을 잘못 바꿈). v55 = 9d0bbf43… [45,0,-6] (x 회전이 좌우라 몸 앞을 가로지름). v54 = 3aeedc0c… (55도, 앞에서 보면 여전히 세로 지팡이) v53 + 98 대나무 3인칭 손 자세 (검처럼 앞 위로, 아래쪽을 쥠) · 휘두르기 전용 모델 bamboo_stalk:stalk_prop (잡는 곳 = 모델 가운데, 1/2 크기) — tools/bamboo_rp.py. v53 = 412175bf… v52 + 96 횃불 불꽃 모델 6벌 중 3벌이 좌표 32 를 넘어 못 읽던 것 (보라 큐브 깜빡임) 고침 — ashwake_rp.py 가 높이를 줄임. v52 = 799cc337… v51 + 헬기를 몸 · 위 로터 · 아래 로터로 나눔 tools/nightlift_split.py (로터 축 = 모델 가운데 8,8). v51 = d120d007… v50 + 97 워커 nightmark:sidearm · nightlift:helicopter, 98 대나무 bamboo_stalk:stalk — tools/add_assets_rp.py. v50 = 93944fa0… v48 + 96 횃불 tools/ashwake_rp.py — 불꽃 흔들리는 모델 6벌. v49 = v48 + 96 대머리 불꽃 무기 ashwake:torch_staff (사용자 제공 Ashwake, 불꽃 8프레임 애니메이션). v48 = b5bb0ea6… v47 + 13번 덱섞기 카드 그림 pickacard:red · gold · green · blue, tools/card_rp.py. v47 = v46 + 망치 손잡이 쥐는 자세 tools/crusader_rp.py. v46 = v45 + 94 성전사 망치 duskforge:war_hammer. v45 = v44 + 스택 숫자 왼쪽 위. v44 = v42 + 빼빼로 3종, 손 자세 고침. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
+  서버 `server.properties` 의 `resource-pack-sha1` 을 새 SHA-1 로. **지금 v60 = `676c9ea23396d1b93128cc135895143607daa0c0`** (v59 + 100 스톰 테더 storm_tether:grip · link · head, GPT Storm Tether 원본 그대로). v59 = bd0613d9… (v58 + 99 요리사의 날개 auric:pastry_wing_0~2_l/r · 텍스처 pastry_chef_cream · membrane (사용자 제공 Pastry_Chef_Wings, 원본은 88 demon_wing 을 덮어쓰는 팩이라 이름만 바꿔 따로 넣음, 88 과 같은 3조각 틀). v58 = 29574c91… (v57 + 99 열심히 먹엉 빵 6종 little_bakery:bread · cake · cookie · croissant · cupcake · donut + 거대 케이크 grand_cake:strawberry_tiers (사용자 제공 Little Bakery · Grand Strawberry Cake, items 정의는 직접 추가, 원본의 minecraft/blockstates/light.json 은 넣지 않음 — 빛 블록을 바꿔 버림) — tools/add_assets_rp.py. v57 = a9f24aa8… (v53 + 대나무 손 자세 [35,0,-5] (검처럼 앞 위 35도, 끝에서 3px 쥠, 크기 0.65) + stalk_prop — tools/bamboo_rp.py. 3인칭 표시 공간 = 바닐라대로 +X 오른쪽 · +Y 앞 · +Z 위 (v56 사진으로 확인). v56 = 6296e89f… [95,0,-45] (끝이 오른쪽 바깥 — 축을 잘못 바꿈). v55 = 9d0bbf43… [45,0,-6] (x 회전이 좌우라 몸 앞을 가로지름). v54 = 3aeedc0c… (55도, 앞에서 보면 여전히 세로 지팡이) v53 + 98 대나무 3인칭 손 자세 (검처럼 앞 위로, 아래쪽을 쥠) · 휘두르기 전용 모델 bamboo_stalk:stalk_prop (잡는 곳 = 모델 가운데, 1/2 크기) — tools/bamboo_rp.py. v53 = 412175bf… v52 + 96 횃불 불꽃 모델 6벌 중 3벌이 좌표 32 를 넘어 못 읽던 것 (보라 큐브 깜빡임) 고침 — ashwake_rp.py 가 높이를 줄임. v52 = 799cc337… v51 + 헬기를 몸 · 위 로터 · 아래 로터로 나눔 tools/nightlift_split.py (로터 축 = 모델 가운데 8,8). v51 = d120d007… v50 + 97 워커 nightmark:sidearm · nightlift:helicopter, 98 대나무 bamboo_stalk:stalk — tools/add_assets_rp.py. v50 = 93944fa0… v48 + 96 횃불 tools/ashwake_rp.py — 불꽃 흔들리는 모델 6벌. v49 = v48 + 96 대머리 불꽃 무기 ashwake:torch_staff (사용자 제공 Ashwake, 불꽃 8프레임 애니메이션). v48 = b5bb0ea6… v47 + 13번 덱섞기 카드 그림 pickacard:red · gold · green · blue, tools/card_rp.py. v47 = v46 + 망치 손잡이 쥐는 자세 tools/crusader_rp.py. v46 = v45 + 94 성전사 망치 duskforge:war_hammer. v45 = v44 + 스택 숫자 왼쪽 위. v44 = v42 + 빼빼로 3종, 손 자세 고침. 만들면 바로 올릴 것 — 사용자 요청 2026-12-03. v42 = v41 + 입체 날개 88 · 89 + Palm wine 술잔. v41 = 시리즈 장검 18종, v40 = 활 4종 hunter_bows)
 - 데이터팩 (오릭 장검 등 레시피) : `Downloads\auric_datapack_vNN.zip` → 서버 world/datapacks 에 넣고 /reload. **지금 v16 (장검 조정)**
 - **능력 도감 (합본 + 사용자 메모)** : https://claude.ai/artifact/FdXtfubmRB4jMoHCyYV25M (slug 7679c10f-39ef-4044-8e7b-5f1bdcf0dd30, 2026-12-04~). 옛 "피해표" · "도감" 두 페이지를 합친 것
   - **작업 시작할 때 사용자 메모 읽기** : artifact db 의 `memos` 컬렉션 (db_list / db_query, slug 위). 문서 id = 능력 번호 또는 `general`, 필드 text · updatedAt · reply · replyAt
@@ -360,6 +360,7 @@
 | 93 | 문도 | 무기 Q 던지기 (100% · 흡혈) / 앉기+F 3초 피해 쌓기 → 폭발 회복 / 5초마다 최대 체력 20% · 15초마다 정화 · 10분마다 부활 | AB(15초), AC(30초), PS(정화 15초), 부활 = 자체 |
 | 98 | 대나무 | 패시브 9단 점프 / 앉기+F 무장 15초 (이속 +40%, 든 무기 모양 = 대나무) : 평타 4연타 25% (넉백 X, 4타 찌르기 넉백 4m), 휘두르는 0.2초 동안 앞쪽 투사체 부숨 · 히트스캔 · 근접 상쇄 | AB (끝난 뒤 30초) |
 | 99 | 열심히 먹엉 ㅎㅎ | 요리사의 날개 (88 · 89 비행 공통, 앉기+F) / 날개 꺼낸 동안 우클릭 음식 던지기 (배고픔 → 포화 → 스코어 can't_another_bite, 방어력만큼 쌓이면 방어 무시 75%) · Q 5개 (전부 맞으면 테이밍 : 몹 = 내 편, 플레이어 = 20초 나에게 피해 0), 음식 60 + 마법 5당 1 / F 케이크 머리 위에 들기 → 석궁 자세로 내 앞에 내려치기 (공중이면 같이 떨어짐, 배고픔 +10) | AB (날개 3초), PS (Q 15초), AC (케이크 20초) |
+| 100 | 스톰 테더 (테스트) | 앉기+F 켜기/끄기 (지속 · 쿨타임 X) : 갈고리를 떨구고 손에서 사슬 (고리 14 · 9m, 마디 물리 · 지형 충돌) / 좌클릭 = 휘두르기 켬·끔 (사슬이 시선 쪽으로, 갈고리가 늦게 따라옴) / F = 회수 → 곧게 던지기 / 갈고리 끝만 공격력 100% |
 | 97 | 워커 | 앉기+F 권총 무장 (탄약 8 + 마법 10당 1, Q 재장전 8초, 우클릭 조준 토글 1초 뒤 사격 75%) / F (무장 5초 뒤) 헬리콥터 소환 · 탑승 · 조종, 체력 500%, 연료 | AB (헬기 : 부서짐 10분, 치움 · 연료 0 3분) |
 | 96 | 대머리 | 패시브 : 도끼 · 검 3초 → 불꽃 무기 (공속 × 1.3 · 이속 +20% · 불타는 대상 +25%, 기본 공격 = 시선 방향 120도 부채꼴 사거리 × 1.2, 넉백 X) / 앉기+F 대머리 빛 : 낮 · 하늘 (횃불 · 랜턴 = 어디서나, 화상 3초) 정수리 빛기둥 폭 1m 30m 9초, 나를 보는 대상 실명 5초 + 화상 8초 + 회복 X | AB (14초, 쓴 때부터) |
 | 95 | 복제 | 앉기+F 스캔 2초 (60m · 10도) → 8초 안 F 변신 / 45초 + 마법 3당 1초, 채팅 . 해제 / 체력 중간값 (300% 까지) · 크기 · 갑옷 · 몹 특성 · 약점 · F 전용 기술 / 플레이어 = 스킨 · 스탯 중간값 · 그 사람 능력 + 쿨 / 죽으면 토템 부활 | AB (풀린 뒤 60초, 취소 2초) |
@@ -373,6 +374,7 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
+- [ ] 100 스톰 테더 (2026-12-06, (110), 팩 v60) — 앉기+F 로 갈고리가 땅에 떨어지고 손에서 사슬이 이어지는지, 사슬 모양 (고리 번갈아 90도 · 크기 2배) · 닻 방향, 좌클릭 휘두르기에서 화면을 돌릴 때 사슬 → 갈고리 순서로 따라오는 느낌, 벽에 걸림, F 회수 → 직선 던지기, 갈고리 끝에만 피해 (초속 6m 넘을 때), 1인칭 화면을 사슬이 가리는지
 - [ ] 능력 설명 용어 형식 (2026-12-06, (108)) — /info · /ck-ability 채팅에서 따옴표가 안 보이고 용어에 밑줄, 마우스를 올리면 설명 + 그 안 용어 (색) 설명이 같은 칸 아래에 이어서 뜨는지, 설명 안 쿨타임 {cd:…} 이 "쿨타임 8초 (쓴 순간부터 · 쿨타임 가속 O)" 로 풀려 보이는지, • 줄 회색, 마우스 칸이 너무 넓지 않은지
 - [ ] 능력 설명 마우스 설명 · /info (2026-12-06, (106)) — 채팅창을 연 채 밑줄 글자 · [상세] · [범위] 에 마우스를 올리면 네모 칸이 뜨는지, 기술 사이 ┄ 경계선, /info (OP 아니어도) = 내 설명, /info <플레이어> (OP) = 번호 · 이름, OP 가 아니면 /info <플레이어> 가 안 보이는지
 - [ ] 능력 설명 색 (2026-12-05, (105)) — /ck-ability 로 받을 때 채팅 색 : 공격력 주황 · 마법 하늘 · 쿨타임 연보라 (기술가속 X = 진보라) · CC 빨강 · 특수 (부활 · 면역 등) 연두 · 부가 설명 회색 · [키] 굵은 흰색, 줄이 너무 길어 잘리지 않는지
@@ -521,6 +523,14 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-06 (110) — 작성: Claude (Claude Code) — 100 스톰 테더 (테스트)
+- 대상: 100번 스톰 테더 (Ability100_StormTether.java), 리소스팩 v60
+- 요청: GPT 최근 작업 (Storm Tether 닻 사슬) 으로 갈고리 능력. 앉기+F = 갈고리를 땅에 떨구고 손에서 줄. 좌클릭 = 사용 시작, 화면을 돌리면 줄이 먼저 · 갈고리가 나중에 따라옴, 벽에 충돌. 끝으로만 맞힘. F = 빠르게 회수 → 다시 직선으로 날림. 피해 100%, 지속시간 없음 (테스트), 앉기+F 로 켜고 끄기
+- 변경: 마디 15개 (손 + 고리 14) 물리 (중력 · 길이 유지 · 지형 충돌), 휘두르기 = 마디 i 를 "손 + 시선 × i 칸" 으로 끄는 비율 손 쪽 0.45 → 갈고리 쪽 0.10. F = 0.25초 회수 → 0.2초 직선. 디스플레이 = storm_tether link (번갈아 90도) · head · grip, 크기 2배
+  - 리소스팩 v60 = v59 + storm_tether (tools/add_assets_rp.py), SHA-1 676c9ea23396d1b93128cc135895143607daa0c0
+- 임의로 정한 값: 이름 "스톰 테더", 고리 14 · 크기 2배 (약 9m), 좌클릭 = 휘두르기 켬/끔 토글, 끄는 비율 0.45 / 0.10, 회수 0.25초 · 던지기 0.2초, 갈고리 판정 0.9m · 초속 6m 이상 · 같은 대상 0.5초, 손 위치 (눈 기준 오른쪽 0.35 · 아래 0.55 · 앞 0.3)
+- 확인 필요: 6번 "100 스톰 테더"
 
 ### 2026-12-06 (109) — 작성: Claude (Claude Code) — 99 디저트 한 번에 2개
 - 대상: 99번 이거나 먹엉 ㅎㅎ (Ability99_Bakery.java)
