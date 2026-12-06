@@ -145,6 +145,8 @@ public class Ability57_Builder implements Ability, Listener {
     private static final double PICK_RANGE = 120;
     private static final int DESTROY_MAX_VOLUME = 32768;
     private static final int BUILD_MAX_VOLUME = 128 * 128 * 16;
+    private static final int BUILD_LOOKAHEAD = 3;           // 걸어가는 목표 = 3칸 앞 칸 — 임의로 정한 값 (2026-12-06)
+    private static final double BUILD_WALK_KEEP = 2.5;      // 놓을 칸이 이보다 멀면 놓으면서도 계속 걸음 — 임의로 정한 값
     private static final int BUILD_INTERVAL = 4;            // 4틱마다 한 칸 (초당 5칸)
     private static final int MAX_EXTENT = 64;
     private static final int[] SIDES = {3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64};
@@ -2632,11 +2634,17 @@ public class Ability57_Builder implements Ability, Listener {
         Block blk = world.getBlockAt(c[0], c[1], c[2]);
         Vector center = new Vector(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5);
         Vector eye = m.getLocation().toVector().add(new Vector(0, 1.5, 0));
-        if (eye.distance(center) > WORK_REACH) {
-            moveSmart(m, w, new Vector(c[0] + 0.5, c[1] + 1, c[2] + 0.5));
+        // 2026-12-06 : 손이 닿는 끝에서 멈췄다 놓고 다시 걷기를 반복하면 앞으로 지을 때 느림
+        //   → 몇 칸 앞 칸 쪽으로 계속 걸으면서, 손이 닿으면 걷는 중에도 놓음 (가까우면 멈춰 서서 놓음)
+        int[] ahead = w.build.get(Math.min(w.build.size() - 1, w.index + BUILD_LOOKAHEAD));
+        Vector walkTo = new Vector(ahead[0] + 0.5, ahead[1] + 1, ahead[2] + 0.5);
+        double reach = eye.distance(center);
+        if (reach > WORK_REACH) {
+            moveSmart(m, w, walkTo);
             return;
         }
         w.stuck = 0;
+        if (reach > BUILD_WALK_KEEP) moveSmart(m, w, walkTo);
         face(m, center);
         holdItem(m, new ItemStack(w.material));
         if (++w.progress < BUILD_INTERVAL) return;
