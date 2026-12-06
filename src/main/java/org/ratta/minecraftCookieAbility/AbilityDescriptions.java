@@ -15,8 +15,11 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -29,7 +32,9 @@ import java.util.regex.Pattern;
  *   cc = CC기 (빨강) · ok = 특수 (부활 · 체력 1 아래로 안 떨어짐 · CC 면역 등, 연두) · g = 부가 설명 (회색) · w = 흰색
  *   d = [상세] 칸 (회색, 글자 전부가 마우스 설명) · r = [범위] 칸 (노랑, 판정 범위)
  *   | 뒤는 마우스를 올리면 뜨는 네모 칸 (2026-12-06). 그 안에서도 {종류:글자} 색 표시 가능
- *   줄 맨 앞 [키] = 굵은 흰색 + 기술 사이 경계선, "※" 로 시작하는 줄 = 전부 회색, 나머지 = 흰색
+ *   줄 맨 앞 [키] = 굵은 흰색 + 기술 사이 경계선, "※" · "•" 로 시작하는 줄 = 전부 회색, 나머지 = 흰색
+ *   작은따옴표로 감싼 용어 (2026-12-06) = 그 능력 terms 의 이름이면 밑줄 + 마우스 설명
+ *     (채팅은 마우스 설명이 겹쳐 뜨지 않으므로 설명 안의 용어는 색만 + 같은 칸 아래에 그 설명)
  */
 public class AbilityDescriptions {
 
@@ -72,25 +77,103 @@ public class AbilityDescriptions {
         ConfigurationSection sec = yaml.getConfigurationSection(String.valueOf(id));
         if (sec == null) return false;
         List<String> lines = sec.getStringList("lines");
+        Map<String, Term> terms = terms(sec);
 
         player.sendMessage(LINE);
         player.sendMessage(Component.text(id + "번 - " + sec.getString("name", ""), NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
-        player.sendMessage(Component.text("밑줄 · [상세] · [범위] 에 마우스를 올리면 자세히 (채팅창을 연 채로)", NamedTextColor.DARK_GRAY));
+        player.sendMessage(Component.text("밑줄 친 글자에 마우스를 올리면 자세히 (채팅창을 연 채로)", NamedTextColor.DARK_GRAY));
         boolean first = true;
         for (String line : lines) {
             if (line.startsWith("[")) {          // 들여쓰기 없는 [키] = 새 기술
                 player.sendMessage(first ? Component.empty() : SPLIT);
                 first = false;
             }
-            player.sendMessage(render(line));
+            player.sendMessage(render(expand(line, terms)));
         }
         player.sendMessage(LINE);
         return true;
     }
 
+    private static final char QUOTE = 39;   // 작은따옴표 — 용어 표시
+
+    /** 용어 하나 : 글자 색 종류 + 마우스 설명 줄 (2026-12-06) */
+    private record Term(String kind, List<String> lines) {}
+
+    private static Map<String, Term> terms(ConfigurationSection sec) {
+        Map<String, Term> out = new HashMap<>();
+        for (Map<?, ?> e : sec.getMapList("terms")) {
+            Object k = e.get("k");
+            if (k == null) continue;
+            Object c = e.get("c");
+            List<String> lines = new ArrayList<>();
+            if (e.get("lines") instanceof List<?> l) for (Object o : l) lines.add(String.valueOf(o));
+            String kind = c == null ? "w" : String.valueOf(c);
+            out.put(String.valueOf(k), new Term(COLORS.containsKey(kind) ? kind : "w", lines));
+        }
+        return out;
+    }
+
+    /** 본문의 따옴표 용어 → {종류:용어|설명…} */
+    private static String expand(String line, Map<String, Term> terms) {
+        if (terms.isEmpty()) return line;
+        StringBuilder out = new StringBuilder();
+        int i = 0;
+        while (i < line.length()) {
+            char ch = line.charAt(i);
+            int j = ch == QUOTE ? line.indexOf(QUOTE, i + 1) : -1;
+            Term t = j > i ? terms.get(line.substring(i + 1, j)) : null;
+            if (t == null) { out.append(ch); i++; continue; }
+            String key = line.substring(i + 1, j);
+            out.append('{').append(t.kind).append(':').append(key);
+            for (String tip : tips(key, terms)) out.append('|').append(tip);
+            out.append('}');
+            i = j + 1;
+        }
+        return out.toString();
+    }
+
+    /** 용어 마우스 설명 줄 : 자기 설명 + 그 안에 나온 용어 설명 (3단까지, 같은 용어는 한 번) */
+    private static List<String> tips(String key, Map<String, Term> terms) {
+        List<String> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>(Set.of(key));
+        List<String> subs = new ArrayList<>();
+        for (String l : terms.get(key).lines) out.add(colorOnly(l, terms, subs));
+        for (int depth = 1; depth < 3 && !subs.isEmpty(); depth++) {
+            List<String> next = new ArrayList<>();
+            for (String sub : subs) {
+                if (!seen.add(sub)) continue;
+                Term st = terms.get(sub);
+                for (int n = 0; n < st.lines.size(); n++) {
+                    String l = colorOnly(st.lines.get(n), terms, next);
+                    out.add(n == 0 ? "{" + st.kind + ":" + sub + "} : " + l : "   " + l);
+                }
+            }
+            subs = next;
+        }
+        return out;
+    }
+
+    /** 설명 줄 안의 따옴표 용어 → {종류:용어} (색만), 찾은 용어는 subs 에 */
+    private static String colorOnly(String line, Map<String, Term> terms, List<String> subs) {
+        StringBuilder out = new StringBuilder();
+        int i = 0;
+        while (i < line.length()) {
+            char ch = line.charAt(i);
+            int j = ch == QUOTE ? line.indexOf(QUOTE, i + 1) : -1;
+            Term t = j > i ? terms.get(line.substring(i + 1, j)) : null;
+            if (t == null) { out.append(ch); i++; continue; }
+            String key = line.substring(i + 1, j);
+            out.append('{').append(t.kind).append(':').append(key).append('}');
+            if (!subs.contains(key)) subs.add(key);
+            i = j + 1;
+        }
+        return out.toString();
+    }
+
     /** 한 줄 → 색 입힌 글 */
     static Component render(String line) {
-        if (line.stripLeading().startsWith("※")) return inline(line, NamedTextColor.GRAY);
+        String head = line.stripLeading();
+        if (head.startsWith("※") || head.startsWith("•")) return inline(line, NamedTextColor.GRAY, false);
         TextComponent.Builder out = Component.text().color(NamedTextColor.WHITE);
         Matcher km = KEY.matcher(line);
         if (km.find()) {
@@ -98,12 +181,12 @@ public class AbilityDescriptions {
             out.append(Component.text(km.group(2), NamedTextColor.WHITE).decorate(TextDecoration.BOLD));
             line = line.substring(km.end());
         }
-        out.append(inline(line, NamedTextColor.WHITE));
+        out.append(inline(line, NamedTextColor.WHITE, false));
         return out.build();
     }
 
-    /** 표시가 섞인 글 → 글자 조각들 */
-    private static Component inline(String s, TextColor base) {
+    /** 표시가 섞인 글 → 글자 조각들. inHover = 마우스 설명 안 (겹친 마우스 설명은 안 뜨므로 괄호로 풀어 씀) */
+    private static Component inline(String s, TextColor base, boolean inHover) {
         TextComponent.Builder out = Component.text().color(base);
         StringBuilder plain = new StringBuilder();
         int i = 0;
@@ -111,25 +194,34 @@ public class AbilityDescriptions {
             Tag t = s.charAt(i) == '{' ? tagAt(s, i) : null;
             if (t == null) { plain.append(s.charAt(i++)); continue; }
             if (!plain.isEmpty()) { out.append(Component.text(plain.toString())); plain.setLength(0); }
-            out.append(tag(t));
+            out.append(tag(t, inHover));
             i = t.end;
         }
         if (!plain.isEmpty()) out.append(Component.text(plain.toString()));
         return out.build();
     }
 
-    private static Component tag(Tag t) {
+    private static Component tag(Tag t, boolean inHover) {
         TextColor color = COLORS.get(t.kind);
         boolean chip = t.kind.equals("d") || t.kind.equals("r");
         List<String> tips = chip ? t.parts : t.parts.subList(1, t.parts.size());
         String shown = chip ? (t.kind.equals("d") ? "[상세]" : "[범위]") : t.parts.get(0);
-        Component c = inline(shown, color);
+        Component c = inline(shown, color, inHover);
         if (tips.isEmpty()) return c;
+        if (inHover) {
+            TextComponent.Builder b = Component.text().append(c).append(Component.text(" (", NamedTextColor.GRAY));
+            for (int k = 0; k < tips.size(); k++) {
+                if (k > 0) b.append(Component.text(" · ", NamedTextColor.GRAY));
+                b.append(inline(tips.get(k), NamedTextColor.GRAY, true));
+            }
+            return b.append(Component.text(")", NamedTextColor.GRAY)).build();
+        }
         TextComponent.Builder hover = Component.text().color(NamedTextColor.WHITE);
         for (int k = 0; k < tips.size(); k++) {
             if (k > 0) hover.append(Component.newline());
             String tip = tips.get(k);
-            hover.append(inline(tip, tip.startsWith("※") ? NamedTextColor.GRAY : NamedTextColor.WHITE));
+            String th = tip.stripLeading();
+            hover.append(inline(tip, th.startsWith("※") || th.startsWith("•") ? NamedTextColor.GRAY : NamedTextColor.WHITE, true));
         }
         if (!chip) c = c.decorate(TextDecoration.UNDERLINED);
         return c.hoverEvent(HoverEvent.showText(hover.build()));

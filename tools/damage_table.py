@@ -55,25 +55,85 @@ UNIT_AFTER = re.compile(r"^\s*(m|초|칸|개|발|틱|블록|%|마리|번|회|단
 NOT_DMG = ("받은", "분신", "막은", "이동", "속도", "체력", "회복", "확률", "감소", "흡혈", "방어", "넉백", "공격속도", "쿨타임", "가속", "과열", "탄퍼짐", "차지율", "배고픔", "할인", "환급", "수수료")
 
 
+def unq(v):
+    v = v.strip()
+    if len(v) >= 2 and v[0] == '"' and v[-1] == '"':
+        v = v[1:-1]
+    return v.replace('\\"', '"')
+
+
 def load_yml(path):
+    """ability-descriptions.yml : name · lines · terms (k · c · lines) — 2026-12-06 용어 형식"""
     out = {}
-    cur = None
+    cur = term = mode = None
     for ln in open(path, encoding="utf-8"):
+        ln = ln.rstrip("\n")
         m = re.match(r"^(\d+):\s*$", ln)
         if m:
-            cur = {"id": int(m.group(1)), "name": "", "lines": []}
+            cur = {"id": int(m.group(1)), "name": "", "lines": [], "terms": {}}
             out[cur["id"]] = cur
+            term = mode = None
             continue
         if cur is None:
             continue
-        m = re.match(r"^\s+name:\s*(.+?)\s*$", ln)
+        m = re.match(r"^  name:\s*(.+?)\s*$", ln)
         if m:
-            cur["name"] = m.group(1).strip('"')
+            cur["name"] = unq(m.group(1))
             continue
+        if ln.strip() in ("lines:", "terms:") and ln.startswith("  ") and not ln.startswith("   "):
+            mode = ln.strip()[:-1]
+            continue
+        if mode == "terms":
+            m = re.match(r"^    - k:\s*(.+?)\s*$", ln)
+            if m:
+                term = cur["terms"][unq(m.group(1))] = {"lines": []}
+                continue
+            m = re.match(r"^      c:\s*(\S+)\s*$", ln)
+            if m and term is not None:
+                term["c"] = m.group(1)
+                continue
         m = re.match(r'^\s+-\s+"(.*)"\s*$', ln)
         if m:
-            cur["lines"].append(m.group(1).replace('\\"', '"'))
+            v = m.group(1).replace('\\"', '"')
+            if mode == "lines":
+                cur["lines"].append(v)
+            elif mode == "terms" and term is not None:
+                term["lines"].append(v)
     return out
+
+
+def is_dmg(k, t):
+    """피해 용어 = 색이 공격력 · 마법이고 이름에 % 나 '피해' 가 있거나 설명에 '피해'"""
+    return t.get("c") in ("ad", "ap") and ("%" in k or "피해" in k or "피해" in " ".join(t["lines"]))
+
+
+QREF = re.compile(r"'([^']+)'")
+
+
+def dmg_rows(a):
+    """본문 줄마다 (용어 안까지 따라가며) 피해 용어 1줄 계산식에서 계수 — 같은 용어는 한 번"""
+    terms, rows, done = a.get("terms", {}), [], set()
+    for li, line in enumerate(a["lines"]):
+        stack = [(line, None)]
+        seen = set()
+        while stack:
+            text, parent = stack.pop(0)
+            for m in QREF.finditer(text):
+                k = m.group(1)
+                if k not in terms or k in seen:
+                    continue
+                seen.add(k)
+                t = terms[k]
+                if is_dmg(k, t) and k not in done and t["lines"]:
+                    done.add(k)
+                    ctx = context(flatten(text), flatten(text[:m.start()]).__len__()) if parent is None else parent
+                    for e in parse_line(flatten(t["lines"][0])):
+                        e["ctx"] = (ctx + " " + k).strip()
+                        e["line"] = li
+                        rows.append(e)
+                for sub in t["lines"]:
+                    stack.append((sub, k))
+    return rows
 
 
 def load_table(path):
@@ -162,21 +222,16 @@ def E(ctx, atk=0.0, apPct=0.0, apPer=None, flat=0.0, note=""):
 
 MANUAL = {
     9: ("add", [E("손도끼 차징 1초당", 0.15, note="공격력 × 15% × 차징 초 (1초 기준)")]),
+    11: ("add", [E("송곳니 (고정)", 0, 0, [2, 0.5], 4, "4 + 마법 2당 0.5 고정 피해")]),
     32: ("add", [E("막기 반격 (막은 피해 부분 제외)", 0.40, note="공격력 40% + 막은 피해 × (10% + 마법 4당 1%)")]),
     38: ("replace_line", [E("해골 (3개)", 0, 0.5, None, 3, "3 + 마법 50%")]),
+    39: ("add", [E("검 던지기 돌아오는 길", 0.10)]),
     64: ("add", [E("로노바 (날아간 거리 0m)", 0.50, note="공격력 × (50% + 1m 당 0.5% + 마법 2당 1%) — 거리 0m 기준, 마법은 아래 계산에 포함"),]),
-    71: ("add", [E("만월 (총)", 0.60), E("만월 스킬 표식 추가", 1.00), E("절단 (검)", 0.60), E("절단 보조 특성", 0.25),
-                 E("중력 (총)", 0.80), E("중력 스킬 맞힌 대상", 1.00), E("화염 (총, 관통)", 1.20), E("화염 보조 특성", 0.30),
-                 E("반월 (검, 가까이)", 2.00, note="200% 에서 1m 당 3% 감소")]),
-    72: ("add", [E("2 헤드헌터", 1.10), E("3 역작", 2.20)]),
-    78: ("add", [E("2 아웃로", 1.15)]),
-    80: ("add", [E("통상 (연사 · 확산 우클릭 끝까지)", 1.25), E("관통 좌클릭 0단계", 0.75 * 0.75), E("관통 좌클릭 3단계", (0.75 + 0.3) * 0.75),
-                 E("관통 우클릭 끝까지 당김", 2.00), E("4 중사활", 3.4375), E("연사 강사 알당 (3~6알)", 0.25), E("확산 강사 알당 (가까이, 2m 당 5% 감소)", 0.30), E("관통 강사 알당 (관통, 3번 나눠)", 0.40)]),
-    42: ("add", [E("영혼구슬 돌아올 때", 1.20)]),   # 2026-12-04 여우
-    89: ("add", [E("1 간파 베기", 1.10), E("2 간파 찌르기", 1.60), E("3 유성 올리기", 0.70), E("4 유성 찌르기 0.1초마다 (10번)", 0.135),
-                 E("5 단죄 (공중 ×1.5)", 1.75), E("6 단죄의 성흔", 2.25)]),   # 2026-12-04 메모
-    84: ("add", [E("총", 1.35), E("채찍", 1.35), E("병 + 웅덩이 (각각)", 1.35), E("화염방사기 · 불 장판", 1.35)]),   # 2026-12-04 메모 150 → 135%
+    80: ("add", [E("통상 (연사 · 확산 우클릭 끝까지)", 1.25), E("관통 좌클릭 0단계", 0.75 * 0.75), E("관통 좌클릭 3단계", (0.75 + 0.3) * 0.75), E("관통 우클릭 끝까지 당김", 2.00),
+                 E("연사 강사 알당 (3~6알)", 0.25), E("확산 강사 알당 (가까이, 2m 당 5% 감소)", 0.30), E("관통 강사 알당 (관통, 3번 나눠)", 0.40)]),
+    92: ("add", [E("3 초코필드 다트 (화살 피해 기준)", 0.40)]),
 }
+# 2026-12-06 : 무기 · 모드 피해는 이제 용어 (terms) 에서 자동으로 읽음 → 42 · 71 · 72 · 78 · 84 · 89 손 계수 지움
 
 
 def main():
@@ -188,10 +243,7 @@ def main():
     for i in sorted(abil):
         a = abil[i]
         rows = []
-        for li, line in enumerate(a["lines"]):
-            for e in parse_line(flatten(line)):
-                e["line"] = li
-                rows.append(e)
+        rows = dmg_rows(a)
         if i in MANUAL:
             mode, extra = MANUAL[i]
             if mode == "replace_line":
@@ -200,7 +252,7 @@ def main():
             rows += [x for x in extra if x["atk"] or x["apPct"] or x["apPer"] or x["flat"] or x["text"]]
         total += len(rows)
         t = table.get(i, {})
-        data.append({"id": i, "name": a["name"], "keys": t.get("keys", ""), "cool": t.get("cool", ""), "lines": a["lines"], "dmg": rows})
+        data.append({"id": i, "name": a["name"], "keys": t.get("keys", ""), "cool": t.get("cool", ""), "lines": a["lines"], "terms": a["terms"], "dmg": rows})
     json.dump(data, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     if len(sys.argv) > 4:
         import os

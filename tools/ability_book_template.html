@@ -57,7 +57,7 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
 .desc li.skill{list-style:none;margin:8px 0 2px -18px;padding-top:6px;border-top:1px dashed var(--line)}.desc li.skill:first-child{border-top:0;padding-top:0}
 .tip{position:relative;cursor:help;text-decoration:underline dotted;text-underline-offset:3px}.tip.chip{text-decoration:none;font-size:.9em}
 .tip .box{display:none;position:absolute;left:0;top:1.5em;z-index:20;min-width:180px;max-width:340px;width:max-content;padding:6px 9px;border-radius:6px;background:#1e1028;border:2px solid #3a1a66;color:#fff;font-size:13px;line-height:1.45;font-weight:400;text-decoration:none;white-space:normal}
-.tip .box>span{display:block}.tip:hover>.box,.tip:focus>.box{display:block}
+.tip .box>span{display:block}.tip.term{text-decoration-style:solid}.tip .box .tip .box{left:1em;top:1.4em}.tip:hover>.box,.tip:focus>.box{display:block}
 table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
 td{padding:5px 0;border-top:1px dashed var(--line);vertical-align:top}
 td.c{padding-right:12px;overflow-wrap:anywhere}
@@ -115,9 +115,22 @@ const DATA = /*DATA*/[];
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
 const KINDS = ["ad","ap","cdx","cd","cc","ok","g","w","d","r"];
+let TERMS = {}, DEPTH = 0;   // 용어 : 설명 안 '이름' → 마우스 설명 (2026-12-06 시안, 99 먼저)
+const termTip = (k) => {
+  const t = TERMS[k];
+  if (DEPTH > 3) return "<span class=" + (t.c || "w") + ">" + esc(k) + "</span>";
+  DEPTH++;
+  const box = t.lines.map((x) => "<span" + (/^(※|•)/.test(x) ? " class=g" : "") + ">" + inl(x) + "</span>").join("");
+  DEPTH--;
+  return "<span class='" + (t.c || "w") + " tip term' tabindex=0>" + esc(k) + "<span class=box>" + box + "</span></span>";
+};
 const inl = (s) => {   // {종류:글자|설명|…} → 색 · 마우스 설명 (2026-12-06)
   let h = "", i = 0;
   while (i < s.length) {
+    if (s[i] === "'") {
+      const j = s.indexOf("'", i + 1), k = j > i ? s.slice(i + 1, j) : "";
+      if (k && Object.hasOwn(TERMS, k)) { h += termTip(k); i = j + 1; continue; }
+    }
     const c = s.indexOf(":", i);
     if (s[i] === "{" && c - i > 0 && c - i <= 4 && KINDS.includes(s.slice(i + 1, c))) {
       const parts = []; let cur = "", d = 0, j = c + 1;
@@ -192,7 +205,7 @@ function render() {
     return "<article class=ab id=a" + a.id + "><div class=head><span class=id>" + a.id + "</span><span class=name>" + esc(a.name) + "</span>" +
       (a.dmg.length ? "<span class=max title='이 능력에서 가장 큰 한 번 피해'>최고 " + fmt(a.max) + "</span>" : "") + "</div>" +
       (a.keys ? "<div class=keys>" + esc(a.keys) + (a.cool ? " · " + esc(a.cool) : "") + "</div>" : "") +
-      "<ul class=desc>" + a.lines.map((l) => "<li" + (l.trim().startsWith("※") ? " class=note" : l.startsWith("  ") ? " class=cont" : l.startsWith("[") ? " class=skill" : "") + ">" + descLine(l.trim()) + "</li>").join("") + "</ul>" + dmg +
+      "<ul class=desc>" + ((TERMS = a.terms || {}), a.lines).map((l) => "<li" + (l.trim().startsWith("※") ? " class=note" : l.startsWith("  ") ? " class=cont" : l.startsWith("[") ? " class=skill" : "") + ">" + descLine(l.trim()) + "</li>").join("") + "</ul>" + dmg +
       "<div class=memo><textarea data-id=" + a.id + " aria-label='" + a.id + "번 메모' placeholder='메모 (바꿀 점, 버그, 아이디어…)'></textarea>" +
       "<div class=st data-st=" + a.id + "></div><div class=reply data-reply=" + a.id + " hidden></div></div></article>";
   }).join("") : "<p class=empty>맞는 능력이 없어요.</p>";
