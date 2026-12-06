@@ -217,14 +217,94 @@ public class AbilityDescriptions {
             return b.append(Component.text(")", NamedTextColor.GRAY)).build();
         }
         TextComponent.Builder hover = Component.text().color(NamedTextColor.WHITE);
-        for (int k = 0; k < tips.size(); k++) {
-            if (k > 0) hover.append(Component.newline());
-            String tip = tips.get(k);
+        boolean firstLine = true;
+        for (String tip : tips) {
             String th = tip.stripLeading();
-            hover.append(inline(tip, th.startsWith("※") || th.startsWith("•") ? NamedTextColor.GRAY : NamedTextColor.WHITE, true));
+            TextColor col = th.startsWith("※") || th.startsWith("•") ? NamedTextColor.GRAY : NamedTextColor.WHITE;
+            for (String line : wrap(tip)) {                     // 2026-12-06 : 옆으로 넘치지 않게 자동 줄바꿈
+                if (!firstLine) hover.append(Component.newline());
+                firstLine = false;
+                hover.append(inline(line, col, true));
+            }
         }
         if (!chip) c = c.decorate(TextDecoration.UNDERLINED);
         return c.hoverEvent(HoverEvent.showText(hover.build()));
+    }
+
+    // ===== 마우스 설명 줄바꿈 (2026-12-06 사용자 : 화면이 좁은 사람은 설명이 옆으로 넘침) =====
+    // 채팅 마우스 설명은 줄을 안 바꿔서, 글자 폭으로 재서 WRAP_PX 넘으면 띄어쓰기에서 다음 줄로 (표시 {..} 는 안 자름)
+    private static final int WRAP_PX = 180;
+    private static final String WRAP_INDENT = "   ";
+
+    static List<String> wrap(String line) {
+        int lead = 0;
+        while (lead < line.length() && line.charAt(lead) == ' ') lead++;
+        String indent = line.substring(0, lead);
+        List<String> words = new ArrayList<>();
+        StringBuilder w = new StringBuilder();
+        int i = lead;
+        while (i < line.length()) {
+            char ch = line.charAt(i);
+            Tag t = ch == '{' ? tagAt(line, i) : null;
+            if (t != null) { w.append(line, i, t.end); i = t.end; continue; }
+            if (ch == ' ') {
+                words.add(w.toString());
+                w.setLength(0);
+            } else w.append(ch);
+            i++;
+        }
+        words.add(w.toString());
+        List<String> out = new ArrayList<>();
+        StringBuilder cur = new StringBuilder(indent);
+        int width = px(indent);
+        boolean empty = true;                                  // 이 줄에 아직 낱말 없음
+        for (String word : words) {
+            if (word.isEmpty()) continue;
+            int ww = px(visible(word));
+            if (!empty && width + 4 + ww > WRAP_PX) {
+                out.add(cur.toString());
+                cur.setLength(0);
+                cur.append(indent).append(WRAP_INDENT);
+                width = px(cur.toString());
+                empty = true;
+            }
+            if (!empty) { cur.append(' '); width += 4; }
+            cur.append(word);
+            width += ww;
+            empty = false;
+        }
+        out.add(cur.toString());
+        return out;
+    }
+
+    /** 표시를 마우스 설명 안에서 보이는 글자로 ("글 (설명 · 설명)") */
+    private static String visible(String s) {
+        StringBuilder out = new StringBuilder();
+        int i = 0;
+        while (i < s.length()) {
+            Tag t = s.charAt(i) == '{' ? tagAt(s, i) : null;
+            if (t == null) { out.append(s.charAt(i++)); continue; }
+            boolean chip = t.kind.equals("d") || t.kind.equals("r");
+            out.append(chip ? "[상세]" : visible(t.parts.get(0)));
+            List<String> tips = chip ? t.parts : t.parts.subList(1, t.parts.size());
+            if (!tips.isEmpty()) {
+                out.append(" (");
+                for (int k = 0; k < tips.size(); k++) out.append(k > 0 ? " · " : "").append(visible(tips.get(k)));
+                out.append(")");
+            }
+            i = t.end;
+        }
+        return out.toString();
+    }
+
+    /** 마인크래프트 글꼴 대략 폭 (한글 · 한자 9, 띄어쓰기 4, 나머지 6) */
+    private static int px(String s) {
+        int w = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            w += c == ' ' ? 4 : (c >= 0x1100 && c <= 0x11FF) || (c >= 0x3130 && c <= 0x318F) || (c >= 0xAC00 && c <= 0xD7A3) || (c >= 0x4E00 && c <= 0x9FFF) ? 9 : 6;
+        }
+        return w;
     }
 
     private record Tag(String kind, List<String> parts, int end) {}

@@ -49,7 +49,7 @@ import java.util.UUID;
  *   [앉기 + F] 빛의 날개 꺼내기 · 넣기, 비행 · 활공 · 배고픔 = 공통 규칙 (WingFlight)
  *   [날개를 꺼낸 채 무기 들고 우클릭] 7초 동안 활성화 + 바로 간파 베기. 다시 누를 때마다 다음 기술, 간격 0.3초 (공격속도 영향, 표시 X)
  *     3초 미만 남았을 때 쓰면 +0.5초 (3초까지만). 끝나면 최대 체력 5% + 마법 10당 1 회복 + 쿨타임 12초. 날개를 넣으면 바로 끝 (회복 X, 쿨타임 O)
- *     사거리 (2026-12-05) : 마법 대신 모두 기본의 +25% (아래 숫자는 처음 기준)
+ *     사거리 (2026-12-06) : 간파 베기 5.75m · 간파 찌르기 9.5m · 유성 올리기 / 단죄 3.25m + 내 공격 사거리 (아래 숫자는 처음 기준)
  *     1 간파 베기   : 바라보는 쪽 120도, 6m + 마법 30당 1m, 100%
  *     2 간파 찌르기 : 급류처럼 돌며 9m + 마법 5당 1m, 지나간 대상 125%. 0.3초 동안 피해 면역
  *     3 유성 올리기 : 폭 1.5m · 길이 4m + 마법 30당 1m, 50% + 위로 6m
@@ -73,7 +73,9 @@ public class Ability89_LightWings extends WingFlight {
     private static final String[] NAMES = {"간파 베기", "간파 찌르기", "유성 올리기", "유성 찌르기", "단죄", "단죄의 성흔"};
     private static final long DURATION_MS = 7000, EXTEND_BELOW_MS = 3000, EXTEND_MS = 500, GAP_MS = 300;
     private static final double COOLDOWN = 12, HEAL = 0.05, HEAL_PER_AP = 10;   // 2026-12-05 : 최대 체력 5% + 마법 10당 1
-    private static final double RANGE_MULT = 1.25;               // 2026-12-05 : 사거리 = 마법 대신 기본의 +25%
+    private static final double RANGE_MULT = 1.25;               // 2026-12-05 : 사거리 = 마법 대신 기본의 +25% (지금은 성흔 지름만)
+    // 2026-12-06 사용자 : 사거리 = 기본 + 내 공격 사거리 (공격 사거리 3m 일 때 예전과 같은 8.75 · 12.5 · 6.25m)
+    private static final double SLASH_PLUS = 5.75, DASH_PLUS = 9.5, METEOR_PLUS = 3.25;
     private static final double SLASH_RANGE = 7, SLASH_PER_AP = 30, SLASH_HALF_DEG = 60, SLASH_THICK = 1.5;     // 두께 ±1.5m — 임의로 정한 값
     private static final double DASH = 10, DASH_PER_AP = 5, DASH_SPEED = 1.2, DASH_RATIO = 1.6;               // 속도 — 임의로 정한 값
     private static final double DASH_REACH = 0.6;                // 지나가며 맞는 여유 — 임의로 정한 값
@@ -192,13 +194,13 @@ public class Ability89_LightWings extends WingFlight {
         double atk = StatBridge.getAttackDamage(p);
         ItemStack weapon = AbilityUtil.mainHand(p).clone();
         switch (step) {
-            case 0 -> slash(p, atk, weapon, SLASH_RANGE * RANGE_MULT);
+            case 0 -> slash(p, atk, weapon, SLASH_PLUS + reach(p));
             case 1 -> {
                 if (Root.isRooted(p) || !airborne(p)) return false;
                 stopBoost(p);
                 Dash d = new Dash();
                 d.dir = p.getEyeLocation().getDirection().normalize();
-                d.left = DASH * RANGE_MULT;
+                d.left = DASH_PLUS + reach(p);
                 d.atk = atk;
                 d.weapon = weapon;
                 s.dash = d;
@@ -206,14 +208,14 @@ public class Ability89_LightWings extends WingFlight {
                 p.startRiptideAttack((int) Math.ceil(d.left / DASH_SPEED) + 1, 0f, new ItemStack(Material.TRIDENT));      // 회전 모습만 (피해 0)
                 p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_2, 0.9f, 1.3f);
             }
-            case 2 -> rise(p, atk, weapon, METEOR_LEN * RANGE_MULT);
+            case 2 -> rise(p, atk, weapon, METEOR_PLUS + reach(p));
             case 3 -> {
                 s.thrustLeft = THRUST_TICKS;
                 s.thrustClock = THRUST_EVERY;
                 s.thrustAtk = atk;
                 s.thrustWeapon = weapon;
             }
-            case 4 -> judge(p, atk, weapon, METEOR_LEN * RANGE_MULT);
+            case 4 -> judge(p, atk, weapon, METEOR_PLUS + reach(p));
             default -> {
                 Location at = Root.isRooted(p) ? null : AbilityUtil.findFloor(p, stigmaRange(p));
                 if (at == null) {
@@ -424,8 +426,13 @@ public class Ability89_LightWings extends WingFlight {
     }
 
     private static double stigmaRange(Player p) {
+        return STIGMA_BASE + reach(p);
+    }
+
+    /** 내 공격 사거리 (기본 3m) */
+    private static double reach(Player p) {
         AttributeInstance r = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
-        return STIGMA_BASE + (r == null ? 3 : r.getValue());
+        return r == null ? 3 : r.getValue();
     }
 
     // ----- 4 유성 찌르기 -----
