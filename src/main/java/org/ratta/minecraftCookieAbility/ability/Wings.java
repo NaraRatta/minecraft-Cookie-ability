@@ -20,6 +20,7 @@ import org.joml.Vector3f;
  *   접히지 않고 늘 양옆으로 펼침. 달 때 작은 날개가 양옆으로 커지며 펼쳐짐. 조각은 앞뒤로만 휨 (겹치지 않아 이음매 X)
  *   방향 = 클라이언트와 같은 계산의 몸통 방향 (turnBody). 그림 · 모델 = tools/WingModels.java
  *   몸 기준 좌표 : +x = 왼쪽, +y = 위, +z = 앞
+ *   급류 회전 (2026-12-06 사용자, 89 간파 찌르기 등) : 회전하는 동안 날개를 아주 빨리 접고 몸과 같이 돌다가, 끝나면 확 펼침
  */
 public final class Wings {
 
@@ -53,6 +54,12 @@ public final class Wings {
     private static final Posture SWIM = new Posture(38, 0, 8, 5, 0.2f, 0.75f);
 
     private static final Posture FOLD = new Posture(76, 30, 16, 0, 0.05f, 0.75f);    // 접기 : 뒤로 모음
+    // 급류 회전 — 임의로 정한 값
+    private static final Posture TUCK = new Posture(84, 26, 18, 0, 0f, 0.55f);       // 회전 중 : 등에 바짝 접음
+    private static final Posture BURST = new Posture(0, 10, 0, 14, 0.5f, 1.12f);     // 끝나면 : 활짝 (조금 넘치게)
+    private static final float TUCK_FOLLOW = 0.6f, BURST_FOLLOW = 0.55f;          // 아주 빨리 접고 · 확 펼침
+    private static final int BURST_TICKS = 4;
+    private static final float SPIN_DEG = -75f;                                    // 틱당 — 바닐라 급류 회전 모습과 같은 빠르기
     private static final Posture GONE = new Posture(84, 34, 18, 0, 0.05f, 0.02f);    // 마지막 : 작아지며 사라짐
 
     private final Style style;
@@ -64,6 +71,9 @@ public final class Wings {
     private float bodyYaw;
     private int swing;
     private int fold = -1, foldTotal;         // 접는 중이면 남은 틱
+    private boolean spinning;                 // 급류 회전 중
+    private int burst;                        // 회전이 끝나고 확 펼치는 남은 틱
+    private float spin;                       // 몸과 같이 도는 각도 (도)
     private boolean placed;
 
     public Wings(Style style) {
@@ -105,8 +115,15 @@ public final class Wings {
         turnBody(p, at.getYaw(), dx, dz);
 
         boolean closing = fold >= 0, slow = closing && fold > foldTotal * 0.3;
-        Posture t = !closing ? posture(p, Math.sqrt(dx * dx + dz * dz), dy) : slow ? FOLD : GONE;
-        float follow = !closing ? FOLLOW : slow ? Math.min(FOLLOW, 3.5f / foldTotal) : FOLLOW;       // 접을 때는 쿨타임에 맞춰 천천히
+        boolean spin = p.getPose() == Pose.SPIN_ATTACK || p.isRiptiding();
+        if (spinning && !spin) burst = BURST_TICKS;
+        spinning = spin;
+        if (spin) this.spin = (this.spin + SPIN_DEG) % 360f;
+        else this.spin = 0;
+        if (burst > 0) burst--;
+        Posture t = !closing ? spin ? TUCK : burst > 0 ? BURST : posture(p, Math.sqrt(dx * dx + dz * dz), dy) : slow ? FOLD : GONE;
+        float follow = !closing ? spin ? TUCK_FOLLOW : burst > 0 ? BURST_FOLLOW : FOLLOW
+                : slow ? Math.min(FOLLOW, 3.5f / foldTotal) : FOLLOW;       // 접을 때는 쿨타임에 맞춰 천천히
         sweep += (t.sweep() - sweep) * follow;
         lift += (t.lift() - lift) * follow;
         curl += (t.curl() - curl) * follow;
@@ -191,12 +208,16 @@ public final class Wings {
         boolean left = part < SEG;
         int seg = part % SEG;
         float m = left ? 1 : -1, size = style.size() * scale, beat = this.beat * style.beat();
+        // 급류 회전 중 : 몸의 긴 축 (머리 쪽 = 몸 기준 +y) 둘레로 같이 돎
+        Quaternionf base = new Quaternionf(body).rotateY((float) Math.toRadians(spin));
         // 어깨는 위아래 · 앞뒤로 같이 젓고, 바깥 조각일수록 늦게 앞뒤로 휨 → 끝이 채찍처럼 따라옴
-        Quaternionf rot = new Quaternionf(body)
+        Quaternionf rot = new Quaternionf(base)
                 .rotateY((float) Math.toRadians(m * (sweep + beat * 0.6f * (float) Math.sin(phase + 0.6f))))
                 .rotateZ((float) Math.toRadians(m * (lift + style.lift() + beat * (float) Math.sin(phase))));
         Vector3f pos = new Vector3f(m * SHOULDER_X, 0, 0);
-        body.transform(pos).add(shoulder).sub(0, (float) p.getHeight(), 0);      // 탄 자리 = 키 높이
+        Vector3f sh = spin == 0 ? new Vector3f(shoulder)                          // 어깨도 몸 축 둘레로 같이 돎
+                : new Quaternionf(base).mul(new Quaternionf(body).conjugate()).transform(new Vector3f(shoulder));
+        base.transform(pos).add(sh).sub(0, (float) p.getHeight(), 0);      // 탄 자리 = 키 높이
         for (int i = 1; i <= seg; i++) {
             pos.add(rot.transform(new Vector3f(m * (CUT[i] - CUT[i - 1]) * size * style.wide(), 0, 0)));
             rot.rotateY((float) Math.toRadians(m * (curl + beat * 0.6f * (float) Math.sin(phase - 0.8f * i))));
