@@ -16,11 +16,21 @@ import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
@@ -31,6 +41,7 @@ import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.HotbarStash;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 
 import java.util.ArrayList;
@@ -50,6 +61,9 @@ import java.util.UUID;
  *   [F] (켜져 있을 때) 갈고리를 빠르게 손으로 회수 → 바라보는 쪽으로 곧게 다시 날림 (그 뒤 기세 + 중력)
  *   피해 : 갈고리 끝 (마지막 마디) 으로만. 갈고리가 빠르게 움직일 때 닿은 대상에게 공격력 100%, 같은 대상 0.5초에 한 번
  *   갈고리 방향 : 움직이는 쪽으로 날을 세우고, 멈추면 바닥에 눕힘 (부드럽게 돌아감)
+ * 손 (2026-12-06 사용자 : 칼을 든 채 손잡이가 떠 있어 어색) : 켜는 동안 들고 있던 칸을 투명 아이템으로 바꿔 빈손처럼 → 사슬이 손에서 바로 이어짐
+ *   다른 칸으로 바꾸면 꺼짐. 끌 때 · 죽을 때 · 나갈 때 · 플러그인 꺼질 때 원래 아이템 복구, 서버가 갑자기 꺼졌으면 다음 접속 때 (PDC)
+ *   피해는 켜기 직전 들고 있던 무기의 공격력 · 무기 효과 기준
  */
 public class Ability100_StormTether implements Ability, Listener {
 
@@ -79,7 +93,6 @@ public class Ability100_StormTether implements Ability, Listener {
     private static final float HEAD_TURN = 0.3f;                // 갈고리 방향이 따라 도는 비율 (틱당)
     private static final NamespacedKey M_LINK = new NamespacedKey("storm_tether", "link");
     private static final NamespacedKey M_HEAD = new NamespacedKey("storm_tether", "head");
-    private static final NamespacedKey M_GRIP = new NamespacedKey("storm_tether", "grip");
     // 아이템 디스플레이는 모델을 Y 축으로 180도 돌려 그림 → 미리 되돌려서 모델 +X 가 계산한 방향을 보게 (2026-12-06 : 닻이 거꾸로 따라옴)
     private static final Quaternionf FLIP = new Quaternionf().rotationY((float) Math.PI);
     private static final TextColor VIOLET = TextColor.color(0xB48CFF);
@@ -95,7 +108,10 @@ public class Ability100_StormTether implements Ability, Listener {
         final Quaternionf headRot = new Quaternionf();
         Vector headX = new Vector(1, 0, 0);
         final List<ItemDisplay> links = new ArrayList<>();
-        ItemDisplay head, grip;
+        ItemDisplay head;
+        int slot;                                               // 투명 아이템을 넣은 칸
+        ItemStack saved;                                        // 그 칸에 있던 원래 아이템
+        double atk;                                             // 켜기 직전 공격력
         boolean swing;
         Vector aim;                                             // 휘두르기 겨냥 방향
         boolean chasing;
@@ -110,9 +126,13 @@ public class Ability100_StormTether implements Ability, Listener {
 
     private final MinecraftCookieAbility plugin;
     private final Map<UUID, State> states = new HashMap<>();
+    private final NamespacedKey itemKey, savedItem, savedSlot;
 
     public Ability100_StormTether(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
+        itemKey = new NamespacedKey(plugin, "tether_hand");
+        savedItem = new NamespacedKey(plugin, "tether_saved_item");
+        savedSlot = new NamespacedKey(plugin, "tether_saved_slot");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         Bukkit.getScheduler().runTaskTimer(plugin, this::tickAll, 1L, 1L);
     }
@@ -184,6 +204,7 @@ public class Ability100_StormTether implements Ability, Listener {
         }
         for (int i = 0; i < LINKS; i++) s.linkRot[i] = new Quaternionf();
         spawnDisplays(s);
+        hideHand(p, s);
         states.put(p.getUniqueId(), s);
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_CHAIN_FALL, 1f, 0.8f);
     }
@@ -192,7 +213,6 @@ public class Ability100_StormTether implements Ability, Listener {
         Location at = s.pos[0].toLocation(s.world);
         for (int i = 0; i < LINKS; i++) s.links.add(display(at, M_LINK));
         s.head = display(at, M_HEAD);
-        s.grip = display(at, M_GRIP);
         render(s);
     }
 
@@ -216,11 +236,116 @@ public class Ability100_StormTether implements Ability, Listener {
     private void stop(UUID id) {
         State s = states.remove(id);
         if (s == null) return;
-        for (ItemDisplay d : s.links) d.remove();
-        if (s.head != null) s.head.remove();
-        if (s.grip != null) s.grip.remove();
+        removeDisplays(s);
         Player p = Bukkit.getPlayer(id);
-        if (p != null) p.getWorld().playSound(p.getLocation(), Sound.BLOCK_CHAIN_HIT, 0.8f, 1.2f);
+        if (p != null) {
+            restoreHand(p, s);
+            p.getWorld().playSound(p.getLocation(), Sound.BLOCK_CHAIN_HIT, 0.8f, 1.2f);
+        }
+    }
+
+    private static void removeDisplays(State s) {
+        for (ItemDisplay d : s.links) d.remove();
+        s.links.clear();
+        if (s.head != null) s.head.remove();
+        s.head = null;
+    }
+
+    // =========================================================================
+    // 손 : 들고 있던 칸 → 투명 아이템 (2026-12-06 사용자)
+    // =========================================================================
+
+    private boolean ours(ItemStack it) {
+        return it != null && it.hasItemMeta() && it.getItemMeta().getPersistentDataContainer().has(itemKey, PersistentDataType.BYTE);
+    }
+
+    private ItemStack handItem() {
+        ItemStack it = new ItemStack(org.bukkit.Material.IRON_NUGGET);
+        ItemMeta meta = it.getItemMeta();
+        meta.setItemModel(NamespacedKey.minecraft("air"));          // 손에 아무것도 안 보이게
+        meta.customName(Component.text("스톰 테더", VIOLET).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+        meta.setMaxStackSize(1);
+        meta.getPersistentDataContainer().set(itemKey, PersistentDataType.BYTE, (byte) 1);
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    private void hideHand(Player p, State s) {
+        PlayerInventory inv = p.getInventory();
+        s.atk = StatBridge.getAttackDamage(p);                     // 아이템을 바꾸기 전 무기 기준
+        s.slot = inv.getHeldItemSlot();
+        ItemStack cur = inv.getItem(s.slot);
+        s.saved = cur == null || cur.getType().isAir() ? null : cur.clone();
+        PersistentDataContainer pdc = p.getPersistentDataContainer();   // 서버가 갑자기 꺼져도 돌려받게
+        if (s.saved != null) pdc.set(savedItem, PersistentDataType.BYTE_ARRAY, s.saved.serializeAsBytes());
+        else pdc.remove(savedItem);
+        pdc.set(savedSlot, PersistentDataType.INTEGER, s.slot);
+        inv.setItem(s.slot, handItem());
+        AbilityUtil.setStanceWeapon(p.getUniqueId(), s.saved);     // 무기 효과 · 내구도 = 켜기 직전 무기
+        AbilityUtil.setStashed(p.getUniqueId(), true);
+    }
+
+    private void restoreHand(Player p, State s) {
+        PlayerInventory inv = p.getInventory();
+        for (int i = 0; i < inv.getSize(); i++) if (ours(inv.getItem(i))) inv.setItem(i, null);
+        put(p, s.slot, s.saved);
+        s.saved = null;
+        clearSaved(p);
+        AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
+        AbilityUtil.setStashed(p.getUniqueId(), false);
+    }
+
+    private static void put(Player p, int slot, ItemStack it) {
+        if (it == null || it.getType().isAir() || it.getAmount() <= 0) return;
+        ItemStack cur = p.getInventory().getItem(slot);
+        if (cur == null || cur.getType().isAir()) p.getInventory().setItem(slot, it);
+        else HotbarStash.giveOrDrop(p, it);
+    }
+
+    private void clearSaved(Player p) {
+        PersistentDataContainer pdc = p.getPersistentDataContainer();
+        pdc.remove(savedItem);
+        pdc.remove(savedSlot);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHeld(PlayerItemHeldEvent event) {             // 다른 칸으로 바꾸면 꺼짐
+        if (states.containsKey(event.getPlayer().getUniqueId())) stop(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player p)) return;
+        if (ours(event.getCurrentItem()) || ours(event.getCursor())) event.setCancelled(true);
+        else if (event.getHotbarButton() >= 0 && ours(p.getInventory().getItem(event.getHotbarButton()))) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDrag(InventoryDragEvent event) {
+        if (ours(event.getOldCursor())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onDrop(PlayerDropItemEvent event) {
+        if (ours(event.getItemDrop().getItemStack())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onQuit(PlayerQuitEvent event) {                 // 저장되기 전에 원래 아이템으로
+        stop(event.getPlayer().getUniqueId());
+    }
+
+    /** 서버가 갑자기 꺼졌던 경우 : 남은 투명 아이템을 지우고 원래 아이템을 돌려줌 */
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Player p = event.getPlayer();
+        PlayerInventory inv = p.getInventory();
+        for (int i = 0; i < inv.getSize(); i++) if (ours(inv.getItem(i))) inv.setItem(i, null);
+        PersistentDataContainer pdc = p.getPersistentDataContainer();
+        if (!pdc.has(savedSlot, PersistentDataType.INTEGER)) return;
+        byte[] raw = pdc.get(savedItem, PersistentDataType.BYTE_ARRAY);
+        if (raw != null) put(p, pdc.getOrDefault(savedSlot, PersistentDataType.INTEGER, 0), ItemStack.deserializeBytes(raw));
+        clearSaved(p);
     }
 
     @Override
@@ -228,9 +353,23 @@ public class Ability100_StormTether implements Ability, Listener {
         stop(uuid);
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGH)
     public void onDeath(PlayerDeathEvent event) {
-        stop(event.getEntity().getUniqueId());
+        Player p = event.getEntity();
+        event.getDrops().removeIf(this::ours);
+        State s = states.remove(p.getUniqueId());
+        if (s == null) return;
+        removeDisplays(s);
+        PlayerInventory inv = p.getInventory();
+        for (int i = 0; i < inv.getSize(); i++) if (ours(inv.getItem(i))) inv.setItem(i, null);
+        if (s.saved != null) {
+            if (event.getKeepInventory()) put(p, s.slot, s.saved);     // 인벤토리 유지면 그 칸에 그대로
+            else event.getDrops().add(s.saved);                       // 아니면 원래 아이템도 같이 떨어짐
+        }
+        s.saved = null;
+        clearSaved(p);
+        AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
+        AbilityUtil.setStashed(p.getUniqueId(), false);
     }
 
     @EventHandler
@@ -248,7 +387,14 @@ public class Ability100_StormTether implements Ability, Listener {
             Player p = Bukkit.getPlayer(id);
             State s = states.get(id);
             if (p == null || !p.isOnline() || p.isDead() || !owns(p)) { stop(id); continue; }
-            if (p.getWorld() != s.world) { stop(id); start(p); continue; }
+            if (p.getWorld() != s.world) {                      // 다른 월드 : 사슬만 새로 (손 아이템은 그대로)
+                removeDisplays(s);
+                s.world = p.getWorld();
+                Vector h = hand(p);
+                for (int i = 0; i <= LINKS; i++) { s.pos[i] = h.clone(); s.prev[i] = h.clone(); }
+                spawnDisplays(s);
+                continue;
+            }
             step(p, s);
             render(s);
             hits(p, s);
@@ -454,8 +600,6 @@ public class Ability100_StormTether implements Ability, Listener {
         s.headRot.slerp(target, HEAD_TURN).normalize();
         Vector3f off = new Quaternionf(s.headRot).transform(new Vector3f((float) -HEAD_RING, 0, 0));
         place(s.head, hook, s.headRot, off);
-        Vector g = s.pos[1].clone().subtract(s.pos[0]);
-        place(s.grip, s.pos[0], g.lengthSquared() > 0.0025 ? along(g) : s.linkRot[0], new Vector3f());
     }
 
     private static void place(ItemDisplay d, Vector at, Quaternionf q, Vector3f translation) {
@@ -494,7 +638,7 @@ public class Ability100_StormTether implements Ability, Listener {
             if (last != null && now - last < HIT_GAP_MS) continue;
             s.hitAt.put(t.getUniqueId(), now);
             t.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(t, StatBridge.getAttackDamage(p) * RATIO, p);
+            AbilityUtil.abilityDamage(t, s.atk * RATIO, p, s.saved);
             s.world.spawnParticle(Particle.ELECTRIC_SPARK, at, 12, 0.2, 0.2, 0.2, 0.2);
             s.world.playSound(at, Sound.BLOCK_ANVIL_LAND, 0.4f, 1.8f);
         }
