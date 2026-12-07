@@ -166,12 +166,15 @@ public final class Root implements Listener {
         if (AbilityUtil.isCcImmune(e)) return;
         ms = Cc.ms(e, Cc.Type.STAGGER, ms);
         if (ms <= 0) return;
-        apply(e, ms);
-        disarm(e, ms);
+        final long sm = ms;
+        Cc.unscaled(() -> {                                 // 경직 배율만 (속박 · 무장해제로 또 줄지 않게)
+            apply(e, sm);
+            disarm(e, sm);
+        });
         long until = System.currentTimeMillis() + ms;
         staggerUntil.merge(e.getUniqueId(), until, Math::max);
         if (e instanceof Player p) {
-            hack(p, ms);
+            Cc.unscaled(() -> hack(p, sm));
             staggerLook.putIfAbsent(p.getUniqueId(), new float[]{p.getLocation().getYaw(), p.getLocation().getPitch()});
             if (plugin instanceof org.ratta.minecraftCookieAbility.MinecraftCookieAbility mca) {
                 Ability ab = mca.getAbilityManager().getAbility(p);

@@ -59,6 +59,47 @@ public final class Cc implements Listener {
     private static final List<Rule> rules = new ArrayList<>();
     private static Cc instance;
     private static boolean reapplying;
+    private static int unscaled;
+
+    // =========================================================================
+    // 보스 (cookie-boss 플러그인이 보스에 붙이는 태그) — 2026-12-07 사용자
+    //   경직 · 속박 · 무장해제 = 50%, 테이밍 = 안 걸리고 대신 5초 공격 금지 (무장해제, 줄이지 않음)
+    // =========================================================================
+
+    public static final String BOSS_TAG = "cookie_boss";
+    public static final long BOSS_TAME_DISARM_MS = 5000;
+
+    public static boolean isBoss(Entity e) {
+        return e != null && e.getScoreboardTags().contains(BOSS_TAG);
+    }
+
+    static {
+        rules.add((e, t) -> {
+            if (!isBoss(e)) return 1;
+            return switch (t) {
+                case STAGGER, ROOT, DISARM -> 0.5;
+                case TAME -> 0;
+                default -> 1;
+            };
+        });
+    }
+
+    /** 테이밍이 보스에게 막혔을 때 : 5초 공격 금지. 보스면 true (테이밍은 하지 말 것) */
+    public static boolean bossTame(LivingEntity e) {
+        if (!isBoss(e)) return false;
+        unscaled(() -> Root.disarm(e, BOSS_TAME_DISARM_MS));
+        return true;
+    }
+
+    /** 이 안에서는 배율을 적용하지 않음 (경직 안의 속박 · 무장해제가 두 번 줄지 않게 등) */
+    public static void unscaled(Runnable r) {
+        unscaled++;
+        try {
+            r.run();
+        } finally {
+            unscaled--;
+        }
+    }
 
     private Cc() {
     }
@@ -74,7 +115,7 @@ public final class Cc implements Listener {
     }
 
     public static double mult(Entity e, Type t) {
-        if (e == null || rules.isEmpty()) return 1;
+        if (e == null || rules.isEmpty() || unscaled > 0) return 1;
         double m = 1;
         for (Rule r : rules) m *= r.mult(e, t);
         return Math.max(0, m);

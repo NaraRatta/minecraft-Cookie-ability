@@ -528,6 +528,11 @@ public class Ability99_Bakery extends WingFlight {
             w.playSound(c, Sound.ENTITY_PLAYER_BURP, 1f, 1f);
             return;
         }
+        if (Cc.bossTame(e)) {                                // 보스 = 테이밍 대신 5초 공격 금지
+            w.spawnParticle(Particle.ANGRY_VILLAGER, c, 6, 0.4, 0.3, 0.4, 0);
+            w.playSound(c, Sound.ENTITY_PLAYER_BURP, 1f, 0.7f);
+            return;
+        }
         if (!(e instanceof Mob mob) || untamable(e) || allies.containsKey(e.getUniqueId()) || Cc.blocked(e, Cc.Type.TAME)) return;
         Ally a = new Ally();
         a.owner = p.getUniqueId();
