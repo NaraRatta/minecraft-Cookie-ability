@@ -39,6 +39,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -309,6 +310,7 @@ public class Ability13_PickACard implements Ability, Listener {
         new BukkitRunnable() {
             private final Vector pos = eye.toVector();
             private final Vector velocity = dir.clone();
+            private final WaterShot water = new WaterShot(CARD_RANGE);
             private final Deque<double[]> trail = new ArrayDeque<>(); // x, y, z, 생긴 틱
             private double travelled = 0;
             private int tick = 0;
@@ -327,11 +329,17 @@ public class Ability13_PickACard implements Ability, Listener {
                     Vector want = target.getBoundingBox().getCenter().subtract(pos).normalize();
                     velocity.multiply(1 - CARD_TURN).add(want.multiply(CARD_TURN)).normalize();
                 }
-                Vector move = velocity.clone().multiply(CARD_SPEED);
+                double step = CARD_SPEED * water.speed();
+                Vector move = velocity.clone().multiply(step);
 
                 // 벽에 막힘
-                RayTraceResult wall = world.rayTraceBlocks(pos.toLocation(world), velocity, CARD_SPEED,
+                RayTraceResult wall = world.rayTraceBlocks(pos.toLocation(world), velocity, step,
                         FluidCollisionMode.NEVER, true);
+                Vector next = wall != null ? wall.getHitPosition() : pos.clone().add(move);
+                if (!water.advance(world, pos, next) && (water.range() < CARD_RANGE || water.speed() < WaterShot.MIN_SPEED)) {
+                    finish();
+                    return;
+                }
                 if (wall != null) {
                     world.spawnParticle(Particle.DUST, wall.getHitPosition().toLocation(world), 10, 0.1, 0.1, 0.1, 0, dust);
                     finish();
@@ -339,14 +347,14 @@ public class Ability13_PickACard implements Ability, Listener {
                 }
 
                 pos.add(move);
-                travelled += CARD_SPEED;
+                travelled += step;
                 trail.addLast(new double[]{pos.getX(), pos.getY(), pos.getZ(), tick});
 
                 // 엔티티 적중
                 for (LivingEntity hit : world.getNearbyLivingEntities(pos.toLocation(world), 0.8)) {
                     if (!AbilityUtil.canHit(owner, hit)) continue;
                     if (AbilityUtil.distanceToBody(pos, hit) > 0.4) continue;
-                    applyCard(owner, card, hit, manager);
+                    applyCard(owner, card, hit, manager, water.damage());
                     finish();
                     return;
                 }
@@ -389,7 +397,7 @@ public class Ability13_PickACard implements Ability, Listener {
         return best;
     }
 
-    private void applyCard(Player owner, Card card, LivingEntity hit, AbilityManager manager) {
+    private void applyCard(Player owner, Card card, LivingEntity hit, AbilityManager manager, double damageMult) {
         double attack = StatBridge.getAttackDamage(owner);
         double ap = StatBridge.getMagic(owner);
         World world = hit.getWorld();
@@ -399,28 +407,28 @@ public class Ability13_PickACard implements Ability, Listener {
                 Location c = hit.getLocation();
                 for (LivingEntity e : world.getNearbyLivingEntities(c, RED_RADIUS)) {
                     if (!AbilityUtil.canHit(owner, e) || AbilityUtil.distanceToBody(c.toVector(), e) > RED_RADIUS) continue;
-                    AbilityUtil.abilityDamage(e, attack + ap * RED_PER_AP, owner);
+                    AbilityUtil.abilityDamage(e, (attack + ap * RED_PER_AP) * damageMult, owner);
                     e.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, RED_SLOW_TICKS, 1));
                 }
                 world.spawnParticle(Particle.EXPLOSION, c.clone().add(0, 1, 0), 1);
                 world.playSound(c, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.5f);
             }
             case GOLD -> {
-                AbilityUtil.abilityDamage(hit, attack, owner, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.abilityDamage(hit, attack * damageMult, owner, AbilityUtil.Kind.PROJECTILE);
                 Root.stagger(hit, Math.round((GOLD_STAGGER + ap * GOLD_STAGGER_PER_AP) * 1000));
                 world.spawnParticle(Particle.WAX_OFF, hit.getLocation().add(0, hit.getHeight() + 0.3, 0), 10, 0.3, 0.1, 0.3, 0);
                 world.playSound(hit.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.6f, 1.8f);
             }
             case GREEN -> {
                 double before = hit.getHealth() + hit.getAbsorptionAmount();
-                AbilityUtil.abilityDamage(hit, attack, owner, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.abilityDamage(hit, attack * damageMult, owner, AbilityUtil.Kind.PROJECTILE);
                 double after = hit.isDead() ? 0 : hit.getHealth() + hit.getAbsorptionAmount();
                 double heal = Math.max(0, before - after) * ap * GREEN_HEAL_PER_AP;
                 if (heal > 0) owner.heal(heal);
                 world.playSound(hit.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.5f, 2.0f);
             }
             case BLUE -> {
-                AbilityUtil.abilityDamage(hit, attack + ap * BLUE_PER_AP, owner, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.abilityDamage(hit, (attack + ap * BLUE_PER_AP) * damageMult, owner, AbilityUtil.Kind.PROJECTILE);
                 manager.set(owner, Cool.AB, Math.max(0, manager.get(owner, Cool.AB) - BLUE_COOLDOWN_CUT));
                 world.playSound(hit.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, 1.2f);
             }

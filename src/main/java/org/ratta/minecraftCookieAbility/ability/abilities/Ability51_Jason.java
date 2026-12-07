@@ -46,6 +46,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -101,6 +102,7 @@ public class Ability51_Jason implements Ability, Listener {
     private static final Particle.DustOptions RING = new Particle.DustOptions(Color.fromRGB(0xFFFFFF), 1.2f);
 
     private static final class Spear {
+        WaterShot water;
         UUID owner;
         World world;
         ItemDisplay display;
@@ -257,6 +259,8 @@ public class Ability51_Jason implements Ability, Listener {
         double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
         AbilityUtil.setArc(sp, af);
         sp.vel = dir.clone().multiply(SPEAR_SPEED / af);
+        double lifeTicks = SPEAR_LIFE_MS / 50.0;
+        sp.water = new WaterShot(lifeTicks * (sp.vel.length() + SPEAR_GRAVITY * af * lifeTicks / 2));
         sp.damage = StatBridge.getAttackDamage(p) * SPEAR_RATIO;
         sp.thrownAt = System.currentTimeMillis();
         ItemStack item = spearFor(AbilityUtil.mainHand(p));
@@ -294,19 +298,25 @@ public class Ability51_Jason implements Ability, Listener {
                 continue;
             }
             if (!sp.stuck) {
-                double step = sp.vel.length();
+                Vector move = sp.vel.clone().multiply(sp.water.speed());
+                double step = move.length();
                 RayTraceResult hit = sp.world.rayTrace(sp.pos.toLocation(sp.world), sp.vel.clone().normalize(), step,
                         FluidCollisionMode.NEVER, true, 0.3,
                         e -> AbilityUtil.canHit(sp.owner, e));
+                Vector next = hit != null ? hit.getHitPosition() : sp.pos.clone().add(move);
+                if (!sp.water.advance(sp.world, sp.pos, next)) {
+                    recover(s, owner);
+                    continue;
+                }
                 if (hit != null) {
-                    sp.pos = hit.getHitPosition();
+                    sp.pos = next;
                     sp.stuck = true;
                     if (hit.getHitEntity() instanceof LivingEntity le) {
                         sp.host = le;
                         sp.hostOffset = sp.pos.clone().subtract(le.getLocation().toVector());
                         if (owner != null) {
                             le.setNoDamageTicks(0);
-                            AbilityUtil.abilityDamage(le, sp.damage, owner, AbilityUtil.Kind.PROJECTILE);
+                            AbilityUtil.abilityDamage(le, sp.damage * sp.water.damage(), owner, AbilityUtil.Kind.PROJECTILE);
                             Vector kb = AbilityUtil.knockback(sp.vel, SPEAR_KNOCKBACK, 0.45);
                             plugin.getServer().getScheduler().runTask(plugin, () -> {
                                 if (le.isValid() && !le.isDead()) Cc.push(le, Cc.Type.KNOCKBACK, kb);
@@ -317,7 +327,7 @@ public class Ability51_Jason implements Ability, Listener {
                         sp.world.playSound(sp.pos.toLocation(sp.world), Sound.ITEM_TRIDENT_HIT_GROUND, 1.0f, 0.9f);
                     }
                 } else {
-                    sp.pos.add(sp.vel);
+                    sp.pos = next;
                     sp.vel.setY(sp.vel.getY() - SPEAR_GRAVITY * AbilityUtil.arcOf(sp));
                     // 지나간 자리에 흰 별 + 바람 소리
                     sp.world.spawnParticle(Particle.END_ROD, sp.pos.getX(), sp.pos.getY(), sp.pos.getZ(), 1, 0, 0, 0, 0);

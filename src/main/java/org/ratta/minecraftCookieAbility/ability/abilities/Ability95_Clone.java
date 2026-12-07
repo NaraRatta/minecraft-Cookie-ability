@@ -77,6 +77,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -933,10 +934,12 @@ public class Ability95_Clone implements Ability, Listener {
     private void sonicBoom(Player p) {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
-        Vector a = eye.toVector(), b = a.clone().add(dir.clone().multiply(BOOM_RANGE));
         World w = p.getWorld();
+        Vector a = eye.toVector();
+        double range = WaterShot.clip(w, a, dir, BOOM_RANGE);
+        Vector b = a.clone().add(dir.clone().multiply(range));
         w.playSound(eye, Sound.ENTITY_WARDEN_SONIC_BOOM, 3.0f, 1.0f);
-        for (double d = 1; d <= BOOM_RANGE; d += 1) {
+        for (double d = 1; d <= range; d += 1) {
             Vector at = a.clone().add(dir.clone().multiply(d));
             w.spawnParticle(Particle.SONIC_BOOM, at.getX(), at.getY(), at.getZ(), 1, 0, 0, 0, 0);
         }

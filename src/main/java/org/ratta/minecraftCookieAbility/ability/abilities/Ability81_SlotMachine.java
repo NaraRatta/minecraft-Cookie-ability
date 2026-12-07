@@ -53,6 +53,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.CombatStance;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -528,10 +529,11 @@ public class Ability81_SlotMachine extends CombatStance {
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         org.bukkit.util.Vector dir = eye.getDirection().normalize();
-        org.bukkit.util.RayTraceResult hit = w.rayTrace(eye, dir, ROUL_RANGE, org.bukkit.FluidCollisionMode.NEVER, true, 0.1,
+        double range = WaterShot.clip(w, eye.toVector(), dir, ROUL_RANGE);
+        org.bukkit.util.RayTraceResult hit = w.rayTrace(eye, dir, range, org.bukkit.FluidCollisionMode.NEVER, true, 0.1,
                 e -> AbilityUtil.canHit(p, e));
         Location from = muzzle(p, weaponAt(3), 0.9);
-        org.bukkit.util.Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(ROUL_RANGE));
+        org.bukkit.util.Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
         org.bukkit.util.Vector seg = end.clone().subtract(from.toVector());
         double len = seg.length();
         for (double t = 0.3; t < len; t += 0.5) {

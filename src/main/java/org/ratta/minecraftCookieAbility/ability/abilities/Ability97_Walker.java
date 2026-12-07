@@ -59,6 +59,7 @@ import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -462,9 +463,10 @@ public class Ability97_Walker implements Ability, Listener {
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection();
-        RayTraceResult rt = w.rayTrace(eye, dir, RANGE, FluidCollisionMode.NEVER, true, RAY,
+        double range = WaterShot.clip(w, eye.toVector(), dir, RANGE);
+        RayTraceResult rt = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, RAY,
                 e -> e instanceof LivingEntity le && e != p && AbilityUtil.canHit(p, le) || isHeliPart(e) && !mine(p, e));
-        Vector end = rt != null ? rt.getHitPosition() : eye.toVector().add(dir.clone().multiply(RANGE));
+        Vector end = rt != null ? rt.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
         Vector muzzle = eye.toVector().add(dir.clone().multiply(AIM_FWD + 0.25)).add(new Vector(0, -AIM_DOWN + 0.05, 0));
         double len = muzzle.distance(end);
         Vector step = end.clone().subtract(muzzle).normalize().multiply(0.5);

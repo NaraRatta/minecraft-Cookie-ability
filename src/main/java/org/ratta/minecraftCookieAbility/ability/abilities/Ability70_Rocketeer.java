@@ -115,7 +115,7 @@ public class Ability70_Rocketeer extends CombatStance {
             at.getWorld().spawnParticle(Particle.SMOKE, at, 2, 0.08, 0.08, 0.08, 0.01);
         };
         UUID owner = p.getUniqueId();
-        s.onEnd = at -> explode(owner, at);
+        s.onEnd = at -> explode(owner, at, s.damageMult());
         launch(s);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1.5f, 0.7f);
         p.getWorld().spawnParticle(Particle.CLOUD, s.pos, 8, 0.15, 0.15, 0.15, 0.03);
@@ -167,11 +167,11 @@ public class Ability70_Rocketeer extends CombatStance {
         Grapple.cancel(p.getUniqueId());
     }
 
-    private void explode(UUID ownerId, Location at) {
+    private void explode(UUID ownerId, Location at, double damageMult) {
         boom(at, RADIUS);
         Player o = plugin.getServer().getPlayer(ownerId);
         if (o == null) return;
-        double dmg = atk(o) * DAMAGE;
+        double dmg = atk(o) * DAMAGE * damageMult;
         damageArea(o, at, RADIUS, (e, dist) -> dmg);
     }
 

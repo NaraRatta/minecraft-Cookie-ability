@@ -67,6 +67,7 @@ import org.ratta.minecraftCookieAbility.ability.HotbarWheel;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -1397,6 +1398,7 @@ public class Ability58_Seolha implements Ability, Listener {
         final boolean diagonal;
         // 날리기
         boolean launched;
+        WaterShot water;
         int launchTick;
         double offset;
         final List<BlockDisplay> parts = new ArrayList<>();
@@ -1420,6 +1422,7 @@ public class Ability58_Seolha implements Ability, Listener {
         void launch() {
             if (launched) return;
             launched = true;
+            water = new WaterShot(LAUNCH_DIST);
             World w = ice.w;
             for (Block b : ice.blocks) {
                 if (!ice.contains(b) || b.getType().isAir() || ice.appear.get(b) > t) continue;
@@ -1443,10 +1446,13 @@ public class Ability58_Seolha implements Ability, Listener {
                 return t < IGLOO_TICKS;                      // 시간이 다 되면 그냥 사라짐
             }
             launchTick++;
-            double step = LAUNCH_DIST / LAUNCH_TICKS;
+            double step = LAUNCH_DIST / LAUNCH_TICKS * water.speed();
             double prev = offset;
-            offset += step;
+            Vector from = ref.toVector().add(new Vector(0, 1.2, 0)).add(dir.clone().multiply(prev));
             Vector move = dir.clone().multiply(step);
+            if (!water.advance(ice.w, from, from.clone().add(move))
+                    && (water.range() < LAUNCH_DIST || water.speed() < WaterShot.MIN_SPEED)) return false;
+            offset += step;
             for (BlockDisplay d : parts) if (d.isValid()) d.teleport(d.getLocation().add(move));
             World w = ice.w;
             Vector o = ref.toVector();
@@ -1461,7 +1467,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 if (fw < prev - 1.8 || fw > offset + 1.0 || lat > halfWidth || y < -1.5 || y > IGLOO_H + 0.2) continue;
                 hit.add(le.getUniqueId());
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, attack(p) * LAUNCH_HIT, p);
+                AbilityUtil.abilityDamage(le, attack(p) * LAUNCH_HIT * water.damage(), p);
                 Cc.push(le, Cc.Type.KNOCKBACK, dir.clone().multiply(LAUNCH_KNOCK).setY(0.3));
                 w.spawnParticle(Particle.BLOCK, le.getLocation().add(0, 1, 0), 15, 0.3, 0.4, 0.3, 0, Material.ICE.createBlockData());
                 w.playSound(le.getLocation(), Sound.BLOCK_GLASS_BREAK, 0.8f, 1.2f);

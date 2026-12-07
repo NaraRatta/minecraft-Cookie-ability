@@ -35,6 +35,7 @@ import org.ratta.minecraftCookieAbility.ability.Ability;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -268,6 +269,7 @@ public class Ability38_Lich implements Ability, Listener {
             UUID ownerId = p.getUniqueId();
             new BukkitRunnable() {
                 private final Vector pos = start.toVector();
+                private final WaterShot water = new WaterShot(SKULL_RANGE);
                 private double travelled = 0;
 
                 @Override
@@ -277,20 +279,26 @@ public class Ability38_Lich implements Ability, Listener {
                         finish();
                         return;
                     }
-                    RayTraceResult hit = world.rayTrace(pos.toLocation(world), dir, SKULL_SPEED, FluidCollisionMode.NEVER, true, 0.4,
+                    double step = SKULL_SPEED * water.speed();
+                    RayTraceResult hit = world.rayTrace(pos.toLocation(world), dir, step, FluidCollisionMode.NEVER, true, 0.4,
                             e -> AbilityUtil.canHit(owner, e));
+                    Vector next = hit != null ? hit.getHitPosition() : pos.clone().add(dir.clone().multiply(step));
+                    if (!water.advance(world, pos, next) && (water.range() < SKULL_RANGE || water.speed() < WaterShot.MIN_SPEED)) {
+                        finish();
+                        return;
+                    }
                     if (hit != null) {
                         if (hit.getHitEntity() instanceof LivingEntity target) {
                             target.setNoDamageTicks(0);
-                            AbilityUtil.abilityDamage(target, damage, owner, AbilityUtil.Kind.PROJECTILE);
+                            AbilityUtil.abilityDamage(target, damage * water.damage(), owner, AbilityUtil.Kind.PROJECTILE);
                             world.playSound(target.getLocation(), Sound.ENTITY_SKELETON_HURT, 1.0f, 0.8f);
                         }
                         world.spawnParticle(Particle.SMOKE, hit.getHitPosition().toLocation(world), 10, 0.2, 0.2, 0.2, 0.02);
                         finish();
                         return;
                     }
-                    pos.add(dir.clone().multiply(SKULL_SPEED));
-                    travelled += SKULL_SPEED;
+                    pos.copy(next);
+                    travelled += step;
                     Location at = pos.toLocation(world);
                     at.setDirection(dir);
                     skull.teleport(at);
@@ -319,6 +327,7 @@ public class Ability38_Lich implements Ability, Listener {
         world.playSound(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 1.0f, 1.6f);
         new BukkitRunnable() {
             private final Vector pos = start.clone();
+            private final WaterShot water = new WaterShot(ORB_RANGE);
             private double travelled = 0;
             private int t = 0;
 
@@ -329,9 +338,16 @@ public class Ability38_Lich implements Ability, Listener {
                     cancel();
                     return;
                 }
-                RayTraceResult wall = world.rayTraceBlocks(pos.toLocation(world), dir, ORB_SPEED, FluidCollisionMode.NEVER, true);
-                pos.add(dir.clone().multiply(ORB_SPEED));
-                travelled += ORB_SPEED;
+                double step = ORB_SPEED * water.speed();
+                RayTraceResult wall = world.rayTraceBlocks(pos.toLocation(world), dir, step, FluidCollisionMode.NEVER, true);
+                Vector next = pos.clone().add(dir.clone().multiply(step));
+                if (!water.advance(world, pos, wall != null ? wall.getHitPosition() : next)
+                        && (water.range() < ORB_RANGE || water.speed() < WaterShot.MIN_SPEED)) {
+                    cancel();
+                    return;
+                }
+                pos.copy(next);
+                travelled += step;
                 t++;
                 // 큰 구체 (표면 점 + 안쪽 빛)
                 for (int i = 0; i < 26; i++) {

@@ -27,6 +27,7 @@ import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -183,6 +184,7 @@ public class Ability42_Fox implements Ability {
         w.playSound(eye, Sound.ENTITY_FOX_SNIFF, 1f, 1.6f);
         new BukkitRunnable() {
             Vector pos = eye.toVector();
+            final WaterShot water = new WaterShot(CHARM_RANGE);
             double traveled = 0;
             final Set<UUID> dodged = new HashSet<>();
 
@@ -192,10 +194,14 @@ public class Ability42_Fox implements Ability {
                     cancel();
                     return;
                 }
-                double step = Math.min(PROJ_SPEED, CHARM_RANGE - traveled);
+                double step = Math.min(PROJ_SPEED * water.speed(), CHARM_RANGE - traveled);
                 Vector next = pos.clone().add(dir.clone().multiply(step));
                 RayTraceResult wall = w.rayTraceBlocks(pos.toLocation(w), dir, step, FluidCollisionMode.NEVER, true);
                 Vector end = wall != null ? wall.getHitPosition() : next;
+                if (!water.advance(w, pos, end) && (water.range() < CHARM_RANGE || water.speed() < WaterShot.MIN_SPEED)) {
+                    cancel();
+                    return;
+                }
                 LivingEntity hit = null;
                 double best = Double.MAX_VALUE;
                 for (LivingEntity e : w.getNearbyLivingEntities(pos.clone().midpoint(end).toLocation(w), step / 2 + 2)) {
@@ -294,6 +300,8 @@ public class Ability42_Fox implements Ability {
         w.playSound(eye, Sound.PARTICLE_SOUL_ESCAPE, 1.5f, 1.2f);
         new BukkitRunnable() {
             Vector pos = eye.toVector();
+            final WaterShot water = new WaterShot(ORB_RANGE);
+            final WaterShot returnWater = new WaterShot(PROJ_SPEED * ORB_MAX_TICKS);
             double traveled = 0, backSpeed = ORB_MIN_SPEED;
             boolean back = false;
             int ticks = 0;
@@ -309,19 +317,33 @@ public class Ability42_Fox implements Ability {
                 if (!back) {
                     double left = ORB_RANGE - traveled;
                     double speed = PROJ_SPEED * Math.max(0.15, Math.min(1, left / ORB_SLOW_ZONE));   // 끝에 가까울수록 느려짐
-                    double step = Math.min(speed, left);
+                    double step = Math.min(speed * water.speed(), left);
                     RayTraceResult wall = w.rayTraceBlocks(pos.toLocation(w), dir, Math.max(0.01, step), FluidCollisionMode.NEVER, true);
                     next = wall != null ? wall.getHitPosition().subtract(dir.clone().multiply(0.1)) : pos.clone().add(dir.clone().multiply(step));
                     traveled += step;
-                    boolean blocked = hits(pos, next, hitOut, ORB_OUT);
-                    if (blocked || wall != null || traveled >= ORB_RANGE - 1e-3) back = true;     // 방패 · 벽 · 최대 거리 = 돌아옴
+                    boolean active = water.advance(w, pos, wall != null ? wall.getHitPosition() : next);
+                    if (water.speed() < WaterShot.MIN_SPEED) {
+                        cancel();
+                        return;
+                    }
+                    boolean shortened = !active && water.range() < ORB_RANGE;
+                    boolean blocked = !shortened && hits(pos, next, hitOut, ORB_OUT * water.damage());
+                    if (shortened || blocked || wall != null || traveled >= ORB_RANGE - 1e-3) back = true;     // 방패 · 벽 · 최대 거리 = 돌아옴
                 } else {
                     Vector target = p.getLocation().toVector().add(new Vector(0, 1.1, 0));
                     Vector to = target.clone().subtract(pos);
                     double dist = to.length();
                     backSpeed = Math.min(PROJ_SPEED, backSpeed + ORB_ACCEL);          // 다시 빨라짐
-                    if (dist <= backSpeed + 0.5) {
-                        if (hits(pos, target, hitBack, ORB_BACK)) {
+                    double speed = backSpeed * water.speed() * returnWater.speed();
+                    boolean arrived = dist <= speed + 0.5;
+                    next = arrived ? target : pos.clone().add(to.multiply(speed / dist));
+                    if (!returnWater.advance(w, pos, next) || water.speed() * returnWater.speed() < WaterShot.MIN_SPEED) {
+                        cancel();
+                        return;
+                    }
+                    double ratio = ORB_BACK * water.damage() * returnWater.damage();
+                    if (arrived) {
+                        if (hits(pos, target, hitBack, ratio)) {
                             cancel();
                             return;
                         }
@@ -329,8 +351,7 @@ public class Ability42_Fox implements Ability {
                         cancel();
                         return;
                     }
-                    next = pos.clone().add(to.multiply(backSpeed / dist));             // 돌아올 땐 지형을 지나감
-                    if (hits(pos, next, hitBack, ORB_BACK)) {                          // 돌아오다 방패에 막히면 사라짐
+                    if (hits(pos, next, hitBack, ratio)) {                          // 돌아오다 방패에 막히면 사라짐
                         cancel();
                         return;
                     }

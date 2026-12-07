@@ -48,6 +48,7 @@ import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -98,6 +99,7 @@ public class Ability83_Shield implements Ability, Listener {
     private static final long INV_DROP_WINDOW_MS = 150;
 
     private static final class Thrown {
+        final WaterShot water = new WaterShot(THROW_SPEED * (THROW_MAX_TICKS + 1));
         ItemDisplay disp;
         Location pos;
         Vector dir;
@@ -433,24 +435,32 @@ public class Ability83_Shield implements Ability, Listener {
         t.tick++;
         World w = t.pos.getWorld();
         Vector from = t.pos.toVector();
+        double step = THROW_SPEED * t.water.speed();
+        Vector sampleEnd = null;
         if (!t.back && t.tick > THROW_OUT_TICKS) t.back = true;
         if (t.back) {
             Vector home = p.getLocation().add(0, 1.0, 0).toVector().subtract(from);
-            if (home.length() <= THROW_SPEED + 0.5) {            // 받음
+            if (home.length() <= step + 0.5) {            // 받음
                 w.playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_IRON, 0.8f, 1.3f);
                 removeThrown(s);
                 return;
             }
             t.dir = home.normalize();
         } else {
-            var blk = w.rayTraceBlocks(t.pos, t.dir, THROW_SPEED, FluidCollisionMode.NEVER, true);
+            var blk = w.rayTraceBlocks(t.pos, t.dir, step, FluidCollisionMode.NEVER, true);
             if (blk != null) {                                   // 벽에 맞으면 바로 돌아옴
+                sampleEnd = blk.getHitPosition();
                 w.playSound(t.pos, Sound.ITEM_SHIELD_BLOCK, 0.8f, 1.4f);
                 t.back = true;
             }
         }
-        t.pos.add(t.dir.clone().multiply(THROW_SPEED));
-        Vector to = t.pos.toVector();
+        Vector to = from.clone().add(t.dir.clone().multiply(step));
+        if (!t.water.advance(w, from, sampleEnd != null ? sampleEnd : to)
+                && (t.water.range() < THROW_SPEED * (THROW_MAX_TICKS + 1) || t.water.speed() < WaterShot.MIN_SPEED)) {
+            removeThrown(s);
+            return;
+        }
+        t.pos.add(t.dir.clone().multiply(step));
         Set<UUID> hit = t.back ? t.hitBack : t.hitOut;
         double atk = StatBridge.getAttackDamage(p);
         for (LivingEntity e : w.getNearbyLivingEntities(t.pos, THROW_SPEED + 3)) {
@@ -458,7 +468,7 @@ public class Ability83_Shield implements Ability, Listener {
             if (AbilityUtil.distanceToSegment(from, to, e) > THROW_HIT_R) continue;
             hit.add(e.getUniqueId());
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, atk * THROW_DMG, p, AbilityUtil.Kind.PROJECTILE);
+            AbilityUtil.abilityDamage(e, atk * THROW_DMG * t.water.damage(), p, AbilityUtil.Kind.PROJECTILE);
             w.playSound(e.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1.0f, 1.0f);
             w.spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() * 0.5, 0), 8, 0.2, 0.2, 0.2, 0.2);
         }

@@ -31,6 +31,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -83,6 +84,8 @@ public class Ability36_Trickster implements Ability, Listener {
     private enum Phase { FLYING, STUCK, RETURNING }
 
     private static final class Pick {
+        final WaterShot water = new WaterShot(MAX_TRAVEL);
+        WaterShot returnWater;
         ItemDisplay display;
         ItemStack look;
         World world;
@@ -185,7 +188,7 @@ public class Ability36_Trickster implements Ability, Listener {
                     && System.currentTimeMillis() - s.pick.thrownAt > RECALL_LOCK_MS
                     && (s.pick.phase != Phase.STUCK || System.currentTimeMillis() - s.pick.stuckAt >= STUCK_RECALL_LOCK_MS)) {
                 if (s.pick.phase == Phase.STUCK && s.pick.stuckBlock != null && s.pick.stuckFace != BlockFace.UP) {
-                    blast(player, s.pick.stuckBlock, s.pick.pos, RECALL_RATIO); // 회수 시 한 번 더 폭발
+                    blast(player, s.pick.stuckBlock, s.pick.pos, RECALL_RATIO * s.pick.water.damage()); // 회수 시 한 번 더 폭발
                 }
                 startReturn(s.pick);
             }
@@ -308,7 +311,13 @@ public class Ability36_Trickster implements Ability, Listener {
                     plugin.getAbilityManager().setCooldown(player, Cool.AB, COOLDOWN);
                     return;
                 }
-                k.pos.add(to.normalize().multiply(Math.min(RETURN_SPEED, dist)));
+                Vector next = k.pos.clone().add(to.normalize().multiply(Math.min(RETURN_SPEED * k.water.speed() * k.returnWater.speed(), dist)));
+                if (!k.returnWater.advance(k.world, k.pos, next) || k.water.speed() * k.returnWater.speed() < WaterShot.MIN_SPEED) {
+                    discard(s, k);
+                    plugin.getAbilityManager().setCooldown(player, Cool.AB, COOLDOWN);
+                    return;
+                }
+                k.pos = next;
                 render(k, true);
             }
             case STUCK -> {
@@ -316,9 +325,25 @@ public class Ability36_Trickster implements Ability, Listener {
                 if (now - k.stuckAt > STUCK_MS && !k.pulling) startReturn(k); // 6초 지나면 자동 회수
             }
             case FLYING -> {
-                double len = k.vel.length();
+                Vector move = k.vel.clone().multiply(k.water.speed());
+                double len = move.length();
                 RayTraceResult hit = len > 1e-4 ? k.world.rayTraceBlocks(k.pos.toLocation(k.world), k.vel, len,
                         FluidCollisionMode.NEVER, true) : null;
+                Vector next = hit != null ? hit.getHitPosition() : k.pos.clone().add(move);
+                if (!k.water.advance(k.world, k.pos, next)) {
+                    if (k.water.speed() < WaterShot.MIN_SPEED) {
+                        discard(s, k);
+                        plugin.getAbilityManager().setCooldown(player, Cool.AB, COOLDOWN);
+                        return;
+                    }
+                    if (k.water.range() < MAX_TRAVEL) {
+                        k.pos = next;
+                        k.phase = Phase.STUCK;
+                        k.stuckAt = now;
+                        render(k, true);
+                        return;
+                    }
+                }
                 if (hit != null && hit.getHitBlock() != null) {
                     Vector dir = k.vel.clone().normalize();
                     k.pos = hit.getHitPosition().subtract(dir.multiply(0.15));
@@ -328,10 +353,10 @@ public class Ability36_Trickster implements Ability, Listener {
                     k.stuckFace = hit.getHitBlockFace();
                     k.world.playSound(k.pos.toLocation(k.world), Sound.ITEM_TRIDENT_HIT_GROUND, 1.0f, 0.8f);
                     render(k, false);
-                    if (k.stuckFace != BlockFace.UP) blast(player, k.stuckBlock, k.pos, STICK_RATIO); // 땅에 꽂히면 안 터짐
+                    if (k.stuckFace != BlockFace.UP) blast(player, k.stuckBlock, k.pos, STICK_RATIO * k.water.damage()); // 땅에 꽂히면 안 터짐
                     return;
                 }
-                k.pos.add(k.vel);
+                k.pos = next;
                 k.travelled += len;
                 k.vel.multiply(0.99).setY(k.vel.getY() - GRAVITY * AbilityUtil.arcOf(k));
                 k.world.spawnParticle(Particle.CRIT, k.pos.toLocation(k.world), 1, 0, 0, 0, 0);
@@ -371,6 +396,7 @@ public class Ability36_Trickster implements Ability, Listener {
 
     private void startReturn(Pick k) {
         k.phase = Phase.RETURNING;
+        k.returnWater = new WaterShot(2 * MAX_TRAVEL);
         k.pulling = false;
         k.world.playSound(k.pos.toLocation(k.world), Sound.ITEM_TRIDENT_RETURN, 1.0f, 1.0f);
     }

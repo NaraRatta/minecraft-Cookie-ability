@@ -39,6 +39,7 @@ import org.ratta.minecraftCookieAbility.ability.RopeLine;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 import org.ratta.minecraftCookieAbility.ability.Tokens;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -124,6 +125,7 @@ public class Ability101_SkySwing implements Ability, Listener {
     }
 
     private static final class Nail {
+        final WaterShot water = new WaterShot(NAIL_RANGE);
         UUID owner;
         World world;
         Vector pos, dir;
@@ -454,7 +456,7 @@ public class Ability101_SkySwing implements Ability, Listener {
             if (--n.wait == 0) n.world.playSound(n.pos.toLocation(n.world), Sound.ENTITY_ARROW_SHOOT, 1f, 1.6f);
             return false;
         }
-        double step = Math.min(NAIL_SPEED, NAIL_RANGE - n.travelled);
+        double step = Math.min(NAIL_SPEED * n.water.speed(), NAIL_RANGE - n.travelled);
         boolean done = step <= 0;
         RayTraceResult wall = n.world.rayTraceBlocks(n.pos.toLocation(n.world), n.dir, Math.max(0.01, step), FluidCollisionMode.NEVER, true);
         if (wall != null) {
@@ -462,6 +464,7 @@ public class Ability101_SkySwing implements Ability, Listener {
             done = true;
         }
         Vector a = n.pos.clone(), b = n.pos.clone().add(n.dir.clone().multiply(step));
+        if (!n.water.advance(n.world, a, b) && (n.water.range() < NAIL_RANGE || n.water.speed() < WaterShot.MIN_SPEED)) return true;
         BoundingBox box = BoundingBox.of(a, b).expand(NAIL_HIT + 1);
         List<LivingEntity> hits = new ArrayList<>();
         for (Entity e : n.world.getNearbyEntities(box)) {
@@ -479,7 +482,7 @@ public class Ability101_SkySwing implements Ability, Listener {
                 break;
             }
             le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, n.atk * NAIL_RATIO, p, n.weapon, AbilityUtil.Kind.PROJECTILE);
+            AbilityUtil.abilityDamage(le, n.atk * NAIL_RATIO * n.water.damage(), p, n.weapon, AbilityUtil.Kind.PROJECTILE);
             le.getWorld().spawnParticle(Particle.CRIT, le.getLocation().add(0, le.getHeight() / 2, 0), 10, 0.3, 0.4, 0.3, 0.2);
             le.getWorld().playSound(le.getLocation(), Sound.ENTITY_ARROW_HIT, 1f, 1.4f);
         }

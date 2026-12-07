@@ -148,6 +148,7 @@ public class AbilityManager {
         this.plugin = plugin;
         this.projectileKey = new NamespacedKey(plugin, "ability_projectile");
         Cc.init(plugin);                                     // CC 중앙 관리 (포션 CC 배율)
+        WaterShot.init(plugin);                              // 물을 지나는 투사체 규칙
         registerAll();
     }
 
@@ -355,6 +356,7 @@ public class AbilityManager {
     /** 능력이 던진 투사체임을 표시 → 맞았을 때 그 능력의 onProjectileHit 가 호출됨 */
     public void tagProjectile(Projectile projectile, Ability ability) {
         projectile.getPersistentDataContainer().set(projectileKey, PersistentDataType.INTEGER, ability.id());
+        WaterShot.track(projectile);                         // 물속 감속 · 피해 비율
     }
 
     /** 표시된 투사체면 그 능력, 아니면 null */

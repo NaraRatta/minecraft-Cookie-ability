@@ -57,6 +57,7 @@ import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -170,6 +171,7 @@ public class Ability84_Terrifier implements Ability, Listener {
     }
 
     private static final class Bottle {
+        WaterShot water;
         CubeModel.Instance model;
         Location pos;
         Vector vel;
@@ -178,6 +180,7 @@ public class Ability84_Terrifier implements Ability, Listener {
     }
 
     private static final class Flame {
+        final WaterShot water = new WaterShot(FLAME_MAX);
         Location pos;
         Vector vel;
         int life;
@@ -193,6 +196,7 @@ public class Ability84_Terrifier implements Ability, Listener {
 
     /** 병이 깨진 뒤 아래로 떨어지는 액체 → 땅에 닿으면 1.5초 웅덩이 */
     private static final class Drip {
+        double damageMult;
         Location pos;
         double vy;
         int life;
@@ -201,6 +205,7 @@ public class Ability84_Terrifier implements Ability, Listener {
     }
 
     private static final class Patch {
+        double damageMult;
         Location at;
         long until;
         Spray spray;
@@ -285,6 +290,10 @@ public class Ability84_Terrifier implements Ability, Listener {
     }
 
     private void skillDamage(Player p, LivingEntity e, double ratio, AbilityUtil.Kind kind, int weapon) {
+        skillDamage(p, e, ratio, kind, weapon, 1);
+    }
+
+    private void skillDamage(Player p, LivingEntity e, double ratio, AbilityUtil.Kind kind, int weapon, double damageMult) {
         double r = ratio + (glowing(e) ? GLOW_BONUS : 0);
         long now = System.currentTimeMillis();
         Map<UUID, Long> recent = state(p).recent;
@@ -297,7 +306,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         lw.values().removeIf(v -> now - v[0] > SWAP_MS);
         lw.put(e.getUniqueId(), new long[]{now, weapon});
         e.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(e, atk(p) * r, p, kind);
+        AbilityUtil.abilityDamage(e, atk(p) * r * damageMult, p, kind);
     }
 
     private boolean valid(Player p, Entity e) {
@@ -720,8 +729,9 @@ public class Ability84_Terrifier implements Ability, Listener {
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
-        RayTraceResult hit = w.rayTrace(eye, dir, GUN_RANGE, FluidCollisionMode.NEVER, true, 0.1, e -> valid(p, e));
-        Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(GUN_RANGE));
+        double range = WaterShot.clip(w, eye.toVector(), dir, GUN_RANGE);
+        RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1, e -> valid(p, e));
+        Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
         Vector from = eye.toVector().add(dir.clone().multiply(0.8)).add(new Vector(0, -0.2, 0));
         Vector seg = end.clone().subtract(from);
         double len = seg.length();
@@ -795,6 +805,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
         AbilityUtil.setArc(b, af);
         b.vel = eye.getDirection().normalize().multiply(BOTTLE_SPEED / af);
+        b.water = new WaterShot(120 * (b.vel.length() + BOTTLE_GRAVITY * af * 120 / 2));
         b.pos = eye.clone().add(eye.getDirection().multiply(0.6));
         b.model = models.get(Kind.BOTTLE).spawn(b.pos, new Quaternionf(), Kind.BOTTLE.scale, centerPivot(Kind.BOTTLE), 1.0f);
         s.bottles.add(b);
@@ -811,19 +822,26 @@ public class Ability84_Terrifier implements Ability, Listener {
                 continue;
             }
             Vector dir = b.vel.clone().normalize();
-            double step = b.vel.length();
+            Vector move = b.vel.clone().multiply(b.water.speed());
+            double step = move.length();
             RayTraceResult blk = w.rayTraceBlocks(b.pos, dir, step, FluidCollisionMode.NEVER, true);
             RayTraceResult ent = w.rayTraceEntities(b.pos, dir, step, 0.3, e -> valid(p, e));
             double bd = blk == null ? Double.MAX_VALUE : blk.getHitPosition().distance(b.pos.toVector());
             double ed = ent == null ? Double.MAX_VALUE : ent.getHitPosition().distance(b.pos.toVector());
             RayTraceResult first = bd <= ed ? blk : ent;
-            if (first != null) {
-                burst(p, s, first.getHitPosition().toLocation(w));
+            Vector next = first != null ? first.getHitPosition() : b.pos.toVector().add(move);
+            if (!b.water.advance(w, b.pos.toVector(), next)) {
                 b.model.remove();
                 it.remove();
                 continue;
             }
-            b.pos.add(b.vel);
+            if (first != null) {
+                burst(p, s, next.toLocation(w), b.water.damage());
+                b.model.remove();
+                it.remove();
+                continue;
+            }
+            b.pos.add(move);
             b.vel.setY(b.vel.getY() - BOTTLE_GRAVITY * AbilityUtil.arcOf(b));
             b.spin += 30;
             b.model.moveTo(b.pos);
@@ -831,12 +849,13 @@ public class Ability84_Terrifier implements Ability, Listener {
         }
     }
 
-    private void burst(Player p, State s, Location at) {
+    private void burst(Player p, State s, Location at, double damageMult) {
         World w = at.getWorld();
         Drip d = new Drip();
+        d.damageMult = damageMult;
         for (LivingEntity e : w.getNearbyLivingEntities(at, BOTTLE_R + 2)) {
             if (!valid(p, e) || AbilityUtil.distanceToBody(at.toVector(), e) > BOTTLE_R) continue;
-            skillDamage(p, e, BOTTLE_DMG, W_BOTTLE);
+            skillDamage(p, e, BOTTLE_DMG, AbilityUtil.Kind.ATTACK, W_BOTTLE, d.damageMult);
             d.hit.add(e.getUniqueId());                          // 폭발로 맞은 대상은 웅덩이에 다시 안 맞음
         }
         d.pos = at.clone().add(0, 0.1, 0);
@@ -887,7 +906,7 @@ public class Ability84_Terrifier implements Ability, Listener {
                 if (!valid(p, e) || d.hit.contains(e.getUniqueId())) continue;
                 if (AbilityUtil.distanceToBody(d.pos.toVector(), e) > PUDDLE_R) continue;
                 d.hit.add(e.getUniqueId());
-                skillDamage(p, e, BOTTLE_DMG, W_BOTTLE);
+                skillDamage(p, e, BOTTLE_DMG, AbilityUtil.Kind.ATTACK, W_BOTTLE, d.damageMult);
             }
         }
     }
@@ -935,15 +954,20 @@ public class Ability84_Terrifier implements Ability, Listener {
                 it.remove();
                 continue;
             }
-            RayTraceResult blk = w.rayTraceBlocks(f.pos, dir, f.vel.length(), FluidCollisionMode.ALWAYS, true);
+            Vector move = f.vel.clone().multiply(f.water.speed());
+            RayTraceResult blk = w.rayTraceBlocks(f.pos, dir, move.length(), FluidCollisionMode.ALWAYS, true);
             boolean water = blk != null && blk.getHitBlock() != null && isWater(blk.getHitBlock());
             Vector a = f.pos.toVector();
-            Vector b = blk != null ? blk.getHitPosition() : a.clone().add(f.vel);
+            Vector b = blk != null ? blk.getHitPosition() : a.clone().add(move);
+            if (!f.water.advance(w, a, b) && (f.water.range() < FLAME_MAX || f.water.speed() < WaterShot.MIN_SPEED)) {
+                it.remove();
+                continue;
+            }
             for (LivingEntity e : w.getNearbyLivingEntities(f.pos, 2.5)) {
                 if (!valid(p, e) || f.spray.hit.contains(e.getUniqueId())) continue;
                 if (AbilityUtil.distanceToSegment(a, b, e) > 0.5) continue;
                 f.spray.hit.add(e.getUniqueId());
-                skillDamage(p, e, FLAME_DMG, W_FLAME);
+                skillDamage(p, e, FLAME_DMG, AbilityUtil.Kind.ATTACK, W_FLAME, f.water.damage());
                 e.setFireTicks(Math.max(e.getFireTicks(), 40));
             }
             if (water) {
@@ -961,13 +985,14 @@ public class Ability84_Terrifier implements Ability, Listener {
                     pt.at = at;
                     pt.until = now + PATCH_MS;
                     pt.spray = f.spray;
+                    pt.damageMult = f.water.damage();
                     s.patches.add(pt);
                 }
                 it.remove();
                 continue;
             }
-            f.pos.add(f.vel);
-            f.dist += f.vel.length();
+            f.pos.add(move);
+            f.dist += move.length();
             f.vel.setY(f.vel.getY() - FLAME_GRAVITY * AbilityUtil.arcOf(f));
         }
     }
@@ -992,7 +1017,7 @@ public class Ability84_Terrifier implements Ability, Listener {
                 if (!valid(p, e) || pt.spray.patchHit.contains(e.getUniqueId())) continue;
                 if (AbilityUtil.distanceToBody(pt.at.toVector(), e) > PATCH_R) continue;
                 pt.spray.patchHit.add(e.getUniqueId());
-                skillDamage(p, e, FLAME_DMG, W_FLAME);
+                skillDamage(p, e, FLAME_DMG, AbilityUtil.Kind.ATTACK, W_FLAME, pt.damageMult);
                 e.setFireTicks(Math.max(e.getFireTicks(), 40));
             }
         }

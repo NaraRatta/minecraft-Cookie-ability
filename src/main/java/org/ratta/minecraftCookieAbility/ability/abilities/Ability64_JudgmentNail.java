@@ -49,6 +49,7 @@ import org.ratta.minecraftCookieAbility.ability.HotbarWheel;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -599,6 +600,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
             int stuck = -1;
             final Vector tip = tipStart.clone();
             final double total = target.distance(tipStart);
+            final WaterShot water = new WaterShot(total);
             double travelled = 0;
             int closeTicks = -1;
             boolean released = false;
@@ -642,21 +644,27 @@ public class Ability64_JudgmentNail implements Ability, Listener {
                     w.playSound(tip.toLocation(w), Sound.ITEM_TRIDENT_RIPTIDE_3, 2.0f, mode == Mode.RED ? 0.9f : 1.3f);
                 }
                 if (stuck < 0) {
-                    double step = Math.min(speed, total - travelled);
+                    double step = Math.min(speed * water.speed(), total - travelled);
                     Vector from = tip.clone();
                     RayTraceResult block = step > 0 ? w.rayTraceBlocks(from.toLocation(w), dir, step, FluidCollisionMode.NEVER, true) : null;
                     double move = block != null ? block.getHitPosition().distance(from) : step;
                     Vector to = from.clone().add(dir.clone().multiply(move));
                     LivingEntity hit = entityOnPath(w, ownerId, from, to);
                     if (hit != null) to = closestOnSegment(from, to, hit.getBoundingBox().getCenter());
+                    boolean active = water.advance(w, from, to);
+                    if (water.speed() < WaterShot.MIN_SPEED) {
+                        finish();
+                        return;
+                    }
+                    boolean shortened = !active && water.range() < total;
                     trail(w, from, to, mode);
                     tip.copy(to);
                     travelled += from.distance(to);
                     root.teleport(tip.clone().add(dir.clone().multiply(0.7)).toLocation(w));
-                    if (hit != null || block != null || travelled >= total - 1e-3) {
+                    if (shortened || hit != null || block != null || travelled >= total - 1e-3) {
                         stuck = 0;
                         double ratio = BASE_RATIO + travelled * PER_METER + ap * PER_AP;
-                        double damage = atk * ratio * (mode == Mode.RED ? RED_DAMAGE_MULT : 1);
+                        double damage = atk * ratio * (mode == Mode.RED ? RED_DAMAGE_MULT : 1) * water.damage();
                         impact(ownerId, w, tip, damage, radius, mode);
                         if (mode == Mode.RED) redBolts(w, tipStart, tip.clone());
                     }

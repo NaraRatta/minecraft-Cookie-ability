@@ -34,6 +34,7 @@ import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 import org.ratta.minecraftCookieAbility.ability.WingFlight;
 import org.ratta.minecraftCookieAbility.ability.Wings;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -83,6 +84,7 @@ public class Ability88_PalmWine extends WingFlight {
     }
 
     private static final class Glass {
+        final WaterShot water = new WaterShot(RANGE);
         Volley volley;
         Location pos;
         Vector vel;
@@ -196,9 +198,16 @@ public class Ability88_PalmWine extends WingFlight {
                 it.remove();
                 continue;
             }
-            double len = g.vel.length();
+            Vector move = g.vel.clone().multiply(g.water.speed());
+            double len = move.length();
             RayTraceResult hit = w.rayTrace(g.pos, g.vel.clone().normalize(), len, FluidCollisionMode.NEVER, true, HIT_RADIUS,
                     e -> e.isValid() && AbilityUtil.canHit(owner, e));
+            Vector next = hit != null ? hit.getHitPosition() : g.pos.toVector().add(move);
+            if (!g.water.advance(w, g.pos.toVector(), next) && (g.water.range() < RANGE || g.water.speed() < WaterShot.MIN_SPEED)) {
+                g.display.remove();
+                it.remove();
+                continue;
+            }
             if (hit != null) {
                 Location at = hit.getHitPosition().toLocation(w);
                 w.playSound(at, Sound.BLOCK_GLASS_BREAK, 0.8f, 1.3f);
@@ -206,10 +215,10 @@ public class Ability88_PalmWine extends WingFlight {
                 w.spawnParticle(Particle.DUST, at, 12, 0.25, 0.2, 0.25, 0, WINE);
                 g.display.remove();
                 it.remove();
-                if (hit.getHitEntity() instanceof LivingEntity target) splash(owner, g.volley, target);
+                if (hit.getHitEntity() instanceof LivingEntity target) splash(owner, g.volley, target, g.water.damage());
                 continue;
             }
-            g.pos.add(g.vel);
+            g.pos.add(move);
             g.traveled += len;
             g.vel.setY(g.vel.getY() - GRAVITY * AbilityUtil.arcOf(g));
             g.spin += 0.45f;
@@ -219,11 +228,11 @@ public class Ability88_PalmWine extends WingFlight {
         }
     }
 
-    private void splash(Player owner, Volley v, LivingEntity t) {
+    private void splash(Player owner, Volley v, LivingEntity t, double damageMult) {
         UUID id = t.getUniqueId();
         HealBan.pauseRegen(t, REGEN_PAUSE_MS);
         if (HealBan.isBanned(t)) {
-            if (!v.banned.contains(id)) hurt(owner, v, t);         // 방금 건 술잔 묶음은 피해 X
+            if (!v.banned.contains(id)) hurt(owner, v, t, damageMult);         // 방금 건 술잔 묶음은 피해 X
             return;
         }
         PotionEffect cur = t.getPotionEffect(PotionEffectType.REGENERATION);
@@ -236,18 +245,18 @@ public class Ability88_PalmWine extends WingFlight {
         int ticks = cur == null ? REGEN_TICKS : cur.isInfinite() ? PotionEffect.INFINITE_DURATION : cur.getDuration() + (extend ? REGEN_TICKS : 0);
         t.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, ticks, amp));
         if (!t.hasPotionEffect(PotionEffectType.REGENERATION)) {   // 언데드 등 재생이 안 걸리는 대상 = 바로 피해
-            hurt(owner, v, t);
+            hurt(owner, v, t, damageMult);
             return;
         }
         t.getWorld().playSound(t.getLocation(), Sound.ENTITY_GENERIC_DRINK, 0.7f, 0.8f + amp * 0.12f);
     }
 
     /** 한 번 던질 때 대상마다 한 번만 */
-    private void hurt(Player owner, Volley v, LivingEntity t) {
+    private void hurt(Player owner, Volley v, LivingEntity t, double damageMult) {
         if (!v.damaged.add(t.getUniqueId())) return;
         HealBan.glassHit(t);
         t.setNoDamageTicks(0);
-        AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(t, v.damage, owner, v.weapon, AbilityUtil.Kind.PROJECTILE));
+        AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(t, v.damage * damageMult, owner, v.weapon, AbilityUtil.Kind.PROJECTILE));
         t.getWorld().spawnParticle(Particle.CRIT, t.getLocation().add(0, t.getHeight() / 2, 0), 10, 0.3, 0.4, 0.3, 0.2);
     }
 

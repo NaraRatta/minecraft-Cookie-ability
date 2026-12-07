@@ -67,6 +67,7 @@ import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.Slow;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 import org.ratta.minecraftCookieAbility.ability.WingFlight;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 import org.ratta.minecraftCookieAbility.auric.AuricGear;
 
 import java.util.ArrayList;
@@ -194,6 +195,7 @@ public class Ability91_Newton implements Ability, Listener {
     }
 
     private static final class Apple {
+        WaterShot water;
         UUID owner;
         Location pos;
         Vector vel;
@@ -685,6 +687,7 @@ public class Ability91_Newton implements Ability, Listener {
             ap.vel = v;
             break;                                          // 못 찾으면 바로 아래로
         }
+        ap.water = new WaterShot(from.getY() - t.world.getMinHeight() + APPLE_SPREAD + 12);
         ap.age = -APPLE_GROW;
         ap.display = appleDisplay(from, 0.05f);
         apples.add(ap);
@@ -709,13 +712,19 @@ public class Ability91_Newton implements Ability, Listener {
             else if (owner.getWorld() == w && !owner.isDead() && AbilityUtil.distanceToBody(ap.pos.toVector(), owner) < 0.8) eat(owner, ap);
             return;
         }
-        double len = ap.vel.length();
+        Vector move = ap.vel.clone().multiply(ap.water.speed());
+        double len = move.length();
         if (len > 1e-6) {
             Vector dir = ap.vel.clone().normalize();
             RayTraceResult block = w.rayTraceBlocks(ap.pos, dir, len, FluidCollisionMode.NEVER, true);
             double reach = block == null ? len : block.getHitPosition().distance(ap.pos.toVector());
             RayTraceResult hit = w.rayTraceEntities(ap.pos, dir, Math.max(reach, 0.01), 0.3,
                     e -> e == owner ? !ap.thrown && !owner.isDead() && owner.getGameMode() != GameMode.SPECTATOR : enemy(owner, e));
+            Vector next = hit != null ? hit.getHitPosition() : block != null ? block.getHitPosition() : ap.pos.toVector().add(move);
+            if (!ap.water.advance(w, ap.pos.toVector(), next)) {
+                dropApple(ap);
+                return;
+            }
             if (hit != null && hit.getHitEntity() instanceof LivingEntity le) {
                 if (le == owner) eat(owner, ap);
                 else {
@@ -742,7 +751,7 @@ public class Ability91_Newton implements Ability, Listener {
                 return;
             }
         }
-        ap.pos.add(ap.vel);
+        ap.pos.add(move);
         ap.vel.setY(ap.vel.getY() - APPLE_GRAVITY);
         ap.display.teleport(ap.pos);
         if (ap.age > 200 || ap.pos.getY() < w.getMinHeight()) dropApple(ap);
@@ -807,6 +816,7 @@ public class Ability91_Newton implements Ability, Listener {
             ap.thrown = true;
             ap.pos = p.getEyeLocation().add(0, -0.1, 0);
             ap.vel = ap.pos.getDirection().multiply(THROW_SPEED);
+            ap.water = new WaterShot(200 * (THROW_SPEED + APPLE_GRAVITY * 100));
             ap.pos.setYaw(0);
             ap.pos.setPitch(0);
             ap.weapon = s.weapon;
@@ -836,7 +846,7 @@ public class Ability91_Newton implements Ability, Listener {
         l.owner = ap.owner;
         l.anchor = e.getLocation();
         l.topY = l.anchor.getY() + LIFT_HEIGHT;
-        l.atk = ap.atk;
+        l.atk = ap.atk * ap.water.damage();
         l.weapon = ap.weapon;
         e.leaveVehicle();
         AttributeInstance g = e.getAttribute(Attribute.GRAVITY);

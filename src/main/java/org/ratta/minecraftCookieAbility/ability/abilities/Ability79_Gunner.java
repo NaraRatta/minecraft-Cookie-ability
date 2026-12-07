@@ -49,6 +49,7 @@ import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -173,6 +174,7 @@ public class Ability79_Gunner extends CombatStance {
     private final NamespacedKey cameraKey;
 
     private static final class Bullet {
+        WaterShot water;
         UUID owner;
         World world;
         Vector pos, dir;
@@ -659,6 +661,7 @@ public class Ability79_Gunner extends CombatStance {
             b.atk = atk;
             b.tracer = i == 0;
             b.ignore = ignore;
+            b.water = new WaterShot(b.range);
             bullets.add(b);
         }
         World w = p.getWorld();
@@ -685,7 +688,7 @@ public class Ability79_Gunner extends CombatStance {
     private void tickBullets() {
         for (Iterator<Bullet> it = bullets.iterator(); it.hasNext(); ) {
             Bullet b = it.next();
-            double step = Math.min(b.speed, b.range - b.traveled);
+            double step = Math.min(b.speed * b.water.speed(), b.range - b.traveled);
             Location pos = b.pos.toLocation(b.world);
             if (step <= 1e-6 || !pos.isChunkLoaded()) {
                 it.remove();
@@ -693,6 +696,10 @@ public class Ability79_Gunner extends CombatStance {
             }
             RayTraceResult hit = b.world.rayTrace(pos, b.dir, step, FluidCollisionMode.NEVER, true, 0.1, targets(b.owner, b.ignore));
             Vector end = hit != null ? hit.getHitPosition() : b.pos.clone().add(b.dir.clone().multiply(step));
+            if (!b.water.advance(b.world, b.pos, end) && (b.water.range() < b.range || b.water.speed() < WaterShot.MIN_SPEED)) {
+                it.remove();
+                continue;
+            }
             double moved = end.distance(b.pos);
             if (b.tracer) {
                 for (double t = 0; t < moved; t += 1.0) {
@@ -705,7 +712,7 @@ public class Ability79_Gunner extends CombatStance {
             if (hit != null) {
                 if (hit.getHitEntity() instanceof LivingEntity le) {
                     double mult = Math.max(0, 1 - Math.max(0, b.traveled - b.fallStart) * b.fallPer);
-                    double dmg = b.atk * b.ratio * mult;
+                    double dmg = b.atk * b.ratio * mult * b.water.damage();
                     if (dmg > 0) {
                         le.setNoDamageTicks(0);
                         Player owner = Bukkit.getPlayer(b.owner);
@@ -1517,6 +1524,7 @@ public class Ability79_Gunner extends CombatStance {
         b.ignore = new HashSet<>();
         b.ignore.add(p.getUniqueId());
         for (ItemDisplay s : t.cargo) if (s != null) for (Entity e : s.getPassengers()) b.ignore.add(e.getUniqueId());
+        b.water = new WaterShot(b.range);
         bullets.add(b);
         t.world.spawnParticle(Particle.SMOKE, from, 2, 0.04, 0.04, 0.04, 0.02);
         t.world.spawnParticle(Particle.FLAME, from, 1, 0.02, 0.02, 0.02, 0.005);

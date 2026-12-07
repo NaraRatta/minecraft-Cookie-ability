@@ -30,6 +30,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -82,6 +83,8 @@ public class Ability20_FlyingSwords implements Ability, Listener {
     private enum SwordState { ORBIT, FLYING, FALLING, PLANTED, RETURNING, RIDING, GONE }
 
     private static final class Sword {
+        WaterShot water;
+        double launchRange, waterMult = 1;
         ItemDisplay display;
         ItemStack item;
         SwordState state = SwordState.ORBIT;
@@ -250,6 +253,8 @@ public class Ability20_FlyingSwords implements Ability, Listener {
             if (s.state != SwordState.ORBIT) continue;
             v.lastFire = now;
             s.state = SwordState.FLYING;
+            s.launchRange = BASE_RANGE + Math.floor(StatBridge.getMagic(player) / 2) * RANGE_PER_2AP;
+            s.water = new WaterShot(s.launchRange);
             s.used = true;
             s.pos = player.getEyeLocation().toVector();
             s.vel = player.getEyeLocation().getDirection().multiply(FLY_SPEED);
@@ -267,6 +272,8 @@ public class Ability20_FlyingSwords implements Ability, Listener {
         for (Sword s : v.swords) {
             if (s.state == SwordState.PLANTED || s.state == SwordState.FLYING || s.state == SwordState.FALLING) {
                 s.state = SwordState.RETURNING;
+                s.waterMult *= s.water.damage();
+                s.water = new WaterShot(s.launchRange + owner.getEyeLocation().toVector().distance(s.pos));
                 s.hit.clear();
                 any = true;
             }
@@ -307,16 +314,23 @@ public class Ability20_FlyingSwords implements Ability, Listener {
                 case RETURNING -> {
                     Vector target = owner.getLocation().toVector().add(new Vector(0, 1.0, 0));
                     Vector to = target.clone().subtract(s.pos);
-                    if (to.length() <= RETURN_SPEED) {
+                    double speed = RETURN_SPEED * s.water.speed() * s.waterMult;
+                    if (to.length() <= speed) {
                         s.display.remove();         // 돌아온 검은 사라짐 (다시 던질 수 없음)
                         s.state = SwordState.GONE;
                         continue;
                     }
                     sparkle(world, s, s.pos);
                     drawPath(world, s.pos, target); // 돌아올 경로 미리 표시
-                    Vector step = to.normalize().multiply(RETURN_SPEED);
-                    damageAlong(owner, s, s.pos.clone(), s.pos.clone().add(step));
-                    s.pos.add(step);
+                    Vector step = to.normalize().multiply(speed);
+                    Vector next = s.pos.clone().add(step);
+                    if (!s.water.advance(world, s.pos, next) || s.water.speed() * s.waterMult < WaterShot.MIN_SPEED) {
+                        s.display.remove();
+                        s.state = SwordState.GONE;
+                        continue;
+                    }
+                    damageAlong(owner, s, s.pos.clone(), next);
+                    s.pos = next;
                     placeDisplay(s, step, world);
                 }
                 default -> { }
@@ -336,7 +350,11 @@ public class Ability20_FlyingSwords implements Ability, Listener {
     }
 
     private void moveFlying(Player owner, Sword s, World world, double range) {
-        if (s.state == SwordState.FLYING && s.travelled >= range) s.state = SwordState.FALLING;
+        if (s.state == SwordState.FLYING && s.travelled >= range) {
+            s.state = SwordState.FALLING;
+            s.waterMult *= s.water.damage();
+            s.water = new WaterShot(MAX_FALL_TICKS * (FLY_SPEED + FALL_GRAVITY * MAX_FALL_TICKS / 2));
+        }
         if (s.state == SwordState.FALLING) {
             s.vel.multiply(0.98).add(new Vector(0, -FALL_GRAVITY, 0));
             if (++s.fallTicks > MAX_FALL_TICKS) {
@@ -346,9 +364,24 @@ public class Ability20_FlyingSwords implements Ability, Listener {
                 return;
             }
         }
-        double len = s.vel.length();
+        Vector move = s.vel.clone().multiply(s.water.speed() * s.waterMult);
+        double len = move.length();
         RayTraceResult wall = world.rayTraceBlocks(s.pos.toLocation(world), s.vel, len, FluidCollisionMode.NEVER, true);
-        Vector next = wall != null ? wall.getHitPosition() : s.pos.clone().add(s.vel);
+        Vector next = wall != null ? wall.getHitPosition() : s.pos.clone().add(move);
+        boolean active = s.water.advance(world, s.pos, next);
+        if (s.water.speed() * s.waterMult < WaterShot.MIN_SPEED || !active && s.state == SwordState.FALLING) {
+            world.spawnParticle(Particle.SMOKE, next.toLocation(world), 10, 0.1, 0.1, 0.1, 0.02);
+            s.display.remove();
+            s.state = SwordState.GONE;
+            return;
+        }
+        if (!active && s.water.range() < s.launchRange) {
+            s.state = SwordState.FALLING;
+            s.waterMult *= s.water.damage();
+            s.water = new WaterShot(MAX_FALL_TICKS * (FLY_SPEED + FALL_GRAVITY * MAX_FALL_TICKS / 2));
+            s.pos = next;
+            return;
+        }
         damageAlong(owner, s, s.pos.clone(), next);
         sparkle(world, s, s.pos);
         s.travelled += next.distance(s.pos);
@@ -371,7 +404,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
             if (AbilityUtil.distanceToSegment(from, to, e) > HIT_RADIUS) continue;
             if (!s.hit.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0); // 무적시간 무시 → 여러 검이 연달아 맞아도 전부 들어감
-            AbilityUtil.abilityDamage(e, swordDamage(owner, s.item, e) * SWORD_RATIO, owner, AbilityUtil.Kind.PROJECTILE);
+            AbilityUtil.abilityDamage(e, swordDamage(owner, s.item, e) * SWORD_RATIO * s.water.damage() * s.waterMult, owner, AbilityUtil.Kind.PROJECTILE);
             applyEnchantEffects(s.item, e, to.clone().subtract(from));
             world.spawnParticle(Particle.SWEEP_ATTACK, e.getLocation().add(0, 1, 0), 1);
         }

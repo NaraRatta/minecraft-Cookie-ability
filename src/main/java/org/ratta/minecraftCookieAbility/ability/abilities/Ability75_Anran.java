@@ -41,6 +41,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -145,10 +146,12 @@ public class Ability75_Anran implements Ability, Listener {
     private static final class Mark {
         UUID owner;
         double rate;
+        double damageMult = 1;
         boolean active;            // 추가 피해가 켜졌는지 (합계 8 초과 또는 우클릭)
     }
 
     private static final class Shot {
+        final WaterShot water = new WaterShot(SHOT_RANGE);
         UUID owner;
         Location pos;
         Vector dir;
@@ -294,12 +297,17 @@ public class Ability75_Anran implements Ability, Listener {
     }
 
     private void skillHit(Player owner, LivingEntity target, double dmg, AbilityUtil.Kind kind) {
-        target.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(target, dmg, owner, kind);
-        registerHit(owner, target, dmg);
+        skillHit(owner, target, dmg, kind, 1);
     }
 
-    private void registerHit(Player owner, LivingEntity target, double dmg) {
+    private void skillHit(Player owner, LivingEntity target, double dmg, AbilityUtil.Kind kind, double damageMult) {
+        target.setNoDamageTicks(0);
+        double damage = dmg * damageMult;
+        AbilityUtil.abilityDamage(target, damage, owner, kind);
+        registerHit(owner, target, damage, damageMult);
+    }
+
+    private void registerHit(Player owner, LivingEntity target, double dmg, double damageMult) {
         if (target.isDead() || !target.isValid()) return;
         long now = System.currentTimeMillis();
         ArrayDeque<double[]> list = hits.computeIfAbsent(target.getUniqueId(), k -> new HashMap<>())
@@ -317,7 +325,10 @@ public class Ability75_Anran implements Ability, Listener {
             m.rate = BURN_BONUS;
             marks.put(target.getUniqueId(), m);
         }
-        if (sum > BURN_THRESHOLD) m.active = true;
+        if (sum > BURN_THRESHOLD && !m.active) {
+            m.active = true;
+            m.damageMult = damageMult;
+        }
     }
 
     /** 기본 공격 (근접 · 내가 쏜 화살 등) 도 맞힌 횟수로 셈 */
@@ -328,7 +339,7 @@ public class Ability75_Anran implements Ability, Listener {
         Entity d = event.getDamager();
         Player p = d instanceof Player pl ? pl : (d instanceof Projectile pr && pr.getShooter() instanceof Player pl2 ? pl2 : null);
         if (p == null || p == target || !has(p)) return;
-        registerHit(p, target, event.getFinalDamage());
+        registerHit(p, target, event.getFinalDamage(), 1);
     }
 
     /** 불이 탈 때마다 추가 피해 */
@@ -340,7 +351,7 @@ public class Ability75_Anran implements Ability, Listener {
         if (m == null || !m.active) return;
         Player owner = plugin.getServer().getPlayer(m.owner);
         if (owner == null) return;
-        double extra = StatBridge.getAttackDamage(owner) * m.rate;
+        double extra = StatBridge.getAttackDamage(owner) * m.rate * m.damageMult;
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (!target.isValid() || target.isDead() || !owner.isOnline()) return;
             target.setNoDamageTicks(0);
@@ -376,8 +387,13 @@ public class Ability75_Anran implements Ability, Listener {
                 continue;
             }
             World w = sh.pos.getWorld();
-            double len = Math.min(SHOT_SPEED, SHOT_RANGE - sh.traveled);
+            double len = Math.min(SHOT_SPEED * sh.water.speed(), SHOT_RANGE - sh.traveled);
             RayTraceResult hit = w.rayTrace(sh.pos, sh.dir, len, FluidCollisionMode.NEVER, true, SHOT_RADIUS, e -> canHit(owner, e));
+            Vector next = hit != null ? hit.getHitPosition() : sh.pos.toVector().add(sh.dir.clone().multiply(len));
+            if (!sh.water.advance(w, sh.pos.toVector(), next) && (sh.water.range() < SHOT_RANGE || sh.water.speed() < WaterShot.MIN_SPEED)) {
+                it.remove();
+                continue;
+            }
             // 꼬리 파티클
             for (double t = 0; t < len; t += 0.4) {
                 Location at = sh.pos.clone().add(sh.dir.clone().multiply(t));
@@ -387,7 +403,7 @@ public class Ability75_Anran implements Ability, Listener {
             if (hit != null) {
                 Location at = hit.getHitPosition().toLocation(w);
                 if (hit.getHitEntity() instanceof LivingEntity target) {
-                    skillHit(owner, target, sh.damage, AbilityUtil.Kind.PROJECTILE);
+                    skillHit(owner, target, sh.damage, AbilityUtil.Kind.PROJECTILE, sh.water.damage());
                     w.spawnParticle(sh.blue ? Particle.SOUL_FIRE_FLAME : Particle.FLAME, at, 10, 0.15, 0.15, 0.15, 0.04);
                     w.playSound(at, Sound.ENTITY_BLAZE_HURT, 0.4f, sh.blue ? 1.8f : 1.4f);
                 } else {
@@ -420,8 +436,8 @@ public class Ability75_Anran implements Ability, Listener {
         Vector dir = eye.getDirection().normalize();
         Vector a = eye.toVector();
         // 벽에 막히면 거기까지 — 임의로 정한 값
-        double len = LINE_LENGTH;
-        RayTraceResult wall = p.getWorld().rayTraceBlocks(eye, dir, LINE_LENGTH, FluidCollisionMode.NEVER, true);
+        double len = WaterShot.clip(p.getWorld(), a, dir, LINE_LENGTH);
+        RayTraceResult wall = p.getWorld().rayTraceBlocks(eye, dir, len, FluidCollisionMode.NEVER, true);
         if (wall != null) len = wall.getHitPosition().distance(a);
         Vector b = a.clone().add(dir.clone().multiply(len));
         World w = p.getWorld();
@@ -448,6 +464,7 @@ public class Ability75_Anran implements Ability, Listener {
                     marks.put(le.getUniqueId(), m);
                 }
                 m.rate = BURN_BONUS_UP;
+                m.damageMult = 1;
                 m.active = true;
                 w.spawnParticle(Particle.SOUL_FIRE_FLAME, le.getLocation().add(0, le.getHeight() / 2, 0), 12, 0.3, 0.4, 0.3, 0.03);
             }

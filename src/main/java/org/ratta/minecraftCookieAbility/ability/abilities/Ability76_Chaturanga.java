@@ -41,6 +41,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -105,7 +106,9 @@ public class Ability76_Chaturanga implements Ability, Listener {
     private static final class Flight {
         Kind kind;
         CubeModel.Instance model;
-        Vector from, to, side;
+        Vector from, to, side, pos;
+        WaterShot water;
+        double progress, range;
         Vector areaA, areaB;        // 폰 = 나 → 커서 선분 / 그 밖 = 착지 가운데 (areaA)
         boolean pawn;
         float yaw;
@@ -388,6 +391,9 @@ public class Ability76_Chaturanga implements Ability, Listener {
         s.bowLeft = !s.bowLeft;
         f.side = new Vector(-dir.getZ(), 0, dir.getX()).multiply(s.bowLeft ? 1 : -1);
         f.bow = BOW;
+        f.pos = f.from.clone();
+        f.range = f.from.distance(f.to) + 2 * (f.arc + f.bow);
+        f.water = new WaterShot(f.range);
         f.yaw = (float) Math.toDegrees(Math.atan2(-dir.getX(), dir.getZ()));
         CubeModel model = (s.white ? white : black).get(k);
         s.white = !s.white;
@@ -400,10 +406,16 @@ public class Ability76_Chaturanga implements Ability, Listener {
         World w = p.getWorld();
         if (f.removeAt > 0) return;
         f.t++;
-        double a = Math.min(1.0, f.t / (double) f.total);
+        f.progress += f.water.speed();
+        double a = Math.min(1.0, f.progress / f.total);
         Vector pos = f.from.clone().multiply(1 - a).add(f.to.clone().multiply(a))
                 .add(new Vector(0, 4 * f.arc * a * (1 - a), 0))
                 .add(f.side.clone().multiply(f.bow * Math.sin(Math.PI * a)));
+        if (!f.water.advance(w, f.pos, pos) && (f.water.range() < f.range || f.water.speed() < WaterShot.MIN_SPEED)) {
+            f.removeAt = now;
+            return;
+        }
+        f.pos = pos;
         f.model.moveTo(pos.toLocation(w));
         float spin = (float) (360.0 * SPINS * a);
         f.model.pose(CubeModel.look(f.yaw + spin, 0), PIECE_SCALE, 1);
@@ -416,7 +428,7 @@ public class Ability76_Chaturanga implements Ability, Listener {
 
     /** 착지 : 영역 안 모두 공격력 100% */
     private void land(Player p, Flight f, World w) {
-        double dmg = StatBridge.getAttackDamage(p) * DAMAGE;
+        double dmg = StatBridge.getAttackDamage(p) * DAMAGE * f.water.damage();
         Location c = f.to.toLocation(w);
         w.spawnParticle(Particle.BLOCK, c.clone().add(0, 0.2, 0), 30, 1.2, 0.1, 1.2, 0, Material.STONE.createBlockData());
         w.spawnParticle(Particle.CRIT, c.clone().add(0, 0.5, 0), 20, 1.2, 0.3, 1.2, 0.2);

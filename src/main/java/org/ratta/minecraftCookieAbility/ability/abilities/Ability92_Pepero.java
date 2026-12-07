@@ -53,6 +53,7 @@ import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -1153,8 +1154,9 @@ public class Ability92_Pepero extends CombatStance {
     /** 맞은 대상 = 발광 (피해 X) */
     private LivingEntity snipe(Player p, Extra x, Location eye, Location from, Vector dir) {
         World w = eye.getWorld();
-        RayTraceResult hit = w.rayTrace(eye, dir, SNIPE_RANGE, FluidCollisionMode.NEVER, true, 0.15, e -> enemy(p, x, e));
-        Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(SNIPE_RANGE));
+        double range = WaterShot.clip(w, eye.toVector(), dir, SNIPE_RANGE);
+        RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.15, e -> enemy(p, x, e));
+        Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
         Vector seg = end.clone().subtract(from.toVector());
         double len = seg.length();
         for (double t = 0; t < len; t += 0.5) w.spawnParticle(Particle.DUST, from.clone().add(seg.clone().multiply(t / len)), 1, 0, 0, 0, 0, CREAM);

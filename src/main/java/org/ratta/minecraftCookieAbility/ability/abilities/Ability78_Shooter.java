@@ -35,6 +35,7 @@ import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -385,14 +386,19 @@ public class Ability78_Shooter extends CombatStance {
         Predicate<Entity> filter = targets(p);
         BukkitRunnable r = new BukkitRunnable() {
             private final Location pos = eye.clone();
+            private final WaterShot water = new WaterShot(range);
             private Vector vis = from.toVector();       // 궤적은 총구에서 시작해 점점 실제 탄 위치로
             private double traveled;
 
             @Override
             public void run() {
-                double step = Math.min(speed, range - traveled);
+                double step = Math.min(speed * water.speed(), range - traveled);
                 RayTraceResult hit = step > 1e-6 ? w.rayTrace(pos, dir, step, FluidCollisionMode.NEVER, true, 0.1, filter) : null;
                 Vector end = hit != null ? hit.getHitPosition() : pos.toVector().add(dir.clone().multiply(step));
+                if (!water.advance(w, pos.toVector(), end) && (water.range() < range || water.speed() < WaterShot.MIN_SPEED)) {
+                    stop();
+                    return;
+                }
                 double moved = end.distance(pos.toVector());
                 traveled += moved;
                 Vector visEnd = traveled < 6 ? vis.clone().add(end.clone().subtract(vis).multiply(0.6)) : end;
@@ -407,7 +413,7 @@ public class Ability78_Shooter extends CombatStance {
                 if (hit != null) {
                     if (hit.getHitEntity() instanceof LivingEntity le) {
                         double mult = Math.max(0, 1 - Math.max(0, traveled - fallStart) * fallPerM);
-                        hurt(p, le, atk * ratio * mult, AbilityUtil.Kind.PROJECTILE);
+                        hurt(p, le, atk * ratio * mult * water.damage(), AbilityUtil.Kind.PROJECTILE);
                         w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 4, 0.1, 0.1, 0.1, 0.1);
                     } else if (hit.getHitBlock() != null) {
                         w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 4, 0.05, 0.05, 0.05, 0, hit.getHitBlock().getBlockData());
@@ -464,6 +470,7 @@ public class Ability78_Shooter extends CombatStance {
         Location eye = p.getEyeLocation();
         Vector dir = aim(p);
         World w = p.getWorld();
+        range = WaterShot.clip(w, eye.toVector(), dir, range);
         RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1, targets(p));
         Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
         Vector seg = end.clone().subtract(from.toVector());

@@ -44,6 +44,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -131,6 +132,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
     }
 
     private static final class Rocket {
+        final WaterShot water = new WaterShot(ROCKET_SPEED * ROCKET_LIFE);
         UUID owner;
         LivingEntity target;
         Location pos;
@@ -256,8 +258,9 @@ public class Ability14_Yoimiya implements Ability, Listener {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection();
         double atk = StatBridge.getBowAttack(p);
-        RayTraceResult hit = w.rayTrace(eye, dir, SCAN_RANGE, FluidCollisionMode.NEVER, true, 0.2, e -> target(p, e));
-        double len = hit == null ? SCAN_RANGE : hit.getHitPosition().distance(eye.toVector());
+        double range = WaterShot.clip(w, eye.toVector(), dir, SCAN_RANGE);
+        RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.2, e -> target(p, e));
+        double len = hit == null ? range : hit.getHitPosition().distance(eye.toVector());
         Particle.DustOptions gold = new Particle.DustOptions(Color.fromRGB(0xFFB000), 1.3f);
         for (double d = 1; d < len; d += 0.4) {
             Location at = eye.clone().add(dir.clone().multiply(d));
@@ -507,14 +510,22 @@ public class Ability14_Yoimiya implements Ability, Listener {
         if (r.dir.lengthSquared() < 1e-6) r.dir = new Vector(0, 1, 0);
         r.dir.normalize();
         World w = r.pos.getWorld();
-        RayTraceResult hit = w.rayTrace(r.pos, r.dir, ROCKET_SPEED, FluidCollisionMode.NEVER, true, 0.3, e -> e == r.target);
-        if (hit != null) {
-            r.pos = hit.getHitPosition().toLocation(w);
-            if (hit.getHitEntity() != null) AbilityUtil.bowDamage(r.target, r.damage, owner, r.weapon, AbilityUtil.Kind.PROJECTILE);
+        double step = ROCKET_SPEED * r.water.speed();
+        RayTraceResult hit = w.rayTrace(r.pos, r.dir, step, FluidCollisionMode.NEVER, true, 0.3, e -> e == r.target);
+        Vector from = r.pos.toVector();
+        Vector next = hit != null ? hit.getHitPosition() : from.clone().add(r.dir.clone().multiply(step));
+        if (!r.water.advance(w, from, next) && (r.water.range() < ROCKET_SPEED * ROCKET_LIFE || r.water.speed() < WaterShot.MIN_SPEED)) {
+            r.pos = next.toLocation(w);
             pop(r);
             return;
         }
-        r.pos.add(r.dir.clone().multiply(ROCKET_SPEED));
+        if (hit != null) {
+            r.pos = next.toLocation(w);
+            if (hit.getHitEntity() != null) AbilityUtil.bowDamage(r.target, r.damage * r.water.damage(), owner, r.weapon, AbilityUtil.Kind.PROJECTILE);
+            pop(r);
+            return;
+        }
+        r.pos.add(r.dir.clone().multiply(step));
         r.display.teleport(r.pos);
         w.spawnParticle(Particle.FIREWORK, r.pos, 1, 0.02, 0.02, 0.02, 0.01);
         w.spawnParticle(Particle.DUST, r.pos, 2, 0.05, 0.05, 0.05, 0, BURN_DUST);

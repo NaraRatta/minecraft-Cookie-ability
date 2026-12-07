@@ -105,7 +105,7 @@ public class AbilityListener implements Listener {
         Ability ability = manager.getProjectileAbility(projectile);
         if (ability == null) return;
         if (!(projectile.getShooter() instanceof Player shooter)) return;
-        ability.onProjectileHit(shooter, event, manager);
+        WaterShot.scope(WaterShot.ratio(projectile), () -> ability.onProjectileHit(shooter, event, manager));   // 물속에서 느려진 만큼 피해도
     }
 
     /** 접속 시 패시브 능력 감시 등록 */

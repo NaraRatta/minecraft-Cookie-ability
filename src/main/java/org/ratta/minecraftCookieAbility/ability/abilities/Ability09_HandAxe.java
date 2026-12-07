@@ -25,6 +25,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -84,6 +85,8 @@ public class Ability09_HandAxe implements Ability {
 
     /** 날아가는 도끼 1개 */
     private static final class Thrown {
+        final WaterShot water = new WaterShot(MAX_TRAVEL);
+        WaterShot returnWater;
         ItemDisplay display;
         World world;
         Vector pos;
@@ -277,7 +280,12 @@ public class Ability09_HandAxe implements Ability {
                 return;
             }
             Vector from = t.pos.clone();
-            t.pos.add(to.normalize().multiply(Math.min(RETURN_SPEED, dist)));
+            Vector next = from.clone().add(to.normalize().multiply(Math.min(RETURN_SPEED * t.water.speed() * t.returnWater.speed(), dist)));
+            if (!t.returnWater.advance(t.world, from, next) || t.water.speed() * t.returnWater.speed() < WaterShot.MIN_SPEED) {
+                finishReturn(player, s, t);
+                return;
+            }
+            t.pos = next;
             returnHits(player, t, from, t.pos);
             trail(t, from, t.pos);
             render(t, true);
@@ -296,34 +304,46 @@ public class Ability09_HandAxe implements Ability {
         }
 
         // ----- 날아가는 중 -----
-        double len = t.vel.length();
-        if (len > 1e-4) {
-            Vector dir = t.vel.clone().normalize();
-            RayTraceResult hit = t.world.rayTrace(t.pos.toLocation(t.world), dir, len, FluidCollisionMode.NEVER, true, 0.3,
-                    e -> AbilityUtil.canHit(player, e));
-            if (hit != null) {
-                Vector at = hit.getHitPosition();
-                if (hit.getHitEntity() instanceof LivingEntity victim) {
-                    if (t.damage > 0) AbilityUtil.abilityDamage(victim, t.damage, player, AbilityUtil.Kind.PROJECTILE);
-                    Cc.push(victim, Cc.Type.KNOCKBACK, AbilityUtil.knockback(dir, t.knockback, 0.35));
-                    t.hitTarget = victim;
-                    t.stuckEntity = victim;
-                    t.stuckOffset = at.clone().subtract(victim.getLocation().toVector());
-                    t.pos = at;
-                    t.world.playSound(at.toLocation(t.world), Sound.ITEM_TRIDENT_HIT, 1.0f, 1.0f);
-                } else {
-                    t.pos = at.subtract(dir.multiply(0.15)); // 블록 표면 살짝 앞
-                    t.world.playSound(t.pos.toLocation(t.world), Sound.ITEM_TRIDENT_HIT_GROUND, 1.0f, 1.0f);
-                }
+        Vector move = t.vel.clone().multiply(t.water.speed());
+        double len = move.length();
+        Vector dir = len > 1e-4 ? t.vel.clone().normalize() : new Vector();
+        RayTraceResult hit = len > 1e-4 ? t.world.rayTrace(t.pos.toLocation(t.world), dir, len,
+                FluidCollisionMode.NEVER, true, 0.3, e -> AbilityUtil.canHit(player, e)) : null;
+        Vector next = hit != null ? hit.getHitPosition() : t.pos.clone().add(move);
+        if (!t.water.advance(t.world, t.pos, next)) {
+            if (t.water.speed() < WaterShot.MIN_SPEED) {
+                finishReturn(player, s, t);
+                return;
+            }
+            if (t.water.range() < MAX_TRAVEL) {
+                t.pos = next;
                 t.stuck = true;
                 t.stuckAt = now;
-                render(t, false);
+                render(t, true);
                 return;
             }
         }
-
+        if (hit != null) {
+            Vector at = next;
+            if (hit.getHitEntity() instanceof LivingEntity victim) {
+                if (t.damage > 0) AbilityUtil.abilityDamage(victim, t.damage * t.water.damage(), player, AbilityUtil.Kind.PROJECTILE);
+                Cc.push(victim, Cc.Type.KNOCKBACK, AbilityUtil.knockback(dir, t.knockback, 0.35));
+                t.hitTarget = victim;
+                t.stuckEntity = victim;
+                t.stuckOffset = at.clone().subtract(victim.getLocation().toVector());
+                t.pos = at;
+                t.world.playSound(at.toLocation(t.world), Sound.ITEM_TRIDENT_HIT, 1.0f, 1.0f);
+            } else {
+                t.pos = at.subtract(dir.multiply(0.15)); // 블록 표면 살짝 앞
+                t.world.playSound(t.pos.toLocation(t.world), Sound.ITEM_TRIDENT_HIT_GROUND, 1.0f, 1.0f);
+            }
+            t.stuck = true;
+            t.stuckAt = now;
+            render(t, false);
+            return;
+        }
         Vector before = t.pos.clone();
-        t.pos.add(t.vel);
+        t.pos = next;
         trail(t, before, t.pos);
         t.travelled += len;
         t.vel.multiply(DRAG).setY(t.vel.getY() - GRAVITY * AbilityUtil.arcOf(t));
@@ -337,6 +357,7 @@ public class Ability09_HandAxe implements Ability {
     /** 회수 시작 (byPlayer = 직접 회수한 경우에만 맞은 대상을 끌어옴) */
     private void startReturn(Player player, Thrown t, boolean byPlayer) {
         t.returning = true;
+        t.returnWater = new WaterShot(MAX_TRAVEL + player.getEyeLocation().toVector().distance(t.pos));
         t.stuck = false;
         t.returnHits.clear();
 
@@ -369,7 +390,7 @@ public class Ability09_HandAxe implements Ability {
             if (AbilityUtil.distanceToSegment(from, to, e) > RETURN_HIT_RADIUS) continue;
             if (!t.returnHits.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0);
-            if (t.damage > 0) AbilityUtil.abilityDamage(e, t.damage, owner, AbilityUtil.Kind.PROJECTILE);
+            if (t.damage > 0) AbilityUtil.abilityDamage(e, t.damage * t.water.damage() * t.returnWater.damage(), owner, AbilityUtil.Kind.PROJECTILE);
             e.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOWNESS, RETURN_SLOW_TICKS, 1));
             t.world.playSound(e.getLocation(), Sound.ITEM_TRIDENT_HIT, 0.8f, 1.3f);
         }

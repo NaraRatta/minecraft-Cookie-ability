@@ -359,6 +359,7 @@ public final class AbilityUtil {
     }
 
     private static void hit(LivingEntity target, double amount, Player source, Kind kind) {
+        amount *= WaterShot.scopeMult();                    // 물을 지난 투사체 피해 비율 (엔티티 투사체가 맞은 동안)
         dealingAbilityDamage = true;
         try {
             if (source == null) {

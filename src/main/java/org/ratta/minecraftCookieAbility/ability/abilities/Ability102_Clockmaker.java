@@ -37,6 +37,7 @@ import org.ratta.minecraftCookieAbility.ability.HealBan;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -90,6 +91,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
     }
 
     private static final class Bolt {
+        final WaterShot water = new WaterShot(MARK_RANGE);
         UUID owner;
         World world;
         Vector pos, dir;
@@ -103,7 +105,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
         UUID owner;
         LivingEntity target;
         Location at;
-        double atk, taken;
+        double atk, taken, damageMult;
         ItemStack weapon;
         int left = MARK_TICKS;
         ItemDisplay clock;
@@ -312,7 +314,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
             b.clock.remove();
             return true;
         }
-        double step = Math.min(BOLT_SPEED, MARK_RANGE - b.travelled);
+        double step = Math.min(BOLT_SPEED * b.water.speed(), MARK_RANGE - b.travelled);
         if (step <= 0) {
             miss(b);
             return true;
@@ -324,6 +326,11 @@ public class Ability102_Clockmaker implements Ability, Listener {
             wallHit = true;
         }
         Vector a = b.pos.clone(), end = b.pos.clone().add(b.dir.clone().multiply(step));
+        if (!b.water.advance(b.world, a, end) && (b.water.range() < MARK_RANGE || b.water.speed() < WaterShot.MIN_SPEED)) {
+            b.pos = end;
+            miss(b);
+            return true;
+        }
         LivingEntity best = null;
         double bestD = Double.MAX_VALUE;
         for (Entity en : b.world.getNearbyEntities(org.bukkit.util.BoundingBox.of(a, end).expand(BOLT_HIT + 1))) {
@@ -380,6 +387,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
         k.target = le;
         k.at = le.getLocation();
         k.atk = b.atk;
+        k.damageMult = b.water.damage();
         k.weapon = b.weapon;
         k.clock = b.clock;
         if (k.clock.isValid()) k.clock.teleport(clockSpot(le));
@@ -423,7 +431,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
             t.setVelocity(new Vector());
         }
         t.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(t, k.atk * MARK_RATIO + k.taken * ECHO_RATIO, p, k.weapon);
+        AbilityUtil.abilityDamage(t, (k.atk * MARK_RATIO + k.taken * ECHO_RATIO) * k.damageMult, p, k.weapon);
         w.playSound(t.getLocation(), Sound.BLOCK_BELL_USE, 1f, 1.4f);
         w.playSound(t.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.4f, 2f);
         w.spawnParticle(Particle.END_ROD, t.getLocation().add(0, t.getHeight() / 2, 0), 12, 0.3, 0.5, 0.3, 0.08);

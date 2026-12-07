@@ -49,6 +49,7 @@ public final class Hitscan {
                             Particle.DustOptions dust, double step, Map<LivingEntity, Double> sum) {
         Location eye = p.getEyeLocation();
         World w = p.getWorld();
+        range = WaterShot.clip(w, eye.toVector(), dir, range);   // 물을 지나면 사거리 줄어듦
         RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1, targets(p));
         Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
         Vector seg = end.clone().subtract(from.toVector());

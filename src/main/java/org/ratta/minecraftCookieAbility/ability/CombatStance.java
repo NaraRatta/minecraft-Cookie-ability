@@ -716,10 +716,16 @@ public abstract class CombatStance implements Ability, Listener {
         public Consumer<Location> onEnd;  // 맞거나 끝까지 갔을 때 (그 자리)
         public Consumer<Location> trail;  // 매 틱 효과
         double traveled;
+        private WaterShot water;
         CubeModel.Instance inst;
+
+        public double damageMult() {
+            return water.damage();
+        }
     }
 
     protected void launch(Shot s) {
+        s.water = new WaterShot(s.maxDist);
         if (s.model != null && !s.model.isEmpty()) {
             s.inst = s.model.spawn(s.pos, CubeModel.lookAlong(s.vel).mul(s.modelFix), s.scale, s.pivotPx, 4.0f);
             liveModels.add(s.inst);
@@ -730,16 +736,27 @@ public abstract class CombatStance implements Ability, Listener {
                 World w = s.pos.getWorld();
                 double len = s.vel.length();
                 Vector dir = len > 1e-6 ? s.vel.clone().multiply(1 / len) : new Vector(0, -1, 0);
-                double step = Math.min(len, s.maxDist - s.traveled);
+                double step = Math.min(len * s.water.speed(), s.maxDist - s.traveled);
+                Vector from = s.pos.toVector();
+                Vector next = from.clone().add(dir.clone().multiply(step));
                 Location hitAt = null;
                 if (step > 1e-6) {
                     RayTraceResult hit = w.rayTrace(s.pos, dir, step, FluidCollisionMode.NEVER, true, s.hitRadius, e -> AbilityUtil.canHit(s.owner, e));
                     if (hit != null) {
-                        hitAt = hit.getHitPosition().toLocation(w);
+                        next = hit.getHitPosition();
+                        hitAt = next.toLocation(w);
                         if (hit.getHitBlockFace() != null) hitAt.add(hit.getHitBlockFace().getDirection().multiply(0.2));
                     }
                 }
-                if (hitAt == null) {
+                boolean active = s.water.advance(w, from, next);
+                if (s.water.speed() < WaterShot.MIN_SPEED) {
+                    finishShot(s, this, false);
+                    return;
+                }
+                boolean shortened = !active && s.water.range() < s.maxDist;
+                if (shortened) {
+                    s.pos = next.toLocation(w);
+                } else if (hitAt == null) {
                     s.pos.add(dir.clone().multiply(step));
                     s.traveled += step;
                 } else {
@@ -751,8 +768,8 @@ public abstract class CombatStance implements Ability, Listener {
                 }
                 if (s.trail != null) s.trail.accept(s.pos.clone());
                 s.vel.setY(s.vel.getY() - s.gravity);
-                if (hitAt != null || s.traveled >= s.maxDist - 1e-6 || !s.pos.isChunkLoaded()) {
-                    finishShot(s, this);
+                if (shortened || hitAt != null || s.traveled >= s.maxDist - 1e-6 || !s.pos.isChunkLoaded()) {
+                    finishShot(s, this, true);
                 }
             }
         };
@@ -760,14 +777,14 @@ public abstract class CombatStance implements Ability, Listener {
         r.runTaskTimer(plugin, 1L, 1L);
     }
 
-    private void finishShot(Shot s, BukkitRunnable r) {
+    private void finishShot(Shot s, BukkitRunnable r, boolean impact) {
         r.cancel();
         liveTasks.remove(r);
         if (s.inst != null) {
             s.inst.remove();
             liveModels.remove(s.inst);
         }
-        if (s.onEnd != null) s.onEnd.accept(s.pos.clone());
+        if (impact && s.onEnd != null) s.onEnd.accept(s.pos.clone());
     }
 
     /** 반지름 radius 안 (몸 기준 거리) 살아 있는 엔티티에 피해. damageOf(대상, 가운데에서 거리) */

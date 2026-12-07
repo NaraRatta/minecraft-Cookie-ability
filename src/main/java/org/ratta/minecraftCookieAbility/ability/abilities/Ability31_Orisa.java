@@ -43,6 +43,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -93,6 +94,7 @@ public class Ability31_Orisa implements Ability, Listener {
     private enum Phase { HOLD, FLYING, STUCK, RETURNING }
 
     private static final class Javelin {
+        WaterShot water, returnWater;
         ItemStack item;
         ItemDisplay display;
         Phase phase = Phase.HOLD;
@@ -224,6 +226,7 @@ public class Ability31_Orisa implements Ability, Listener {
                 place(j, owner.getEyeLocation().getDirection(), world);
                 if (j.ticks >= HOLD_TICKS) {
                     j.phase = Phase.FLYING;
+                    j.water = new WaterShot(MAX_TRAVEL);
                     double af = AbilityUtil.arcSlow(owner);   // 곡사 = 공격속도 (2026-12-01)
                     AbilityUtil.setArc(j, af);
                     j.vel = owner.getEyeLocation().getDirection().multiply(THROW_SPEED / af);
@@ -232,15 +235,22 @@ public class Ability31_Orisa implements Ability, Listener {
             }
             case FLYING -> {
                 if (j.travelled > STRAIGHT_DISTANCE) j.vel.add(new Vector(0, -GRAVITY * AbilityUtil.arcOf(j), 0));
-                double len = j.vel.length();
+                Vector move = j.vel.clone().multiply(j.water.speed());
+                double len = move.length();
                 RayTraceResult wall = world.rayTraceBlocks(j.pos.toLocation(world), j.vel, len, FluidCollisionMode.NEVER, true);
-                Vector next = wall != null ? wall.getHitPosition() : j.pos.clone().add(j.vel);
-                pierce(owner, j, j.pos.clone(), next);
+                Vector next = wall != null ? wall.getHitPosition() : j.pos.clone().add(move);
+                boolean active = j.water.advance(world, j.pos, next);
+                if (!active && j.water.speed() < WaterShot.MIN_SPEED) {
+                    finishReturn(owner, j);
+                    return;
+                }
+                boolean shortened = !active && j.water.range() < MAX_TRAVEL;
+                if (!shortened) pierce(owner, j, j.pos.clone(), next);
                 j.travelled += next.distance(j.pos);
                 j.pos = next;
                 place(j, j.vel, world);
                 if (j.ticks % 2 == 0) world.spawnParticle(Particle.CRIT, j.pos.toLocation(world), 1, 0.05, 0.05, 0.05, 0);
-                if (wall != null || j.travelled > MAX_TRAVEL || j.pos.getY() < world.getMinHeight()) {
+                if (shortened || wall != null || j.travelled > MAX_TRAVEL || j.pos.getY() < world.getMinHeight()) {
                     j.phase = Phase.STUCK;
                     world.playSound(j.pos.toLocation(world), Sound.ITEM_TRIDENT_HIT_GROUND, 1.0f, 0.9f);
                 }
@@ -249,18 +259,25 @@ public class Ability31_Orisa implements Ability, Listener {
             case RETURNING -> {
                 Vector target = owner.getEyeLocation().toVector().subtract(new Vector(0, 0.4, 0));
                 Vector to = target.clone().subtract(j.pos);
-                if (to.length() <= RETURN_SPEED || !owner.getWorld().equals(j.display.getWorld())) {
+                double speed = RETURN_SPEED * j.water.speed() * j.returnWater.speed();
+                if (to.length() <= speed || !owner.getWorld().equals(j.display.getWorld())) {
                     finishReturn(owner, j);
                     return;
                 }
-                Vector step = to.normalize().multiply(RETURN_SPEED);
-                j.pos.add(step);
+                Vector step = to.normalize().multiply(speed);
+                Vector next = j.pos.clone().add(step);
+                if (!j.returnWater.advance(world, j.pos, next) || j.water.speed() * j.returnWater.speed() < WaterShot.MIN_SPEED) {
+                    finishReturn(owner, j);
+                    return;
+                }
+                j.pos = next;
                 place(j, step, world);
                 return;
             }
         }
         if (j.phase != Phase.HOLD && System.currentTimeMillis() >= j.returnAt) {
             j.phase = Phase.RETURNING;
+            j.returnWater = new WaterShot(MAX_TRAVEL + owner.getEyeLocation().toVector().distance(j.pos));
             world.playSound(j.pos.toLocation(world), Sound.ITEM_TRIDENT_RETURN, 1.0f, 1.0f);
         }
     }
@@ -284,7 +301,7 @@ public class Ability31_Orisa implements Ability, Listener {
             if (AbilityUtil.distanceToSegment(from, to, e) > HIT_RADIUS) continue;
             if (!j.hit.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, javelinDamage(owner, j.item, e), owner, AbilityUtil.Kind.PROJECTILE_EXTRA);
+            AbilityUtil.abilityDamage(e, javelinDamage(owner, j.item, e) * j.water.damage(), owner, AbilityUtil.Kind.PROJECTILE_EXTRA);
             // 던진 창 자체의 내구도 (한 번 던질 때 1, 날아가는 중에 부서지지는 않음)
             if (j.hit.size() == 1 && j.item.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable dm
                     && dm.getDamage() + 1 < (dm.hasMaxDamage() ? dm.getMaxDamage() : j.item.getType().getMaxDurability())) j.item = j.item.damage(1, owner);
@@ -292,13 +309,13 @@ public class Ability31_Orisa implements Ability, Listener {
             if (fire > 0) e.setFireTicks(Math.max(e.getFireTicks(), 80 * fire));
             Vector knockDir = dir.clone().normalize();
             Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(knockDir, knock, 0.3));
-            watchWall(owner, e, knockDir);
+            watchWall(owner, e, knockDir, j.water.damage());
             world.playSound(e.getLocation(), Sound.ITEM_TRIDENT_HIT, 1.0f, 1.0f);
         }
     }
 
     /** 넉백으로 밀려나다 벽에 부딪히면 공격력 40% 추가 피해 (1번) */
-    private void watchWall(Player owner, LivingEntity e, Vector dir) {
+    private void watchWall(Player owner, LivingEntity e, Vector dir, double damageMult) {
         UUID ownerId = owner.getUniqueId();
         new BukkitRunnable() {
             private int t = 0;
@@ -313,7 +330,7 @@ public class Ability31_Orisa implements Ability, Listener {
                 if (t < 2) return;
                 if (!AbilityUtil.canFit(e.getWorld(), e.getBoundingBox(), dir.clone().multiply(0.35))) {
                     e.setNoDamageTicks(0);
-                    AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * WALL_RATIO, p);
+                    AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * WALL_RATIO * damageMult, p);
                     e.getWorld().playSound(e.getLocation(), Sound.ENTITY_PLAYER_BIG_FALL, 1.0f, 0.7f);
                     e.getWorld().spawnParticle(Particle.CRIT, e.getLocation().add(0, 1, 0), 12, 0.3, 0.4, 0.3, 0.2);
                     cancel();

@@ -45,6 +45,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -110,6 +111,7 @@ public class Ability74_Cook implements Ability, Listener {
     }
 
     private static final class Proj {
+        final WaterShot water = new WaterShot(RANGE);
         UUID owner;
         int useId;
         ItemDisplay display;
@@ -395,15 +397,22 @@ public class Ability74_Cook implements Ability, Listener {
                 it.remove();
                 continue;
             }
-            double len = pr.vel.length();
+            Vector move = pr.vel.clone().multiply(pr.water.speed());
+            double len = move.length();
             Vector dir = pr.vel.clone().normalize();
             RayTraceResult hit = w.rayTrace(pr.pos, dir, len, FluidCollisionMode.NEVER, true, HIT_RADIUS,
                     e -> e.isValid() && AbilityUtil.canHit(owner, e));
+            Vector next = hit != null ? hit.getHitPosition() : pr.pos.toVector().add(move);
+            if (!pr.water.advance(w, pr.pos.toVector(), next) && (pr.water.range() < RANGE || pr.water.speed() < WaterShot.MIN_SPEED)) {
+                pr.display.remove();
+                it.remove();
+                continue;
+            }
             if (hit != null) {
                 Location at = hit.getHitPosition().toLocation(w);
                 if (hit.getHitEntity() instanceof LivingEntity target) {
                     target.setNoDamageTicks(0);
-                    AbilityUtil.abilityDamage(target, pr.damage, owner, AbilityUtil.Kind.PROJECTILE);
+                    AbilityUtil.abilityDamage(target, pr.damage * pr.water.damage(), owner, AbilityUtil.Kind.PROJECTILE);
                     State s = states.get(pr.owner);
                     if (s != null && s.dining && s.useId == pr.useId) s.hits++;
                     w.spawnParticle(Particle.CRIT, at, 6, 0.1, 0.1, 0.1, 0.2);
@@ -417,7 +426,7 @@ public class Ability74_Cook implements Ability, Listener {
                 it.remove();
                 continue;
             }
-            pr.pos.add(pr.vel);
+            pr.pos.add(move);
             pr.traveled += len;
             pr.vel.setY(pr.vel.getY() - GRAVITY * AbilityUtil.arcOf(pr));
             Location at = pr.pos.clone();

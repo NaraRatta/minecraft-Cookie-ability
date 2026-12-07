@@ -29,6 +29,7 @@ import org.ratta.minecraftCookieAbility.ability.CombatStance;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.HashMap;
 import java.util.List;
@@ -340,6 +341,7 @@ public class Ability72_Auric extends CombatStance {
                                  Color color, Map<LivingEntity, Double> pending, boolean sniper) {
         Location eye = p.getEyeLocation();
         World w = p.getWorld();
+        range = WaterShot.clip(w, eye.toVector(), dir, range);
         RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1,
                 e -> AbilityUtil.canHit(p, e));
         Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));

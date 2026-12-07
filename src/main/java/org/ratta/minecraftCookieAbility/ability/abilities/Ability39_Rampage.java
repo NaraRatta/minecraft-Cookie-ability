@@ -43,6 +43,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -164,9 +165,10 @@ public class Ability39_Rampage implements Ability, Listener {
     /** 내가 건 위더 : 대상 → (주인, 끝나는 시각) */
     private final Map<UUID, WitherMark> withers = new HashMap<>();
 
-    private record WitherMark(UUID owner, long until) {}
+    private record WitherMark(UUID owner, long until, double damageMult) {}
 
     private static final class Thrown {
+        WaterShot water, returnWater;
         ItemDisplay display;
         World world;
         Vector pos;
@@ -565,6 +567,7 @@ public class Ability39_Rampage implements Ability, Listener {
         AbilityUtil.setArc(t, af);
         t.vel = eye.getDirection().multiply(speed / af);
         t.maxTravel = THROW_MAX_TRAVEL + Math.floor(ap / THROW_RANGE_PER_AP);
+        t.water = new WaterShot(t.maxTravel);
         t.yaw = p.getLocation().getYaw() - 90f;
         t.thrownAt = System.currentTimeMillis();
         t.recallLockUntil = t.thrownAt + RECALL_LOCK_MS;
@@ -602,7 +605,12 @@ public class Ability39_Rampage implements Ability, Listener {
                 return;
             }
             Vector from = t.pos.clone();
-            t.pos.add(to.normalize().multiply(Math.min(RETURN_SPEED, dist)));
+            Vector next = from.clone().add(to.normalize().multiply(Math.min(RETURN_SPEED * t.water.speed() * t.returnWater.speed(), dist)));
+            if (!t.returnWater.advance(t.world, from, next) || t.water.speed() * t.returnWater.speed() < WaterShot.MIN_SPEED) {
+                discardSword(uuid, t);
+                return;
+            }
+            t.pos = next;
             returnHits(owner, t, from, t.pos);
             renderSword(t, true);
             return;
@@ -627,16 +635,29 @@ public class Ability39_Rampage implements Ability, Listener {
         }
 
         // ----- 날아가는 중 -----
-        double len = t.vel.length();
+        Vector move = t.vel.clone().multiply(t.water.speed());
+        double len = move.length();
         Vector dir = t.vel.clone().normalize();
         RayTraceResult hit = t.world.rayTrace(t.pos.toLocation(t.world), dir, len, FluidCollisionMode.NEVER, true, 0.3,
                 e -> e instanceof LivingEntity le && isTarget(owner, le));
+        Vector next = hit != null ? hit.getHitPosition() : t.pos.clone().add(move);
+        if (!t.water.advance(t.world, t.pos, next)) {
+            if (t.water.speed() < WaterShot.MIN_SPEED) {
+                discardSword(uuid, t);
+                return;
+            }
+            if (t.water.range() < t.maxTravel) {
+                t.pos = next;
+                startReturn(owner, t);
+                return;
+            }
+        }
         if (hit != null) {
-            Vector at = hit.getHitPosition();
+            Vector at = next;
             if (hit.getHitEntity() instanceof LivingEntity victim) {
                 victim.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(victim, StatBridge.getAttackDamage(owner) * THROW_RATIO, owner, AbilityUtil.Kind.PROJECTILE);
-                applyWither(owner, victim);
+                AbilityUtil.abilityDamage(victim, StatBridge.getAttackDamage(owner) * THROW_RATIO * t.water.damage(), owner, AbilityUtil.Kind.PROJECTILE);
+                applyWither(owner, victim, t.water.damage());
                 t.stuckEntity = victim;
                 t.stuckOffset = at.clone().subtract(victim.getLocation().toVector());
                 t.pos = at;
@@ -647,7 +668,7 @@ public class Ability39_Rampage implements Ability, Listener {
             renderSword(t, false);
             return;
         }
-        t.pos.add(t.vel);
+        t.pos = next;
         t.travelled += len;
         t.vel.multiply(THROW_DRAG).setY(t.vel.getY() - THROW_GRAVITY * AbilityUtil.arcOf(t));
         t.world.spawnParticle(Particle.CRIT, t.pos.toLocation(t.world), 1, 0, 0, 0, 0);
@@ -662,6 +683,7 @@ public class Ability39_Rampage implements Ability, Listener {
     private void startReturn(Player owner, Thrown t) {
         LivingEntity victim = t.stuckEntity;
         t.returning = true;
+        t.returnWater = new WaterShot(t.maxTravel + owner.getEyeLocation().toVector().distance(t.pos));
         t.stuck = false;
         t.stuckEntity = null;
         t.returnHits.clear();
@@ -683,8 +705,9 @@ public class Ability39_Rampage implements Ability, Listener {
             if (AbilityUtil.distanceToSegment(from, to, e) > RETURN_HIT_RADIUS) continue;
             if (!t.returnHits.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, damage, owner, AbilityUtil.Kind.PROJECTILE);
-            applyWither(owner, e);
+            double damageMult = t.water.damage() * t.returnWater.damage();
+            AbilityUtil.abilityDamage(e, damage * damageMult, owner, AbilityUtil.Kind.PROJECTILE);
+            applyWither(owner, e, damageMult);
         }
     }
 
@@ -715,8 +738,12 @@ public class Ability39_Rampage implements Ability, Listener {
     }
 
     private void applyWither(Player owner, LivingEntity e) {
+        applyWither(owner, e, 1);
+    }
+
+    private void applyWither(Player owner, LivingEntity e, double damageMult) {
         e.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, WITHER_TICKS, 0));
-        withers.put(e.getUniqueId(), new WitherMark(owner.getUniqueId(), System.currentTimeMillis() + WITHER_TICKS * 50L));
+        withers.put(e.getUniqueId(), new WitherMark(owner.getUniqueId(), System.currentTimeMillis() + WITHER_TICKS * 50L, damageMult));
     }
 
     /**
@@ -742,7 +769,7 @@ public class Ability39_Rampage implements Ability, Listener {
             double before = victim.getHealth() + victim.getAbsorptionAmount();
             Vector vel = victim.getVelocity();
             victim.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(victim, damage, owner, AbilityUtil.Kind.EXTRA);
+            AbilityUtil.abilityDamage(victim, damage * m.damageMult(), owner, AbilityUtil.Kind.EXTRA);
             victim.setVelocity(vel);                         // 밀려나지 않게
             double after = victim.isDead() ? 0 : victim.getHealth() + victim.getAbsorptionAmount();
             double dealt = Math.max(0, before - after);

@@ -55,6 +55,7 @@ import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 import org.ratta.minecraftCookieAbility.ability.WingFlight;
 import org.ratta.minecraftCookieAbility.ability.Wings;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -154,6 +155,7 @@ public class Ability99_Bakery extends WingFlight {
     }
 
     private static final class Food {
+        final WaterShot water = new WaterShot(FOOD_LIFE * (FOOD_SPEED + FOOD_GRAVITY * FOOD_LIFE / 2));
         ItemDisplay d;
         Location pos;
         Vector vel;
@@ -326,10 +328,16 @@ public class Ability99_Bakery extends WingFlight {
                 continue;
             }
             World w = f.pos.getWorld();
-            double len = f.vel.length();
+            Vector move = f.vel.clone().multiply(f.water.speed());
+            double len = move.length();
             RayTraceResult blk = w.rayTraceBlocks(f.pos, f.vel.clone().normalize(), len, FluidCollisionMode.NEVER, true);
             Vector a = f.pos.toVector();
-            Vector b = blk != null ? blk.getHitPosition() : a.clone().add(f.vel);
+            Vector b = blk != null ? blk.getHitPosition() : a.clone().add(move);
+            if (!f.water.advance(w, a, b)) {
+                f.d.remove();
+                it.remove();
+                continue;
+            }
             LivingEntity best = null;
             double bestT = Double.MAX_VALUE;
             Location mid = a.clone().add(b).multiply(0.5).toLocation(w);
@@ -354,7 +362,7 @@ public class Ability99_Bakery extends WingFlight {
                 it.remove();
                 continue;
             }
-            f.pos.add(f.vel);
+            f.pos.add(move);
             f.vel.setY(f.vel.getY() - FOOD_GRAVITY);
             f.angle += 0.5f;
             f.d.teleport(f.pos);
@@ -371,7 +379,7 @@ public class Ability99_Bakery extends WingFlight {
         w.spawnParticle(Particle.ITEM, c, 8, 0.2, 0.2, 0.2, 0.05, f.d.getItemStack());
         w.playSound(c, Sound.ENTITY_GENERIC_EAT, 0.8f, 1.1f);
         if (p == null) return;
-        int over = feed(p, e, 1, f.atk);
+        int over = feed(p, e, 1, f.atk * f.water.damage());
         State s = state(p);
         long now = System.currentTimeMillis();
         if (over > 0 && now >= s.selfFeedAt && p.getFoodLevel() < FOOD_MAX) {     // 패시브 : 나도 한입

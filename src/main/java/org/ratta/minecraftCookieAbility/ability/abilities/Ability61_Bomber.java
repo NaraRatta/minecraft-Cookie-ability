@@ -25,6 +25,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -195,6 +196,7 @@ public class Ability61_Bomber implements Ability {
             private final Vector pos = start.clone();
             /** 속도 벡터 (블록/틱). 튕기기 전에는 크기 고정 + 아래로 꺾임, 튕긴 뒤에는 중력 */
             private final Vector vel = eye.getDirection().normalize().multiply(SPEED / af);
+            private final WaterShot water = new WaterShot(MAX_LIFE_TICKS * (vel.length() + GRAVITY * af * MAX_LIFE_TICKS / 2));
             private int life = 0;
             private int fuse = -1;          // -1 = 아직 안 튕김
             private boolean resting = false;
@@ -222,7 +224,7 @@ public class Ability61_Bomber implements Ability {
                     } else {
                         vel.setY(vel.getY() - GRAVITY * af);
                     }
-                    double remain = vel.length();
+                    double remain = vel.length() * water.speed();
                     int guard = 0;
                     while (remain > 1e-4 && guard++ < 4) {
                         Vector dir = vel.clone().normalize();
@@ -233,6 +235,13 @@ public class Ability61_Bomber implements Ability {
                         if (hit != null) travel = Math.max(0, hit.getHitPosition().distance(from) - SIZE / 2);
                         Vector to = from.clone().add(dir.clone().multiply(travel));
 
+                        if (!water.advance(world, from, to)) {
+                            if (water.speed() < WaterShot.MIN_SPEED) {
+                                bomb.remove();
+                                cancel();
+                            } else finish(to, damage * FUSE_DAMAGE_MULT, null);
+                            return;
+                        }
                         LivingEntity target = entityOnPath(owner, from, to);
                         if (target != null) {
                             finish(to, damage, target);   // 직격
@@ -285,7 +294,7 @@ public class Ability61_Bomber implements Ability {
             private void finish(Vector at, double dmg, LivingEntity direct) {
                 bomb.remove();
                 cancel();
-                explode(owner, at, dmg, direct, ap);
+                explode(owner, at, dmg * water.damage(), direct, ap);
             }
         }.runTaskTimer(plugin, 1L, 1L);
     }

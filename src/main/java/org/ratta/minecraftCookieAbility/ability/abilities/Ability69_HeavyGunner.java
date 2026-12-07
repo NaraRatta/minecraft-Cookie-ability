@@ -34,6 +34,7 @@ import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -250,6 +251,7 @@ public class Ability69_HeavyGunner extends CombatStance {
         boolean zoom = zoomed(d);
         double range = zoom ? ZOOM_GUN_RANGE : GUN_RANGE;
         World w = p.getWorld();
+        range = WaterShot.clip(w, eye.toVector(), dir, range);
         RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1,
                 e -> AbilityUtil.canHit(p, e));
         Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
@@ -352,6 +354,7 @@ public class Ability69_HeavyGunner extends CombatStance {
             int t;
             Location pos = start.clone();
             final Vector v = vel.clone();
+            final WaterShot water = new WaterShot(GRENADE_FUSE_TICKS * (vel.length() + GRENADE_GRAVITY * af * GRENADE_FUSE_TICKS / 2));
 
             @Override
             public void run() {
@@ -360,7 +363,16 @@ public class Ability69_HeavyGunner extends CombatStance {
                 double len = v.length();
                 if (len > 1e-4) {
                     Vector dir = v.clone().multiply(1 / len);
-                    RayTraceResult hit = w.rayTraceBlocks(pos, dir, len, FluidCollisionMode.NEVER, true);
+                    Vector move = v.clone().multiply(water.speed());
+                    RayTraceResult hit = w.rayTraceBlocks(pos, dir, move.length(), FluidCollisionMode.NEVER, true);
+                    Vector next = hit != null ? hit.getHitPosition() : pos.toVector().add(move);
+                    if (!water.advance(w, pos.toVector(), next)) {
+                        cancel();
+                        untrackTask(this);
+                        untrackModel(inst);
+                        if (water.speed() >= WaterShot.MIN_SPEED) explodeGrenade(owner, next.toLocation(w), water.damage());
+                        return;
+                    }
                     if (hit != null && hit.getHitBlockFace() != null) {
                         pos = hit.getHitPosition().toLocation(w).add(hit.getHitBlockFace().getDirection().multiply(0.12));
                         Vector n = hit.getHitBlockFace().getDirection();
@@ -369,7 +381,7 @@ public class Ability69_HeavyGunner extends CombatStance {
                         v.multiply(0.6);
                         if (v.lengthSquared() > 0.01) w.playSound(pos, Sound.BLOCK_METAL_HIT, 0.6f, 1.6f);
                     } else {
-                        pos.add(v);
+                        pos.add(move);
                     }
                 }
                 v.setY(v.getY() - GRENADE_GRAVITY * af);
@@ -381,17 +393,21 @@ public class Ability69_HeavyGunner extends CombatStance {
                     cancel();
                     untrackTask(this);
                     untrackModel(inst);
-                    Player o = plugin.getServer().getPlayer(owner);
-                    boom(pos, GRENADE_RADIUS);
-                    if (o != null) {
-                        double dmg = atk(o) * GRENADE_DAMAGE;
-                        damageArea(o, pos, GRENADE_RADIUS, (e, dist) -> dmg);
-                    }
+                    explodeGrenade(owner, pos, water.damage());
                 }
             }
         };
         trackTask(r);
         r.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    private void explodeGrenade(UUID owner, Location pos, double damageMult) {
+        Player o = plugin.getServer().getPlayer(owner);
+        boom(pos, GRENADE_RADIUS);
+        if (o != null) {
+            double dmg = atk(o) * GRENADE_DAMAGE * damageMult;
+            damageArea(o, pos, GRENADE_RADIUS, (e, dist) -> dmg);
+        }
     }
 
     // =========================================================================
@@ -428,7 +444,7 @@ public class Ability69_HeavyGunner extends CombatStance {
             double atk = atk(o) * BAZOOKA_DAMAGE;
             damageArea(o, at, BAZOOKA_RADIUS, (e, dist) -> {
                 AttributeInstance max = e.getAttribute(Attribute.MAX_HEALTH);
-                return atk + (max != null ? max.getValue() : 20) * BAZOOKA_MAXHP;
+                return (atk + (max != null ? max.getValue() : 20) * BAZOOKA_MAXHP) * s.damageMult();
             });
         };
         launch(s);
@@ -579,14 +595,14 @@ public class Ability69_HeavyGunner extends CombatStance {
             at.getWorld().spawnParticle(Particle.END_ROD, at, 2, 0.1, 0.1, 0.1, 0.01);
         };
         UUID owner = p.getUniqueId();
-        s.onEnd = at -> solarImpact(owner, at);
+        s.onEnd = at -> solarImpact(owner, at, s.damageMult());
         launch(s);
         p.getWorld().playSound(mz, Sound.ENTITY_BLAZE_SHOOT, 1.2f, 0.7f);
         p.getWorld().playSound(mz, Sound.BLOCK_BEACON_POWER_SELECT, 1.0f, 0.6f);
     }
 
     /** 맞은 곳 : 바닥에 황금 눈 문양이 지형을 따라 그려짐 (폭발 모델 X) + 피해 (가운데 300% → 끝 80%) */
-    private void solarImpact(UUID ownerId, Location at) {
+    private void solarImpact(UUID ownerId, Location at, double damageMult) {
         Player owner = plugin.getServer().getPlayer(ownerId);
         World w = at.getWorld();
         double groundY = groundY(w, at.getX(), at.getY() + 1.5, at.getZ(), 12);
@@ -647,7 +663,7 @@ public class Ability69_HeavyGunner extends CombatStance {
         double atk = atk(owner);
         damageArea(owner, at, V4_RADIUS, (e, dist) -> {
             double k = Math.min(1, dist / V4_RADIUS);
-            return atk * (V4_DAMAGE_CENTER + (V4_DAMAGE_EDGE - V4_DAMAGE_CENTER) * k);
+            return atk * (V4_DAMAGE_CENTER + (V4_DAMAGE_EDGE - V4_DAMAGE_CENTER) * k) * damageMult;
         });
     }
 

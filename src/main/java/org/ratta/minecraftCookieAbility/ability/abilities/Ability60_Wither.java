@@ -28,6 +28,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -320,6 +321,7 @@ public class Ability60_Wither implements Ability, Listener {
 
         new BukkitRunnable() {
             private final Vector pos = startLoc.toVector();
+            private final WaterShot water = new WaterShot(SKULL_RANGE);
             private double travelled = 0;
 
             @Override
@@ -329,38 +331,46 @@ public class Ability60_Wither implements Ability, Listener {
                     return;
                 }
                 // 이번 틱 이동 구간에 블록이 있으면 그 자리에서 폭발
-                RayTraceResult blockHit = world.rayTraceBlocks(pos.toLocation(world), dir, SKULL_SPEED,
+                double step = SKULL_SPEED * water.speed();
+                RayTraceResult blockHit = world.rayTraceBlocks(pos.toLocation(world), dir, step,
                         org.bukkit.FluidCollisionMode.NEVER, true);
-                Vector next = pos.clone().add(dir.clone().multiply(SKULL_SPEED));
+                Vector next = pos.clone().add(dir.clone().multiply(step));
                 Vector end = blockHit != null ? blockHit.getHitPosition() : next;
 
+                if (!water.advance(world, pos, end) && (water.range() < SKULL_RANGE || water.speed() < WaterShot.MIN_SPEED)) {
+                    if (water.speed() >= WaterShot.MIN_SPEED) explode(owner, end, damage * water.damage());
+                    skull.remove();
+                    cancel();
+                    return;
+                }
+
                 // 이동 구간에 엔티티가 닿으면 폭발
-                for (Entity e : world.getNearbyEntities(pos.toLocation(world).add(dir.clone().multiply(SKULL_SPEED / 2)),
-                        SKULL_SPEED + 1.5, SKULL_SPEED + 1.5, SKULL_SPEED + 1.5)) {
+                for (Entity e : world.getNearbyEntities(pos.toLocation(world).add(dir.clone().multiply(step / 2)),
+                        step + 1.5, step + 1.5, step + 1.5)) {
                     if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(owner, e)) continue;
                     if (le.isDead()) continue;
                     if (AbilityUtil.distanceToSegment(pos, end, le) <= SKULL_HIT_RADIUS) {
-                        explode(owner, pos.clone(), damage);
+                        explode(owner, pos.clone(), damage * water.damage());
                         skull.remove();
                         cancel();
                         return;
                     }
                 }
                 if (blockHit != null) {
-                    explode(owner, end, damage);
+                    explode(owner, end, damage * water.damage());
                     skull.remove();
                     cancel();
                     return;
                 }
 
                 pos.copy(next);
-                travelled += SKULL_SPEED;
+                travelled += step;
                 Location loc = pos.toLocation(world);
                 faceForward(loc, startLoc.getYaw() - 180f, -startLoc.getPitch());
                 skull.teleport(loc);
                 world.spawnParticle(Particle.SMOKE, loc, 2, 0.05, 0.05, 0.05, 0.0);
                 if (travelled >= SKULL_RANGE) {
-                    explode(owner, pos.clone(), damage);
+                    explode(owner, pos.clone(), damage * water.damage());
                     skull.remove();
                     cancel();
                 }

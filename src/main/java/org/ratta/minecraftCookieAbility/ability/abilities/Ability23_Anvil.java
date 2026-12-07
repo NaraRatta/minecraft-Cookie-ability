@@ -23,6 +23,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 import org.ratta.minecraftCookieAbility.ability.Tokens;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.UUID;
 
@@ -116,7 +117,10 @@ public class Ability23_Anvil implements Ability {
 
         Vector from = start.toVector();
         new BukkitRunnable() {
-            private int t = 0;
+            private final double range = from.clone().setY(0).distance(apex.clone().setY(0)) + (apexY - from.getY()) + (apexY - groundY);
+            private final WaterShot water = new WaterShot(range);
+            private Vector pos = from.clone();
+            private double t = 0;
             private double y = apexY;
             private double fallSpeed = 0;
 
@@ -126,33 +130,44 @@ public class Ability23_Anvil implements Ability {
                     cancel();
                     return;
                 }
-                t++;
-                if (t <= arcTicks) {
+                if (t < arcTicks) {
+                    t = Math.min(arcTicks, t + water.speed());
                     // 포물선으로 목표 지점 위까지
                     double k = t / (double) arcTicks;
                     double x = from.getX() + (apex.getX() - from.getX()) * k;
                     double z = from.getZ() + (apex.getZ() - from.getZ()) * k;
                     double yy = from.getY() + (apexY - from.getY()) * (1 - (1 - k) * (1 - k));
-                    anvil.teleport(new Location(world, x, yy, z));
+                    move(new Vector(x, yy, z));
                     return;
                 }
                 // 수직 낙하
                 fallSpeed += FALL_GRAVITY;
-                y -= fallSpeed;
+                y -= fallSpeed * water.speed();
+                if (!move(new Vector(apex.getX(), Math.max(groundY, y), apex.getZ()))) return;
                 if (y <= groundY) {
-                    land(owner, new Location(world, apex.getX(), groundY, apex.getZ()), apexY - groundY);
+                    land(owner, pos.toLocation(world), apexY - groundY, water.damage());
                     anvil.remove();
                     cancel();
                     return;
                 }
-                anvil.teleport(new Location(world, apex.getX(), y, apex.getZ()));
+            }
+
+            private boolean move(Vector next) {
+                if (!water.advance(world, pos, next) && (water.range() < range || water.speed() < WaterShot.MIN_SPEED)) {
+                    anvil.remove();
+                    cancel();
+                    return false;
+                }
+                pos = next;
+                anvil.teleport(pos.toLocation(world));
+                return true;
             }
         }.runTaskTimer(plugin, 1L, 1L);
     }
 
-    private void land(Player owner, Location at, double fallHeight) {
+    private void land(Player owner, Location at, double fallHeight, double damageMult) {
         World world = at.getWorld();
-        double damage = StatBridge.getAttackDamage(owner) * ATTACK_RATIO + Math.max(0, fallHeight) * DAMAGE_PER_METER;
+        double damage = (StatBridge.getAttackDamage(owner) * ATTACK_RATIO + Math.max(0, fallHeight) * DAMAGE_PER_METER) * damageMult;
         if (owner.isOnline()) {
             for (LivingEntity e : world.getNearbyLivingEntities(at.clone().add(0, 1, 0), RADIUS + 1, 1.5, RADIUS + 1)) {
                 if (!AbilityUtil.canHit(owner, e)) continue;

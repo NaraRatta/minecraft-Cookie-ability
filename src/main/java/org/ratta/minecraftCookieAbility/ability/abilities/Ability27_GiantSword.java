@@ -30,6 +30,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -82,6 +83,8 @@ public class Ability27_GiantSword implements Ability, Listener {
     private enum Phase { FOLLOW, SPIN, PAUSE, DROP }
 
     private static final class Blade {
+        WaterShot water;
+        double dropRange;
         ItemDisplay display;
         ItemStack item;
         Phase phase = Phase.FOLLOW;
@@ -263,14 +266,21 @@ public class Ability27_GiantSword implements Ability, Listener {
                     b.phase = Phase.DROP;
                     b.phaseTicks = 0;
                     b.dropSpeed = DROP_START_SPEED;
+                    b.dropRange = Math.max(0, b.pos.getY() - TIP_OFFSET - groundUnder(b, world));
+                    b.water = new WaterShot(b.dropRange);
                     world.playSound(b.pos.toLocation(world), Sound.ITEM_TRIDENT_RIPTIDE_3, 1.0f, 0.8f);
                 }
             }
             case DROP -> {
                 double tipY = b.pos.getY() - TIP_OFFSET;
                 double ground = groundUnder(b, world);
-                double step = Math.min(b.dropSpeed, Math.max(0, tipY - ground));
+                double step = Math.min(b.dropSpeed * b.water.speed(), Math.max(0, tipY - ground));
                 double fromTip = tipY, toTip = tipY - step;
+                Vector from = b.pos.clone().setY(fromTip), to = b.pos.clone().setY(toTip);
+                if (!b.water.advance(world, from, to) && (b.water.range() < b.dropRange || b.water.speed() < WaterShot.MIN_SPEED)) {
+                    remove(owner.getUniqueId(), true);
+                    return;
+                }
                 b.pos.setY(b.pos.getY() - step);
                 b.dropSpeed += DROP_ACCEL;
                 place(b, world, 90);
@@ -353,7 +363,7 @@ public class Ability27_GiantSword implements Ability, Listener {
     private void hit(Player owner, Blade b, LivingEntity e, Vector push) {
         if (!b.hit.add(e.getUniqueId())) return;
         e.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(e, swordDamage(owner, b.item, e) * DAMAGE_RATIO, owner);
+        AbilityUtil.abilityDamage(e, swordDamage(owner, b.item, e) * DAMAGE_RATIO * b.water.damage(), owner);
         int fire = b.item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.FIRE_ASPECT);
         if (fire > 0) e.setFireTicks(Math.max(e.getFireTicks(), 80 * fire));
         int kb = b.item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.KNOCKBACK);

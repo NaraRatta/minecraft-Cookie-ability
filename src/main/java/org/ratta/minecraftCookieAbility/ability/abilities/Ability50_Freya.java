@@ -43,6 +43,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -137,6 +138,7 @@ public class Ability50_Freya implements Ability, Listener {
     private static final double REPEAT_RATIO = 0.2, MULTI_ANGLE = Math.toRadians(10);      // 다중 발사 (각도 = 바닐라)
 
     private static final class Shot {
+        WaterShot water;
         Volley volley;
         UUID owner;
         Arrow arrow;
@@ -412,6 +414,7 @@ public class Ability50_Freya implements Ability, Listener {
         shot.base = base;
         shot.weapon = weapon;
         shot.step = (ARROW_SPEED + Math.floor(StatBridge.getMagic(p)) * ARROW_SPEED_PER_AP) / 20.0;
+        shot.water = new WaterShot(shot.step * ARROW_MAX_TICKS);
         Location at = arrowFacing(shot.pos.toLocation(w), dir);
         shot.arrow = w.spawn(at, Arrow.class, a -> {
             a.setGravity(false);
@@ -439,18 +442,31 @@ public class Ability50_Freya implements Ability, Listener {
             }
             shot.age++;
             if (!shot.stuck) {
-                RayTraceResult hit = shot.world.rayTrace(shot.pos.toLocation(shot.world), shot.dir, shot.step,
+                double step = shot.step * shot.water.speed();
+                RayTraceResult hit = shot.world.rayTrace(shot.pos.toLocation(shot.world), shot.dir, step,
                         FluidCollisionMode.NEVER, true, 0.2,
                         e -> AbilityUtil.canHit(shot.owner, e));
+                Vector next = hit != null ? hit.getHitPosition() : shot.pos.clone().add(shot.dir.clone().multiply(step));
+                if (!shot.water.advance(shot.world, shot.pos, next)) {
+                    if (shot.water.speed() < WaterShot.MIN_SPEED) {
+                        removeShot(shot);
+                        continue;
+                    }
+                    if (shot.water.range() < shot.step * ARROW_MAX_TICKS) {
+                        shot.pos = next;
+                        explode(shot, owner);
+                        continue;
+                    }
+                }
                 if (hit != null) {
-                    shot.pos = hit.getHitPosition();
+                    shot.pos = next;
                     shot.stuck = true;
                     shot.fuse = 0;
                     if (hit.getHitEntity() instanceof LivingEntity le) {
                         shot.host = le;
                         shot.hostOffset = shot.pos.clone().subtract(le.getLocation().toVector());
                         if (owner != null) {
-                            AbilityUtil.bowDamage(le, shot.base * HIT_RATIO * shot.volley.hitMult(le), owner, shot.weapon,
+                            AbilityUtil.bowDamage(le, shot.base * shot.water.damage() * HIT_RATIO * shot.volley.hitMult(le), owner, shot.weapon,
                                     shot.volley.kind(AbilityUtil.Kind.PROJECTILE, AbilityUtil.Kind.PROJECTILE_EXTRA));
                         }
                         shot.world.playSound(shot.pos.toLocation(shot.world), Sound.ENTITY_ARROW_HIT, 1.0f, 1.2f);
@@ -459,7 +475,7 @@ public class Ability50_Freya implements Ability, Listener {
                     }
                     shot.arrow.setVelocity(new Vector(0, 0, 0));
                 } else {
-                    shot.pos.add(shot.dir.clone().multiply(shot.step));
+                    shot.pos = next;
                     if (shot.age % 2 == 0) {
                         shot.world.spawnParticle(Particle.DUST, shot.pos.getX(), shot.pos.getY(), shot.pos.getZ(), 1, 0, 0, 0, 0, TRAIL);
                     }
@@ -475,7 +491,7 @@ public class Ability50_Freya implements Ability, Listener {
             Location at = arrowFacing(shot.pos.toLocation(shot.world), shot.dir);
             shot.arrow.teleport(at);
             shot.arrow.setRotation(at.getYaw(), at.getPitch());
-            if (!shot.stuck) shot.arrow.setVelocity(shot.dir.clone().multiply(shot.step));
+            if (!shot.stuck) shot.arrow.setVelocity(shot.dir.clone().multiply(shot.step * shot.water.speed()));
             else shot.arrow.setVelocity(new Vector(0, 0, 0));
 
             if (shot.stuck) {
@@ -506,7 +522,7 @@ public class Ability50_Freya implements Ability, Listener {
         World w = shot.world;
         if (owner != null) {
             if (shot.host != null && shot.host.isValid() && !shot.host.isDead()) {
-                AbilityUtil.bowDamage(shot.host, shot.base * EXPLODE_HIT_RATIO * shot.volley.blastMult(shot.host), owner, shot.weapon,
+                AbilityUtil.bowDamage(shot.host, shot.base * shot.water.damage() * EXPLODE_HIT_RATIO * shot.volley.blastMult(shot.host), owner, shot.weapon,
                         shot.volley.kind(AbilityUtil.Kind.ATTACK, AbilityUtil.Kind.EXTRA));
             }
             for (LivingEntity e : w.getNearbyLivingEntities(c, EXPLODE_RADIUS + 1)) {
@@ -514,8 +530,8 @@ public class Ability50_Freya implements Ability, Listener {
                 if (AbilityUtil.distanceToBody(c.toVector(), e) > EXPLODE_RADIUS) continue;
                 e.setNoDamageTicks(0);
                 double mult = shot.volley.blastMult(e);
-                if (e == owner) owner.damage(shot.base * EXPLODE_SELF_RATIO * mult);
-                else AbilityUtil.bowDamage(e, shot.base * EXPLODE_AREA_RATIO * mult, owner, shot.weapon, shot.volley.kind(AbilityUtil.Kind.ATTACK, AbilityUtil.Kind.EXTRA));
+                if (e == owner) owner.damage(shot.base * shot.water.damage() * EXPLODE_SELF_RATIO * mult);
+                else AbilityUtil.bowDamage(e, shot.base * shot.water.damage() * EXPLODE_AREA_RATIO * mult, owner, shot.weapon, shot.volley.kind(AbilityUtil.Kind.ATTACK, AbilityUtil.Kind.EXTRA));
             }
         }
         w.spawnParticle(Particle.EXPLOSION, c, 1, 0, 0, 0, 0);

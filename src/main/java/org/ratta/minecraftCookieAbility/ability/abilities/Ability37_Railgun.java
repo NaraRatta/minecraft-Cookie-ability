@@ -19,6 +19,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -91,10 +92,11 @@ public class Ability37_Railgun implements Ability {
     }
 
     /** 시선 방향 끝점 (지형에 막히면 거기까지) */
-    private Vector endPoint(Player p) {
+    private Vector endPoint(Player p, boolean firing) {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection();
         double range = range(p);
+        if (firing) range = WaterShot.clip(eye.getWorld(), eye.toVector(), dir, range);
         RayTraceResult hit = p.getWorld().rayTraceBlocks(eye, dir, range, FluidCollisionMode.NEVER, true);
         return hit != null ? hit.getHitPosition() : eye.toVector().add(dir.multiply(range));
     }
@@ -119,8 +121,8 @@ public class Ability37_Railgun implements Ability {
                     return;
                 }
                 Vector from = p.getEyeLocation().toVector().add(p.getEyeLocation().getDirection().multiply(0.6));
-                Vector to = endPoint(p);
-                if (++t < AIM_TICKS) {
+                Vector to = endPoint(p, ++t >= AIM_TICKS);
+                if (t < AIM_TICKS) {
                     line(p.getWorld(), from, to, 0.35, AIM, null);   // 흰색 예고선
                     if (t % 10 == 0) p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, 1.2f + t * 0.02f);
                     return;

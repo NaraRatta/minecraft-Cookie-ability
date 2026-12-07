@@ -43,6 +43,7 @@ import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -104,6 +105,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
     private enum Phase { OUT, BACK, ANCHORED, TETHER }
 
     private final class Grapple {
+        WaterShot water, returnWater;
         UUID owner;
         boolean hook;                // true = 갈고리 (우클릭+F), false = 사슬 (앉기+F)
         World world;
@@ -308,6 +310,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
         g.dir = p.getEyeLocation().getDirection().normalize();
         double ap = StatBridge.getMagic(p);
         g.range = RANGE_BASE + Math.floor(ap / 2) * RANGE_PER_2AP;
+        g.water = new WaterShot(g.range);
         g.step = (SPEED_BASE + Math.floor(ap / 8) * SPEED_PER_8AP) / 20.0;
 
         Location at = g.tip.toLocation(g.world);
@@ -352,11 +355,22 @@ public class Ability67_EmeraldChain implements Ability, Listener {
         Vector hand = hand(p);
         switch (g.phase) {
             case OUT -> {
-                double step = Math.min(g.step, g.range - g.traveled);
+                double step = Math.min(g.step * g.water.speed(), g.range - g.traveled);
                 // 블록
                 RayTraceResult blockHit = g.world.rayTraceBlocks(g.tip.toLocation(g.world), g.dir, Math.max(0.01, step),
                         FluidCollisionMode.NEVER, true);
                 Vector next = blockHit != null ? blockHit.getHitPosition() : g.tip.clone().add(g.dir.clone().multiply(step));
+                boolean active = g.water.advance(g.world, g.tip, next);
+                if (g.water.speed() < WaterShot.MIN_SPEED) {
+                    finish(p, s, g);
+                    return;
+                }
+                if (!active && g.water.range() < g.range) {
+                    g.tip = next;
+                    g.phase = Phase.BACK;
+                    render(p, g, hand);
+                    return;
+                }
                 // 엔티티
                 LivingEntity target = null;
                 double best = Double.MAX_VALUE;
@@ -373,7 +387,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
                 g.traveled += g.tip.distance(next);
                 g.tip = next;
                 if (target != null) {
-                    hitEntity(p, s, target);
+                    hitEntity(p, s, target, g.water.damage());
                     if (g.hook && !target.isDead()) startTether(p, g, target);
                     else g.phase = Phase.BACK;
                 } else if (blockHit != null) {
@@ -395,11 +409,18 @@ public class Ability67_EmeraldChain implements Ability, Listener {
             case BACK -> {
                 Vector back = hand.clone().subtract(g.tip);
                 double d = back.length();
-                if (d <= RETRACT_SPEED / 20.0 + 0.3) {
+                if (g.returnWater == null) g.returnWater = new WaterShot(g.range + d);
+                double step = RETRACT_SPEED / 20.0 * g.water.speed() * g.returnWater.speed();
+                if (d <= step + 0.3) {
                     finish(p, s, g);
                     return;
                 }
-                g.tip.add(back.multiply(RETRACT_SPEED / 20.0 / d));
+                Vector next = g.tip.clone().add(back.multiply(step / d));
+                if (!g.returnWater.advance(g.world, g.tip, next) || g.water.speed() * g.returnWater.speed() < WaterShot.MIN_SPEED) {
+                    finish(p, s, g);
+                    return;
+                }
+                g.tip = next;
             }
             case TETHER -> {
                 if (!tickTether(p, s, g)) return;
@@ -497,12 +518,12 @@ public class Ability67_EmeraldChain implements Ability, Listener {
         p.setFallDistance(0);
     }
 
-    private void hitEntity(Player p, State s, LivingEntity target) {
+    private void hitEntity(Player p, State s, LivingEntity target, double damageMult) {
         double atk = StatBridge.getAttackDamage(p);
         double damage = atk * HIT_DAMAGE;
         // 패시브 카운트 1 (0.4초 제한 무시), 세 번째면 추가 피해
         if (addStack(s, System.currentTimeMillis(), true)) damage += atk * STACK_BONUS;
-        AbilityUtil.abilityDamage(target, damage, p);
+        AbilityUtil.abilityDamage(target, damage * damageMult, p);
         hitFx(target);
     }
 

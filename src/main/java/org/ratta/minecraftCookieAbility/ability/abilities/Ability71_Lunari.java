@@ -58,6 +58,7 @@ import org.ratta.minecraftCookieAbility.ability.HotbarStash;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -219,7 +220,9 @@ public class Ability71_Lunari implements Ability, Listener {
     private final NamespacedKey itemKey, reachKey;
     private final HotbarStash hotbar;
     private final Map<UUID, State> states = new HashMap<>();
-    private final Map<UUID, Map<UUID, Long>> marks = new HashMap<>();       // 주인 → (대상 → 표식 끝 시각)
+    private record MoonMark(long until, double damageMult) {}
+
+    private final Map<UUID, Map<UUID, MoonMark>> marks = new HashMap<>();       // 주인 → (대상 → 표식 끝 시각)
     private final Map<UUID, Map<UUID, Long>> gravHits = new HashMap<>();    // 주인 → (대상 → 중력으로 맞힌 시각)
     private final Map<UUID, Long> slowUntil = new HashMap<>();              // 구속 (플레이어, PlayerSpeed)
     private final List<Turret> turrets = new ArrayList<>();
@@ -509,11 +512,11 @@ public class Ability71_Lunari implements Ability, Listener {
         usedWeapon(s);
         switch (w) {
             case MOON -> shoot(p, MOON_SPEED, MOON_RANGE, 0.3, false, Color.fromRGB(180, 220, 255),
-                    (t, at) -> hitBasic(p, s, t, MOON_DMG, w));
+                    (t, at, damageMult) -> hitBasic(p, s, t, MOON_DMG * damageMult, w));
             case CUT -> cutBasic(p, s);
             case GRAV -> shoot(p, GRAV_SPEED, GRAV_RANGE, 0.4, false, Color.fromRGB(120, 60, 200),
-                    (t, at) -> {
-                        hitBasic(p, s, t, GRAV_DMG, w);
+                    (t, at, damageMult) -> {
+                        hitBasic(p, s, t, GRAV_DMG * damageMult, w);
                         gravEffect(p, t);
                     });
             case FIRE -> fireBasic(p, s);
@@ -549,11 +552,11 @@ public class Ability71_Lunari implements Ability, Listener {
     }
 
     private void consumeMark(Player p, LivingEntity t) {
-        Map<UUID, Long> m = marks.get(p.getUniqueId());
+        Map<UUID, MoonMark> m = marks.get(p.getUniqueId());
         if (m == null) return;
-        Long until = m.remove(t.getUniqueId());
-        if (until == null || until < System.currentTimeMillis()) return;
-        damage(p, t, atk(p) * MARK_DMG);
+        MoonMark mark = m.remove(t.getUniqueId());
+        if (mark == null || mark.until() < System.currentTimeMillis()) return;
+        damage(p, t, atk(p) * MARK_DMG * mark.damageMult());
         t.getWorld().spawnParticle(Particle.END_ROD, t.getLocation().add(0, t.getHeight() / 2, 0), 15, 0.3, 0.4, 0.3, 0.1);
         t.getWorld().playSound(t.getLocation(), Sound.BLOCK_AMETHYST_CLUSTER_BREAK, 1.0f, 1.6f);
     }
@@ -653,23 +656,33 @@ public class Ability71_Lunari implements Ability, Listener {
         UUID owner = p.getUniqueId();
         BukkitRunnable r = new BukkitRunnable() {
             final Location pos = start.clone();
+            final WaterShot water = new WaterShot(FIRE_BURST_AT);
             double traveled;
 
             @Override
             public void run() {
                 Player o = Bukkit.getPlayer(owner);
                 World w = pos.getWorld();
-                double step = Math.min(FIRE_SPEED, FIRE_BURST_AT - traveled);
+                double step = Math.min(FIRE_SPEED * water.speed(), FIRE_BURST_AT - traveled);
                 RayTraceResult block = w.rayTraceBlocks(pos, dir, step, FluidCollisionMode.NEVER, true);
                 double go = block != null ? block.getHitPosition().distance(pos.toVector()) : step;
                 Vector next = pos.toVector().add(dir.clone().multiply(go));
-                boolean burst = block != null;
-                for (Entity e : w.getNearbyEntities(pos.clone().add(dir.clone().multiply(go / 2)), go / 2 + 1.5, go / 2 + 1.5, go / 2 + 1.5)) {
-                    if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(o, le) || hit.contains(e.getUniqueId())) continue;
-                    if (AbilityUtil.distanceToSegment(pos.toVector(), next, le) > 0.6) continue;
-                    hit.add(e.getUniqueId());
-                    if (o != null) hitBasic(o, states.get(owner), le, FIRE_DMG, W.FIRE);
-                    burst = true;                          // 처음 맞은 대상에서 퍼짐 (관통 : 같은 칸 안의 대상은 다 맞음)
+                boolean active = water.advance(w, pos.toVector(), next);
+                if (water.speed() < WaterShot.MIN_SPEED) {
+                    cancel();
+                    liveTasks.remove(this);
+                    return;
+                }
+                boolean shortened = !active && water.range() < FIRE_BURST_AT;
+                boolean burst = block != null || shortened;
+                if (!shortened) {
+                    for (Entity e : w.getNearbyEntities(pos.clone().add(dir.clone().multiply(go / 2)), go / 2 + 1.5, go / 2 + 1.5, go / 2 + 1.5)) {
+                        if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(o, le) || hit.contains(e.getUniqueId())) continue;
+                        if (AbilityUtil.distanceToSegment(pos.toVector(), next, le) > 0.6) continue;
+                        hit.add(e.getUniqueId());
+                        if (o != null) hitBasic(o, states.get(owner), le, FIRE_DMG * water.damage(), W.FIRE);
+                        burst = true;                          // 처음 맞은 대상에서 퍼짐 (관통 : 같은 칸 안의 대상은 다 맞음)
+                    }
                 }
                 pos.add(dir.clone().multiply(go));
                 traveled += go;
@@ -677,7 +690,7 @@ public class Ability71_Lunari implements Ability, Listener {
                 if (burst || traveled >= FIRE_BURST_AT - 1e-6) {
                     cancel();
                     liveTasks.remove(this);
-                    if (o != null) cone(o, pos, dir, FIRE_CONE_LEN, FIRE_CONE_DEG, FIRE_DMG, hit, Particle.SOUL_FIRE_FLAME, false);
+                    if (o != null) cone(o, pos, dir, FIRE_CONE_LEN, FIRE_CONE_DEG, FIRE_DMG * water.damage(), hit, Particle.SOUL_FIRE_FLAME, false);
                 }
             }
         };
@@ -730,7 +743,7 @@ public class Ability71_Lunari implements Ability, Listener {
             if (Math.abs(c.getY() - centerY) > spread) continue;
             if (skip != null) skip.add(e.getUniqueId());
             damage(p, le, atk(p) * ratio);
-            if (trait && s != null) applyTrait(p, s, s.off, le, from);
+            if (trait && s != null) applyTrait(p, s, s.off, le, from, 1);
         }
     }
 
@@ -751,6 +764,8 @@ public class Ability71_Lunari implements Ability, Listener {
         UUID owner = p.getUniqueId();
         BukkitRunnable r = new BukkitRunnable() {
             final Location pos = start.clone();
+            final WaterShot water = new WaterShot(HALF_RANGE);
+            final WaterShot returnWater = new WaterShot(HALF_RANGE + 20 * 15 * HALF_BACK * mul);
             double traveled;
             boolean back;
             int t;
@@ -767,21 +782,31 @@ public class Ability71_Lunari implements Ability, Listener {
                 World w = pos.getWorld();
                 Vector from = pos.toVector();
                 if (!back) {
-                    double step = Math.min(HALF_OUT * mul, HALF_RANGE - traveled);
+                    double step = Math.min(HALF_OUT * mul * water.speed(), HALF_RANGE - traveled);
                     RayTraceResult block = w.rayTraceBlocks(pos, dir, Math.max(0.01, step), FluidCollisionMode.NEVER, true);
                     double go = block != null ? block.getHitPosition().distance(from) : step;
                     pos.add(dir.clone().multiply(go));
                     traveled += go;
-                    if (block != null || traveled >= HALF_RANGE - 1e-6) back = true;
+                    boolean active = water.advance(w, from, pos.toVector());
+                    if (water.speed() < WaterShot.MIN_SPEED) {
+                        finish(st);
+                        return;
+                    }
+                    if (!active || block != null || traveled >= HALF_RANGE - 1e-6) back = true;
                 } else {
                     Vector home = o.getEyeLocation().add(0, -0.3, 0).toVector().subtract(from);
                     double d = home.length();
-                    if (d <= HALF_BACK * mul + 0.5) {
+                    double speed = HALF_BACK * mul * water.speed() * returnWater.speed();
+                    if (d <= speed + 0.5) {
                         finish(st);
                         o.playSound(o.getLocation(), Sound.ITEM_TRIDENT_RETURN, 0.8f, 1.4f);
                         return;
                     }
-                    pos.add(home.multiply(HALF_BACK * mul / d));        // 돌아올 때는 벽을 뚫고 나에게
+                    pos.add(home.multiply(speed / d));        // 돌아올 때는 벽을 뚫고 나에게
+                    if (!returnWater.advance(w, from, pos.toVector()) || water.speed() * returnWater.speed() < WaterShot.MIN_SPEED) {
+                        finish(st);
+                        return;
+                    }
                 }
                 // 관통 X : 나가는 중 처음 맞은 대상 하나만 맞히고 바로 돌아옴 (돌아올 때는 안 맞힘)
                 if (!back) {
@@ -790,7 +815,7 @@ public class Ability71_Lunari implements Ability, Listener {
                         if (AbilityUtil.distanceToBody(pos.toVector(), le) > 0.7) continue;
                         double dist = le.getLocation().distance(o.getLocation());
                         double ratio = Math.max(0, HALF_DMG - dist * HALF_FALLOFF);
-                        if (st != null) hitBasic(o, st, le, ratio, W.HALF);
+                        if (st != null) hitBasic(o, st, le, ratio * water.damage(), W.HALF);
                         back = true;
                         break;
                     }
@@ -839,7 +864,7 @@ public class Ability71_Lunari implements Ability, Listener {
     // =========================================================================
 
     private interface OnHit {
-        void hit(LivingEntity target, Location at);
+        void hit(LivingEntity target, Location at, double damageMult);
     }
 
     /** 바라보는 방향 직선 투사체. 첫 대상에 맞으면 onHit */
@@ -850,23 +875,29 @@ public class Ability71_Lunari implements Ability, Listener {
         UUID owner = p.getUniqueId();
         BukkitRunnable r = new BukkitRunnable() {
             final Location pos = start.clone();
+            final WaterShot water = new WaterShot(range);
             double traveled;
 
             @Override
             public void run() {
                 Player o = Bukkit.getPlayer(owner);
                 World w = pos.getWorld();
-                double step = Math.min(speed, range - traveled);
+                double step = Math.min(speed * water.speed(), range - traveled);
                 RayTraceResult hit = w.rayTrace(pos, dir, Math.max(0.01, step), FluidCollisionMode.NEVER, true, radius,
                         e -> AbilityUtil.canHit(o, e));
                 Vector next = hit != null ? hit.getHitPosition() : pos.toVector().add(dir.clone().multiply(step));
+                if (!water.advance(w, pos.toVector(), next) && (water.range() < range || water.speed() < WaterShot.MIN_SPEED)) {
+                    cancel();
+                    liveTasks.remove(this);
+                    return;
+                }
                 line(w, pos.toVector(), next, color, bright ? 1.0 : 0.6, dust);
                 traveled += pos.toVector().distance(next);
                 pos.setX(next.getX());
                 pos.setY(next.getY());
                 pos.setZ(next.getZ());
                 boolean end = hit != null || traveled >= range - 1e-6;
-                if (hit != null && hit.getHitEntity() instanceof LivingEntity le && o != null) onHit.hit(le, pos.clone());
+                if (hit != null && hit.getHitEntity() instanceof LivingEntity le && o != null) onHit.hit(le, pos.clone(), water.damage());
                 if (end) {
                     cancel();
                     liveTasks.remove(this);
@@ -893,7 +924,10 @@ public class Ability71_Lunari implements Ability, Listener {
 
     /** 바라보는 곳의 대상 (range 안, 블록에 막힘) */
     private LivingEntity lookTarget(Player p, double range) {
-        RayTraceResult r = p.getWorld().rayTrace(p.getEyeLocation(), p.getEyeLocation().getDirection(), range,
+        Location eye = p.getEyeLocation();
+        Vector dir = eye.getDirection();
+        range = WaterShot.clip(p.getWorld(), eye.toVector(), dir, range);
+        RayTraceResult r = p.getWorld().rayTrace(eye, dir, range,
                 FluidCollisionMode.NEVER, true, 0.5, e -> AbilityUtil.canHit(p, e));
         return r != null && r.getHitEntity() instanceof LivingEntity le ? le : null;
     }
@@ -933,47 +967,48 @@ public class Ability71_Lunari implements Ability, Listener {
     // =========================================================================
 
     /** 보조무기 특성을 대상에게 (from = 공격이 온 곳) */
-    private void applyTrait(Player p, State s, W off, LivingEntity t, Location from) {
+    private void applyTrait(Player p, State s, W off, LivingEntity t, Location from, double damageMult) {
         if (t.isDead()) return;
         double atk = atk(p);
         switch (off) {
             case MOON -> {
-                marks.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>()).put(t.getUniqueId(), System.currentTimeMillis() + MARK_MS);
+                marks.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>()).put(t.getUniqueId(), new MoonMark(System.currentTimeMillis() + MARK_MS, damageMult));
                 t.getWorld().spawnParticle(Particle.END_ROD, t.getLocation().add(0, t.getHeight() + 0.3, 0), 8, 0.2, 0.1, 0.2, 0.01);
                 t.getWorld().playSound(t.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, 1.8f);
             }
             case CUT -> {
-                damage(p, t, atk * CUT_TRAIT_DMG);
+                damage(p, t, atk * CUT_TRAIT_DMG * damageMult);
                 AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
                 heal(p, (max != null ? max.getValue() : 20) * CUT_TRAIT_HEAL);
                 cutSlash(t, from.toVector());
             }
             case GRAV -> {
-                damage(p, t, atk * GRAV_TRAIT_DMG);
+                damage(p, t, atk * GRAV_TRAIT_DMG * damageMult);
                 gravEffect(p, t);
             }
             case FIRE -> {
                 t.setFireTicks(Math.max(t.getFireTicks(), 60));
-                damage(p, t, atk * FIRE_TRAIT_DMG);
+                damage(p, t, atk * FIRE_TRAIT_DMG * damageMult);
                 Vector behind = t.getLocation().toVector().subtract(from.toVector());
                 if (behind.lengthSquared() < 1e-4) behind = AbilityUtil.horizontalForward(p);
                 Set<UUID> skip = new HashSet<>();
                 skip.add(t.getUniqueId());
-                cone(p, t.getLocation().add(0, t.getHeight() / 2, 0), behind, FIRE_TRAIT_CONE_LEN, FIRE_CONE_DEG, FIRE_TRAIT_CONE_DMG, skip, Particle.SOUL_FIRE_FLAME, false);
+                cone(p, t.getLocation().add(0, t.getHeight() / 2, 0), behind, FIRE_TRAIT_CONE_LEN, FIRE_CONE_DEG, FIRE_TRAIT_CONE_DMG * damageMult, skip, Particle.SOUL_FIRE_FLAME, false);
             }
             case HALF -> {
-                for (int i = 0; i < HALF_TRAIT_COUNT; i++) homingDisc(p, from.clone().add(0, 0.5, 0), t, i);
+                for (int i = 0; i < HALF_TRAIT_COUNT; i++) homingDisc(p, from.clone().add(0, 0.5, 0), t, i, damageMult);
             }
         }
     }
 
     /** 벽을 뚫고 대상을 따라가는 반월검 1개 */
-    private void homingDisc(Player p, Location from, LivingEntity target, int index) {
+    private void homingDisc(Player p, Location from, LivingEntity target, int index, double damageMult) {
         CubeModel.Instance disc = spawnSpinner(from, false, 0.6f);
         UUID owner = p.getUniqueId();
         double angle = Math.PI * 2 * index / HALF_TRAIT_COUNT;
         BukkitRunnable r = new BukkitRunnable() {
             final Location pos = from.clone().add(Math.cos(angle) * 0.8, 0.3 * index / HALF_TRAIT_COUNT, Math.sin(angle) * 0.8);
+            final WaterShot water = new WaterShot(1.4 * 100);
             int t;
 
             @Override
@@ -986,14 +1021,20 @@ public class Ability71_Lunari implements Ability, Listener {
                 }
                 Vector to = target.getLocation().add(0, target.getHeight() / 2, 0).toVector().subtract(pos.toVector());
                 double d = to.length();
-                double speed = 1.4;
-                if (d <= speed + 0.4) {
-                    damage(o, target, atk(o) * HALF_TRAIT_DMG, AbilityUtil.Kind.PROJECTILE);
+                double speed = 1.4 * water.speed();
+                boolean arrived = d <= speed + 0.4;
+                Vector next = pos.toVector().add(arrived ? to : to.multiply(speed / d));
+                if (!water.advance(pos.getWorld(), pos.toVector(), next) && (water.range() < 1.4 * 100 || water.speed() < WaterShot.MIN_SPEED)) {
+                    end();
+                    return;
+                }
+                if (arrived) {
+                    damage(o, target, atk(o) * HALF_TRAIT_DMG * damageMult * water.damage(), AbilityUtil.Kind.PROJECTILE);
                     target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, target.getHeight() / 2, 0), 5, 0.2, 0.2, 0.2, 0.1);
                     end();
                     return;
                 }
-                pos.add(to.multiply(speed / d));
+                pos.set(next.getX(), next.getY(), next.getZ());
                 spin(disc, pos, t + index * 7);
             }
 
@@ -1008,9 +1049,25 @@ public class Ability71_Lunari implements Ability, Listener {
     }
 
     /** 보조무기 평타를 대상에게 바로 (절단 스킬 · 포탑) */
-    private void offBasic(Player p, State s, W w, Location from, LivingEntity t) {
+    private void offBasic(Player p, State s, W w, Location from, LivingEntity t, double range) {
         double atk = atk(p);
         Vector a = from.toVector(), b = t.getLocation().add(0, t.getHeight() / 2, 0).toVector();
+        Vector dir = b.clone().subtract(a);
+        double len = dir.length();
+        if (len > 1e-6) {
+            World world = from.getWorld();
+            double clipped = WaterShot.clip(world, a, dir, range);
+            if (clipped < range && len > clipped) {
+                Vector end = a.clone().add(dir.multiply(clipped / len));
+                switch (w) {
+                    case MOON -> line(world, a, end, Color.fromRGB(180, 220, 255), 0.6);
+                    case GRAV -> line(world, a, end, Color.fromRGB(120, 60, 200), 0.6);
+                    case HALF -> line(world, a, end, Color.fromRGB(200, 230, 255), 0.4);
+                    default -> { }
+                }
+                return;
+            }
+        }
         switch (w) {
             case MOON -> {
                 line(t.getWorld(), a, b, Color.fromRGB(180, 220, 255), 0.6);
@@ -1078,9 +1135,9 @@ public class Ability71_Lunari implements Ability, Listener {
             Player q = Bukkit.getPlayer(uuid);
             if (q == null || !s.active) return;
             Location from = q.getEyeLocation();
-            shoot(q, MOON_SKILL_SPEED, MOON_RANGE, 0.5, true, Color.fromRGB(230, 245, 255), (t, at) -> {
-                damage(q, t, atk(q) * MOON_SKILL_DMG, AbilityUtil.Kind.PROJECTILE);
-                applyTrait(q, s, off, t, from);
+            shoot(q, MOON_SKILL_SPEED, MOON_RANGE, 0.5, true, Color.fromRGB(230, 245, 255), (t, at, damageMult) -> {
+                damage(q, t, atk(q) * MOON_SKILL_DMG * damageMult, AbilityUtil.Kind.PROJECTILE);
+                applyTrait(q, s, off, t, from, damageMult);
             });
             q.getWorld().playSound(from, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.2f, 1.6f);
             q.getWorld().playSound(from, Sound.BLOCK_NOTE_BLOCK_BASEDRUM, 1.0f, 0.5f);
@@ -1111,7 +1168,7 @@ public class Ability71_Lunari implements Ability, Listener {
                         damage(q, target, dmg);
                         cutSlash(target, q.getEyeLocation().toVector());
                         heal(q, Math.max(0, before - target.getHealth()) * CUT_SKILL_LIFESTEAL);
-                        if (!target.isDead()) offBasic(q, s, off, q.getEyeLocation(), target);
+                        if (!target.isDead()) offBasic(q, s, off, q.getEyeLocation(), target, CUT_RANGE);
                         q.getWorld().playSound(q.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.6f, 1.6f);
                     }
                     usedWeapon(s);
@@ -1237,7 +1294,7 @@ public class Ability71_Lunari implements Ability, Listener {
             if (now < t.nextShot) continue;
             long gap = t.weapon.interval > 0 ? t.weapon.interval : 1000;      // 반월 보조는 1초마다 — 임의로 정한 값
             t.nextShot = now + gap;
-            offBasic(o, s, t.weapon, eye, target);
+            offBasic(o, s, t.weapon, eye, target, TURRET_RADIUS);
         }
     }
 

@@ -47,6 +47,7 @@ import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 import org.ratta.minecraftCookieAbility.ability.WingFlight;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -89,6 +90,7 @@ public class Ability93_Mundo implements Ability, Listener {
     }
 
     private static final class Thrown {
+        WaterShot water;
         Location pos;
         Vector vel;
         ItemStack weapon;
@@ -269,6 +271,7 @@ public class Ability93_Mundo implements Ability, Listener {
         double f = AbilityUtil.arcSlow(p);                         // 곡사 = 공격속도 (느릴 때만)
         AbilityUtil.setArc(t, f);
         t.vel = t.pos.getDirection().multiply(THROW_SPEED / f);
+        t.water = new WaterShot(THROW_MAX_TICKS * (t.vel.length() + THROW_GRAVITY * f * THROW_MAX_TICKS / 2));
         t.pos.setYaw(0);
         t.pos.setPitch(0);
         t.display = p.getWorld().spawn(t.pos, ItemDisplay.class, d -> {
@@ -296,8 +299,14 @@ public class Ability93_Mundo implements Ability, Listener {
             back(p, s);
             return;
         }
-        double len = t.vel.length();
+        Vector move = t.vel.clone().multiply(t.water.speed());
+        double len = move.length();
         RayTraceResult hit = w.rayTrace(t.pos, t.vel.clone().normalize(), len, FluidCollisionMode.NEVER, true, THROW_RADIUS, e -> target(p, e));
+        Vector next = hit != null ? hit.getHitPosition() : t.pos.toVector().add(move);
+        if (!t.water.advance(w, t.pos.toVector(), next)) {
+            back(p, s);
+            return;
+        }
         if (hit != null) {
             Location at = hit.getHitPosition().toLocation(w);
             if (hit.getHitEntity() instanceof LivingEntity le) {
@@ -305,7 +314,7 @@ public class Ability93_Mundo implements Ability, Listener {
                 dealt = 0;
                 le.setNoDamageTicks(0);
                 try {
-                    AbilityUtil.abilityDamage(le, t.atk, p, t.weapon, AbilityUtil.Kind.PROJECTILE);
+                    AbilityUtil.abilityDamage(le, t.atk * t.water.damage(), p, t.weapon, AbilityUtil.Kind.PROJECTILE);
                 } finally {
                     measured = null;
                 }
@@ -319,7 +328,7 @@ public class Ability93_Mundo implements Ability, Listener {
             back(p, s);
             return;
         }
-        t.pos.add(t.vel);
+        t.pos.add(move);
         t.vel.setY(t.vel.getY() - THROW_GRAVITY * AbilityUtil.arcOf(t));
         t.spin += 0.7f;
         t.display.teleport(t.pos);

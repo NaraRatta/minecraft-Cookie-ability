@@ -49,6 +49,7 @@ import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -170,6 +171,7 @@ public class Ability82_Duck implements Ability, Listener {
     }
 
     private static final class Bell {
+        final WaterShot water = new WaterShot(BELL_RANGE);
         CubeModel.Instance model;
         Location pos;
         Vector vel;
@@ -828,14 +830,21 @@ public class Ability82_Duck implements Ability, Listener {
             }
             World w = b.pos.getWorld();
             Vector dir = b.vel.clone().normalize();
-            double step = b.vel.length();
+            Vector move = b.vel.clone().multiply(b.water.speed());
+            double step = move.length();
             RayTraceResult blk = w.rayTraceBlocks(b.pos, dir, step, FluidCollisionMode.NEVER, true);
             RayTraceResult ent = w.rayTraceEntities(b.pos, dir, step, 0.35,
                     e -> AbilityUtil.canHit(p, e) && !isMine(s, e));
             double blkD = blk == null ? Double.MAX_VALUE : blk.getHitPosition().distance(b.pos.toVector());
             double entD = ent == null ? Double.MAX_VALUE : ent.getHitPosition().distance(b.pos.toVector());
+            Vector next = ent != null && entD <= blkD ? ent.getHitPosition() : blk != null ? blk.getHitPosition() : b.pos.toVector().add(move);
+            if (!b.water.advance(w, b.pos.toVector(), next) && (b.water.range() < BELL_RANGE || b.water.speed() < WaterShot.MIN_SPEED)) {
+                b.model.remove();
+                it.remove();
+                continue;
+            }
             if (ent != null && entD <= blkD && ent.getHitEntity() instanceof LivingEntity t) {
-                AbilityUtil.abilityDamage(t, b.damage, p, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.abilityDamage(t, b.damage * b.water.damage(), p, AbilityUtil.Kind.PROJECTILE);
                 Location at = ent.getHitPosition().toLocation(w);
                 w.playSound(at, Sound.BLOCK_ANVIL_LAND, 0.6f, 1.6f);
                 w.spawnParticle(Particle.CRIT, at, 12, 0.2, 0.2, 0.2, 0.2);
@@ -851,7 +860,7 @@ public class Ability82_Duck implements Ability, Listener {
                 it.remove();
                 continue;
             }
-            b.pos.add(b.vel);
+            b.pos.add(move);
             b.travelled += step;
             b.spin += 0.5f;
             b.model.moveTo(b.pos);

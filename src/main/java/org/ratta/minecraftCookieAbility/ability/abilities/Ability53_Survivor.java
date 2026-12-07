@@ -29,6 +29,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -228,9 +229,10 @@ public class Ability53_Survivor implements Ability, Listener {
             double a = rnd.nextDouble() * Math.PI * 2;
             Vector dir = fwd.clone().add(side.clone().multiply(Math.cos(a) * rr)).add(up.clone().multiply(Math.sin(a) * rr)).normalize();
 
-            RayTraceResult hit = w.rayTrace(eye, dir, PELLET_RANGE, FluidCollisionMode.NEVER, true, 0.1,
+            double range = WaterShot.clip(w, eye.toVector(), dir, PELLET_RANGE);
+            RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1,
                     e -> AbilityUtil.canHit(p, e));
-            double dist = hit == null ? PELLET_RANGE : hit.getHitPosition().distance(eye.toVector());
+            double dist = hit == null ? range : hit.getHitPosition().distance(eye.toVector());
             trail(w, eye.toVector(), dir, dist);
             if (hit == null) continue;
             if (hit.getHitEntity() instanceof LivingEntity target) {

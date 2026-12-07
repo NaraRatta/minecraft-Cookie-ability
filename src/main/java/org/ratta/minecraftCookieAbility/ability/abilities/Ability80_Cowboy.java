@@ -54,6 +54,7 @@ import org.ratta.minecraftCookieAbility.ability.RopeLine;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -230,6 +231,8 @@ public class Ability80_Cowboy extends CombatStance {
 
     /** 날아가는 화살 하나 */
     private static final class Arrow {
+        WaterShot water;
+        double range;
         UUID owner;
         World world;
         Vector pos, vel;
@@ -922,6 +925,8 @@ public class Ability80_Cowboy extends CombatStance {
         a.pos = from.toVector();
         a.vel = vel;
         a.left = range;
+        a.range = range;
+        a.water = new WaterShot(range);
         a.dmg = dmg;
         a.trail = TRAIL[Math.max(0, Math.min(3, p.getInventory().getHeldItemSlot()))];
         a.view = spawnArrow(p, from, vel);
@@ -1072,7 +1077,7 @@ public class Ability80_Cowboy extends CombatStance {
                 continue;
             }
             a.vel.setY(a.vel.getY() - a.gravity);
-            double step = Math.min(a.vel.length(), a.left);
+            double step = Math.min(a.vel.length() * a.water.speed(), a.left);
             Vector dir = a.vel.clone().normalize();
             Location from = a.pos.toLocation(a.world);
             RayTraceResult blockHit = a.world.rayTraceBlocks(from, dir, step, FluidCollisionMode.NEVER, true);
@@ -1080,10 +1085,17 @@ public class Ability80_Cowboy extends CombatStance {
             boolean stop = blockHit != null, entityStop = false;
             // 엔티티 (관통이면 지나가며 모두)
             Predicate<Entity> filter = targets(p).and(e -> !a.hit.contains(e.getUniqueId()));
+            RayTraceResult first = a.pierce || len <= 1e-6 ? null : a.world.rayTraceEntities(from, dir, len, 0.1, filter);
+            Vector next = first != null ? first.getHitPosition() : a.pos.clone().add(dir.clone().multiply(len));
+            if (!a.water.advance(a.world, a.pos, next) && (a.water.range() < a.range || a.water.speed() < WaterShot.MIN_SPEED)) {
+                finish(a, pending);
+                it.remove();
+                continue;
+            }
             Vector cur = a.pos.clone();
             double rest = len;
             while (rest > 1e-6) {
-                RayTraceResult eh = a.world.rayTraceEntities(cur.toLocation(a.world), dir, rest, 0.1, filter);
+                RayTraceResult eh = a.pierce ? a.world.rayTraceEntities(cur.toLocation(a.world), dir, rest, 0.1, filter) : first;
                 if (eh == null || !(eh.getHitEntity() instanceof LivingEntity le)) break;
                 a.hit.add(le.getUniqueId());
                 double dmg = a.dmg;
@@ -1097,6 +1109,7 @@ public class Ability80_Cowboy extends CombatStance {
                     dmg = Math.max(0, Math.min(dmg, a.volley.cap - done));
                     a.volley.dealt.put(le.getUniqueId(), done + dmg);
                 }
+                dmg *= a.water.damage();
                 if (dmg > 0 && a.dot) {
                     dots.add(new Dot(a.owner, le, dmg / PIERCE_DOT_HITS));          // 관통 강사 = 0.2초 간격 3번 (겹침 허용)
                 } else if (dmg > 0) {
@@ -1136,7 +1149,7 @@ public class Ability80_Cowboy extends CombatStance {
             }
             if (a.view.isValid()) {
                 a.view.teleport(end.toLocation(a.world));
-                a.view.setVelocity(a.vel);
+                a.view.setVelocity(a.vel.clone().multiply(a.water.speed()));
             }
         }
         settleReady(pending);                                  // 더 맞을 알이 없는 대상은 바로

@@ -39,6 +39,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -265,8 +266,9 @@ public class Ability25_SonicBoom implements Ability, Listener {
         World world = owner.getWorld();
         Location eye = owner.getEyeLocation();
         Vector dir = eye.getDirection();
-        RayTraceResult wall = world.rayTraceBlocks(eye, dir, BEAM_RANGE, FluidCollisionMode.NEVER, true);
-        double length = wall != null ? wall.getHitPosition().distance(eye.toVector()) : BEAM_RANGE;
+        double range = WaterShot.clip(world, eye.toVector(), dir, BEAM_RANGE);
+        RayTraceResult wall = world.rayTraceBlocks(eye, dir, range, FluidCollisionMode.NEVER, true);
+        double length = wall != null ? wall.getHitPosition().distance(eye.toVector()) : range;
         Vector from = eye.toVector();
         Vector to = from.clone().add(dir.clone().multiply(length));
 

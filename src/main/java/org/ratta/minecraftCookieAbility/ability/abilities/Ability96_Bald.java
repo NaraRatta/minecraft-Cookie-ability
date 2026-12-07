@@ -61,6 +61,7 @@ import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -608,8 +609,8 @@ public class Ability96_Bald implements Ability, Listener {
         Vector fwd = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
         Vector dir = fwd.multiply(Math.sin(pitch)).add(new Vector(0, Math.cos(pitch), 0)).normalize();   // 머리의 위쪽 (숙이면 앞으로)
         Location crown = p.getEyeLocation().add(dir.clone().multiply(CROWN_UP));
-        double len = BEAM_RANGE;
-        RayTraceResult rt = w.rayTraceBlocks(crown, dir, BEAM_RANGE, FluidCollisionMode.NEVER, true);
+        double len = WaterShot.clip(w, crown.toVector(), dir, BEAM_RANGE);
+        RayTraceResult rt = w.rayTraceBlocks(crown, dir, len, FluidCollisionMode.NEVER, true);
         if (rt != null) len = rt.getHitPosition().distance(crown.toVector());
         Quaternionf q = CubeModel.lookAlong(dir);
         Location at = crown.clone();

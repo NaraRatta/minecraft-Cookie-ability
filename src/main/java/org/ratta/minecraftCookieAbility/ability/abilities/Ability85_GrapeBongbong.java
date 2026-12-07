@@ -47,6 +47,7 @@ import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.HotbarStash;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -94,6 +95,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
     private static final double LABEL_Y = 1.25;
 
     private static final class Bomb {
+        WaterShot water;
         UUID owner;
         World world;
         Vector pos, vel;
@@ -233,6 +235,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
         AbilityUtil.setArc(b, af);
         b.vel = eye.getDirection().normalize().multiply(THROW_SPEED).add(new Vector(0, THROW_LIFT, 0)).multiply(1 / af);
+        b.water = new WaterShot(MAX_FLIGHT_TICKS * (b.vel.length() + GRAVITY * af * (MAX_FLIGHT_TICKS + 1) / 2));
         b.countMs = s.count * 1000L;
         b.fwd = AbilityUtil.horizontalForward(p);
         b.atk = StatBridge.getAttackDamage(p);
@@ -258,7 +261,11 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
                 continue;
             }
             if (!b.landed) {
-                fly(b);
+                if (!fly(b)) {
+                    removeBomb(b);
+                    it.remove();
+                    continue;
+                }
             } else if (now >= b.explodeAt) {
                 due.add(b);
                 continue;
@@ -278,18 +285,26 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
     }
 
     /** 곡사 : 윗면에 닿으면 착지 (카운트 시작), 옆 · 아랫면이면 가로 속도를 잃고 떨어짐 */
-    private void fly(Bomb b) {
+    private boolean fly(Bomb b) {
         b.flight++;
         b.vel.setY(b.vel.getY() - GRAVITY * AbilityUtil.arcOf(b));
-        double len = b.vel.length();
+        Vector move = b.vel.clone().multiply(b.water.speed());
+        double len = move.length();
         Location from = b.pos.toLocation(b.world);
         RayTraceResult hit = len > 1e-6 ? b.world.rayTraceBlocks(from, b.vel.clone().normalize(), len, FluidCollisionMode.NEVER, true) : null;
+        Vector next = hit != null ? hit.getHitPosition() : b.pos.clone().add(move);
+        if (!b.water.advance(b.world, b.pos, next)) {
+            if (b.water.speed() < WaterShot.MIN_SPEED) return false;
+            b.pos = next;
+            land(b);
+            return true;
+        }
         if (hit != null && hit.getHitBlock() != null) {
             Vector hp = hit.getHitPosition();
             if (hit.getHitBlockFace() == BlockFace.UP) {
                 b.pos = hp.clone().add(new Vector(0, 0.01, 0));
                 land(b);
-                return;
+                return true;
             }
             Vector n = hit.getHitBlockFace() == null ? new Vector() : hit.getHitBlockFace().getDirection();
             b.pos = hp.clone().add(n.multiply(0.3));
@@ -297,15 +312,16 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
             if (b.vel.getY() > 0) b.vel.setY(0);
             b.world.playSound(b.pos.toLocation(b.world), Sound.BLOCK_STONE_HIT, 0.6f, 1.2f);
         } else {
-            b.pos.add(b.vel);
+            b.pos = next;
         }
         if (b.flight >= MAX_FLIGHT_TICKS || b.pos.getY() < b.world.getMinHeight()) {
             land(b);
-            return;
+            return true;
         }
         b.spin += 18;
         b.model.moveTo(b.pos.toLocation(b.world));
         b.model.pose(new Quaternionf().rotateY((float) Math.toRadians(b.spin)).rotateX((float) Math.toRadians(b.spin * 0.6)), BOMB_SCALE, 1);
+        return true;
     }
 
     private void land(Bomb b) {
@@ -384,7 +400,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
                 if (!AbilityUtil.canHit(owner, le)) continue;
                 if (!done.add(le.getUniqueId())) continue;            // 여러 폭탄에 겹쳐도 한 번만
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, atk * DAMAGE, owner);
+                AbilityUtil.abilityDamage(le, atk * DAMAGE * b.water.damage(), owner);
             }
         }
         if (owner != null && selfHit && selfFrom != null) {

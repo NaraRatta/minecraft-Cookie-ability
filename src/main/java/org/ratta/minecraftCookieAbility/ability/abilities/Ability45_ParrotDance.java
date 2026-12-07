@@ -30,6 +30,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -81,6 +82,8 @@ public class Ability45_ParrotDance implements Ability, Listener {
     private static final int TRAIL_TICKS = 30;              // 잔상 유지 1.5초
 
     private static final class Bird {
+        WaterShot water;
+        double range;
         Parrot parrot;
         UUID owner;
         Vector spot;            // 날아가는 목표 / 머무는 자리
@@ -311,6 +314,8 @@ public class Ability45_ParrotDance implements Ability, Listener {
         Bird b = new Bird();
         b.owner = owner.getUniqueId();
         b.spot = to.clone();
+        b.range = b.spot.distance(start.toVector());
+        b.water = new WaterShot(b.range);
         b.parrot = world.spawn(start, Parrot.class, x -> {
             x.setAI(false);
             x.setGravity(false);
@@ -354,14 +359,20 @@ public class Ability45_ParrotDance implements Ability, Listener {
             Vector pos = pr.getLocation().toVector();
             Vector to = b.spot.clone().subtract(pos);
             double dist = to.length();
-            if (dist <= FLY_SPEED) {
+            double step = FLY_SPEED * b.water.speed();
+            boolean arrived = dist <= step;
+            Vector next = arrived ? b.spot : pos.clone().add(to.clone().multiply(step / dist));
+            if (!b.water.advance(world, pos, next) && (b.water.range() < b.range || b.water.speed() < WaterShot.MIN_SPEED)) {
+                removeBird(b);
+                return;
+            }
+            if (arrived) {
                 b.arrived = true;
                 b.placedUntil = now + PARROT_LIFE_MS;
                 Location at = b.spot.toLocation(world);
                 at.setYaw(pr.getLocation().getYaw());
                 pr.teleport(at);
             } else {
-                Vector next = pos.clone().add(to.clone().normalize().multiply(FLY_SPEED));
                 // 날아가는 경로 위에 닿은 엔티티 → 바로 달라붙음
                 LivingEntity onPath = findHost(b, world, pos, next);
                 if (onPath != null) {
@@ -607,7 +618,7 @@ public class Ability45_ParrotDance implements Ability, Listener {
         if (s != null && System.currentTimeMillis() < s.blinkBuffUntil) bonus += AFTER_BLINK_BONUS;
         for (Bird b : new ArrayList<>(birds)) {
             if (b.host == event.getEntity() && b.owner.equals(p.getUniqueId())) {
-                bonus += ATTACHED_BONUS;
+                bonus += ATTACHED_BONUS * b.water.damage();
                 removeBird(b);
                 break;
             }

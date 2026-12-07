@@ -31,6 +31,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -102,9 +103,10 @@ public class Ability19_Sniper implements Ability, Listener {
         Location eye = player.getEyeLocation();
         Vector dir = eye.getDirection();
         World world = player.getWorld();
-        RayTraceResult hit = world.rayTrace(eye, dir, SHOT_RANGE, FluidCollisionMode.NEVER, true, 0.2,
+        double range = WaterShot.clip(world, eye.toVector(), dir, SHOT_RANGE);
+        RayTraceResult hit = world.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.2,
                 e -> AbilityUtil.canHit(player, e));
-        Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(SHOT_RANGE));
+        Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
 
         // 탄도 이펙트
         double length = end.distance(eye.toVector());
