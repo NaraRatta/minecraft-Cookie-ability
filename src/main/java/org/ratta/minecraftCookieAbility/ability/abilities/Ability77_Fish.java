@@ -33,7 +33,6 @@ import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
-import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -85,7 +84,6 @@ public class Ability77_Fish implements Ability, Listener {
     }
 
     private static final class Fly {
-        WaterShot water;
         Dolphin d;
         Vector dir;
         double travelled;
@@ -345,7 +343,6 @@ public class Ability77_Fish implements Ability, Listener {
             Location l = d.getLocation();
             f.dir = l.getDirection().normalize();
             f.range = DOLPHIN_RANGE + DOLPHIN_RANGE_PER_AP * StatBridge.getMagic(p);
-            f.water = new WaterShot(f.range);
             s.flying.add(f);
             d.getWorld().playSound(l, Sound.ENTITY_PLAYER_SPLASH_HIGH_SPEED, 1.0f, 1.0f);
         }
@@ -365,25 +362,20 @@ public class Ability77_Fish implements Ability, Listener {
             }
             World w = d.getWorld();
             Location l = d.getLocation();
-            double step = DOLPHIN_SPEED * f.water.speed();
-            Location from = l.clone().add(0, 0.3, 0);
-            RayTraceResult wall = w.rayTraceBlocks(from, f.dir, step, FluidCollisionMode.NEVER, true);
-            Vector end = wall != null ? wall.getHitPosition() : from.toVector().add(f.dir.clone().multiply(step));
-            boolean active = f.water.advance(w, from.toVector(), end);
-            boolean expired = !active && (f.water.range() < f.range || f.water.speed() < WaterShot.MIN_SPEED);
-            Location next = expired ? end.toLocation(w).subtract(0, 0.3, 0) : l.clone().add(f.dir.clone().multiply(step));
+            RayTraceResult wall = w.rayTraceBlocks(l.clone().add(0, 0.3, 0), f.dir, DOLPHIN_SPEED, FluidCollisionMode.NEVER, true);
+            Location next = l.clone().add(f.dir.clone().multiply(DOLPHIN_SPEED));
             d.teleport(next);
-            f.travelled += step;
+            f.travelled += DOLPHIN_SPEED;
             boolean hitSomething = false;
             for (Entity e : w.getNearbyEntities(next.clone().add(0, 0.3, 0), 1.2, 1.2, 1.2)) {
-                if (expired || !(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le) || e.getPersistentDataContainer().has(tagKey, PersistentDataType.BYTE)) continue;
+                if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le) || e.getPersistentDataContainer().has(tagKey, PersistentDataType.BYTE)) continue;
                 if (!d.getBoundingBox().clone().expand(0.3).overlaps(le.getBoundingBox()) || f.hit.contains(le.getUniqueId())) continue;
                 f.hit.add(le.getUniqueId());
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(p) * DOLPHIN_RATIO * f.water.damage(), p);
+                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(p) * DOLPHIN_RATIO, p);
                 hitSomething = true;
             }
-            if (expired || hitSomething || wall != null || f.travelled >= f.range) {
+            if (hitSomething || wall != null || f.travelled >= f.range) {
                 w.spawnParticle(Particle.SPLASH, d.getLocation().add(0, 0.5, 0), 30, 0.4, 0.4, 0.4, 0.2);
                 w.spawnParticle(Particle.BUBBLE_POP, d.getLocation().add(0, 0.5, 0), 15, 0.3, 0.3, 0.3, 0.05);
                 w.playSound(d.getLocation(), Sound.ENTITY_GENERIC_SPLASH, 1.0f, hitSomething ? 0.8f : 1.1f);

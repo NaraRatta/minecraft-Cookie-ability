@@ -23,7 +23,6 @@ import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
-import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -160,7 +159,6 @@ public class Ability21_WaveFountain implements Ability, Listener {
 
         new BukkitRunnable() {
             private final Vector pos = start.clone();
-            private final WaterShot water = new WaterShot(range + 0.25 * DROP_BACK_TICKS);
             private final Set<UUID> hit = new HashSet<>();
             private int t = 0;
             private double travelled = 0;
@@ -174,33 +172,25 @@ public class Ability21_WaveFountain implements Ability, Listener {
                 }
                 Vector step;
                 if (t++ < DROP_BACK_TICKS) {
-                    step = dir.clone().multiply(-0.25 * water.speed()); // 뒤로 살짝
+                    step = dir.clone().multiply(-0.25); // 뒤로 살짝
                 } else {
-                    double speed = DROP_SPEED * water.speed();
-                    step = dir.clone().multiply(speed);
-                    var wall = world.rayTraceBlocks(pos.toLocation(world), dir, speed, FluidCollisionMode.NEVER, true);
+                    step = dir.clone().multiply(DROP_SPEED);
+                    var wall = world.rayTraceBlocks(pos.toLocation(world), dir, DROP_SPEED, FluidCollisionMode.NEVER, true);
                     if (wall != null) {
-                        water.advance(world, pos, wall.getHitPosition());
                         splash(world, wall.getHitPosition());
                         cancel();
                         return;
                     }
-                    travelled += speed;
+                    travelled += DROP_SPEED;
                 }
                 Vector from = pos.clone();
                 pos.add(step);
-                if (!water.advance(world, from, pos)
-                        && (water.range() < range + 0.25 * DROP_BACK_TICKS || water.speed() < WaterShot.MIN_SPEED)) {
-                    splash(world, pos);
-                    cancel();
-                    return;
-                }
                 world.spawnParticle(Particle.BUBBLE_POP, pos.getX(), pos.getY(), pos.getZ(), 8, 0.15, 0.15, 0.15, 0.01);
                 if (t <= DROP_BACK_TICKS) return;
                 for (LivingEntity e : world.getNearbyLivingEntities(pos.toLocation(world), DROP_HIT_RADIUS + 1.5)) {
                     if (!AbilityUtil.canHit(owner, e)) continue;
                     if (AbilityUtil.distanceToSegment(from, pos, e) > DROP_HIT_RADIUS || !hit.add(e.getUniqueId())) continue;
-                    AbilityUtil.abilityDamage(e, damage * water.damage(), owner);
+                    AbilityUtil.abilityDamage(e, damage, owner);
                     Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(dir, DROP_KNOCKBACK, 0.3));
                 }
             }
