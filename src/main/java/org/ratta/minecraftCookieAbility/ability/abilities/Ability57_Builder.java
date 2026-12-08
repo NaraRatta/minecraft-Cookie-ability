@@ -86,7 +86,8 @@ import java.util.UUID;
  *   0~4 : 마네킹 1~5 (각자 따로 일함. 누가 죽이면 그 칸은 20분 사용 불가)
  *         작업 안 하는 중 → 좌클릭 = 선택 / 작업 중 → 좌클릭 = 작업 취소
  *   5   : 마네킹 인벤토리 (9칸, 도구·무기만) — 마네킹들이 같이 씀. 플레이어 데이터에 저장되어 서버가 꺼져도 남음
- *   6·7 : 재료 창고 1·2 (54칸씩, 무엇이든 보관). 안의 블록도 건축 재료로 계산·소모
+ *   6·7 : 재료 창고 1·2 (각 10페이지, 페이지당 보관 45칸 + 조작 줄). 모든 아이템 보관, 건축 재료는 한 칸에 99개.
+ *         맨 아래 줄에서 페이지 이동·창고 전체 정렬. 건축 재료는 가방 → 창고 1 → 창고 2 순으로 소모.
  *   8   : 현재 선택 취소 (선택모드 끝)
  *   마네킹 선택 후 : 0 = 공격모드, 1 = 파괴모드, 2 = 건축모드, 8 = 취소
  *
@@ -155,7 +156,6 @@ public class Ability57_Builder implements Ability, Listener {
     private static final int STUCK_TELEPORT_TICKS = 100;    // 파괴·건축 : 5초 동안 1칸도 못 움직이면 목적지로 순간이동
     private static final double LAYER_WEIGHT = 6.0;         // 다음 칸 고를 때 층 하나 차이 = 거리² 6 만큼 (가까운 칸 우선)
     private static final int STUCK_PHASE_TICKS = 60;        // 3초 동안 못 움직이면 블록을 통과해서라도 감
-    private static final int STORE_SIZE = 54;
     // 파괴 방식 = 지점선택 중 핫바 칸
     private static final int DM_CLEAN = 0, DM_NO_ORE = 1, DM_BOTTOM = 2, DM_TOP = 3, DM_GOLD = 4,
             DM_PICK = 5, DM_EXCLUDE = 6, DM_FIRE = 7, DM_LIQUID = 8;
@@ -293,7 +293,6 @@ public class Ability57_Builder implements Ability, Listener {
         int savedHeld;
         boolean buttonsOn;
         Inventory tools;
-        final Inventory[] stores = new Inventory[2];
         LivingEntity designated;
         final Map<UUID, Long> attackLock = new HashMap<>();   // 대상 → 다시 고를 수 있는 시각
         boolean optTop, optCeiling, optReplace;    // 모양 선택 창의 모드 (선택모드가 끝나면 꺼짐)
@@ -308,7 +307,7 @@ public class Ability57_Builder implements Ability, Listener {
     private static final class Holder implements InventoryHolder {
         final UUID owner;
         final boolean shapes;
-        final int store;            // -1 = 마네킹 인벤토리, 0·1 = 재료 창고, -2 = 교체할 블록 목록, -3 = 부술 블록 목록
+        final int store;            // -1 = 마네킹 인벤토리, -2 = 교체할 블록 목록, -3 = 부술 블록 목록
         Inventory inv;
         final List<Material> targets = new ArrayList<>();
         final List<Integer> counts = new ArrayList<>();
@@ -331,7 +330,7 @@ public class Ability57_Builder implements Ability, Listener {
     private final NamespacedKey buttonKey, workerKey;
     private HotbarStash hotbar;                             // 핫바 보관 (공용)
     private final NamespacedKey[] toolKeys = new NamespacedKey[9];
-    private final NamespacedKey[][] storeKeys = new NamespacedKey[2][STORE_SIZE];
+    private final BuilderStorage storage;
 
     public Ability57_Builder(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
@@ -341,9 +340,7 @@ public class Ability57_Builder implements Ability, Listener {
         for (int i = 0; i < 9; i++) {
             toolKeys[i] = new NamespacedKey(plugin, "builder_tool_" + i);
         }
-        for (int st = 0; st < 2; st++) {
-            for (int i = 0; i < STORE_SIZE; i++) storeKeys[st][i] = new NamespacedKey(plugin, "builder_store" + (st + 1) + "_" + i);
-        }
+        this.storage = new BuilderStorage(plugin, this::isButton);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         new BukkitRunnable() {
             @Override
@@ -540,7 +537,7 @@ public class Ability57_Builder implements Ability, Listener {
         } else if (slot == 5) {
             openTools(p, s);
         } else if (slot == 6 || slot == 7) {
-            p.openInventory(store(p, s, slot - 6));
+            storage.open(p, slot - 6);
             p.playSound(p.getLocation(), Sound.BLOCK_BARREL_OPEN, 0.6f, 1.1f);
         } else if (slot == 8) {
             exitMenu(p, s);
@@ -591,10 +588,18 @@ public class Ability57_Builder implements Ability, Listener {
             inv.setItem(i, b);
         }
         inv.setItem(5, button(Material.CHEST, "마네킹 인벤토리", NamedTextColor.GOLD, "tools"));
-        inv.setItem(6, button(Material.BARREL, "재료 창고 1", NamedTextColor.YELLOW, "store1"));
-        inv.setItem(7, button(Material.BARREL, "재료 창고 2", NamedTextColor.YELLOW, "store2"));
+        inv.setItem(6, storageButton(1));
+        inv.setItem(7, storageButton(2));
         inv.setItem(8, button(Material.BARRIER, "선택 취소", NamedTextColor.GRAY, "cancel"));
         s.buttonsOn = true;
+    }
+
+    private ItemStack storageButton(int number) {
+        ItemStack item = button(Material.BARREL, "재료 창고 " + number, NamedTextColor.YELLOW, "store" + number);
+        item.editMeta(meta -> meta.lore(List.of(
+                Component.text("10페이지 · 총 450칸", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
+                Component.text("건축 재료는 한 칸에 99개", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false))));
+        return item;
     }
 
     private void setSubButtons(Player p) {
@@ -767,6 +772,7 @@ public class Ability57_Builder implements Ability, Listener {
     public void onInvClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player p)) return;
         Inventory top = event.getView().getTopInventory();
+        if (BuilderStorage.isStorage(top)) return;
         // 부술 블록 목록 (다이아·네더라이트)
         if (top.getHolder() instanceof Holder hd && hd.store == -3) {
             event.setCancelled(true);
@@ -858,7 +864,7 @@ public class Ability57_Builder implements Ability, Listener {
             event.setCancelled(true);
             return;
         }
-        // 마네킹 인벤토리 : 도구·무기만 (재료 창고는 무엇이든)
+        // 마네킹 인벤토리 : 도구·무기만
         if (top.getHolder() instanceof Holder h && !h.shapes && h.store < 0) {
             ItemStack incoming = null;
             if (event.getClickedInventory() == top) {
@@ -886,7 +892,6 @@ public class Ability57_Builder implements Ability, Listener {
             event.setCancelled(true);
             return;
         }
-        if (h.store >= 0) return;
         boolean intoTop = event.getRawSlots().stream().anyMatch(i -> i < top.getSize());
         if (intoTop && !isTool(event.getOldCursor())) event.setCancelled(true);
     }
@@ -901,8 +906,7 @@ public class Ability57_Builder implements Ability, Listener {
             return;
         }
         if (s == null || h.store == -2 || h.store == -3) return;
-        if (h.store >= 0) saveStore(p, s, h.store);
-        else saveTools(p, s);
+        saveTools(p, s);
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -971,30 +975,6 @@ public class Ability57_Builder implements Ability, Listener {
             ItemStack it = s.tools.getItem(i);
             if (it != null && !it.getType().isAir()) pdc.set(toolKeys[i], PersistentDataType.BYTE_ARRAY, it.serializeAsBytes());
             else pdc.remove(toolKeys[i]);
-        }
-    }
-
-    private Inventory store(Player p, State s, int idx) {
-        if (s.stores[idx] != null) return s.stores[idx];
-        Holder h = new Holder(p.getUniqueId(), false, idx);
-        Inventory inv = Bukkit.createInventory(h, STORE_SIZE, Component.text("재료 창고 " + (idx + 1) + " (블록은 건축 재료로 계산)"));
-        h.inv = inv;
-        PersistentDataContainer pdc = p.getPersistentDataContainer();
-        for (int i = 0; i < STORE_SIZE; i++) {
-            byte[] bytes = pdc.get(storeKeys[idx][i], PersistentDataType.BYTE_ARRAY);
-            if (bytes != null) inv.setItem(i, ItemStack.deserializeBytes(bytes));
-        }
-        s.stores[idx] = inv;
-        return inv;
-    }
-
-    private void saveStore(Player p, State s, int idx) {
-        if (s.stores[idx] == null || p == null) return;
-        PersistentDataContainer pdc = p.getPersistentDataContainer();
-        for (int i = 0; i < STORE_SIZE; i++) {
-            ItemStack it = s.stores[idx].getItem(i);
-            if (it != null && !it.getType().isAir()) pdc.set(storeKeys[idx][i], PersistentDataType.BYTE_ARRAY, it.serializeAsBytes());
-            else pdc.remove(storeKeys[idx][i]);
         }
     }
 
@@ -2697,10 +2677,16 @@ public class Ability57_Builder implements Ability, Listener {
     /** 손에 든 재료 아이템 (블록·씨앗·뼛가루). 물·용암·양동이는 X */
     private static Material heldBlock(Player p) {
         Material m = p.getInventory().getItemInMainHand().getType();
-        if (m.isAir() || m == Material.WATER || m == Material.LAVA || m.name().endsWith("_BUCKET")) return null;
-        if (m == Material.BONE_MEAL || ITEM_TO_BLOCK.containsKey(m)) return m;
-        if (!m.isBlock()) return null;
-        return m;
+        return isBuildingMaterial(m) ? m : null;
+    }
+
+    static boolean isBuildingMaterial(Material m) {
+        if (m.isAir() || m == Material.WATER || m == Material.LAVA || m.name().endsWith("_BUCKET")) return false;
+        return m == Material.BONE_MEAL || ITEM_TO_BLOCK.containsKey(m) || m.isBlock();
+    }
+
+    static boolean isPlantingItem(Material m) {
+        return ITEM_TO_BLOCK.containsKey(m) && m != Material.REDSTONE && m != Material.STRING;
     }
 
     /** 씨앗처럼 아이템과 놓이는 블록 이름이 다른 것들 */
@@ -2758,8 +2744,7 @@ public class Ability57_Builder implements Ability, Listener {
     private int count(Player p, State s, Material m) {
         int n = countIn(p.getInventory().getStorageContents(), m);
         if (s.buttonsOn && s.saved != null) n += countIn(s.saved, m);
-        for (int i = 0; i < 2; i++) n += countIn(store(p, s, i).getContents(), m);
-        return n;
+        return n + storage.count(p, m);
     }
 
     private static int countIn(ItemStack[] items, Material m) {
@@ -2769,20 +2754,18 @@ public class Ability57_Builder implements Ability, Listener {
     }
 
     private void take(Player p, State s, Material m, int amount) {
+        int requested = amount;
         ItemStack[] contents = p.getInventory().getStorageContents();
-        amount = takeFrom(contents, m, amount);
-        p.getInventory().setStorageContents(contents);
+        int left = takeFrom(contents, m, amount);
+        if (left < amount) p.getInventory().setStorageContents(contents);
+        amount = left;
         if (amount > 0 && s.buttonsOn && s.saved != null) {          // 잠시 빠져 있는 원래 핫바에서도 (저장본도 같이 고침)
-            amount = takeFrom(s.saved, m, amount);
-            hotbar.updateSaved(p, s.saved);
+            left = takeFrom(s.saved, m, amount);
+            if (left < amount) hotbar.updateSaved(p, s.saved);
+            amount = left;
         }
-        for (int i = 0; i < 2 && amount > 0; i++) {
-            Inventory st = store(p, s, i);
-            ItemStack[] sc = st.getContents();
-            amount = takeFrom(sc, m, amount);
-            st.setContents(sc);
-            saveStore(p, s, i);
-        }
+        if (amount > 0) amount = storage.take(p, m, amount);
+        if (amount < requested) storage.markUsed(p, m);
     }
 
     private static int takeFrom(ItemStack[] contents, Material m, int amount) {
@@ -3197,7 +3180,7 @@ public class Ability57_Builder implements Ability, Listener {
                     return Component.text("현재: " + kindName(w.kind) + " 작업중. 작업을 취소할까요?", NamedTextColor.YELLOW);
                 }
                 if (slot == 5) return Component.text("좌클릭을 눌러 인벤토리를 수정합니다", NamedTextColor.GOLD);
-                if (slot == 6 || slot == 7) return Component.text("좌클릭을 눌러 재료 창고 " + (slot - 5) + " 를 엽니다 (블록은 건축 재료로 계산)", NamedTextColor.YELLOW);
+                if (slot == 6 || slot == 7) return Component.text("좌클릭 - 재료 창고 " + (slot - 5) + " 열기 (10페이지 · 450칸)", NamedTextColor.YELLOW);
                 if (slot == 8) return Component.text("좌클릭을 눌러 현재 선택을 취소합니다", NamedTextColor.GRAY);
                 return Component.text("슬롯번호를 선택해주세요.", NamedTextColor.WHITE);
             }
@@ -3291,11 +3274,10 @@ public class Ability57_Builder implements Ability, Listener {
         if (s == null) return;
         Player p = Bukkit.getPlayer(uuid);
         if (p != null) {
+            storage.release(p);
             if (s.sel != null) endSelection(p, s, true);
             restoreHotbar(p, s);
             saveTools(p, s);
-            saveStore(p, s, 0);
-            saveStore(p, s, 1);
         }
         for (int i = 0; i < WORKERS; i++) finishWorker(p, s, i, false);
         states.remove(uuid);
