@@ -363,6 +363,9 @@ public class Ability57_Builder implements Ability, Listener {
         int curTool;
         int stuck;
         double snapHealth = -1, snapArmor = -1;
+        LivingEntity avenger;       // 나를 때린 대상 (반격)
+        long avengeUntil;           // 마지막으로 맞은 뒤 8초까지
+        boolean avengeRanged;       // 멀리서 맞음 → 순간이동해서 때림
         boolean died;               // 쓰러짐 (근무시간 쉬는 시간 = 25% + 20분)   // 시전 당시 본체 체력 · 방어력 × 75% (처음 맞출 때 정함)
         double speedMul = 1.0;      // 주인 이동속도 / 기본 이동속도 (본체 스펙 따라감)
         Vector moveAnchor;          // 이동 확인 기준점 (여기서 1칸 못 벗어나면 카운트)
@@ -3211,8 +3214,21 @@ public class Ability57_Builder implements Ability, Listener {
         m.teleport(to);
     }
 
+    /** 반격하느라 길에서 벗어났으면 먼저 길로 돌아감 (돌아가는 중이면 true) */
+    private static boolean backOnRoute(Mannequin m, Worker w) {
+        if (m.getLocation().toVector().distanceSquared(w.routePos) <= 1.0) return false;
+        if (m.getLocation().toVector().distanceSquared(w.routePos) > 48 * 48) {
+            m.teleport(w.routePos.toLocation(m.getWorld()));
+            return false;
+        }
+        holdItem(m, null);
+        moveSmart(m, w, w.routePos);
+        return true;
+    }
+
     private void tickPatrol(Player owner, State s, int slot, Worker w) {
         Mannequin m = w.body;
+        if (backOnRoute(m, w)) return;
         boolean end = advanceRoute(w, MOVE_SPEED * w.speedMul);
         glideTo(m, w.routePos);
         if (w.ticks % 10 == 0) {                                    // 보이는 다른 플레이어 · 몹 발광
@@ -3281,6 +3297,7 @@ public class Ability57_Builder implements Ability, Listener {
         boolean ridden = w.seat != null && w.seat.isValid() && !w.seat.getPassengers().isEmpty();
         if (!ridden) {
             if (guard(owner, s, w)) return;
+            if (backOnRoute(m, w)) return;
             idleLook(m, null);
             if (w.seat != null && w.seat.isValid()) w.seat.teleport(backSeat(m));
             if (++w.idleTicks >= CARRY_WAIT_TICKS) {
@@ -3378,29 +3395,104 @@ public class Ability57_Builder implements Ability, Listener {
             }
         }
         if (w.threat == null) return false;
+        fight(owner, s, w, w.threat, false);
+        return true;
+    }
+
+    /** 마네킹 인벤토리 무기로 target 을 때림 (멀면 걸어감, warp = 멀면 순간이동) */
+    private void fight(Player owner, State s, Worker w, LivingEntity target, boolean warp) {
+        Mannequin m = w.body;
+        World world = m.getWorld();
         int weapon = attackWeapon(owner, s);
         ItemStack hand = weapon >= 0 ? s.tools.getItem(weapon) : null;
         holdItem(m, hand);
-        face(m, w.threat.getEyeLocation().toVector());
-        double dist = AbilityUtil.distanceToBody(m.getLocation().toVector().add(new Vector(0, 1.5, 0)), w.threat);
-        if (dist > workerReach(owner)) {
-            moveSmart(m, w, w.threat.getLocation().toVector());
+        double reach = workerReach(owner);
+        double dist = target.getWorld().equals(world)
+                ? AbilityUtil.distanceToBody(m.getLocation().toVector().add(new Vector(0, 1.5, 0)), target) : Double.MAX_VALUE;
+        if (dist > reach && warp) {                              // 멀리서 때림 → 대상 바로 앞으로 순간이동
+            Location t = target.getLocation();
+            Vector dir = m.getLocation().toVector().subtract(t.toVector()).setY(0);
+            if (!t.getWorld().equals(world) || dir.lengthSquared() < 1e-6) dir = t.getDirection().setY(0);
+            if (dir.lengthSquared() < 1e-6) dir = new Vector(1, 0, 0);
+            Location to = t.clone().add(dir.normalize().multiply(Math.min(1.5, reach * 0.6)));
+            if (!BuilderWork.standable(t.getWorld(), to.getBlockX(), to.getBlockY(), to.getBlockZ())) to = t.clone();
+            Vector look = t.toVector().subtract(to.toVector());
+            to.setYaw((float) Math.toDegrees(Math.atan2(-look.getX(), look.getZ())));
+            to.setPitch(0);
+            world.spawnParticle(Particle.PORTAL, m.getLocation().add(0, 1, 0), 20, 0.3, 0.6, 0.3, 0.2);
+            m.teleport(to);
+            to.getWorld().playSound(to, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.2f);
             w.path = null;
-            return true;
+            w.avengeRanged = false;
+            return;
+        }
+        face(m, target.getEyeLocation().toVector());
+        if (dist > reach) {
+            moveSmart(m, w, target.getLocation().toVector());
+            w.path = null;
+            return;
         }
         if (w.cooldown > 0) {
             w.cooldown--;
-            return true;
+            return;
         }
         w.cooldown = attackInterval(owner, hand);
         m.swingMainHand();
-        w.threat.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(w.threat, workerDamage(owner, hand, w.threat), owner, AbilityUtil.Kind.EXTRA);
-        hitEnchants(m, w.threat, hand);
+        target.setNoDamageTicks(0);
+        AbilityUtil.abilityDamage(target, workerDamage(owner, hand, target), owner, AbilityUtil.Kind.EXTRA);
+        hitEnchants(m, target, hand);
         world.playSound(m.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 1f);
-        if (w.threat instanceof org.bukkit.entity.Mob mob) mob.setTarget(m);
+        if (target instanceof org.bukkit.entity.Mob mob) mob.setTarget(m);
         if (weapon >= 0) wearTool(owner, s, weapon);
+    }
+
+    private static final long AVENGE_MS = 8000;              // 8초 동안 안 맞으면 반격 끝
+
+    /** 맞으면 반격 (모든 모드 공통, 어부바로 업고 가는 중은 X). 이번 틱을 써 버렸으면 true */
+    private boolean retaliate(Player owner, State s, Worker w) {
+        LivingEntity a = w.avenger;
+        if (a == null) return false;
+        if (!a.isValid() || a.isDead() || System.currentTimeMillis() > w.avengeUntil || !AbilityUtil.canHit(owner, a)
+                || (a instanceof Player ap && !ap.isOnline())) {
+            w.avenger = null;
+            w.cooldown = 0;
+            return false;
+        }
+        if (w.kind == Kind.CARRY && w.seat != null && w.seat.isValid() && !w.seat.getPassengers().isEmpty()) return false;
+        fight(owner, s, w, a, w.avengeRanged);
         return true;
+    }
+
+    /** 마네킹이 맞음 → 때린 대상 기억 (화살 등은 쏜 대상, 멀리서 맞으면 순간이동해서 반격) */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorkerHurt(EntityDamageByEntityEvent event) {
+        if (!isWorker(event.getEntity())) return;
+        Entity d = event.getDamager();
+        boolean ranged = false;
+        if (d instanceof Projectile proj) {
+            ranged = true;
+            d = proj.getShooter() instanceof Entity shooter ? shooter : null;
+        } else if (d instanceof org.bukkit.entity.TNTPrimed tnt) {
+            ranged = true;
+            d = tnt.getSource();
+        } else if (d instanceof org.bukkit.entity.AreaEffectCloud cloud) {
+            ranged = true;
+            d = cloud.getSource() instanceof Entity src ? src : null;
+        }
+        if (!(d instanceof LivingEntity attacker) || isWorker(attacker)) return;
+        for (Map.Entry<UUID, State> en : states.entrySet()) {
+            for (Worker w : en.getValue().workers) {
+                if (w == null || w.body != event.getEntity()) continue;
+                Player owner = Bukkit.getPlayer(en.getKey());
+                if (owner == null || attacker == owner || !AbilityUtil.canHit(owner, attacker)) return;
+                if (w.avenger != attacker) w.cooldown = 0;
+                w.avenger = attacker;
+                w.avengeUntil = System.currentTimeMillis() + AVENGE_MS;
+                double far = attacker.getLocation().distance(w.body.getLocation());
+                w.avengeRanged = ranged || far > workerReach(owner) + 1.5;
+                return;
+            }
+        }
     }
 
     // =========================================================================
@@ -5741,6 +5833,7 @@ public class Ability57_Builder implements Ability, Listener {
                         if (mh != null) w.body.setHealth(mh.getValue());   // 처음엔 꽉 찬 체력
                     }
                 }
+                if (retaliate(o, s, w)) return;                   // 맞았으면 먼저 반격
                 switch (w.kind) {
                     case ATTACK -> tickAttack(o, s, slot, w);
                     case DESTROY -> tickDestroy(o, s, slot, w);
