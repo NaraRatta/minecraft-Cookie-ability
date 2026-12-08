@@ -30,6 +30,7 @@ public final class MinecraftCookieAbility extends JavaPlugin {
         this.auricGear.start();
 
         MoveTest moveTest = new MoveTest(this);
+        org.ratta.minecraftCookieAbility.test.SpearMotion spearMotion = new org.ratta.minecraftCookieAbility.test.SpearMotion(this);
 
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
             // /ck-ability <대상> <번호>
@@ -46,6 +47,9 @@ public final class MinecraftCookieAbility extends JavaPlugin {
                     moveTest.build(),
                     "[테스트] 지정한 시간(최대 60초) 동안 누르고 있는 이동 키를 자막으로 표시합니다. (0 = 종료)"
             );
+            // [테스트] /spear-test <anim|pierce|charge|range|all|reset>
+            event.registrar().register(spearMotion.build(),
+                    "[테스트] 손에 든 무기에 창 동작 부품을 붙입니다. (reset = 되돌리기)");
             // Auric 관리 : /wepon-give <시리즈> <종류>, /wepon-cancel <대상> [시리즈 종류]
             event.registrar().register(org.ratta.minecraftCookieAbility.auric.AuricCommands.give(),
                     "Auric 시리즈 아이템을 받습니다. (예: /wepon-give 수지 검, 편지 · 운석은 달 시리즈)");
