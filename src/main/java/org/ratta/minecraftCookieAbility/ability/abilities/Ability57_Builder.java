@@ -146,7 +146,8 @@ public class Ability57_Builder implements Ability, Listener {
     private static final int WORKERS = 5;
     private static final long WORKER_DEATH_LOCK_MS = 20 * 60 * 1000;
     private static final int ATTACK_MAX_TICKS = 20 * 60;    // 1분
-    private static final double ATTACK_REACH = 2.5;
+    private static final double REACH_MUL = 1.3;            // 사거리 = 본체 × 1.3 (2026-12-08)
+    private static final double STAT_SHARE = 0.75;          // 체력 · 방어력 = 시전 당시 본체 × 75% (2026-12-08)
     private static final double TARGET_RANGE = 64;
     private static final long RETARGET_LOCK_MS = 10_000;   // 마네킹이 공격을 끝낸 대상은 10초 동안 다시 못 고름 (2026-12-04 메모)
     private static final double MOVE_SPEED = 0.35;          // 블록/틱 (초당 7m)
@@ -360,6 +361,7 @@ public class Ability57_Builder implements Ability, Listener {
         DigStep cur;
         int curTool;
         int stuck;
+        double snapHealth = -1, snapArmor = -1;   // 시전 당시 본체 체력 · 방어력 × 75% (처음 맞출 때 정함)
         double speedMul = 1.0;      // 주인 이동속도 / 기본 이동속도 (본체 스펙 따라감)
         Vector moveAnchor;          // 이동 확인 기준점 (여기서 1칸 못 벗어나면 카운트)
         int noMoveTicks;            // 기준점에서 1칸 못 벗어난 채 이동하려고 한 틱 수
@@ -1630,14 +1632,52 @@ public class Ability57_Builder implements Ability, Listener {
         return sum;
     }
 
-    /** 피해 = 내 순수 공격력 (맨손 + 아티팩트 등) + 마네킹 무기 공격력 + 날카로움 */
-    private static double workerDamage(Player owner, ItemStack weapon) {
+    /**
+     * 피해 = 내 순수 공격력 (맨손 + 아티팩트 등) + 마네킹 무기 공격력 + 무기 인챈트
+     * (날카로움 0.5 × 레벨 + 0.5 / 강타 · 살충 · 찌르기는 맞는 대상에게 2.5 × 레벨 — 바닐라와 같음)
+     */
+    private static double workerDamage(Player owner, ItemStack weapon, Entity target) {
         double dmg = ownerPure(owner, Attribute.ATTACK_DAMAGE, OWNER_WEAPON_DMG, 1.0) + weaponBonus(weapon, Attribute.ATTACK_DAMAGE);
-        if (weapon != null) {
+        if (weapon != null && !weapon.getType().isAir()) {
             int sharp = weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.SHARPNESS);
             if (sharp > 0) dmg += 0.5 * sharp + 0.5;
+            org.bukkit.entity.EntityType type = target.getType();
+            int smite = weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.SMITE);
+            if (smite > 0 && Tag.ENTITY_TYPES_SENSITIVE_TO_SMITE.isTagged(type)) dmg += 2.5 * smite;
+            int bane = weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.BANE_OF_ARTHROPODS);
+            if (bane > 0 && Tag.ENTITY_TYPES_SENSITIVE_TO_BANE_OF_ARTHROPODS.isTagged(type)) dmg += 2.5 * bane;
+            int impaling = weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.IMPALING);
+            if (impaling > 0 && Tag.ENTITY_TYPES_SENSITIVE_TO_IMPALING.isTagged(type)) dmg += 2.5 * impaling;
         }
         return Math.max(0.5, dmg);
+    }
+
+    /** 때린 뒤 무기 인챈트 효과 : 발화 (4초 × 레벨) · 밀치기 · 살충 (구속 IV 1 ~ 1.5초 × 레벨) */
+    private static void hitEnchants(Mannequin m, LivingEntity target, ItemStack weapon) {
+        if (weapon == null || weapon.getType().isAir() || target.isDead()) return;
+        int fire = weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.FIRE_ASPECT);
+        if (fire > 0) target.setFireTicks(Math.max(target.getFireTicks(), 80 * fire));
+        int kb = weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.KNOCKBACK);
+        if (kb > 0) {
+            Vector push = target.getLocation().toVector().subtract(m.getLocation().toVector()).setY(0);
+            if (push.lengthSquared() > 1e-6) {
+                var kr = target.getAttribute(Attribute.KNOCKBACK_RESISTANCE);
+                double resist = kr == null ? 0 : Math.max(0, Math.min(1, kr.getValue()));
+                push.normalize().multiply(0.5 * kb * (1 - resist)).setY(0.1 * (1 - resist));
+                target.setVelocity(target.getVelocity().add(push));
+            }
+        }
+        int bane = weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.BANE_OF_ARTHROPODS);
+        if (bane > 0 && Tag.ENTITY_TYPES_SENSITIVE_TO_BANE_OF_ARTHROPODS.isTagged(target.getType())) {
+            int ticks = 20 + java.util.concurrent.ThreadLocalRandom.current().nextInt(10 * bane + 1);
+            target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks, 3));
+        }
+    }
+
+    /** 사거리 = 내 엔티티 상호작용 거리 × 1.3 (기본 3 → 3.9) */
+    private static double workerReach(Player owner) {
+        var ai = owner.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
+        return (ai == null ? 3.0 : ai.getValue()) * REACH_MUL;
     }
 
     /** 공격 간격 (틱) = 20 / (내 순수 공격속도 + 마네킹 무기 공격속도) */
@@ -1647,7 +1687,7 @@ public class Ability57_Builder implements Ability, Listener {
     }
 
     /**
-     * 마네킹 스펙 = 주인 스펙 (최대 체력·방어·방어 강도·밀치기 저항·이동속도). 1초마다 다시 맞춤.
+     * 마네킹 스펙 : 최대 체력 · 방어 = 시전 당시 주인 (갑옷 포함) × 75%, 방어 강도 · 밀치기 저항 · 이동속도 = 주인 그대로. 1초마다 다시 맞춤.
      * 마네킹 사슬 갑옷이 주는 값은 기본값에서 빼서, 최종값이 주인과 똑같아지게 함.
      */
     private static final Attribute[] MIRROR = {Attribute.MAX_HEALTH, Attribute.ARMOR, Attribute.ARMOR_TOUGHNESS, Attribute.KNOCKBACK_RESISTANCE};
@@ -1663,6 +1703,13 @@ public class Ability57_Builder implements Ability, Listener {
                 if (to == null) continue;
             }
             double want = from.getValue();
+            if (a == Attribute.MAX_HEALTH) {                         // 체력 · 방어력 = 시전 당시 본체 (갑옷 포함) × 75%
+                if (w.snapHealth < 0) w.snapHealth = want * STAT_SHARE;
+                want = w.snapHealth;
+            } else if (a == Attribute.ARMOR) {
+                if (w.snapArmor < 0) w.snapArmor = want * STAT_SHARE;
+                want = w.snapArmor;
+            }
             double extra = to.getValue() - to.getBaseValue();        // 사슬 갑옷 등 마네킹 자체 보정
             double newBase = want - extra;
             if (Math.abs(to.getBaseValue() - newBase) < 1e-6) continue;
@@ -1691,7 +1738,7 @@ public class Ability57_Builder implements Ability, Listener {
         double dist = AbilityUtil.distanceToBody(eye, w.target);
         Vector targetPos = w.target.getLocation().toVector();
         face(m, w.target.getEyeLocation().toVector());
-        if (dist > ATTACK_REACH) {
+        if (dist > workerReach(owner)) {
             moveSmart(m, w, targetPos);                         // 걸어감 (대상이 순간이동해도 따라 순간이동 X)
             return;
         }
@@ -1702,7 +1749,8 @@ public class Ability57_Builder implements Ability, Listener {
         w.cooldown = attackInterval(owner, hand);                // 공격속도 = 내 순수 공격속도 + 마네킹 무기
         m.swingMainHand();
         w.target.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(w.target, workerDamage(owner, hand), owner, AbilityUtil.Kind.EXTRA);   // 피해 = 내 순수 공격력 + 마네킹 무기 공격력
+        AbilityUtil.abilityDamage(w.target, workerDamage(owner, hand, w.target), owner, AbilityUtil.Kind.EXTRA);   // 피해 = 내 순수 공격력 + 마네킹 무기 공격력 + 인챈트
+        hitEnchants(m, w.target, hand);
         m.getWorld().playSound(m.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 1f);
         if (w.target instanceof org.bukkit.entity.Mob mob && w.target instanceof org.bukkit.entity.Enemy) mob.setTarget(m);   // 적대 몹은 마네킹에게 반격
         if (weapon >= 0) wearTool(owner, s, weapon);
@@ -3333,7 +3381,7 @@ public class Ability57_Builder implements Ability, Listener {
         holdItem(m, hand);
         face(m, w.threat.getEyeLocation().toVector());
         double dist = AbilityUtil.distanceToBody(m.getLocation().toVector().add(new Vector(0, 1.5, 0)), w.threat);
-        if (dist > ATTACK_REACH) {
+        if (dist > workerReach(owner)) {
             moveSmart(m, w, w.threat.getLocation().toVector());
             w.path = null;
             return true;
@@ -3345,7 +3393,8 @@ public class Ability57_Builder implements Ability, Listener {
         w.cooldown = attackInterval(owner, hand);
         m.swingMainHand();
         w.threat.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(w.threat, workerDamage(owner, hand), owner, AbilityUtil.Kind.EXTRA);
+        AbilityUtil.abilityDamage(w.threat, workerDamage(owner, hand, w.threat), owner, AbilityUtil.Kind.EXTRA);
+        hitEnchants(m, w.threat, hand);
         world.playSound(m.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 1f);
         if (w.threat instanceof org.bukkit.entity.Mob mob) mob.setTarget(m);
         if (weapon >= 0) wearTool(owner, s, weapon);
