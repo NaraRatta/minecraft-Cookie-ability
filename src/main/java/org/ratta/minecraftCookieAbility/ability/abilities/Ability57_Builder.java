@@ -778,6 +778,7 @@ public class Ability57_Builder implements Ability, Listener {
     private void enterMenu(Player p, State s) {
         if (s.buttonsOn) return;
         saveHotbar(p, s);
+        for (int i = 0; i < 9; i++) p.getInventory().setItem(i, null);   // (보관했으니 비움 — 버튼 칸 정리가 원래 핫바를 가방으로 옮기지 않게)
         s.menu = Menu.MAIN;
         s.picked = -1;
         setMainButtons(p, s);
@@ -869,7 +870,44 @@ public class Ability57_Builder implements Ability, Listener {
         return it != null && it.hasItemMeta() && it.getItemMeta().getPersistentDataContainer().has(buttonKey, PersistentDataType.STRING);
     }
 
+    /** 버튼으로 덮기 전에 핫바에 들어온 진짜 아이템 (마네킹이 가져온 것 · 주운 것) 을 가방으로 */
+    private void evictHotbar(Player p) {
+        PlayerInventory inv = p.getInventory();
+        List<ItemStack> moved = new ArrayList<>();
+        for (int i = 0; i < 9; i++) {
+            ItemStack cur = inv.getItem(i);
+            if (cur == null || cur.getType().isAir() || isButton(cur)) continue;
+            moved.add(cur);
+            inv.setItem(i, null);
+        }
+        if (!moved.isEmpty()) deliver(p, moved);
+    }
+
+    /** 가방 (핫바 제외) 에 넣고 남은 것을 돌려줌 */
+    private static ItemStack addToBag(PlayerInventory inv, ItemStack it) {
+        int left = it.getAmount();
+        for (int pass = 0; pass < 2 && left > 0; pass++) {
+            for (int i = 9; i < 36 && left > 0; i++) {
+                ItemStack cur = inv.getItem(i);
+                if (pass == 0) {
+                    if (cur == null || !cur.isSimilar(it)) continue;
+                    int room = cur.getMaxStackSize() - cur.getAmount();
+                    if (room <= 0) continue;
+                    int n = Math.min(room, left);
+                    cur.setAmount(cur.getAmount() + n);
+                    left -= n;
+                } else if (cur == null || cur.getType().isAir()) {
+                    int n = Math.min(it.getMaxStackSize(), left);
+                    inv.setItem(i, it.asQuantity(n));
+                    left -= n;
+                }
+            }
+        }
+        return left > 0 ? it.asQuantity(left) : null;
+    }
+
     private void setMainButtons(Player p, State s) {
+        evictHotbar(p);
         PlayerInventory inv = p.getInventory();
         long now = System.currentTimeMillis();
         for (int i = 0; i < WORKERS; i++) {
@@ -896,6 +934,7 @@ public class Ability57_Builder implements Ability, Listener {
     }
 
     private void setSubButtons(Player p) {
+        evictHotbar(p);
         PlayerInventory inv = p.getInventory();
         inv.setItem(0, button(Material.IRON_SWORD, "공격모드", NamedTextColor.RED, "attack"));
         inv.setItem(1, button(Material.IRON_PICKAXE, "파괴모드", NamedTextColor.GOLD, "destroy"));
@@ -1049,6 +1088,7 @@ public class Ability57_Builder implements Ability, Listener {
 
     /** 파괴 지점선택 중 핫바 : Q 를 누를 수 있게 모든 칸에 같은 표시 아이템 */
     private void setDestroyButtons(Player p, State s) {
+        evictHotbar(p);
         NamedTextColor[] colors = {NamedTextColor.YELLOW, NamedTextColor.GRAY, NamedTextColor.GOLD, NamedTextColor.WHITE,
                 NamedTextColor.YELLOW, NamedTextColor.AQUA, NamedTextColor.DARK_PURPLE, NamedTextColor.BLUE, NamedTextColor.WHITE};
         for (int i = 0; i < 9; i++) {
@@ -3590,13 +3630,20 @@ public class Ability57_Builder implements Ability, Listener {
         tasks.clear();
     }
 
-    /** 가방 → 재료 창고 → 발밑에 떨굼 */
+    /** 가방 → (버튼이 없을 때만) 핫바 → 재료 창고 → 발밑에 떨굼. 능력 핫바가 켜져 있으면 핫바엔 안 넣음 (끄면 덮어써져 사라졌음) */
     private void deliver(Player p, List<ItemStack> items) {
+        boolean buttons = false;
+        for (int i = 0; i < 9; i++) buttons |= isButton(p.getInventory().getItem(i));
+        State st = states.get(p.getUniqueId());
+        if (st != null && (st.buttonsOn || st.menu != Menu.NONE)) buttons = true;
         for (ItemStack it : items) {
             if (it == null || it.isEmpty()) continue;
-            for (ItemStack left : p.getInventory().addItem(it.clone()).values()) {
-                int rest = storage.put(p, left);
-                if (rest > 0) p.getWorld().dropItemNaturally(p.getLocation(), left.asQuantity(rest));
+            ItemStack rest = addToBag(p.getInventory(), it.clone());
+            if (rest == null) continue;
+            java.util.Collection<ItemStack> lefts = buttons ? List.of(rest) : p.getInventory().addItem(rest).values();
+            for (ItemStack left : lefts) {
+                int over = storage.put(p, left);
+                if (over > 0) p.getWorld().dropItemNaturally(p.getLocation(), left.asQuantity(over));
             }
         }
     }

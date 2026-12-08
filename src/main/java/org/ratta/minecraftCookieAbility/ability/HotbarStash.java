@@ -67,14 +67,15 @@ public final class HotbarStash {
     /** 저장한 핫바로 되돌림 (saved 가 null 이면 칸을 비움) + PDC 정리 */
     public void restore(Player p, ItemStack[] saved, int held) {
         PlayerInventory inv = p.getInventory();
+        // 그 칸에 다른 물건이 들어와 있으면 가방으로 — 핫바를 다 되돌린 뒤에 넣음
+        // (2026-12-08 : 먼저 넣으면 아직 안 되돌린 핫바 빈 칸에 들어갔다가 덮어써져 사라짐)
+        java.util.List<ItemStack> foreign = new java.util.ArrayList<>();
         for (int i = 0; i < 9; i++) {
             ItemStack cur = inv.getItem(i);
-            if (cur != null && !cur.getType().isAir() && !ours.test(cur)) {
-                inv.setItem(i, null);                 // 그 칸에 다른 물건이 들어와 있으면 가방으로
-                giveOrDrop(p, cur);
-            }
+            if (cur != null && !cur.getType().isAir() && !ours.test(cur)) foreign.add(cur);
             inv.setItem(i, saved == null ? null : saved[i]);
         }
+        for (ItemStack it : foreign) giveOrDrop(p, it);
         inv.setHeldItemSlot(held);
         clearPdc(p);
         AbilityUtil.setStanceWeapon(p.getUniqueId(), null);
@@ -85,16 +86,18 @@ public final class HotbarStash {
         PersistentDataContainer pdc = p.getPersistentDataContainer();
         if (!pdc.has(heldKey, PersistentDataType.INTEGER)) return false;
         PlayerInventory inv = p.getInventory();
+        java.util.List<ItemStack> foreign = new java.util.ArrayList<>();
         for (int i = 0; i < 9; i++) {
             if (ours.test(inv.getItem(i))) inv.setItem(i, null);
             byte[] bytes = pdc.get(savedKeys[i], PersistentDataType.BYTE_ARRAY);
             if (bytes != null) {
                 ItemStack back = ItemStack.deserializeBytes(bytes);
                 ItemStack cur = inv.getItem(i);
-                if (cur != null && !cur.getType().isAir()) giveOrDrop(p, cur);
+                if (cur != null && !cur.getType().isAir()) foreign.add(cur);
                 inv.setItem(i, back);
             }
         }
+        for (ItemStack it : foreign) giveOrDrop(p, it);
         Integer held = pdc.get(heldKey, PersistentDataType.INTEGER);
         if (held != null) inv.setHeldItemSlot(held);
         clearPdc(p);
