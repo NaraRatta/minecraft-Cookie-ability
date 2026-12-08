@@ -395,6 +395,8 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
+- [ ] 89 빛의 날개 창술 · 돌진 찌르기 (2026-12-09, (154)) — 창술 : 89 가 손에 든 검 (Tag.ITEMS_SWORDS) 에 같은 재질 창의 ATTACK_ANIMATION · PIERCING_WEAPON · MINIMUM_ATTACK_CHARGE 복사 + ATTACK_RANGE 최대 = 공격 사거리 × 1.1 (최소 0), PDC lightwing_spear 표시 → 0.1초마다 손에 없거나 · 상자 등 창이 열렸거나 · 능력이 다르면 원래대로, 땅에 떨어진 것도. 이미 그 부품이 따로 붙은 무기는 X / 연계 중 좌클릭 = 바라보는 쪽 (위아래 포함) 간파 찌르기 거리 × 50% 돌진, 지나간 대상 평타 100%, 연계당 1번, 연계 순서 · 시간과 따로. 확인할 것 = 찌르기 손동작 · 사거리, 최소 충전 (창처럼 꽉 차야 찌르는지), 돌진 중 벽
+- [ ] /move-test L R (2026-12-09, (154)) — 좌클릭 (허공 · 블록 · 엔티티) · 우클릭 (허공 · 블록 · 엔티티) 을 누른 뒤 0.2초 켜짐, 우클릭으로 쓰는 중 (활 · 방패 · 먹기) 이면 계속
 - [ ] 58 설하 패시브 빙결 (2026-12-09, (152)) — 기술 피해 (1 벽 · 2 방벽 · 3 길 · 7 눈보라 · 8 빙주 · 9 우주 가르기) 가 들어갈 때마다 26.4 바닐라 빙결 (FREEZING) +7초, 최대 60초 (임의), 방패로 막으면 X. 5 눈덩이 (속박된 대상) · 6 눈바람 (날아간 대상) 도 +7초 (153). 빙결은 Cc 규칙 (강인함 등) 에 아직 안 들어감
 - [ ] Paper 26.4 (2026-12-09, (151)) — 서버를 Paper 26.4 (build 50 **alpha**) 로. 능력 · 보스 · PlayStation · hptextbar · minecraft-stat · umbra-shadow 를 paper-api 26.4.build.+ / api-version 26.4 로 올림 (cookie-anvil · mineCookie-stat 은 그대로). 리소스팩 형식 104 · 데이터팩 129 — 클라이언트 경고 뜨면 pack.mcmeta 범위 늘리기. 확인할 것 = 58 설하 · 95 분신 눈덩이 파티클, 활 · 쇠뇌 당기기 (CombatStance) 소리 없음
 - [ ] 방패 일관성 (2026-12-09, (149)) — 투사체 · 폭발을 방패로 막으면 그 틱의 CC 도 무효 / 막는 방향 = 투사체 · 폭발이 실제로 있는 곳 (위에서 떨어지면 위를 봐야, 6 폭탄 = 폭발 중심, 돌아오는 손도끼 · 방패 · 비검 · 여우 구슬 등) — 위아래까지 봄 / 방패 5초 사용 불가 (깨지는 소리) = 던진 도끼 (9 손도끼 날아감 · 돌아옴, 93 문도 Q) · 도끼를 든 근접 공격만, 저격 · 투사체 · 광역은 도끼를 들고 있어도 X (150) / 91 뉴턴 나무를 도끼로 = 피해 230%
@@ -573,6 +575,10 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-09 (154) — 작성: Claude — 89 창술 · 돌진 찌르기, /move-test L R
+- 대상: Ability89_LightWings.java (onLeftClick 돌진 = Dash.lunge, 창술 tickSpear · applySpear · stripSpear · onSpearItemSpawn · onSpearOpen), ability-descriptions.yml (89 : [연계 중 좌클릭] · [패시브] 창술 + 용어), test/MoveTest.java (Listener : PlayerInteractEvent · PrePlayerAttackEntityEvent · PlayerInteractEntityEvent MONITOR, isHandRaised)
+- 사용자 : 돌진 거리 = 간파 찌르기 50%, 연계당 1번, 연계와 따로, 피해 = 평타, 사거리 × 1.1
 
 ### 2026-12-09 (153) — 작성: Claude — 58 설하 빙결 : 5 · 6 에도
 - 대상: Ability58_Seolha.java (freeze 분리, 눈덩이 pop 속박 · 눈바람 넉백 대상에 freeze), ability-descriptions.yml
