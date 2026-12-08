@@ -468,7 +468,7 @@ public class Ability83_Shield implements Ability, Listener {
             if (AbilityUtil.distanceToSegment(from, to, e) > THROW_HIT_R) continue;
             hit.add(e.getUniqueId());
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, atk * THROW_DMG * t.water.damage(), p, AbilityUtil.Kind.PROJECTILE);
+            AbilityUtil.abilityDamage(e, atk * THROW_DMG * t.water.damage(), p, AbilityUtil.Kind.PROJECTILE, from);
             w.playSound(e.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1.0f, 1.0f);
             w.spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() * 0.5, 0), 8, 0.2, 0.2, 0.2, 0.2);
         }

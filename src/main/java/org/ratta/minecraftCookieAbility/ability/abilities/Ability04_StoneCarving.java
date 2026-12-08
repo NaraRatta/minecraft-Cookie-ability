@@ -133,8 +133,8 @@ public class Ability04_StoneCarving implements Ability {
 
         Object[] t = thrown.remove(event.getEntity());
         double atk = t != null ? (Double) t[0] : StatBridge.getAttackDamage(shooter);   // 던질 때의 전체 공격력 (무기 포함)
-        if (t != null) AbilityUtil.abilityDamage(target, atk * DAMAGE_RATIO, shooter, (ItemStack) t[1], AbilityUtil.Kind.PROJECTILE);
-        else AbilityUtil.abilityDamage(target, atk * DAMAGE_RATIO, shooter, AbilityUtil.Kind.PROJECTILE);
+        if (t != null) AbilityUtil.abilityDamage(target, atk * DAMAGE_RATIO, shooter, (ItemStack) t[1], AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(event.getEntity().getVelocity()));
+        else AbilityUtil.abilityDamage(target, atk * DAMAGE_RATIO, shooter, AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(event.getEntity().getVelocity()));
         at.getWorld().playSound(at, Sound.BLOCK_STONE_BREAK, 0.8f, 1.2f);
     }
 

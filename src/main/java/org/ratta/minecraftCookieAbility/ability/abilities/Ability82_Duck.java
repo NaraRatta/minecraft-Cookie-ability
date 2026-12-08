@@ -844,7 +844,7 @@ public class Ability82_Duck implements Ability, Listener {
                 continue;
             }
             if (ent != null && entD <= blkD && ent.getHitEntity() instanceof LivingEntity t) {
-                AbilityUtil.abilityDamage(t, b.damage * b.water.damage(), p, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.abilityDamage(t, b.damage * b.water.damage(), p, AbilityUtil.Kind.PROJECTILE, b.pos.toVector());
                 Location at = ent.getHitPosition().toLocation(w);
                 w.playSound(at, Sound.BLOCK_ANVIL_LAND, 0.6f, 1.6f);
                 w.spawnParticle(Particle.CRIT, at, 12, 0.2, 0.2, 0.2, 0.2);

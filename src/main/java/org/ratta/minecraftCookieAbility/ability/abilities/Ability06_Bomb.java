@@ -199,7 +199,7 @@ public class Ability06_Bomb implements Ability {
             if (!AbilityUtil.canHit(shooter, target)) continue;
             if (AbilityUtil.distanceToBody(c, target) > radius) continue;
 
-            AbilityUtil.abilityDamage(target, damage, shooter);
+            AbilityUtil.abilityDamage(target, damage, shooter, AbilityUtil.Kind.ATTACK, c);   // 방패 = 폭발 중심을 봐야 막음 (2026-12-09)
             target.setFireTicks(Math.max(target.getFireTicks(), BURN_TICKS));
 
             Vector push = target.getLocation().toVector().subtract(c).setY(0);

@@ -1005,7 +1005,7 @@ public class Ability95_Clone implements Ability, Listener {
         if (proj instanceof org.bukkit.entity.LlamaSpit) {
             w.spawnParticle(Particle.SPIT, at, 6, 0.1, 0.1, 0.1, 0.02);
             if (event.getHitEntity() instanceof LivingEntity le && AbilityUtil.canHit(shooter, le)) {
-                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(shooter) * LLAMA_RATIO, shooter, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(shooter) * LLAMA_RATIO, shooter, AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(proj.getVelocity()));
             }
             return;
         }
@@ -1013,7 +1013,7 @@ public class Ability95_Clone implements Ability, Listener {
             w.spawnParticle(Particle.EXPLOSION, at, 1);
             w.playSound(at, Sound.ENTITY_SHULKER_BULLET_HIT, 1.0f, 1.0f);
             if (event.getHitEntity() instanceof LivingEntity le && AbilityUtil.canHit(shooter, le)) {
-                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(shooter) * SHULKER_RATIO, shooter, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(shooter) * SHULKER_RATIO, shooter, AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(proj.getVelocity()));
                 if (!AbilityUtil.isCcImmune(le)) le.addPotionEffect(new PotionEffect(PotionEffectType.LEVITATION, SHULKER_LEVITATE, 0));
             }
             return;
@@ -1034,12 +1034,12 @@ public class Ability95_Clone implements Ability, Listener {
             for (Entity e : w.getNearbyEntities(at, GHAST_RADIUS, GHAST_RADIUS, GHAST_RADIUS)) {
                 if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(shooter, le)) continue;
                 if (AbilityUtil.distanceToBody(at.toVector(), le) > GHAST_RADIUS) continue;
-                AbilityUtil.abilityDamage(le, atk, shooter, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.abilityDamage(le, atk, shooter, AbilityUtil.Kind.PROJECTILE, at.toVector());   // 폭발 중심
             }
         } else {
             w.spawnParticle(Particle.FLAME, at, 8, 0.2, 0.2, 0.2, 0.02);
             if (event.getHitEntity() instanceof LivingEntity le && AbilityUtil.canHit(shooter, le)) {
-                AbilityUtil.abilityDamage(le, atk, shooter, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.abilityDamage(le, atk, shooter, AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(proj.getVelocity()));
                 le.setFireTicks(Math.max(le.getFireTicks(), 60));
             }
         }
@@ -1566,7 +1566,7 @@ public class Ability95_Clone implements Ability, Listener {
             }
             if (!AbilityUtil.canHit(p, le)) continue;
             switch (wp) {
-                case DAMAGE -> AbilityUtil.abilityDamage(le, atk * WITCH_DAMAGE_RATIO * k, p, AbilityUtil.Kind.PROJECTILE);
+                case DAMAGE -> AbilityUtil.abilityDamage(le, atk * WITCH_DAMAGE_RATIO * k, p, AbilityUtil.Kind.PROJECTILE, event.getPotion().getLocation().toVector());   // 물약이 깨진 곳
                 case POISON -> le.addPotionEffect(new PotionEffect(PotionEffectType.POISON, (int) (100 * k), 0));
                 case SLOW -> le.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, (int) (80 * k), 1));
                 case WEAK -> le.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, (int) (100 * k), 0));

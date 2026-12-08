@@ -290,7 +290,7 @@ public class Ability38_Lich implements Ability, Listener {
                     if (hit != null) {
                         if (hit.getHitEntity() instanceof LivingEntity target) {
                             target.setNoDamageTicks(0);
-                            AbilityUtil.abilityDamage(target, damage * water.damage(), owner, AbilityUtil.Kind.PROJECTILE);
+                            AbilityUtil.abilityDamage(target, damage * water.damage(), owner, AbilityUtil.Kind.PROJECTILE, pos.clone());
                             world.playSound(target.getLocation(), Sound.ENTITY_SKELETON_HURT, 1.0f, 0.8f);
                         }
                         world.spawnParticle(Particle.SMOKE, hit.getHitPosition().toLocation(world), 10, 0.2, 0.2, 0.2, 0.02);

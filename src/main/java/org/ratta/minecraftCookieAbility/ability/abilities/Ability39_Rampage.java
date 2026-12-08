@@ -656,7 +656,7 @@ public class Ability39_Rampage implements Ability, Listener {
             Vector at = next;
             if (hit.getHitEntity() instanceof LivingEntity victim) {
                 victim.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(victim, StatBridge.getAttackDamage(owner) * THROW_RATIO * t.water.damage(), owner, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.abilityDamage(victim, StatBridge.getAttackDamage(owner) * THROW_RATIO * t.water.damage(), owner, AbilityUtil.Kind.PROJECTILE, t.pos.clone());
                 applyWither(owner, victim, t.water.damage());
                 t.stuckEntity = victim;
                 t.stuckOffset = at.clone().subtract(victim.getLocation().toVector());
@@ -706,7 +706,7 @@ public class Ability39_Rampage implements Ability, Listener {
             if (!t.returnHits.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0);
             double damageMult = t.water.damage() * t.returnWater.damage();
-            AbilityUtil.abilityDamage(e, damage * damageMult, owner, AbilityUtil.Kind.PROJECTILE);
+            AbilityUtil.abilityDamage(e, damage * damageMult, owner, AbilityUtil.Kind.PROJECTILE, from);
             applyWither(owner, e, damageMult);
         }
     }

@@ -120,6 +120,7 @@ public class Ability91_Newton implements Ability, Listener {
     private static final long IMMUNE_MS = 2000;
     private static final int RISE_AMP = 5;                   // 점프 상승 (공중 부양 6 = 초속 약 6m 까지 서서히) — 임의로 정한 값
     private static final String TREE_TAG = "newton_tree", SLOW_SOURCE = "newton_lift";
+    private static final double AXE_TREE_MULT = 2.3;         // 나무를 도끼로 = 피해 230% (130% 추가) — 2026-12-09 사용자
 
     /** 나무 종류 : 줄기 · 잎 블록, 줄기 굵기 · 높이, 잎 반지름, 범위 배율 (모양 · 배율은 임의로 정함) */
     private record Kind(String name, Material log, Material leaf, int width, int height, int radius, double scale, List<int[]> logs, List<int[]> leaves,
@@ -956,6 +957,10 @@ public class Ability91_Newton implements Ability, Listener {
             event.setCancelled(true);
             return;
         }
+        // 도끼로 때리면 (도끼를 든 채 쓴 능력 포함) 피해 230% (2026-12-09)
+        ItemStack axe = AbilityUtil.isDealingAbilityDamage() ? AbilityUtil.dealingWeapon()
+                : src instanceof Player hp ? hp.getInventory().getItemInMainHand() : null;
+        if (AbilityUtil.isAxe(axe)) event.setDamage(event.getDamage() * AXE_TREE_MULT);
         Location at = t.coreAt.clone().add(0, 1, 0);
         t.world.spawnParticle(Particle.BLOCK, at, 15, t.kind.width() * 0.6, 0.6, t.kind.width() * 0.6, 0, t.kind.log().createBlockData());
         t.world.playSound(at, Sound.BLOCK_WOOD_HIT, 1.2f, 0.7f);

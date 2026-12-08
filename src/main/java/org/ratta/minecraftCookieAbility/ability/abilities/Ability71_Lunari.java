@@ -1029,7 +1029,7 @@ public class Ability71_Lunari implements Ability, Listener {
                     return;
                 }
                 if (arrived) {
-                    damage(o, target, atk(o) * HALF_TRAIT_DMG * damageMult * water.damage(), AbilityUtil.Kind.PROJECTILE);
+                    if (!target.isDead()) { target.setNoDamageTicks(0); AbilityUtil.abilityDamage(target, atk(o) * HALF_TRAIT_DMG * damageMult * water.damage(), o, AbilityUtil.Kind.PROJECTILE, pos.toVector()); }   // (따라가는 탄 = 탄 위치 기준 방패)
                     target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, target.getHeight() / 2, 0), 5, 0.2, 0.2, 0.2, 0.1);
                     end();
                     return;

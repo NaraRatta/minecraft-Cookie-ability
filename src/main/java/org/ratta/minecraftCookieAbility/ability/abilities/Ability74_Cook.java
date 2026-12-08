@@ -412,7 +412,7 @@ public class Ability74_Cook implements Ability, Listener {
                 Location at = hit.getHitPosition().toLocation(w);
                 if (hit.getHitEntity() instanceof LivingEntity target) {
                     target.setNoDamageTicks(0);
-                    AbilityUtil.abilityDamage(target, pr.damage * pr.water.damage(), owner, AbilityUtil.Kind.PROJECTILE);
+                    AbilityUtil.abilityDamage(target, pr.damage * pr.water.damage(), owner, AbilityUtil.Kind.PROJECTILE, pr.pos.toVector());
                     State s = states.get(pr.owner);
                     if (s != null && s.dining && s.useId == pr.useId) s.hits++;
                     w.spawnParticle(Particle.CRIT, at, 6, 0.1, 0.1, 0.1, 0.2);

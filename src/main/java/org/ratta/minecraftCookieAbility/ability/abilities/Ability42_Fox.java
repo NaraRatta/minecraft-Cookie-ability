@@ -215,7 +215,7 @@ public class Ability42_Fox implements Ability {
                 w.spawnParticle(Particle.HEART, end.toLocation(w), 1, 0.05, 0.05, 0.05, 0);
                 w.spawnParticle(Particle.DUST, end.toLocation(w), 3, 0.1, 0.1, 0.1, 0, PINK);
                 if (hit != null) {
-                    var r = AbilityUtil.projectileHit(hit, pos);        // 투사체 판정 : 방패에 막힘 · 엔더맨은 피함 (2026-12-04)
+                    var r = AbilityUtil.projectileHit(hit, pos, p);     // 투사체 판정 : 방패에 막힘 · 엔더맨은 피함 (2026-12-04)
                     if (r == AbilityUtil.ProjectileResult.DODGED) {
                         dodged.add(hit.getUniqueId());
                     } else {
@@ -368,11 +368,11 @@ public class Ability42_Fox implements Ability {
                     if (!AbilityUtil.canHit(p, e) || done.contains(e.getUniqueId())) continue;
                     if (AbilityUtil.distanceToSegment(a, b, e) > ORB_HIT) continue;
                     done.add(e.getUniqueId());
-                    var r = AbilityUtil.projectileHit(e, a);              // 투사체 판정 (2026-12-04)
+                    var r = AbilityUtil.projectileHit(e, a, p);              // 투사체 판정 (2026-12-04)
                     if (r == AbilityUtil.ProjectileResult.DODGED) continue;
                     if (r == AbilityUtil.ProjectileResult.BLOCKED) return true;
                     e.setNoDamageTicks(0);
-                    AbilityUtil.abilityDamage(e, atk * ratio, p, weapon, AbilityUtil.Kind.PROJECTILE);
+                    AbilityUtil.abilityDamage(e, atk * ratio, p, weapon, AbilityUtil.Kind.PROJECTILE, a);
                     healOnHit(p);
                     w.spawnParticle(Particle.SOUL, e.getLocation().add(0, e.getHeight() / 2, 0), 6, 0.2, 0.3, 0.2, 0.02);
                 }

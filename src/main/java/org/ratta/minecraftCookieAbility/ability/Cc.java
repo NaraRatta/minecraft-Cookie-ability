@@ -107,6 +107,7 @@ public final class Cc implements Listener {
     public static void init(JavaPlugin plugin) {
         if (instance != null) return;
         instance = new Cc();
+        addRule((e, t) -> AbilityUtil.shieldBlockedNow(e) ? 0 : 1);   // 능력 공격을 방패로 막은 틱 = CC 무효 (2026-12-09)
         plugin.getServer().getPluginManager().registerEvents(instance, plugin);
     }
 

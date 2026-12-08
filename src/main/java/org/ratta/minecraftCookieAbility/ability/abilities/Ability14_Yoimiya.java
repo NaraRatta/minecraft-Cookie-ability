@@ -325,7 +325,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         LivingEntity le = (LivingEntity) event.getHitEntity();
         le.getWorld().playSound(le.getLocation(), Sound.ENTITY_ARROW_HIT, 1.0f, 1.2f);
         owner.playSound(owner.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);
-        AbilityUtil.bowDamage(le, shot.damage(), owner, shot.weapon(), AbilityUtil.Kind.PROJECTILE);
+        AbilityUtil.bowDamage(le, shot.damage(), owner, shot.weapon(), AbilityUtil.Kind.PROJECTILE, arrow.getLocation().toVector().subtract(arrow.getVelocity()));
         burn(le, owner, shot.atk(), BURN_SECONDS);
     }
 
@@ -521,7 +521,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         }
         if (hit != null) {
             r.pos = next.toLocation(w);
-            if (hit.getHitEntity() != null) AbilityUtil.bowDamage(r.target, r.damage * r.water.damage(), owner, r.weapon, AbilityUtil.Kind.PROJECTILE);
+            if (hit.getHitEntity() != null) AbilityUtil.bowDamage(r.target, r.damage * r.water.damage(), owner, r.weapon, AbilityUtil.Kind.PROJECTILE, from);
             pop(r);
             return;
         }

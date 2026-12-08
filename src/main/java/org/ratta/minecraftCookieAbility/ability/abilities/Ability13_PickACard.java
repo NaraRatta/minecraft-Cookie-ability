@@ -354,7 +354,7 @@ public class Ability13_PickACard implements Ability, Listener {
                 for (LivingEntity hit : world.getNearbyLivingEntities(pos.toLocation(world), 0.8)) {
                     if (!AbilityUtil.canHit(owner, hit)) continue;
                     if (AbilityUtil.distanceToBody(pos, hit) > 0.4) continue;
-                    applyCard(owner, card, hit, manager, water.damage());
+                    applyCard(owner, card, hit, manager, water.damage(), pos.clone().subtract(move));
                     finish();
                     return;
                 }
@@ -397,7 +397,7 @@ public class Ability13_PickACard implements Ability, Listener {
         return best;
     }
 
-    private void applyCard(Player owner, Card card, LivingEntity hit, AbilityManager manager, double damageMult) {
+    private void applyCard(Player owner, Card card, LivingEntity hit, AbilityManager manager, double damageMult, org.bukkit.util.Vector from) {
         double attack = StatBridge.getAttackDamage(owner);
         double ap = StatBridge.getMagic(owner);
         World world = hit.getWorld();
@@ -414,21 +414,21 @@ public class Ability13_PickACard implements Ability, Listener {
                 world.playSound(c, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.5f);
             }
             case GOLD -> {
-                AbilityUtil.abilityDamage(hit, attack * damageMult, owner, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.abilityDamage(hit, attack * damageMult, owner, AbilityUtil.Kind.PROJECTILE, from);
                 Root.stagger(hit, Math.round((GOLD_STAGGER + ap * GOLD_STAGGER_PER_AP) * 1000));
                 world.spawnParticle(Particle.WAX_OFF, hit.getLocation().add(0, hit.getHeight() + 0.3, 0), 10, 0.3, 0.1, 0.3, 0);
                 world.playSound(hit.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.6f, 1.8f);
             }
             case GREEN -> {
                 double before = hit.getHealth() + hit.getAbsorptionAmount();
-                AbilityUtil.abilityDamage(hit, attack * damageMult, owner, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.abilityDamage(hit, attack * damageMult, owner, AbilityUtil.Kind.PROJECTILE, from);
                 double after = hit.isDead() ? 0 : hit.getHealth() + hit.getAbsorptionAmount();
                 double heal = Math.max(0, before - after) * ap * GREEN_HEAL_PER_AP;
                 if (heal > 0) owner.heal(heal);
                 world.playSound(hit.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.5f, 2.0f);
             }
             case BLUE -> {
-                AbilityUtil.abilityDamage(hit, (attack + ap * BLUE_PER_AP) * damageMult, owner, AbilityUtil.Kind.PROJECTILE);
+                AbilityUtil.abilityDamage(hit, (attack + ap * BLUE_PER_AP) * damageMult, owner, AbilityUtil.Kind.PROJECTILE, from);
                 manager.set(owner, Cool.AB, Math.max(0, manager.get(owner, Cool.AB) - BLUE_COOLDOWN_CUT));
                 world.playSound(hit.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, 1.2f);
             }

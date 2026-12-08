@@ -474,7 +474,7 @@ public class Ability101_SkySwing implements Ability, Listener {
         hits.sort((x, y) -> Double.compare(x.getLocation().toVector().distanceSquared(a), y.getLocation().toVector().distanceSquared(a)));
         for (LivingEntity le : hits) {
             n.hit.add(le.getUniqueId());
-            AbilityUtil.ProjectileResult res = AbilityUtil.projectileHit(le, le.getLocation().toVector());
+            AbilityUtil.ProjectileResult res = AbilityUtil.projectileHit(le, a, p);
             if (res == AbilityUtil.ProjectileResult.DODGED) continue;
             if (res == AbilityUtil.ProjectileResult.BLOCKED) {
                 b = le.getLocation().toVector().add(new Vector(0, le.getHeight() / 2, 0));
@@ -482,7 +482,7 @@ public class Ability101_SkySwing implements Ability, Listener {
                 break;
             }
             le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, n.atk * NAIL_RATIO * n.water.damage(), p, n.weapon, AbilityUtil.Kind.PROJECTILE);
+            AbilityUtil.abilityDamage(le, n.atk * NAIL_RATIO * n.water.damage(), p, n.weapon, AbilityUtil.Kind.PROJECTILE, a);
             le.getWorld().spawnParticle(Particle.CRIT, le.getLocation().add(0, le.getHeight() / 2, 0), 10, 0.3, 0.4, 0.3, 0.2);
             le.getWorld().playSound(le.getLocation(), Sound.ENTITY_ARROW_HIT, 1f, 1.4f);
         }

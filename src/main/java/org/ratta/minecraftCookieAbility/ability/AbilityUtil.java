@@ -360,17 +360,132 @@ public final class AbilityUtil {
 
     private static void hit(LivingEntity target, double amount, Player source, Kind kind) {
         amount *= WaterShot.scopeMult();                    // 물을 지난 투사체 피해 비율 (엔티티 투사체가 맞은 동안)
+        Vector from = origin;
+        boolean behindTrick = false;
+        // ----- 방패 (2026-12-09) -----
+        //   from (투사체 · 폭발이 실제로 있는 곳) 이 있으면 그쪽을 바라봐야 막힘 (위에서 떨어지면 위를 봐야) → 직접 처리
+        //   없으면 바닐라처럼 시전자 쪽 (수평) — 피해는 바닐라가 막고, 여기선 CC 막기 · 도끼 방패 쿨타임만
+        //   막히면 그 틱의 CC 는 무효 (Cc 규칙), 도끼를 든 채 쓴 능력이면 방패 5초 사용 불가
+        if (source != null && source != target && kind != Kind.EXTRA && kind != Kind.PROJECTILE_EXTRA
+                && target instanceof org.bukkit.entity.HumanEntity h && h.isBlocking()) {
+            boolean blocked = from != null ? facesShield(h, from, true) : facesShield(h, source.getLocation().toVector(), false);
+            if (blocked) {
+                shieldBlockedTick.put(h.getUniqueId(), org.bukkit.Bukkit.getCurrentTick());
+                if (isAxe(currentWeapon(source))) disableShield(h);
+                if (from != null) {
+                    shieldBlockFx(h, amount);
+                    return;
+                }
+            } else if (from != null) {
+                behindTrick = true;                          // 바닐라 (수평 · 시전자 기준) 가 잘못 막지 않게
+            }
+        }
         dealingAbilityDamage = true;
+        dealingSource = source;
         try {
             if (source == null) {
                 target.damage(amount);
             } else {
                 // 피해 원인을 '플레이어 공격' (때린 사람 = 직접 원인 = 시전자) 으로 확실히 → 무기 효과 · 피해 표시 등이 시전자의 공격으로 봄 (2026-11-25)
-                target.damage(amount, org.bukkit.damage.DamageSource.builder(damageType(target, kind))
-                        .withCausingEntity(source).withDirectEntity(source).build());
+                var b = org.bukkit.damage.DamageSource.builder(damageType(target, kind))
+                        .withCausingEntity(source).withDirectEntity(source);
+                if (behindTrick) {
+                    org.bukkit.Location back = target.getLocation().clone();
+                    double yaw = Math.toRadians(back.getYaw());
+                    back.subtract(new Vector(-Math.sin(yaw), 0, Math.cos(yaw)).multiply(2));   // 등 뒤 2칸
+                    b.withDamageLocation(back);
+                }
+                target.damage(amount, b.build());
             }
         } finally {
             dealingAbilityDamage = false;
+            dealingSource = null;
+        }
+    }
+
+    // ===== 방패 방향 (2026-12-09) =====
+    private static Vector origin;                           // abilityDamage(..., from) 동안의 투사체 위치
+    private static Player dealingSource;
+    private static final java.util.Map<java.util.UUID, Integer> shieldBlockedTick = new java.util.HashMap<>();
+    private static final int AXE_SHIELD_DISABLE_TICKS = 100;   // 도끼 = 방패 5초 (바닐라와 같음)
+
+    /** 이번 틱에 능력 공격을 방패로 막았는지 (Cc 규칙 : 막았으면 CC 무효) */
+    public static boolean shieldBlockedNow(org.bukkit.entity.Entity e) {
+        Integer t = shieldBlockedTick.get(e.getUniqueId());
+        return t != null && t == org.bukkit.Bukkit.getCurrentTick();
+    }
+
+    /** 방패가 from 쪽을 향하는지. full = 위아래까지 (투사체 위치 기준), 아니면 바닐라처럼 수평만 */
+    static boolean facesShield(org.bukkit.entity.HumanEntity h, Vector from, boolean full) {
+        Vector look = h.getEyeLocation().getDirection();
+        Vector center = h.getLocation().toVector().add(new Vector(0, h.getHeight() * 0.5, 0));
+        Vector to = from.clone().subtract(center);
+        if (!full) {
+            look.setY(0);
+            to.setY(0);
+        }
+        if (look.lengthSquared() < 1e-6 || to.lengthSquared() < 1e-6) return false;
+        return look.normalize().dot(to.normalize()) > 0;
+    }
+
+    private static void shieldBlockFx(org.bukkit.entity.HumanEntity h, double amount) {
+        h.getWorld().playSound(h.getLocation(), org.bukkit.Sound.ITEM_SHIELD_BLOCK, 1f, 1f);
+        if (amount < 3 || (h instanceof Player hp && hp.getGameMode() == org.bukkit.GameMode.CREATIVE)) return;
+        org.bukkit.inventory.EquipmentSlot hand = h.getActiveItemHand();
+        ItemStack it = h.getEquipment().getItem(hand);
+        if (it.getType().isAir()) return;
+        ItemStack after = it.damage(1 + (int) Math.floor(amount), h);   // 바닐라 : 3 이상이면 1 + 피해
+        h.getEquipment().setItem(hand, after.getType().isAir() || after.getAmount() <= 0 ? null : after);
+    }
+
+    private static void disableShield(org.bukkit.entity.HumanEntity h) {
+        ItemStack it = h.getActiveItem();
+        if (it.getType().isAir()) return;
+        h.setCooldown(it, AXE_SHIELD_DISABLE_TICKS);
+        h.clearActiveItem();
+        h.getWorld().playSound(h.getLocation(), org.bukkit.Sound.ITEM_SHIELD_BREAK, 1f, 0.8f + (float) Math.random() * 0.4f);
+    }
+
+    /** 이 공격에 쓰는 무기 : 늦게 맞는 기술의 무기 → 무장 직전 무기 → 주 손 */
+    static ItemStack currentWeapon(Player p) {
+        ItemStack stance = stanceWeapons.get(p.getUniqueId());
+        if (stance != null) return stance;
+        return stashed.contains(p.getUniqueId()) ? null : p.getInventory().getItemInMainHand();
+    }
+
+    /** 능력 피해를 주는 중이면 그 무기 (나무 도끼 추가 피해 등), 아니면 null */
+    public static ItemStack dealingWeapon() {
+        return dealingSource == null ? null : currentWeapon(dealingSource);
+    }
+
+    /** from = 투사체 · 폭발이 실제로 있는 곳 (방패는 그쪽을 바라봐야 막음) */
+    public static void abilityDamage(LivingEntity target, double amount, Player source, Kind kind, Vector from) {
+        Vector before = origin;
+        origin = from;
+        try {
+            abilityDamage(target, amount, source, kind);
+        } finally {
+            origin = before;
+        }
+    }
+
+    public static void abilityDamage(LivingEntity target, double amount, Player source, ItemStack weapon, Kind kind, Vector from) {
+        Vector before = origin;
+        origin = from;
+        try {
+            abilityDamage(target, amount, source, weapon, kind);
+        } finally {
+            origin = before;
+        }
+    }
+
+    public static void bowDamage(LivingEntity target, double amount, Player source, ItemStack weapon, Kind kind, Vector from) {
+        Vector before = origin;
+        origin = from;
+        try {
+            bowDamage(target, amount, source, weapon, kind);
+        } finally {
+            origin = before;
         }
     }
 
@@ -553,15 +668,20 @@ public final class AbilityUtil {
             en.teleportRandomly();
             return ProjectileResult.DODGED;
         }
-        if (target instanceof org.bukkit.entity.HumanEntity h && h.isBlocking()) {
-            Vector look = h.getEyeLocation().getDirection().setY(0);
-            Vector toProj = from.clone().subtract(h.getLocation().toVector()).setY(0);
-            if (look.lengthSquared() > 1e-6 && toProj.lengthSquared() > 1e-6 && look.normalize().dot(toProj.normalize()) > 0) {
-                h.getWorld().playSound(h.getLocation(), org.bukkit.Sound.ITEM_SHIELD_BLOCK, 1f, 1f);
-                return ProjectileResult.BLOCKED;
-            }
+        if (target instanceof org.bukkit.entity.HumanEntity h && h.isBlocking() && facesShield(h, from, true)) {   // 위아래까지 (2026-12-09)
+            h.getWorld().playSound(h.getLocation(), org.bukkit.Sound.ITEM_SHIELD_BLOCK, 1f, 1f);
+            shieldBlockedTick.put(h.getUniqueId(), org.bukkit.Bukkit.getCurrentTick());
+            return ProjectileResult.BLOCKED;
         }
         return ProjectileResult.HIT;
+    }
+
+    /** source 가 도끼를 든 채 쓴 기술이면 막혔을 때 방패 5초 사용 불가 */
+    public static ProjectileResult projectileHit(LivingEntity target, Vector from, Player source) {
+        ProjectileResult r = projectileHit(target, from);
+        if (r == ProjectileResult.BLOCKED && source != null && target instanceof org.bukkit.entity.HumanEntity h && isAxe(currentWeapon(source)))
+            disableShield(h);
+        return r;
     }
 
     public static boolean isCcImmune(org.bukkit.entity.Entity e) {

@@ -343,7 +343,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
             }
         }
         if (best != null) {
-            AbilityUtil.ProjectileResult res = AbilityUtil.projectileHit(best, a);
+            AbilityUtil.ProjectileResult res = AbilityUtil.projectileHit(best, a, p);
             if (res == AbilityUtil.ProjectileResult.DODGED) {
                 b.dodged.add(best.getUniqueId());
             } else if (res == AbilityUtil.ProjectileResult.BLOCKED) {

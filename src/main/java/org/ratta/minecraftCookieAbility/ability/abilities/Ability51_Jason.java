@@ -316,7 +316,7 @@ public class Ability51_Jason implements Ability, Listener {
                         sp.hostOffset = sp.pos.clone().subtract(le.getLocation().toVector());
                         if (owner != null) {
                             le.setNoDamageTicks(0);
-                            AbilityUtil.abilityDamage(le, sp.damage * sp.water.damage(), owner, AbilityUtil.Kind.PROJECTILE);
+                            AbilityUtil.abilityDamage(le, sp.damage * sp.water.damage(), owner, AbilityUtil.Kind.PROJECTILE, next.clone().subtract(move));
                             Vector kb = AbilityUtil.knockback(sp.vel, SPEAR_KNOCKBACK, 0.45);
                             plugin.getServer().getScheduler().runTask(plugin, () -> {
                                 if (le.isValid() && !le.isDead()) Cc.push(le, Cc.Type.KNOCKBACK, kb);
