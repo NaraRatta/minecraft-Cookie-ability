@@ -28,7 +28,9 @@ import java.util.UUID;
  * [테스트] /move-test <초>
  *
  * 지정한 시간(최대 60초) 동안 자신이 누르고 있는 이동 키를 화면 가운데 자막(서브타이틀)으로 보여줍니다.
- *   W A S D  |  Space  Shift  Ctrl
+ *   W A S D  |  Space  Shift  Ctrl  |  L  R
+ * L · R (좌 · 우클릭) : 서버는 마우스를 누르고 있는지 모르고 "눌렀다" 는 신호만 받음 → 누른 뒤 0.2초 동안 켜짐.
+ *   우클릭으로 쓰는 중인 아이템 (활 당기기 · 방패 · 먹기 등) 은 누르고 있는 동안 계속 켜짐.
  * 누르고 있는 키는 초록색, 안 누른 키는 회색으로 표시됩니다.
  * /move-test 0 을 입력하면 즉시 끕니다.
  *
@@ -36,7 +38,7 @@ import java.util.UUID;
  * (서버는 "키보드 자판"이 아니라 "앞으로/뒤로/왼쪽/오른쪽/점프/웅크리기/달리기" 입력을 받습니다.
  *  키 설정을 바꿨다면 바꾼 키 기준으로 동작합니다.)
  */
-public class MoveTest {
+public class MoveTest implements org.bukkit.event.Listener {
 
     public static final int MAX_SECONDS = 60;
 
@@ -53,6 +55,39 @@ public class MoveTest {
 
     public MoveTest(Plugin plugin) {
         this.plugin = plugin;
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
+
+    // ===== 좌 · 우클릭 (2026-12-09) =====
+    /** 클릭 표시가 켜져 있는 틱 */
+    private static final int CLICK_SHOW_TICKS = 4;
+    private final Map<UUID, Integer> lastLeft = new HashMap<>(), lastRight = new HashMap<>();
+
+    private void click(Player p, boolean left) {
+        if (!remainingTicks.containsKey(p.getUniqueId())) return;
+        (left ? lastLeft : lastRight).put(p.getUniqueId(), Bukkit.getCurrentTick());
+    }
+
+    private boolean shown(Map<UUID, Integer> m, Player p) {
+        Integer t = m.get(p.getUniqueId());
+        return t != null && Bukkit.getCurrentTick() - t < CLICK_SHOW_TICKS;
+    }
+
+    // 능력들이 취소한 클릭도 보이게 MONITOR + 취소 무시 X
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+    public void onInteract(org.bukkit.event.player.PlayerInteractEvent e) {
+        if (e.getAction().isLeftClick()) click(e.getPlayer(), true);
+        else if (e.getAction().isRightClick()) click(e.getPlayer(), false);
+    }
+
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+    public void onAttack(io.papermc.paper.event.player.PrePlayerAttackEntityEvent e) {
+        click(e.getPlayer(), true);                          // 엔티티를 때린 좌클릭 (허공 · 블록은 onInteract)
+    }
+
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+    public void onInteractEntity(org.bukkit.event.player.PlayerInteractEntityEvent e) {
+        click(e.getPlayer(), false);
     }
 
     // =========================================================================
@@ -120,7 +155,7 @@ public class MoveTest {
             }
             entry.setValue(left);
 
-            player.showTitle(Title.title(Component.empty(), render(player.getCurrentInput()), TIMES));
+            player.showTitle(Title.title(Component.empty(), render(player), TIMES));
         }
 
         // 테스트 중인 사람이 없으면 타이머도 멈춤
@@ -131,7 +166,8 @@ public class MoveTest {
     }
 
     /** 예: W A S D  |  Space Shift Ctrl  (누른 키만 초록색) */
-    private Component render(Input input) {
+    private Component render(Player player) {
+        Input input = player.getCurrentInput();
         TextComponent.Builder line = Component.text();
         line.append(key("W", input.isForward())).append(Component.space());
         line.append(key("A", input.isLeft())).append(Component.space());
@@ -141,6 +177,9 @@ public class MoveTest {
         line.append(key("Space", input.isJump())).append(Component.space());
         line.append(key("Shift", input.isSneak())).append(Component.space());
         line.append(key("Ctrl", input.isSprint()));
+        line.append(Component.text("   |   ", NamedTextColor.DARK_GRAY));
+        line.append(key("L", shown(lastLeft, player))).append(Component.space());
+        line.append(key("R", shown(lastRight, player) || player.isHandRaised()));
         return line.build();
     }
 
@@ -150,6 +189,8 @@ public class MoveTest {
     }
 
     private void stop(Player player) {
+        lastLeft.remove(player.getUniqueId());
+        lastRight.remove(player.getUniqueId());
         if (remainingTicks.remove(player.getUniqueId()) != null) {
             player.clearTitle();
         }
