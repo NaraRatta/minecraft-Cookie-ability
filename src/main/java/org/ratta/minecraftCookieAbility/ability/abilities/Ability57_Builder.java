@@ -1110,7 +1110,7 @@ public class Ability57_Builder implements Ability, Listener {
                     plugin.getAbilityManager().flashError(p, sel.planError);
                     return;
                 }
-                if (sel.excluded > 0) p.sendMessage(Component.text("[빌더] 도구 내구도가 부족한 블록 " + sel.excluded + "개는 제외하고 작업해요.", NamedTextColor.GOLD));
+                if (sel.excluded > 0) p.sendMessage(Component.text("도구 내구도가 부족한 블록 " + sel.excluded + "개는 제외하고 작업해요.", NamedTextColor.GOLD));
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     p.closeInventory();
                     startDestroy(p, s);
@@ -1367,7 +1367,7 @@ public class Ability57_Builder implements Ability, Listener {
         }, 2L, 2L);
     }
 
-    private static final int OPT_SHOVEL = 27, INFO_SNOW = 28, INFO_PLANT = 29;  // — 임의로 정한 값
+    private static final int OPT_SHOVEL = 27;  // — 임의로 정한 값 (28 · 29 눈 쌓기 · 식물 심기 설명은 2026-12-08 뺌)
     private static final int TERRAIN_RECORD = 36, TERRAIN_INSTALL = 37;           // — 임의로 정한 값
     private static final int TERRAIN_BASE = 1000;                                 // 지형 기록 최대 블록 (+ 마법 1당 1)
     private static final int OPT_TOP = 45, OPT_CEIL = 46, OPT_REPLACE = 47, OPT_DIR = 48;
@@ -1425,10 +1425,6 @@ public class Ability57_Builder implements Ability, Listener {
         inv.setItem(OPT_SHOVEL, option(Material.IRON_SHOVEL, "삽 - " + s.optShovel.label, s.optShovel != ShovelMode.OFF,
                 "삽을 들고 흙을 바꿈 (한 칸당 내구도 1)", "잔디로 - 흙 → 잔디 블록",
                 "경작지로 - 위가 빈 흙·잔디·흙길", "흙길로 - 위가 공기인 흙·잔디 계열", "잔디로 → 경작지로 → 흙길로 → 끔"));
-        inv.setItem(INFO_SNOW, option(Material.SNOWBALL, "눈 쌓기", null,
-                "눈덩이를 들면 자동 적용", "받침 위 빈칸에 한 겹씩 (눈덩이 1개)"));
-        inv.setItem(INFO_PLANT, option(Material.WHEAT_SEEDS, "식물 심기", null,
-                "꽃·묘목·씨앗 등을 들면 자동 적용", "알맞은 받침에만 심고 키 큰 식물은 두 칸 사용"));
         inv.setItem(OPT_STRIPE, option(Material.WHITE_BANNER, "줄무늬 - " + s.optStripe.label, s.optStripe != Stripe.OFF,
                 "세로 → 가로 → 끔 (한 줄 간격)", "세로는 긴 가로축, 가로는 높이 기준", "바닥만 고르면 가로는 반대 가로축 기준"));
         inv.setItem(OPT_BREAK, option(Material.IRON_PICKAXE, "부수고 놓기", s.optBreak,
@@ -1471,7 +1467,7 @@ public class Ability57_Builder implements Ability, Listener {
         }
         if (found.isEmpty()) {
             plugin.getAbilityManager().flashError(p, "구역 안에 바꿀 블록이 없습니다");
-            p.sendMessage(Component.text("[빌더] 구역 안에 바꿀 블록이 없습니다. F키를 눌러 다시 지정해주세요.", NamedTextColor.RED));
+            p.sendMessage(Component.text("구역 안에 바꿀 블록이 없습니다. F키를 눌러 다시 지정해주세요.", NamedTextColor.RED));
             sel.phase = BuildPhase.CONFIRM;
             sel.buildError = "구역 안에 바꿀 블록이 없습니다";
             return;
@@ -1580,7 +1576,7 @@ public class Ability57_Builder implements Ability, Listener {
         s.workers[slot] = w;
         startWorkerTask(p, s, slot, w);
         s.designated = null;
-        p.sendMessage(Component.text("[빌더] 마네킹 " + (slot + 1) + " → " + displayName(target) + " 공격 시작", NamedTextColor.RED));
+        p.sendMessage(Component.text("마네킹 " + (slot + 1) + " → " + displayName(target) + " 공격 시작", NamedTextColor.RED));
         exitMenu(p, s);
     }
 
@@ -2441,7 +2437,7 @@ public class Ability57_Builder implements Ability, Listener {
         long lock = n * LIQUID_LOCK_MS_PER_BLOCK;
         s.lockUntil[slot] = Math.max(s.lockUntil[slot], System.currentTimeMillis() + lock);
         p.playSound(p.getLocation(), Sound.ITEM_BUCKET_FILL, 1f, 1f);
-        p.sendMessage(Component.text("[빌더] 액체 " + n + "칸을 제거했어요. " + (slot + 1) + "번 마네킹은 " + mmss(lock) + " 동안 쉬어요.", NamedTextColor.AQUA));
+        p.sendMessage(Component.text("액체 " + n + "칸을 제거했어요. " + (slot + 1) + "번 마네킹은 " + mmss(lock) + " 동안 쉬어요.", NamedTextColor.AQUA));
     }
 
     /**
@@ -2914,7 +2910,7 @@ public class Ability57_Builder implements Ability, Listener {
         Sel sel = s.sel;
         if (sel.shape.needsThickness) {
             sel.phase = BuildPhase.THICKNESS;
-            p.sendMessage(Component.text("[빌더] 벽 두께를 숫자로 채팅에 입력하세요. (F = 지점 다시 지정)", NamedTextColor.AQUA));
+            p.sendMessage(Component.text("벽 두께를 숫자로 채팅에 입력하세요. (F = 지점 다시 지정)", NamedTextColor.AQUA));
             return;
         }
         proceed(p, s);
@@ -2948,7 +2944,7 @@ public class Ability57_Builder implements Ability, Listener {
         if (sel.buildError != null) {
             plugin.getAbilityManager().flashError(p, sel.buildError);
             boolean retryThickness = sel.phase == BuildPhase.THICKNESS;
-            p.sendMessage(Component.text("[빌더] " + sel.buildError
+            p.sendMessage(Component.text("" + sel.buildError
                     + (retryThickness ? " 숫자를 다시 입력하거나 F키로 다시 지정해주세요." : ""), NamedTextColor.RED));
             if (retryThickness) return;
         }
@@ -2997,11 +2993,11 @@ public class Ability57_Builder implements Ability, Listener {
             try {
                 t = Integer.parseInt(text);
             } catch (NumberFormatException e) {
-                p.sendMessage(Component.text("[빌더] 숫자만 입력해주세요.", NamedTextColor.RED));
+                p.sendMessage(Component.text("숫자만 입력해주세요.", NamedTextColor.RED));
                 return;
             }
             if (t < 1 || t > 32) {
-                p.sendMessage(Component.text("[빌더] 두께는 1 ~ 32 로 입력해주세요.", NamedTextColor.RED));
+                p.sendMessage(Component.text("두께는 1 ~ 32 로 입력해주세요.", NamedTextColor.RED));
                 return;
             }
             s.sel.thickness = t;
@@ -3138,7 +3134,7 @@ public class Ability57_Builder implements Ability, Listener {
         int slot = s.sel.worker;
         Worker w = routeWorker(p, s, Kind.PATROL);
         startWorkerTask(p, s, slot, w);
-        p.sendMessage(Component.text("[빌더] " + (slot + 1) + "번 마네킹이 순찰을 시작해요.", NamedTextColor.GREEN));
+        p.sendMessage(Component.text("" + (slot + 1) + "번 마네킹이 순찰을 시작해요.", NamedTextColor.GREEN));
     }
 
     /** 경로를 따라 speed 만큼 나아감. 끝에 닿으면 true */
@@ -3251,7 +3247,7 @@ public class Ability57_Builder implements Ability, Listener {
         int slot = s.sel.worker;
         Worker w = routeWorker(p, s, Kind.CARRY);
         startWorkerTask(p, s, slot, w);
-        p.sendMessage(Component.text("[빌더] " + (slot + 1) + "번 마네킹이 출발 지점에서 기다려요. 마네킹을 우클릭하면 업어서 데려다줘요.", NamedTextColor.GREEN));
+        p.sendMessage(Component.text("" + (slot + 1) + "번 마네킹이 출발 지점에서 기다려요. 마네킹을 우클릭하면 업어서 데려다줘요.", NamedTextColor.GREEN));
     }
 
     /** 등 위치 (업힌 사람이 앉는 곳) */
@@ -4203,7 +4199,7 @@ public class Ability57_Builder implements Ability, Listener {
 
     /** 일을 못 하게 됨 → 이 일에 묶인 것을 들고 다음 일로 */
     private static void taskFail(Player owner, Worker w, WorkTask t, String why) {
-        owner.sendMessage(Component.text("[빌더] " + why, NamedTextColor.RED));
+        owner.sendMessage(Component.text("" + why, NamedTextColor.RED));
         w.carry.addAll(pending(t));
         if (!t.done && t.levels > 0) w.refundLevels += t.levels;
         t.smelt.clear();
@@ -4505,15 +4501,38 @@ public class Ability57_Builder implements Ability, Listener {
                 if (fuel.getAmount() <= 1) t.fuel.remove(0);
                 else fuel.setAmount(fuel.getAmount() - 1);
                 t.noFuel = 0;
+            } else if (borrowFuel(t, inv)) {                    // 연료로도 쓸 수 있는 재료 (통나무 등) 를 하나 태움
+                t.noFuel = 0;
+            } else if (f.getCookTime() > 0 && f.getBurnTime() > 0) {
+                t.noFuel = 0;
             } else if (++t.noFuel >= 3) {                       // 연료를 다 씀 → 못 구운 것은 돌려줌
                 w.carry.add(in.clone());
                 inv.setSmelting(null);
                 w.carry.addAll(t.smelt);
                 t.smelt.clear();
-                owner.sendMessage(Component.text("[빌더] 연료가 부족해서 못 구운 것은 그대로 가져가요.", NamedTextColor.GOLD));
+                owner.sendMessage(Component.text("연료가 부족해서 못 구운 것은 그대로 가져가요.", NamedTextColor.GOLD));
                 t.done = true;
             }
         }
+    }
+
+    /** 따로 넣은 연료가 없을 때 : 구울 것 중 연료도 되는 것 하나를 연료 칸에 (구울 게 남는 경우만) */
+    private static boolean borrowFuel(WorkTask t, org.bukkit.inventory.FurnaceInventory inv) {
+        for (int i = t.smelt.size() - 1; i >= 0; i--) {
+            ItemStack it = t.smelt.get(i);
+            if (!BuilderWork.isFuel(it)) continue;
+            inv.setFuel(it.asOne());
+            if (it.getAmount() <= 1) t.smelt.remove(i);
+            else it.setAmount(it.getAmount() - 1);
+            return true;
+        }
+        ItemStack in = inv.getSmelting();
+        if (!isEmpty(in) && BuilderWork.isFuel(in) && in.getAmount() > 1) {
+            inv.setFuel(in.asOne());
+            inv.setSmelting(in.asQuantity(in.getAmount() - 1));
+            return true;
+        }
+        return false;
     }
 
     private void tickChest(Player owner, Worker w, WorkTask t) {
@@ -4734,7 +4753,7 @@ public class Ability57_Builder implements Ability, Listener {
         if (sel == null) return;
         sel.record = true;
         plainSelection(sel, false);
-        p.sendMessage(Component.text("[빌더] 기록할 구역을 「" + shape.label + "」 으로 고르세요. (좌클릭 - 첫 지점, 우클릭 꾹 - 둘째 지점 + 길이)", NamedTextColor.AQUA));
+        p.sendMessage(Component.text("기록할 구역을 「" + shape.label + "」 으로 고르세요. (좌클릭 - 첫 지점, 우클릭 꾹 - 둘째 지점 + 길이)", NamedTextColor.AQUA));
     }
 
     /** 기록 구역 안의 칸 (모양 그대로) */
@@ -4790,7 +4809,7 @@ public class Ability57_Builder implements Ability, Listener {
                 try {
                     headers[i] = terrains.header(id, i);
                 } catch (java.io.IOException e) {
-                    plugin.getLogger().warning("[빌더] 지형 파일을 읽지 못함 (" + id + " " + (i + 1) + "번) : " + e.getMessage());
+                    plugin.getLogger().warning("지형 파일을 읽지 못함 (" + id + " " + (i + 1) + "번) : " + e.getMessage());
                 }
             }
             Bukkit.getScheduler().runTask(plugin, () -> {
@@ -4831,7 +4850,7 @@ public class Ability57_Builder implements Ability, Listener {
             sel.phase = BuildPhase.RECORD_NAME;
             p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.4f);
             Bukkit.getScheduler().runTask(plugin, () -> p.closeInventory());
-            p.sendMessage(Component.text("[빌더] 지형 이름을 채팅에 입력하세요. (최대 " + BuilderTerrainStorage.NAME_MAX + "자"
+            p.sendMessage(Component.text("지형 이름을 채팅에 입력하세요. (최대 " + BuilderTerrainStorage.NAME_MAX + "자"
                     + (old != null ? ", 「" + old.name() + "」 덮어씀" : "") + ", F = 지점 다시 지정)", NamedTextColor.AQUA));
             return;
         }
@@ -4847,8 +4866,8 @@ public class Ability57_Builder implements Ability, Listener {
             try {
                 t = terrains.load(id, slot);
             } catch (java.io.IOException e) {
-                plugin.getLogger().warning("[빌더] 지형 파일을 읽지 못함 (" + id + " " + (slot + 1) + "번) : " + e.getMessage());
-                Bukkit.getScheduler().runTask(plugin, () -> p.sendMessage(Component.text("[빌더] 지형 파일을 읽지 못했습니다.", NamedTextColor.RED)));
+                plugin.getLogger().warning("지형 파일을 읽지 못함 (" + id + " " + (slot + 1) + "번) : " + e.getMessage());
+                Bukkit.getScheduler().runTask(plugin, () -> p.sendMessage(Component.text("지형 파일을 읽지 못했습니다.", NamedTextColor.RED)));
                 return;
             }
             Bukkit.getScheduler().runTask(plugin, () -> beginInstall(p, s, t));
@@ -4877,7 +4896,7 @@ public class Ability57_Builder implements Ability, Listener {
             base.add(d);
         }
         if (rel.isEmpty()) {
-            p.sendMessage(Component.text("[빌더] 설치할 수 있는 블록이 없는 지형입니다.", NamedTextColor.RED));
+            p.sendMessage(Component.text("설치할 수 있는 블록이 없는 지형입니다.", NamedTextColor.RED));
             return;
         }
         startSelection(p, s, true, Shape.BOX_FULL);
@@ -4890,8 +4909,8 @@ public class Ability57_Builder implements Ability, Listener {
         sel.instZ = t.header().size().z();
         sel.installName = t.header().name();
         sel.phase = BuildPhase.INSTALL;
-        p.sendMessage(Component.text("[빌더] 「" + sel.installName + "」 : 좌클릭 - 기준 블록, 우클릭 - 90° 회전, Q - 시작, F - 취소", NamedTextColor.AQUA));
-        if (broken > 0) p.sendMessage(Component.text("[빌더] 지금 서버에 없는 블록 " + broken + "개는 빼고 설치해요.", NamedTextColor.GOLD));
+        p.sendMessage(Component.text("「" + sel.installName + "」 : 좌클릭 - 기준 블록, 우클릭 - 90° 회전, Q - 시작, F - 취소", NamedTextColor.AQUA));
+        if (broken > 0) p.sendMessage(Component.text("지금 서버에 없는 블록 " + broken + "개는 빼고 설치해요.", NamedTextColor.GOLD));
     }
 
     /** 기준점 + 내가 있는 사분면 + 회전 → 놓일 칸 (모양은 뒤집지 않고 내 쪽으로 밀기만) */
@@ -4997,7 +5016,7 @@ public class Ability57_Builder implements Ability, Listener {
             List<String> lack = installShortage(p, s, need);
             if (!lack.isEmpty()) {
                 m.flashError(p, "재료가 부족합니다");
-                p.sendMessage(Component.text("[빌더] 재료가 부족해서 설치를 시작할 수 없습니다.", NamedTextColor.RED));
+                p.sendMessage(Component.text("재료가 부족해서 설치를 시작할 수 없습니다.", NamedTextColor.RED));
                 for (String line : lack) p.sendMessage(Component.text("  " + line, NamedTextColor.RED));
                 return;
             }
@@ -5021,14 +5040,14 @@ public class Ability57_Builder implements Ability, Listener {
         s.workers[slot] = w;
         startWorkerTask(p, s, slot, w);
         p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.6f, 1.5f);
-        p.sendMessage(Component.text("[빌더] 「" + name + "」 설치를 시작합니다. (" + order.size() + "칸)", NamedTextColor.GREEN));
+        p.sendMessage(Component.text("「" + name + "」 설치를 시작합니다. (" + order.size() + "칸)", NamedTextColor.GREEN));
     }
 
     private void saveTerrain(Player p, State s, String name) {
         Sel sel = s.sel;
         int len = name.codePointCount(0, name.length());
         if (name.isBlank() || len > BuilderTerrainStorage.NAME_MAX) {
-            p.sendMessage(Component.text("[빌더] 이름은 1 ~ " + BuilderTerrainStorage.NAME_MAX + "자로 입력해주세요.", NamedTextColor.RED));
+            p.sendMessage(Component.text("이름은 1 ~ " + BuilderTerrainStorage.NAME_MAX + "자로 입력해주세요.", NamedTextColor.RED));
             return;
         }
         if (buildBox(sel) == null || sel.recordSlot < 0) return;
@@ -5055,7 +5074,7 @@ public class Ability57_Builder implements Ability, Listener {
             sel.recordKey = null;
             String problem = cells.isEmpty() ? "기록할 블록이 없습니다." : "블록이 너무 많습니다 (" + cells.size() + " / 최대 " + limit + "개).";
             sel.buildError = problem;
-            p.sendMessage(Component.text("[빌더] " + problem, NamedTextColor.RED));
+            p.sendMessage(Component.text("" + problem, NamedTextColor.RED));
             return;
         }
         BuilderTerrainStorage.Header h = new BuilderTerrainStorage.Header(name, java.time.Instant.now(),
@@ -5068,13 +5087,13 @@ public class Ability57_Builder implements Ability, Listener {
             try {
                 terrains.save(id, slot, t);
                 Bukkit.getScheduler().runTask(plugin, () -> {
-                    p.sendMessage(Component.text("[빌더] 지형 「" + name + "」 을(를) " + (slot + 1) + "번 칸에 저장했어요. (블록 "
+                    p.sendMessage(Component.text("지형 「" + name + "」 을(를) " + (slot + 1) + "번 칸에 저장했어요. (블록 "
                             + cells.size() + "개)", NamedTextColor.GREEN));
                     p.playSound(p.getLocation(), Sound.ITEM_BOOK_PUT, 1f, 1f);
                 });
             } catch (java.io.IOException e) {
-                plugin.getLogger().warning("[빌더] 지형 저장 실패 (" + id + " " + (slot + 1) + "번) : " + e.getMessage());
-                Bukkit.getScheduler().runTask(plugin, () -> p.sendMessage(Component.text("[빌더] 지형을 저장하지 못했습니다.", NamedTextColor.RED)));
+                plugin.getLogger().warning("지형 저장 실패 (" + id + " " + (slot + 1) + "번) : " + e.getMessage());
+                Bukkit.getScheduler().runTask(plugin, () -> p.sendMessage(Component.text("지형을 저장하지 못했습니다.", NamedTextColor.RED)));
             }
         });
     }
@@ -5388,7 +5407,7 @@ public class Ability57_Builder implements Ability, Listener {
         if (rules.shovel() != ShovelMode.OFF) {
             ShovelSlot shovel = findShovel(owner, s, rules.item(), w.shovelStartSlot);
             if (shovel == null) {
-                owner.sendMessage(Component.text("[빌더] " + shovelShortage(rules.item()), NamedTextColor.RED));
+                owner.sendMessage(Component.text("" + shovelShortage(rules.item()), NamedTextColor.RED));
                 finishWorker(owner, s, slot, true);
                 return;
             }
@@ -5416,7 +5435,7 @@ public class Ability57_Builder implements Ability, Listener {
             return true;
         }
         if (!w.ignoreShortage) {
-            owner.sendMessage(Component.text("[빌더] " + KoreanNames.of(item) + " 재료가 떨어져서 마네킹 "
+            owner.sendMessage(Component.text("" + KoreanNames.of(item) + " 재료가 떨어져서 마네킹 "
                     + (slot + 1) + "번이 건축을 멈춥니다.", NamedTextColor.RED));
             finishWorker(owner, s, slot, true);
             return false;
@@ -5424,7 +5443,7 @@ public class Ability57_Builder implements Ability, Listener {
         long now = System.currentTimeMillis();
         if (w.shortageSince == 0) {
             w.shortageSince = now;
-            owner.sendMessage(Component.text("[빌더] " + KoreanNames.of(item) + " 재료를 기다립니다. (최대 10분)", NamedTextColor.YELLOW));
+            owner.sendMessage(Component.text("" + KoreanNames.of(item) + " 재료를 기다립니다. (최대 10분)", NamedTextColor.YELLOW));
         } else if (now - w.shortageSince >= BUILD_SHORTAGE_MS) {
             owner.sendMessage(Component.text("재료가 부족하여 하던 작업이 중단되었습니다", NamedTextColor.RED));
             finishWorker(owner, s, slot, true);
@@ -5862,7 +5881,7 @@ public class Ability57_Builder implements Ability, Listener {
             s.lockUntil[slot] = Math.max(s.lockUntil[slot], System.currentTimeMillis() + rest);
             if (owner != null) {
                 long left = s.lockUntil[slot] - System.currentTimeMillis();
-                owner.sendMessage(Component.text("[빌더] " + (slot + 1) + "번 " + restText(left), w.died ? NamedTextColor.RED : NamedTextColor.AQUA));
+                owner.sendMessage(Component.text("" + (slot + 1) + "번 " + restText(left), w.died ? NamedTextColor.RED : NamedTextColor.AQUA));
             }
         }
         if (w.kind == Kind.ATTACK && w.target != null) s.attackLock.put(w.target.getUniqueId(), System.currentTimeMillis() + RETARGET_LOCK_MS);
@@ -5918,7 +5937,7 @@ public class Ability57_Builder implements Ability, Listener {
         Player o = Bukkit.getPlayer(owner);
         w.body = null;
         w.died = true;
-        if (o != null) o.sendMessage(Component.text("[빌더] 마네킹 " + (slot + 1) + " 이(가) 쓰러졌습니다.", NamedTextColor.RED));
+        if (o != null) o.sendMessage(Component.text("마네킹 " + (slot + 1) + " 이(가) 쓰러졌습니다.", NamedTextColor.RED));
         finishWorker(o, s, slot, false);                       // (쉬는 시간 = 일한 시간 25% + 20분)
         if (o != null) {
             if (s.buttonsOn && s.menu == Menu.MAIN) setMainButtons(o, s);
