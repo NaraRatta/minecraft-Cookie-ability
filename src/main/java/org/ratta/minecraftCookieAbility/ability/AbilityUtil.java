@@ -365,13 +365,15 @@ public final class AbilityUtil {
         // ----- 방패 (2026-12-09) -----
         //   from (투사체 · 폭발이 실제로 있는 곳) 이 있으면 그쪽을 바라봐야 막힘 (위에서 떨어지면 위를 봐야) → 직접 처리
         //   없으면 바닐라처럼 시전자 쪽 (수평) — 피해는 바닐라가 막고, 여기선 CC 막기 · 도끼 방패 쿨타임만
-        //   막히면 그 틱의 CC 는 무효 (Cc 규칙), 도끼를 든 채 쓴 능력이면 방패 5초 사용 불가
+        //   막히면 그 틱의 CC 는 무효 (Cc 규칙)
+        //   방패 5초 사용 불가 = 도끼로 직접 친 것만 : 던진 도끼 (throwDamage — 9 손도끼 · 93 문도 등) 또는 도끼를 든 근접 (Kind.ATTACK, from 없음)
+        //   저격 · 투사체 · 광역 (from 있음) 은 도끼를 들고 있어도 X (2026-12-09 사용자)
         if (source != null && source != target && kind != Kind.EXTRA && kind != Kind.PROJECTILE_EXTRA
                 && target instanceof org.bukkit.entity.HumanEntity h && h.isBlocking()) {
             boolean blocked = from != null ? facesShield(h, from, true) : facesShield(h, source.getLocation().toVector(), false);
             if (blocked) {
                 shieldBlockedTick.put(h.getUniqueId(), org.bukkit.Bukkit.getCurrentTick());
-                if (isAxe(currentWeapon(source))) disableShield(h);
+                if ((thrownWeapon || (kind == Kind.ATTACK && from == null)) && isAxe(currentWeapon(source))) disableShield(h);
                 if (from != null) {
                     shieldBlockFx(h, amount);
                     return;
@@ -405,6 +407,18 @@ public final class AbilityUtil {
 
     // ===== 방패 방향 (2026-12-09) =====
     private static Vector origin;                           // abilityDamage(..., from) 동안의 투사체 위치
+    private static boolean thrownWeapon;                    // throwDamage 동안 : 던진 무기 자체가 맞음
+
+    /** 들고 있던 무기를 던져서 그 무기가 맞음 (도끼면 방패 5초 사용 불가) — weapon = 던진 무기, from = 그 무기 위치 */
+    public static void throwDamage(LivingEntity target, double amount, Player source, ItemStack weapon, Vector from) {
+        boolean before = thrownWeapon;
+        thrownWeapon = true;
+        try {
+            abilityDamage(target, amount, source, weapon, Kind.PROJECTILE, from);
+        } finally {
+            thrownWeapon = before;
+        }
+    }
     private static Player dealingSource;
     private static final java.util.Map<java.util.UUID, Integer> shieldBlockedTick = new java.util.HashMap<>();
     private static final int AXE_SHIELD_DISABLE_TICKS = 100;   // 도끼 = 방패 5초 (바닐라와 같음)
@@ -676,12 +690,9 @@ public final class AbilityUtil {
         return ProjectileResult.HIT;
     }
 
-    /** source 가 도끼를 든 채 쓴 기술이면 막혔을 때 방패 5초 사용 불가 */
+    /** (source 는 예전 호출 호환용 — 파티클 투사체는 던진 무기가 아니라 방패 사용 불가 X) */
     public static ProjectileResult projectileHit(LivingEntity target, Vector from, Player source) {
-        ProjectileResult r = projectileHit(target, from);
-        if (r == ProjectileResult.BLOCKED && source != null && target instanceof org.bukkit.entity.HumanEntity h && isAxe(currentWeapon(source)))
-            disableShield(h);
-        return r;
+        return projectileHit(target, from);
     }
 
     public static boolean isCcImmune(org.bukkit.entity.Entity e) {

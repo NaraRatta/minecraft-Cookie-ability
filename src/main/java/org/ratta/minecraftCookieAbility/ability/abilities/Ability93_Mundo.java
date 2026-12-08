@@ -314,7 +314,7 @@ public class Ability93_Mundo implements Ability, Listener {
                 dealt = 0;
                 le.setNoDamageTicks(0);
                 try {
-                    AbilityUtil.abilityDamage(le, t.atk * t.water.damage(), p, t.weapon, AbilityUtil.Kind.PROJECTILE, t.pos.toVector());
+                    AbilityUtil.throwDamage(le, t.atk * t.water.damage(), p, t.weapon, t.pos.toVector());
                 } finally {
                     measured = null;
                 }
