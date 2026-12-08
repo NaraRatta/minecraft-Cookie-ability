@@ -470,6 +470,7 @@ public class Ability57_Builder implements Ability, Listener {
         Station uiStation;          // 원격으로 연 창 (모루 등)
         Block uiBlock;
         boolean fillers;            // 핫바 빈 칸에 Q 버튼을 채움 (작업 · 순찰 · 어부바)
+        ItemStack fillerItem;       // 그 투명 버튼
         int phaseCooldown;
         // 순찰 (5) · 어부바 (6)
         int route;
@@ -868,6 +869,19 @@ public class Ability57_Builder implements Ability, Listener {
 
     private boolean isButton(ItemStack it) {
         return it != null && it.hasItemMeta() && it.getItemMeta().getPersistentDataContainer().has(buttonKey, PersistentDataType.STRING);
+    }
+
+    /** 작업 · 순찰 · 어부바 선택 중 빈 칸을 메우는 투명 버튼 (Q 를 누를 수 있게) */
+    private boolean isFiller(ItemStack it) {
+        if (it == null || !it.hasItemMeta()) return false;
+        String id = it.getItemMeta().getPersistentDataContainer().get(buttonKey, PersistentDataType.STRING);
+        return id != null && id.startsWith("fill");
+    }
+
+    private ItemStack filler(String label, NamedTextColor color) {
+        ItemStack it = button(Material.PAPER, label + " (Q - 시작 · F - 취소)", color, "fill");
+        it.editMeta(meta -> meta.setItemModel(org.bukkit.NamespacedKey.minecraft("air")));   // 손 · 핫바에 안 보임
+        return it;
     }
 
     /** 버튼으로 덮기 전에 핫바에 들어온 진짜 아이템 (마네킹이 가져온 것 · 주운 것) 을 가방으로 */
@@ -2045,6 +2059,7 @@ public class Ability57_Builder implements Ability, Listener {
         if (!p.getAllowFlight()) p.setAllowFlight(true);
         if (!p.isFlying()) p.setFlying(true);                    // 지점선택 중에는 항상 나는 상태
         phaseDoors(p, sel);                                      // 문 · 다락문 · 울타리 문은 통과
+        if (sel.fillers) refillHotbar(p, sel);                   // 빈 칸이 생기면 투명 버튼 다시 채움
         if (sel.route > 0) {
             tickRoute(p, s, sel);
             if (s.sel == sel) tickCursor(p, sel, sel.route == 6 && !sel.recording && !sel.routeDone, true);
@@ -3068,13 +3083,80 @@ public class Ability57_Builder implements Ability, Listener {
         if (sel == null) return null;
         sel.build = false;
         sel.fillers = true;
+        sel.fillerItem = filler(label, color);
         s.menu = menu;
-        for (int i = 0; i < 9; i++) {
-            ItemStack cur = p.getInventory().getItem(i);
-            if (cur == null || cur.getType().isAir()) p.getInventory().setItem(i, button(icon, label + " (Q - 시작 · F - 취소)", color, "fill" + i));
-        }
+        refillHotbar(p, sel);
         plugin.getAbilityManager().showActionBar(p);
         return sel;
+    }
+
+    /** 빈 핫바 칸을 투명 버튼으로 (매 틱 · 작업 창을 연 동안은 X) */
+    private void refillHotbar(Player p, Sel sel) {
+        if (sel.fillerItem == null) return;
+        Inventory top = p.getOpenInventory().getTopInventory();
+        if ((top.getHolder() instanceof Holder h && h.store <= -6) || remoteUiType(top.getType())) return;
+        PlayerInventory pi = p.getInventory();
+        for (int i = 0; i < 9; i++) {
+            ItemStack cur = pi.getItem(i);
+            if (cur == null || cur.getType().isAir()) pi.setItem(i, sel.fillerItem.clone());
+        }
+    }
+
+    /**
+     * 투명 버튼 칸 = 빈 칸 : 아이템을 놓으면 버튼은 사라지고 아이템이 들어감 (클릭 · 숫자키 · 내 인벤토리에서 Shift + 클릭).
+     * 버튼 자체는 못 옮김 (아래 다른 보호 핸들러).
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onFillerClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player p)) return;
+        State s = states.get(p.getUniqueId());
+        if (s == null || s.sel == null || !s.sel.fillers) return;
+        PlayerInventory pi = p.getInventory();
+        Inventory clicked = event.getClickedInventory();
+        ItemStack cursor = event.getCursor();
+        ItemStack current = event.getCurrentItem();
+        // ① 커서의 아이템을 투명 버튼 칸에 놓음
+        if (clicked == pi && isFiller(current) && !isEmpty(cursor) && !isButton(cursor)
+                && (event.getClick() == org.bukkit.event.inventory.ClickType.LEFT || event.getClick() == org.bukkit.event.inventory.ClickType.RIGHT)) {
+            event.setCancelled(true);
+            int n = event.getClick() == org.bukkit.event.inventory.ClickType.RIGHT ? 1 : cursor.getAmount();
+            pi.setItem(event.getSlot(), cursor.asQuantity(n));
+            p.setItemOnCursor(n >= cursor.getAmount() ? null : cursor.asQuantity(cursor.getAmount() - n));
+            return;
+        }
+        // ② 아이템 위에서 숫자키 → 그 핫바 칸이 투명 버튼이면 아이템만 옮김
+        if (event.getClick() == org.bukkit.event.inventory.ClickType.NUMBER_KEY && event.getHotbarButton() >= 0) {
+            int hb = event.getHotbarButton();
+            if (isFiller(pi.getItem(hb)) && !isEmpty(current) && !isButton(current) && clicked != null) {
+                event.setCancelled(true);
+                pi.setItem(hb, current.clone());
+                clicked.setItem(event.getSlot(), null);
+                return;
+            }
+        }
+        // ③ 내 인벤토리 창에서 가방 → 핫바 Shift + 클릭 (바닐라는 진짜 빈 칸에만 옮김)
+        if (event.isShiftClick() && clicked == pi && event.getSlot() >= 9 && event.getSlot() < 36 && !isEmpty(current) && !isButton(current)
+                && event.getView().getTopInventory().getType() == org.bukkit.event.inventory.InventoryType.CRAFTING) {
+            event.setCancelled(true);
+            ItemStack left = current.clone();
+            for (int pass = 0; pass < 2 && left.getAmount() > 0; pass++) {
+                for (int i = 0; i < 9 && left.getAmount() > 0; i++) {
+                    ItemStack h = pi.getItem(i);
+                    if (pass == 0) {
+                        if (h == null || !h.isSimilar(left)) continue;
+                        int n = Math.min(h.getMaxStackSize() - h.getAmount(), left.getAmount());
+                        if (n <= 0) continue;
+                        h.setAmount(h.getAmount() + n);
+                        left.setAmount(left.getAmount() - n);
+                    } else if (h == null || h.getType().isAir() || isFiller(h)) {
+                        int n = Math.min(left.getMaxStackSize(), left.getAmount());
+                        pi.setItem(i, left.asQuantity(n));
+                        left.setAmount(left.getAmount() - n);
+                    }
+                }
+            }
+            pi.setItem(event.getSlot(), left.getAmount() > 0 ? left : null);
+        }
     }
 
     private void clearFillers(Player p) {
@@ -3903,8 +3985,7 @@ public class Ability57_Builder implements Ability, Listener {
         // 가방은 연 때 그대로 되돌린 뒤, 상자에 넣기로 한 것만 실제로 뺌 (뺀 것은 마네킹이 가져다줌)
         PlayerInventory pi = p.getInventory();
         for (int i = 0; i < h.bagBefore.length; i++) {
-            if (isButton(h.bagBefore[i]) || isButton(pi.getItem(i))) continue;
-            pi.setItem(i, h.bagBefore[i]);
+            pi.setItem(i, h.bagBefore[i]);                        // (투명 버튼 칸도 그대로 — 가상 상자 아이템이 남으면 복사됨)
         }
         Sel sel = s == null ? null : s.sel;
         if (sel == null || !sel.work) return;
