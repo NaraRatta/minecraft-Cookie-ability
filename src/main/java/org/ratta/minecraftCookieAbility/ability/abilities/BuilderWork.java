@@ -111,6 +111,11 @@ final class BuilderWork {
     static int[] standSpot(Block station, int[] from) {
         World w = station.getWorld();
         int[][] offs = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {1, -1, 0}, {-1, -1, 0}, {0, -1, 1}, {0, -1, -1}, {0, 1, 0}};
+        // 정면 (상자 · 화로처럼 방향이 있는 블록) 이 비어 있으면 거기
+        if (station.getBlockData() instanceof org.bukkit.block.data.Directional d && d.getFacing().getModY() == 0) {
+            int fx = station.getX() + d.getFacing().getModX(), fz = station.getZ() + d.getFacing().getModZ();
+            for (int dy : new int[]{0, -1}) if (standable(w, fx, station.getY() + dy, fz)) return new int[]{fx, station.getY() + dy, fz};
+        }
         int[] best = null;
         double bd = Double.MAX_VALUE;
         for (int[] o : offs) {
@@ -235,8 +240,10 @@ final class BuilderWork {
         return m == Material.FURNACE || m == Material.BLAST_FURNACE || m == Material.SMOKER;
     }
 
+    /** 상자 · 덫 상자 · 통 · 구리 상자 (산화 · 밀랍 전부) · 셜커 상자 */
     static boolean isChest(Material m) {
-        return m == Material.CHEST || m == Material.TRAPPED_CHEST || m == Material.BARREL;
+        return m == Material.CHEST || m == Material.TRAPPED_CHEST || m == Material.BARREL
+                || m.name().endsWith("COPPER_CHEST") || org.bukkit.Tag.SHULKER_BOXES.isTagged(m);
     }
 
     /** 같은 아이템끼리 개수 합치기 (개수 1 짜리 아이템 → 개수) */
@@ -260,6 +267,48 @@ final class BuilderWork {
             }
         }
         return out;
+    }
+
+    /**
+     * 경로 다듬기 : 곧게 갈 수 있는 중간 칸은 건너뜀 (같은 높이 · 사이가 모두 빈 칸 · 문은 건너뛰지 않음).
+     * 계단처럼 칸칸이 꺾이던 움직임이 자연스러운 직선이 됨
+     */
+    static List<int[]> smooth(World w, org.bukkit.util.Vector from, List<int[]> raw) {
+        List<int[]> out = new ArrayList<>();
+        double ax = from.getX(), ay = Math.floor(from.getY()), az = from.getZ();
+        int i = 0;
+        while (i < raw.size()) {
+            int far = i;
+            for (int j = i + 1; j < raw.size() && j < i + 12; j++) {
+                int[] c = raw.get(j);
+                if (c[1] != (int) ay || !clearLine(w, ax, ay, az, c[0] + 0.5, c[2] + 0.5)) break;
+                far = j;
+            }
+            int[] c = raw.get(far);
+            out.add(c);
+            ax = c[0] + 0.5;
+            ay = c[1];
+            az = c[2] + 0.5;
+            i = far + 1;
+        }
+        return out;
+    }
+
+    /** 높이 y 에서 (x1,z1) → (x2,z2) 직선 위 칸이 (몸 폭까지) 모두 지나갈 수 있고 문이 아님 */
+    private static boolean clearLine(World w, double x1, double y, double z1, double x2, double z2) {
+        double dx = x2 - x1, dz = z2 - z1, len = Math.sqrt(dx * dx + dz * dz);
+        int steps = Math.max(1, (int) Math.ceil(len / 0.25));
+        int yy = (int) y;
+        for (int k = 0; k <= steps; k++) {
+            double x = x1 + dx * k / steps, z = z1 + dz * k / steps;
+            for (double ox : new double[]{-0.3, 0.3})
+                for (double oz : new double[]{-0.3, 0.3}) {
+                    int bx = (int) Math.floor(x + ox), bz = (int) Math.floor(z + oz);
+                    if (!standable(w, bx, yy, bz) || openable(w.getBlockAt(bx, yy, bz)) || openable(w.getBlockAt(bx, yy + 1, bz))) return false;
+                    if (passable(w.getBlockAt(bx, yy - 1, bz)) != passable(w.getBlockAt((int) Math.floor(x1), yy - 1, (int) Math.floor(z1)))) return false;
+                }
+        }
+        return true;
     }
 
     static boolean openableData(BlockData d) {
