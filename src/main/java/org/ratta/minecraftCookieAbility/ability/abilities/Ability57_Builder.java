@@ -2638,6 +2638,10 @@ public class Ability57_Builder implements Ability, Listener {
         //   → 몇 칸 앞 칸 쪽으로 계속 걸으면서, 손이 닿으면 걷는 중에도 놓음 (가까우면 멈춰 서서 놓음)
         int[] ahead = w.build.get(Math.min(w.build.size() - 1, w.index + BUILD_LOOKAHEAD));
         Vector walkTo = new Vector(ahead[0] + 0.5, ahead[1] + 1, ahead[2] + 0.5);
+        // 2026-12-08 : 앞 칸이 지금 칸에서 멀면 (물 위 등 순서가 건너뛸 때) 앞 칸에 도착해도 지금 칸에 손이 안 닿아
+        //   제자리에 멈춰 버림 (도착하면 막힘 순간이동도 초기화됨) → 그럴 땐 지금 칸 위로 감
+        if (walkTo.clone().add(new Vector(0, 1.5, 0)).distance(center) > WORK_REACH - 0.5)
+            walkTo = new Vector(c[0] + 0.5, c[1] + 1, c[2] + 0.5);
         double reach = eye.distance(center);
         if (reach > WORK_REACH) {
             moveSmart(m, w, walkTo);
