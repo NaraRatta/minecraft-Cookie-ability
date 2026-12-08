@@ -117,7 +117,7 @@ import java.util.UUID;
  */
 public class Ability58_Seolha implements Ability, Listener {
     // ===== 패시브 빙결 (2026-12-09, 26.4 FREEZING 효과) =====
-    /** 기술 피해가 들어갈 때마다 빙결 +7초 */
+    /** 얼음 기술에 맞을 때마다 빙결 +7초 (피해 X 인 5 · 6 포함) */
     private static final int FREEZE_ADD_TICKS = 140;
     /** 빙결 최대 지속 (임의로 정한 값 : 60초) */
     private static final int FREEZE_MAX_TICKS = 1200;
@@ -125,7 +125,13 @@ public class Ability58_Seolha implements Ability, Listener {
     /** 설하 기술 피해 + 빙결 +7초 (방패로 막았거나 죽었으면 X) */
     private static void iceHit(LivingEntity le, double damage, Player p) {
         AbilityUtil.abilityDamage(le, damage, p);
-        if (le == p || le.isDead() || !le.isValid() || AbilityUtil.shieldBlockedNow(le)) return;
+        if (AbilityUtil.shieldBlockedNow(le)) return;
+        freeze(le, p);
+    }
+
+    /** 빙결 +7초 (5 눈덩이 · 6 눈바람처럼 피해 없는 기술도) */
+    private static void freeze(LivingEntity le, Player p) {
+        if (le == p || le.isDead() || !le.isValid()) return;
         PotionEffect cur = le.getPotionEffect(PotionEffectType.FREEZING);
         if (cur != null && cur.isInfinite()) return;
         int left = cur == null ? 0 : cur.getDuration();
@@ -1887,7 +1893,10 @@ public class Ability58_Seolha implements Ability, Listener {
             w.playSound(at, Sound.ENTITY_PLAYER_HURT_FREEZE, 1.2f, 0.8f);
             if (!effect) return;
             for (Entity e : w.getNearbyEntities(at, BALL_R + 2, BALL_R + 2, BALL_R + 2)) {
-                if (targetable(e, p) && AbilityUtil.distanceToBody(c, (LivingEntity) e) <= BALL_R + 0.5) root((LivingEntity) e, ROOT_TICKS);
+                if (targetable(e, p) && AbilityUtil.distanceToBody(c, (LivingEntity) e) <= BALL_R + 0.5) {
+                    root((LivingEntity) e, ROOT_TICKS);
+                    freeze((LivingEntity) e, p);
+                }
             }
         }
 
@@ -1928,6 +1937,7 @@ public class Ability58_Seolha implements Ability, Listener {
             Vector v = d.clone().multiply(blocks / 8.0 * (ground ? 1 : 2));
             if (ground && v.getY() < 0.35) v.setY(Math.max(v.getY(), 0.35));   // 땅 마찰에 바로 멈추지 않게 살짝 띄움
             Cc.push(le, Cc.Type.KNOCKBACK, v);
+            freeze(le, p);
         }
         for (double t = 0; t <= WIND_LEN; t += 1.0) {
             Location at = a.clone().add(d.clone().multiply(t)).toLocation(w);
