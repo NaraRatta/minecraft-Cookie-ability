@@ -184,7 +184,7 @@ public class Ability57_Builder implements Ability, Listener {
     private static final int DIG_START_SLOT = 52, DIG_CANCEL_SLOT = 53;
     private static final int DEFAULT_SIDES_INDEX = 10;      // 32각형
 
-    private enum Menu { NONE, MAIN, SUB, ATTACK, POINT_DESTROY, SHAPE_PICK, POINT_BUILD, POINT_WORK }
+    private enum Menu { NONE, MAIN, SUB, ATTACK, POINT_DESTROY, SHAPE_PICK, POINT_BUILD, POINT_WORK, POINT_ROUTE }
 
     private enum Shape {
         BOX_FULL(Material.STONE, "꽉 찬 사각형", false),
@@ -225,7 +225,7 @@ public class Ability57_Builder implements Ability, Listener {
         }
     }
 
-    private enum Kind { ATTACK, DESTROY, BUILD, WORK }
+    private enum Kind { ATTACK, DESTROY, BUILD, WORK, PATROL, HORSE }
 
     private enum Station { CRAFT, FURNACE, CHEST }
 
@@ -388,6 +388,12 @@ public class Ability57_Builder implements Ability, Listener {
         int[] pathGoal;
         int noPathTicks;            // 경로를 못 찾은 뒤 다시 찾기까지 (그동안 직선 이동)
         final List<int[]> openedDoors = new ArrayList<>();
+        // 순찰 · 말
+        List<Vector> route;
+        Vector routePos;
+        int routeIndex;
+        org.bukkit.entity.Pig pig;
+        int idleTicks;
     }
 
     /** 지점선택 상태 */
@@ -443,6 +449,12 @@ public class Ability57_Builder implements Ability, Listener {
         // 작업모드
         boolean work;
         WorkJob job;
+        // 순찰 (5) · 말 (6)
+        int route;
+        final List<Vector> routePath = new ArrayList<>();
+        boolean recording, routeDone;
+        int recTicks;
+        Vector lastRaw;
         // 지형 기록 / 설치
         boolean record;
         int recordSlot = -1;
@@ -600,6 +612,17 @@ public class Ability57_Builder implements Ability, Listener {
                 manager.flash(p, Component.text("지점 삭제", NamedTextColor.GRAY), 1.0);
                 return true;
             }
+            case POINT_ROUTE -> {
+                Sel sel = s.sel;
+                if (!sel.routePath.isEmpty()) {                     // 기록한 길 지우고 다시
+                    resetRoute(sel);
+                    manager.flash(p, Component.text("길 삭제", NamedTextColor.GRAY), 1.0);
+                } else {
+                    exitMenu(p, s);
+                    manager.flash(p, Component.text("취소", NamedTextColor.GRAY), 1.0);
+                }
+                return true;
+            }
             case POINT_WORK -> {
                 Sel sel = s.sel;
                 if (sel.job != null) {                              // 고른 일 취소 (화로에 넣은 것은 돌려줌)
@@ -668,6 +691,7 @@ public class Ability57_Builder implements Ability, Listener {
             }
             case POINT_BUILD -> clickBuild(p, s);
             case POINT_WORK -> clickWork(p, s);
+            case POINT_ROUTE -> clickRoute(p, s);
             default -> {
             }
         }
@@ -799,6 +823,8 @@ public class Ability57_Builder implements Ability, Listener {
             case 1 -> startSelection(p, s, false, null);
             case 2 -> openShapes(p, s);
             case 3 -> startWork(p, s);
+            case 4 -> startRoute(p, s, 5);
+            case 5 -> startRoute(p, s, 6);
             case 8 -> {
                 s.menu = Menu.MAIN;
                 s.picked = -1;
@@ -855,7 +881,9 @@ public class Ability57_Builder implements Ability, Listener {
         inv.setItem(1, button(Material.IRON_PICKAXE, "파괴모드", NamedTextColor.GOLD, "destroy"));
         inv.setItem(2, button(Material.MACE, "건축모드", NamedTextColor.AQUA, "build"));
         inv.setItem(3, button(Material.CRAFTING_TABLE, "작업모드", NamedTextColor.GREEN, "work"));
-        for (int i = 4; i < 8; i++) inv.setItem(i, null);
+        inv.setItem(4, button(Material.SPYGLASS, "순찰모드", NamedTextColor.LIGHT_PURPLE, "patrol"));
+        inv.setItem(5, button(Material.SADDLE, "말모드", NamedTextColor.YELLOW, "horse"));
+        for (int i = 6; i < 8; i++) inv.setItem(i, null);
         inv.setItem(8, button(Material.BARRIER, "취소", NamedTextColor.GRAY, "cancel"));
     }
 
@@ -915,7 +943,7 @@ public class Ability57_Builder implements Ability, Listener {
     public void onDrop(PlayerDropItemEvent event) {
         Player p = event.getPlayer();
         State s = states.get(p.getUniqueId());
-        if (s != null && s.sel != null && (s.menu == Menu.POINT_DESTROY || s.menu == Menu.POINT_BUILD || s.menu == Menu.POINT_WORK)) {
+        if (s != null && s.sel != null && (s.menu == Menu.POINT_DESTROY || s.menu == Menu.POINT_BUILD || s.menu == Menu.POINT_WORK || s.menu == Menu.POINT_ROUTE)) {
             event.setCancelled(true);                           // 지점선택 중 Q = 확인 (아이템은 안 버림)
             Bukkit.getScheduler().runTask(plugin, () -> pressQ(p, s));
             return;
@@ -930,6 +958,10 @@ public class Ability57_Builder implements Ability, Listener {
         AbilityManager m = plugin.getAbilityManager();
         if (s.menu == Menu.POINT_WORK) {
             tryStartWork(p, s);
+            return;
+        }
+        if (s.menu == Menu.POINT_ROUTE) {
+            pressRouteQ(p, s);
             return;
         }
         if (s.menu == Menu.POINT_DESTROY) {
@@ -1014,7 +1046,7 @@ public class Ability57_Builder implements Ability, Listener {
             s.sel.confirm = false;
             s.sel.planError = null;
         }
-        if (s.buttonsOn || s.menu == Menu.POINT_DESTROY || s.menu == Menu.POINT_BUILD || s.menu == Menu.POINT_WORK) plugin.getAbilityManager().showActionBar(p);
+        if (s.buttonsOn || s.menu == Menu.POINT_DESTROY || s.menu == Menu.POINT_BUILD || s.menu == Menu.POINT_WORK || s.menu == Menu.POINT_ROUTE) plugin.getAbilityManager().showActionBar(p);
         // 원기둥 각진 정도 : 휠
         if (s.menu == Menu.POINT_BUILD && s.sel != null && s.sel.phase == BuildPhase.SIDES) {
             int steps = HotbarWheel.steps(event);
@@ -1901,7 +1933,10 @@ public class Ability57_Builder implements Ability, Listener {
         }
         if (!p.getAllowFlight()) p.setAllowFlight(true);
         if (!p.isFlying()) p.setFlying(true);                    // 지점선택 중에는 항상 나는 상태
-        if (sel.build) {
+        if (sel.route > 0) {
+            tickRoute(p, s, sel);
+            if (s.sel == sel) tickCursor(p, sel, sel.route == 6 && !sel.recording && !sel.routeDone, true);
+        } else if (sel.build) {
             tickBuildSelection(p, s, sel);
             if (s.sel == sel) tickCursor(p, sel, sel.phase == BuildPhase.FIRST || sel.phase == BuildPhase.INSTALL,
                     sel.install != null || !picksExistingBlock(p, sel));
@@ -2897,6 +2932,283 @@ public class Ability57_Builder implements Ability, Listener {
             s.sel.cellsKey = null;
             proceed(p, s);
         });
+    }
+
+    // =========================================================================
+    // 순찰 · 말 (2026-12-08) — 나는 제자리, 유체 이탈한 내가 움직인 길을 기록
+    // =========================================================================
+
+    private static final int PATROL_REC_TICKS = 5 * 20;        // 순찰 경로 기록 5초
+    private static final int PATROL_MAX_TICKS = 20 * 20;       // 순찰 최대 20초
+    private static final double PATROL_SIGHT = 16;             // 발광을 거는 거리
+    private static final int PATROL_GLOW_TICKS = 3 * 20;       // 발광 3초
+    private static final int HORSE_REC_TICKS = 10 * 20;        // 말 경로 기록 최대 10초
+    private static final double HORSE_SPEED = 0.3;             // 돼지 이동 블록/틱 (= 6m/s) — 임의로 정한 값
+    private static final int HORSE_WAIT_TICKS = 5 * 60 * 20;   // 아무도 안 타면 5분 뒤 끝 — 임의로 정한 값
+    private static final int PIG_DESPAWN_TICKS = 10 * 20;      // 끝나고 돼지가 사라지기까지 10초
+
+    private void startRoute(Player p, State s, int route) {
+        if (s.picked < 0) return;
+        startSelection(p, s, false, null);
+        Sel sel = s.sel;
+        if (sel == null) return;
+        sel.route = route;
+        s.menu = Menu.POINT_ROUTE;
+        Material icon = route == 5 ? Material.SPYGLASS : Material.SADDLE;
+        String name = route == 5 ? "순찰" : "말";
+        for (int i = 0; i < 9; i++) p.getInventory().setItem(i, button(icon, name + " (Q - 시작 · F - 취소)", NamedTextColor.AQUA, "route" + i));
+        s.buttonsOn = true;
+        p.sendMessage(Component.text(route == 5
+                ? "[빌더] 움직이기 시작하면 5초 동안 길을 기록해요. 마네킹이 그 길을 따라 순찰해요."
+                : "[빌더] 좌클릭으로 출발 지점을 정하고 움직이면 길을 기록해요 (최대 10초). 다시 좌클릭 = 도착 지점.", NamedTextColor.AQUA));
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    private static void resetRoute(Sel sel) {
+        sel.routePath.clear();
+        sel.recording = false;
+        sel.routeDone = false;
+        sel.recTicks = 0;
+        sel.lastRaw = null;
+    }
+
+    /** 발밑 땅 위 칸 (아래로 24칸 안에서 처음 만나는 단단한 블록 위). 없으면 null */
+    private static Vector groundAt(World w, Vector v) {
+        int x = (int) Math.floor(v.getX()), z = (int) Math.floor(v.getZ());
+        int y = (int) Math.floor(v.getY());
+        for (int i = 0; i < 24 && y > w.getMinHeight(); i++, y--) {
+            Block b = w.getBlockAt(x, y - 1, z);
+            if (b.getType().isSolid() && w.getBlockAt(x, y, z).isPassable()) return new Vector(v.getX(), y, v.getZ());
+        }
+        return null;
+    }
+
+    private void tickRoute(Player p, State s, Sel sel) {
+        Vector at = p.getLocation().toVector();
+        if (sel.route == 5) {
+            if (!sel.recording) {
+                if (at.distanceSquared(sel.anchor.toVector()) < 0.25) return;   // 움직이기 시작하면 기록
+                sel.recording = true;
+                sel.recTicks = 0;
+                sel.routePath.add(sel.anchor.toVector());
+                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 1.4f);
+            }
+            sel.recTicks++;
+            if (at.distanceSquared(sel.routePath.get(sel.routePath.size() - 1)) >= 0.04) sel.routePath.add(at);
+            if (sel.recTicks >= PATROL_REC_TICKS) startPatrol(p, s);
+            return;
+        }
+        if (!sel.recording) return;
+        sel.recTicks++;
+        if (sel.lastRaw == null || at.distanceSquared(sel.lastRaw) >= 0.09) {
+            sel.lastRaw = at;
+            Vector g = groundAt(p.getWorld(), at);
+            if (g != null && g.distanceSquared(sel.routePath.get(sel.routePath.size() - 1)) >= 0.09) sel.routePath.add(g);
+        }
+        if (sel.recTicks >= HORSE_REC_TICKS) {
+            sel.recording = false;
+            sel.routeDone = true;
+            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.4f);
+            p.sendMessage(Component.text("[빌더] 길 기록 끝 (10초). Q - 시작 · F - 다시", NamedTextColor.AQUA));
+        }
+    }
+
+    private void clickRoute(Player p, State s) {
+        Sel sel = s.sel;
+        if (sel.route != 6 || sel.routeDone) return;
+        int[] hit = pickBlock(p, true);
+        if (!sel.recording) {                                       // 1지점
+            if (hit == null) return;
+            sel.routePath.clear();
+            sel.routePath.add(new Vector(hit[0] + 0.5, hit[1], hit[2] + 0.5));
+            sel.recording = true;
+            sel.recTicks = 0;
+            sel.lastRaw = p.getLocation().toVector();
+            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 1.4f);
+            return;
+        }
+        if (hit != null) sel.routePath.add(new Vector(hit[0] + 0.5, hit[1], hit[2] + 0.5));   // 2지점 = 조기 종료
+        sel.recording = false;
+        sel.routeDone = true;
+        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.4f);
+    }
+
+    private void pressRouteQ(Player p, State s) {
+        Sel sel = s.sel;
+        AbilityManager m = plugin.getAbilityManager();
+        if (sel.routePath.size() < 2) {
+            m.flashError(p, sel.route == 5 ? "먼저 움직여서 길을 기록해주세요" : "좌클릭으로 출발 지점을 정하고 움직여서 길을 기록해주세요");
+            return;
+        }
+        if (sel.route == 5) startPatrol(p, s);
+        else startHorse(p, s);
+    }
+
+    private Worker routeWorker(Player p, State s, Kind kind) {
+        Sel sel = s.sel;
+        Worker w = new Worker();
+        w.kind = kind;
+        w.route = new ArrayList<>(sel.routePath);
+        w.routePos = w.route.get(0).clone();
+        w.routeIndex = 1;
+        int slot = sel.worker;
+        exitMenu(p, s);
+        Vector d = w.route.get(1).clone().subtract(w.routePos);
+        Location at = w.routePos.toLocation(p.getWorld());
+        if (d.lengthSquared() > 1e-6) at.setDirection(d.setY(0).lengthSquared() > 1e-6 ? d : new Vector(0, 0, 1));
+        at.setPitch(0);
+        w.body = spawnWorker(p, slot, at);
+        s.workers[slot] = w;
+        return w;
+    }
+
+    private void startPatrol(Player p, State s) {
+        int slot = s.sel.worker;
+        Worker w = routeWorker(p, s, Kind.PATROL);
+        startWorkerTask(p, s, slot, w);
+        p.sendMessage(Component.text("[빌더] " + (slot + 1) + "번 마네킹이 순찰을 시작해요.", NamedTextColor.GREEN));
+    }
+
+    /** 경로를 따라 speed 만큼 나아감. 끝에 닿으면 true */
+    private static boolean advanceRoute(Worker w, double speed) {
+        double left = speed;
+        while (left > 1e-9 && w.routeIndex < w.route.size()) {
+            Vector target = w.route.get(w.routeIndex);
+            double d = w.routePos.distance(target);
+            if (d <= left) {
+                w.routePos = target.clone();
+                left -= d;
+                w.routeIndex++;
+            } else {
+                w.routePos.add(target.clone().subtract(w.routePos).multiply(left / d));
+                left = 0;
+            }
+        }
+        return w.routeIndex >= w.route.size();
+    }
+
+    private static float yawToward(Vector from, Vector to) {
+        Vector d = to.clone().subtract(from);
+        return (float) Math.toDegrees(Math.atan2(-d.getX(), d.getZ()));
+    }
+
+    private void tickPatrol(Player owner, State s, int slot, Worker w) {
+        Mannequin m = w.body;
+        Vector before = w.routePos.clone();
+        boolean end = advanceRoute(w, MOVE_SPEED * w.speedMul);
+        Location to = w.routePos.toLocation(m.getWorld());
+        to.setYaw(before.distanceSquared(w.routePos) > 1e-6 ? yawToward(before, w.routePos) : m.getLocation().getYaw());
+        to.setPitch(0);
+        m.teleport(to);
+        if (w.ticks % 10 == 0) {                                    // 보이는 다른 플레이어 · 몹 발광
+            Location eye = m.getEyeLocation();
+            for (Entity e : m.getWorld().getNearbyEntities(eye, PATROL_SIGHT, PATROL_SIGHT, PATROL_SIGHT)) {
+                if (!(e instanceof LivingEntity le) || e == m || isWorker(e) || !AbilityUtil.canHit(owner, e)) continue;
+                if (le.getEyeLocation().distanceSquared(eye) > PATROL_SIGHT * PATROL_SIGHT || !m.hasLineOfSight(le)) continue;
+                le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, PATROL_GLOW_TICKS, 0, false, false, false));
+            }
+        }
+        if (end || w.ticks >= PATROL_MAX_TICKS) {
+            owner.sendMessage(Component.text((slot + 1) + "번 마네킹이 순찰을 마쳤어요.", NamedTextColor.GREEN));
+            finishWorker(owner, s, slot, true);
+        }
+    }
+
+    private void startHorse(Player p, State s) {
+        int slot = s.sel.worker;
+        Worker w = routeWorker(p, s, Kind.HORSE);
+        Location at = w.routePos.toLocation(p.getWorld());
+        at.setYaw(yawToward(w.routePos, w.route.get(1)));
+        w.pig = p.getWorld().spawn(at, org.bukkit.entity.Pig.class, pig -> {
+            pig.setAware(false);                                    // 스스로 안 움직임
+            pig.setPersistent(false);
+            pig.setRemoveWhenFarAway(false);
+            pig.setAdult();
+            pig.setSaddle(true);
+            pig.setGravity(false);
+            pig.getPersistentDataContainer().set(workerKey, PersistentDataType.STRING, "pig");
+            pig.customName(Component.text(p.getName() + "의 마네킹 말", NamedTextColor.GOLD));
+            pig.setCustomNameVisible(false);
+        });
+        w.pig.setLeashHolder(w.body);
+        leadPig(w);
+        startWorkerTask(p, s, slot, w);
+        p.getWorld().playSound(at, Sound.ENTITY_PIG_SADDLE, 1f, 1f);
+        p.sendMessage(Component.text("[빌더] " + (slot + 1) + "번 마네킹이 안장 얹은 돼지를 데리고 기다려요. 누가 타면 길을 따라 출발해요.", NamedTextColor.GREEN));
+    }
+
+    /** 마네킹은 돼지보다 1.8칸 앞 (길 쪽) 에서 끈을 잡고 있음 */
+    private static void leadPig(Worker w) {
+        Vector pig = w.routePos;
+        Vector ahead = w.route.get(Math.min(w.route.size() - 1, w.routeIndex + 5));
+        Vector dir = ahead.clone().subtract(pig).setY(0);
+        if (dir.lengthSquared() < 1e-4) dir = w.body.getLocation().toVector().subtract(pig).setY(0);
+        if (dir.lengthSquared() < 1e-4) dir = new Vector(0, 0, 1);
+        dir.normalize();
+        Location to = pig.clone().add(dir.clone().multiply(1.8)).toLocation(w.body.getWorld());
+        to.setYaw(yawToward(pig, to.toVector()));
+        to.setPitch(0);
+        w.body.teleport(to);
+    }
+
+    private void tickHorse(Player owner, State s, int slot, Worker w) {
+        org.bukkit.entity.Pig pig = w.pig;
+        if (pig == null || !pig.isValid() || pig.isDead()) {
+            owner.sendMessage(Component.text((slot + 1) + "번 마네킹의 돼지가 사라졌어요.", NamedTextColor.RED));
+            finishWorker(owner, s, slot, true);
+            return;
+        }
+        if (pig.getPassengers().isEmpty()) {
+            if (++w.idleTicks >= HORSE_WAIT_TICKS) {
+                owner.sendMessage(Component.text((slot + 1) + "번 마네킹 : 아무도 타지 않아서 돌아가요.", NamedTextColor.GRAY));
+                finishWorker(owner, s, slot, true);
+            }
+            return;
+        }
+        w.idleTicks = 0;
+        Vector before = w.routePos.clone();
+        boolean end = advanceRoute(w, HORSE_SPEED);
+        Location to = w.routePos.toLocation(pig.getWorld());
+        to.setYaw(before.distanceSquared(w.routePos) > 1e-6 ? yawToward(before, w.routePos) : pig.getLocation().getYaw());
+        to.setPitch(0);
+        pig.teleport(to);                                       // (지금 버전은 탄 사람째로 옮겨짐)
+        leadPig(w);
+        if (w.ticks % 8 == 0) pig.getWorld().playSound(to, Sound.ENTITY_PIG_STEP, 0.5f, 1f);
+        if (end) {
+            owner.sendMessage(Component.text((slot + 1) + "번 마네킹의 말이 도착했어요.", NamedTextColor.GREEN));
+            finishWorker(owner, s, slot, true);
+        }
+    }
+
+    /** 끝 : 끈을 풀고 돼지는 10초 뒤 사라짐 */
+    private void releasePig(Worker w) {
+        org.bukkit.entity.Pig pig = w.pig;
+        w.pig = null;
+        if (pig == null || !pig.isValid()) return;
+        pig.setLeashHolder(null);
+        pig.setGravity(true);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!pig.isValid()) return;
+            pig.eject();
+            pig.getWorld().spawnParticle(Particle.CLOUD, pig.getLocation().add(0, 0.5, 0), 10, 0.3, 0.3, 0.3, 0.02);
+            pig.remove();
+        }, PIG_DESPAWN_TICKS);
+    }
+
+    private boolean isBuilderPig(Entity e) {
+        return e instanceof org.bukkit.entity.Pig && "pig".equals(e.getPersistentDataContainer().get(workerKey, PersistentDataType.STRING));
+    }
+
+    @EventHandler
+    public void onPigDeath(EntityDeathEvent event) {
+        if (!isBuilderPig(event.getEntity())) return;
+        event.getDrops().clear();                                   // 안장 · 고기 X
+        event.setDroppedExp(0);
+    }
+
+    @EventHandler
+    public void onPigUnleash(org.bukkit.event.entity.EntityUnleashEvent event) {
+        if (isBuilderPig(event.getEntity())) event.setDropLeash(false);
     }
 
     // =========================================================================
@@ -4758,6 +5070,8 @@ public class Ability57_Builder implements Ability, Listener {
                     case DESTROY -> tickDestroy(o, s, slot, w);
                     case BUILD -> tickBuild(o, s, slot, w);
                     case WORK -> tickWork(o, s, slot, w);
+                    case PATROL -> tickPatrol(o, s, slot, w);
+                    case HORSE -> tickHorse(o, s, slot, w);
                 }
             }
         };
@@ -4774,6 +5088,7 @@ public class Ability57_Builder implements Ability, Listener {
         releaseChunk(w);
         if (w.kind == Kind.ATTACK && w.target != null) s.attackLock.put(w.target.getUniqueId(), System.currentTimeMillis() + RETARGET_LOCK_MS);
         Mannequin body = w.body;
+        if (w.kind == Kind.HORSE) releasePig(w);
         if (w.kind == Kind.WORK) {
             closeDoors(w, true);
             List<ItemStack> left = new ArrayList<>(w.carry);
@@ -5036,6 +5351,8 @@ public class Ability57_Builder implements Ability, Listener {
             case DESTROY -> "파괴";
             case BUILD -> "건축";
             case WORK -> "작업";
+            case PATROL -> "순찰";
+            case HORSE -> "말";
         };
     }
 
@@ -5089,11 +5406,15 @@ public class Ability57_Builder implements Ability, Listener {
                     case 1 -> Component.text("파괴모드. 좌클릭으로 선택", NamedTextColor.GOLD);
                     case 2 -> Component.text("건축모드. 좌클릭으로 선택", NamedTextColor.AQUA);
                     case 3 -> Component.text("작업모드 (작업대 · 화로 · 상자). 좌클릭으로 선택", NamedTextColor.GREEN);
+                    case 4 -> Component.text("순찰모드 (움직인 길 5초 → 보이는 대상 발광). 좌클릭으로 선택", NamedTextColor.LIGHT_PURPLE);
+                    case 5 -> Component.text("말모드 (기록한 길로 태워다 줌). 좌클릭으로 선택", NamedTextColor.YELLOW);
                     case 8 -> Component.text("좌클릭을 눌러 현재 선택을 취소합니다", NamedTextColor.GRAY);
                     default -> Component.text("1 공격", NamedTextColor.RED).append(sep)
                             .append(Component.text("2 파괴", NamedTextColor.GOLD)).append(sep)
                             .append(Component.text("3 건축", NamedTextColor.AQUA)).append(sep)
-                            .append(Component.text("4 작업", NamedTextColor.GREEN));
+                            .append(Component.text("4 작업", NamedTextColor.GREEN)).append(sep)
+                            .append(Component.text("5 순찰", NamedTextColor.LIGHT_PURPLE)).append(sep)
+                            .append(Component.text("6 말", NamedTextColor.YELLOW));
                 };
             }
             case ATTACK -> {
@@ -5130,6 +5451,34 @@ public class Ability57_Builder implements Ability, Listener {
                         .append(Component.text("우클릭 - 2번 지점" + (sel.b != null ? " ✔" : ""), NamedTextColor.WHITE)).append(sep)
                         .append(Component.text("F - 지점 삭제", NamedTextColor.GRAY));
                 return time.append(sep).append(modeText).append(info);
+            }
+            case POINT_ROUTE -> {
+                Sel sel = s.sel;
+                String rec = String.format("%.1f", sel.recTicks / 20.0);
+                Component head = Component.text((sel.route == 5 ? "순찰 " : "말 ")
+                        + String.format("%.0f", (SEL_MAX_TICKS - sel.ticks) / 20.0) + "s", sel.route == 5 ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.YELLOW);
+                Component info;
+                if (sel.route == 5) {
+                    info = sel.recording
+                            ? Component.text("길 기록 중 " + rec + " / 5초", NamedTextColor.WHITE).append(sep)
+                                    .append(Component.text("Q - 바로 출발", NamedTextColor.WHITE, TextDecoration.BOLD)).append(sep)
+                                    .append(Component.text("F - 다시", NamedTextColor.GRAY))
+                            : Component.text("움직이면 5초 동안 길을 기록", NamedTextColor.WHITE).append(sep)
+                                    .append(Component.text("F - 취소", NamedTextColor.GRAY));
+                } else if (sel.recording) {
+                    info = Component.text("길 기록 중 " + rec + " / 10초", NamedTextColor.WHITE).append(sep)
+                            .append(Component.text("좌클릭 - 도착 지점", NamedTextColor.WHITE)).append(sep)
+                            .append(Component.text("Q - 시작", NamedTextColor.WHITE, TextDecoration.BOLD)).append(sep)
+                            .append(Component.text("F - 다시", NamedTextColor.GRAY));
+                } else if (sel.routeDone) {
+                    info = Component.text("길 기록 끝", NamedTextColor.GREEN).append(sep)
+                            .append(Component.text("Q - 시작", NamedTextColor.WHITE, TextDecoration.BOLD)).append(sep)
+                            .append(Component.text("F - 다시", NamedTextColor.GRAY));
+                } else {
+                    info = Component.text("좌클릭 - 출발 지점", NamedTextColor.WHITE).append(sep)
+                            .append(Component.text("F - 취소", NamedTextColor.GRAY));
+                }
+                return head.append(sep).append(info);
             }
             case POINT_WORK -> {
                 Sel sel = s.sel;
