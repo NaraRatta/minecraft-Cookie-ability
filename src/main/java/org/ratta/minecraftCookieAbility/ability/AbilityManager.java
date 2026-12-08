@@ -149,6 +149,7 @@ public class AbilityManager {
         this.projectileKey = new NamespacedKey(plugin, "ability_projectile");
         Cc.init(plugin);                                     // CC 중앙 관리 (포션 CC 배율)
         WaterShot.init(plugin);                              // 물을 지나는 투사체 규칙
+        MannequinDefaults.init(plugin);                      // 모든 마네킹 : 화염 저항 · 수중 호흡
         registerAll();
     }
 
