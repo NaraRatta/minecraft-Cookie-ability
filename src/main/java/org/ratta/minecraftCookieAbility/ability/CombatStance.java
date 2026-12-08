@@ -527,12 +527,14 @@ public abstract class CombatStance implements Ability, Listener {
         else if (HIDE_ITEM_MODEL) meta.setItemModel(NamespacedKey.minecraft("air"));
         it.setItemMeta(meta);
         if (drawable(w)) {
-            it.setData(DataComponentTypes.CONSUMABLE, io.papermc.paper.datacomponent.item.Consumable.consumable()
+            var use = io.papermc.paper.datacomponent.item.Consumable.consumable()
                     .consumeSeconds(3600f)
                     .animation(io.papermc.paper.datacomponent.item.consumable.ItemUseAnimation.BOW)
-                    .sound(net.kyori.adventure.key.Key.key("minecraft", "intentionally_empty"))
-                    .hasConsumeParticles(false)
-                    .build());
+                    .hasConsumeParticles(false);
+            // 26.4 : sound() 가 Key 대신 Sound 를 받음 → 레지스트리에서 "소리 없음" 을 찾아 넣음
+            org.bukkit.Sound silent = org.bukkit.Registry.SOUND_EVENT.get(org.bukkit.NamespacedKey.minecraft("intentionally_empty"));
+            if (silent != null) use.sound(silent);
+            it.setData(DataComponentTypes.CONSUMABLE, use.build());
         }
         if (NO_SWING_ITEM) it.setData(DataComponentTypes.ATTACK_ANIMATION, SwingAnimation.swingAnimation().type(SwingAnimation.Animation.NONE).build());
         return it;

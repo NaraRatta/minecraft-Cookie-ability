@@ -109,6 +109,9 @@ import java.util.UUID;
  *         몸을 때린 근접 · 투사체는 나에게 넘김. 몸은 나에게 안 보임 (내 클릭을 막지 않게)
  */
 public class Ability95_Clone implements Ability, Listener {
+    /** 26.4 : ITEM_SNOWBALL 파티클이 없어져서 ITEM 파티클 + 눈덩이로 */
+    private static final org.bukkit.inventory.ItemStack SNOWBALL_ITEM = new org.bukkit.inventory.ItemStack(org.bukkit.Material.SNOWBALL);
+
 
     // ===== 수치 설정 =====
     private static final double RANGE = 60.0;               // 스캔 사거리
@@ -1019,7 +1022,7 @@ public class Ability95_Clone implements Ability, Listener {
             return;
         }
         if (proj instanceof org.bukkit.entity.Snowball) {
-            w.spawnParticle(Particle.ITEM_SNOWBALL, at, 8, 0.1, 0.1, 0.1, 0.05);
+            w.spawnParticle(Particle.ITEM, at, 8, 0.1, 0.1, 0.1, 0.05, SNOWBALL_ITEM);
             if (event.getHitEntity() instanceof LivingEntity le && AbilityUtil.canHit(shooter, le)) {
                 if (le instanceof org.bukkit.entity.Blaze) AbilityUtil.abilityDamage(le, SNOW_BLAZE_DAMAGE, shooter, AbilityUtil.Kind.PROJECTILE_EXTRA);
                 else le.playHurtAnimation(0);

@@ -395,6 +395,7 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 지금 테스트 중 (빌드 성공, 게임 확인 대기)
+- [ ] Paper 26.4 (2026-12-09, (151)) — 서버를 Paper 26.4 (build 50 **alpha**) 로. 능력 · 보스 · PlayStation · hptextbar · minecraft-stat · umbra-shadow 를 paper-api 26.4.build.+ / api-version 26.4 로 올림 (cookie-anvil · mineCookie-stat 은 그대로). 리소스팩 형식 104 · 데이터팩 129 — 클라이언트 경고 뜨면 pack.mcmeta 범위 늘리기. 확인할 것 = 58 설하 · 95 분신 눈덩이 파티클, 활 · 쇠뇌 당기기 (CombatStance) 소리 없음
 - [ ] 방패 일관성 (2026-12-09, (149)) — 투사체 · 폭발을 방패로 막으면 그 틱의 CC 도 무효 / 막는 방향 = 투사체 · 폭발이 실제로 있는 곳 (위에서 떨어지면 위를 봐야, 6 폭탄 = 폭발 중심, 돌아오는 손도끼 · 방패 · 비검 · 여우 구슬 등) — 위아래까지 봄 / 방패 5초 사용 불가 (깨지는 소리) = 던진 도끼 (9 손도끼 날아감 · 돌아옴, 93 문도 Q) · 도끼를 든 근접 공격만, 저격 · 투사체 · 광역은 도끼를 들고 있어도 X (150) / 91 뉴턴 나무를 도끼로 = 피해 230%
 - [ ] 57 빌더 넣을 곳 없을 때 (2026-12-08, (148)) — 마네킹이 가져온 것 : 가방 → 재료 창고 → 그래도 없으면 원래 있던 작업 블록 위에 떨굼 (내 발밑 X). 주인이 없을 때도 작업 블록 위
 - [ ] 57 빌더 투명 버튼 (2026-12-08, (147)) — 작업 · 순찰 · 어부바 선택 중 빈 핫바 칸 = 투명 버튼 (손 · 핫바에 안 보임, 이름만), 빈 칸이 생기면 매 틱 다시 채움 (작업 창 · 원격 창 연 동안은 X) / 버튼 칸에 아이템 놓기 · 숫자키 · 내 인벤토리 Shift + 클릭 = 버튼 대신 아이템이 들어감 / 상자 정리 창을 닫으면 핫바도 연 때 그대로 (가상 아이템 복사 X)
@@ -571,6 +572,12 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-09 (151) — 작성: Claude — Paper 26.4 로 올림
+- 대상: build.gradle.kts (paper-api 26.4.build.+, runServer 26.4), paper-plugin.yml (api-version 26.4), CombatStance.java, Ability58_Seolha.java, Ability95_Clone.java
+- 26.4 API 변경 : Particle.ITEM_SNOWBALL 삭제 → Particle.ITEM + 눈덩이 ItemStack / Consumable.Builder.sound(Key) → sound(Sound), Registry.SOUND_EVENT 에서 intentionally_empty 찾아 넣음 (없으면 생략)
+- 같은 날 다른 플러그인 (보스 · PlayStation · hptextbar · minecraft-stat · umbra-shadow) 도 26.4 로, 코드 수정 없이 빌드됨
+- (151 번호로 먼저 넣었던 [테스트] 창 동작은 되돌리고 별도 플러그인 minecraft-Cookie-anvil 로 옮김)
 
 ### 2026-12-09 (150) — 작성: Claude — 도끼 방패 무력화 범위 좁힘
 - 요청: 방패 무력화는 도끼 자체가 맞는 것 (93 문도가 도끼를 들고 Q 로 던짐, 9 손도끼 등) 과 근접 계열만. 저격 등 원거리는 도끼를 들고 있어도 방패 쿨타임 X.

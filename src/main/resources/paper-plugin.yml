@@ -2,7 +2,7 @@ name: minecraft-Cookie-ability
 version: '${version}'
 
 main: org.ratta.minecraftCookieAbility.MinecraftCookieAbility
-api-version: '26.3'
+api-version: '26.4'
 load: POSTWORLD
 
 permissions:

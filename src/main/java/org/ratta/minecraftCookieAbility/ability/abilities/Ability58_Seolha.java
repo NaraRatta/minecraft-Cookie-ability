@@ -116,6 +116,9 @@ import java.util.UUID;
  *   휘두른 자리에 공간이 깨진 듯한 균열 (검은 틈 + 보랏빛 가장자리) 이 1.2초 남았다가 부서짐
  */
 public class Ability58_Seolha implements Ability, Listener {
+    /** 26.4 : ITEM_SNOWBALL 파티클이 없어져서 ITEM 파티클 + 눈덩이로 */
+    private static final org.bukkit.inventory.ItemStack SNOWBALL_ITEM = new org.bukkit.inventory.ItemStack(org.bukkit.Material.SNOWBALL);
+
 
     // ===== 수치 설정 =====
     private static final double COOLDOWN = 60.0;
@@ -2007,7 +2010,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 w.spawnParticle(Particle.SNOWFLAKE, base.getX() + Math.cos(a) * STORM_R, y, base.getZ() + Math.sin(a) * STORM_R, 1, 0, -0.5, 0, 0.1);
             }
             w.spawnParticle(Particle.SNOWFLAKE, base.getX(), y, base.getZ(), 30, STORM_R * 0.6, 0.8, STORM_R * 0.6, 0.05);
-            w.spawnParticle(Particle.ITEM_SNOWBALL, base.getX(), y, base.getZ(), 10, STORM_R * 0.6, 0.5, STORM_R * 0.6, 0.05);
+            w.spawnParticle(Particle.ITEM, base.getX(), y, base.getZ(), 10, STORM_R * 0.6, 0.5, STORM_R * 0.6, 0.05, SNOWBALL_ITEM);
         }
 
         /** 눈의 아랫면 (y) 이 몸 꼭대기까지 내려온 대상 = 이번 물결에 맞음 (물결마다 한 번) */
@@ -2331,7 +2334,7 @@ public class Ability58_Seolha implements Ability, Listener {
             Location c = new Location(w, s.x + 0.5, s.baseY + 1, s.z + 0.5);
             w.spawnParticle(Particle.BLOCK, c.clone().add(0, 1, 0), 40, 0.4, 1.4, 0.4, 0, s.mat.createBlockData());
             w.spawnParticle(Particle.SNOWFLAKE, c, 25, 1.0, 0.6, 1.0, 0.08);
-            w.spawnParticle(Particle.ITEM_SNOWBALL, c, 10, 0.8, 0.4, 0.8, 0.05);
+            w.spawnParticle(Particle.ITEM, c, 10, 0.8, 0.4, 0.8, 0.05, SNOWBALL_ITEM);
             w.playSound(c, Sound.BLOCK_GLASS_BREAK, 1.0f, 0.7f + random.nextFloat() * 0.3f);
             w.playSound(c, Sound.ENTITY_GENERIC_EXPLODE, 0.35f, 1.6f);
             org.bukkit.util.BoundingBox box = new org.bukkit.util.BoundingBox(s.x - 1, s.baseY, s.z - 1, s.x + 2, s.baseY + SPIKE_BLAST_UP, s.z + 2);
