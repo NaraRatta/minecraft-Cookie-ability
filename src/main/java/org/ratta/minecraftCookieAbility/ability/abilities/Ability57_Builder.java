@@ -145,6 +145,7 @@ public class Ability57_Builder implements Ability, Listener {
     // ===== 수치 설정 =====
     private static final int WORKERS = 5;
     private static final long WORKER_DEATH_LOCK_MS = 20 * 60 * 1000;
+    private static final double WORK_REST = 0.5, DEATH_REST = 0.25;   // 근무시간 : 일한 시간의 50% 쉼 / 쓰러지면 25% + 20분 (2026-12-08)
     private static final int ATTACK_MAX_TICKS = 20 * 60;    // 1분
     private static final double REACH_MUL = 1.3;            // 사거리 = 본체 × 1.3 (2026-12-08)
     private static final double STAT_SHARE = 0.75;          // 체력 · 방어력 = 시전 당시 본체 × 75% (2026-12-08)
@@ -361,7 +362,8 @@ public class Ability57_Builder implements Ability, Listener {
         DigStep cur;
         int curTool;
         int stuck;
-        double snapHealth = -1, snapArmor = -1;   // 시전 당시 본체 체력 · 방어력 × 75% (처음 맞출 때 정함)
+        double snapHealth = -1, snapArmor = -1;
+        boolean died;               // 쓰러짐 (근무시간 쉬는 시간 = 25% + 20분)   // 시전 당시 본체 체력 · 방어력 × 75% (처음 맞출 때 정함)
         double speedMul = 1.0;      // 주인 이동속도 / 기본 이동속도 (본체 스펙 따라감)
         Vector moveAnchor;          // 이동 확인 기준점 (여기서 1칸 못 벗어나면 카운트)
         int noMoveTicks;            // 기준점에서 1칸 못 벗어난 채 이동하려고 한 틱 수
@@ -805,7 +807,7 @@ public class Ability57_Builder implements Ability, Listener {
         long now = System.currentTimeMillis();
         if (slot >= 0 && slot < WORKERS) {
             if (s.lockUntil[slot] > now) {
-                plugin.getAbilityManager().flashError(p, "마네킹 " + (slot + 1) + " : " + mmss(s.lockUntil[slot] - now) + " 뒤에 사용할 수 있습니다");
+                plugin.getAbilityManager().flashError(p, (slot + 1) + "번 " + restText(s.lockUntil[slot] - now));
                 return;
             }
             if (s.workers[slot] != null) {                          // 작업 취소
@@ -870,7 +872,7 @@ public class Ability57_Builder implements Ability, Listener {
         for (int i = 0; i < WORKERS; i++) {
             Worker w = s.workers[i];
             ItemStack b;
-            if (s.lockUntil[i] > now) b = button(Material.BARRIER, "마네킹 " + (i + 1) + " (사용 불가)", NamedTextColor.RED, "w" + i);
+            if (s.lockUntil[i] > now) b = button(Material.RED_BED, "마네킹 " + (i + 1) + " (쉬는 중)", NamedTextColor.AQUA, "w" + i);
             else if (w != null) b = button(Material.LIME_DYE, "마네킹 " + (i + 1) + " - " + kindName(w.kind) + " 작업중", NamedTextColor.GREEN, "w" + i);
             else b = button(Material.ARMOR_STAND, "마네킹 " + (i + 1), NamedTextColor.WHITE, "w" + i);
             inv.setItem(i, b);
@@ -5760,6 +5762,16 @@ public class Ability57_Builder implements Ability, Listener {
         w.finishing = true;
         if (w.task != null) w.task.cancel();
         releaseChunk(w);
+        // 근무시간 : 일한 시간 (몸이 불러와져 움직인 틱) 의 50% 동안 쉼. 쓰러졌으면 25% + 20분
+        long worked = w.ticks * 50L;
+        long rest = w.died ? (long) (worked * DEATH_REST) + WORKER_DEATH_LOCK_MS : (long) (worked * WORK_REST);
+        if (rest >= 1000) {
+            s.lockUntil[slot] = Math.max(s.lockUntil[slot], System.currentTimeMillis() + rest);
+            if (owner != null) {
+                long left = s.lockUntil[slot] - System.currentTimeMillis();
+                owner.sendMessage(Component.text("[빌더] " + (slot + 1) + "번 " + restText(left), w.died ? NamedTextColor.RED : NamedTextColor.AQUA));
+            }
+        }
         if (w.kind == Kind.ATTACK && w.target != null) s.attackLock.put(w.target.getUniqueId(), System.currentTimeMillis() + RETARGET_LOCK_MS);
         Mannequin body = w.body;
         removeSeat(w);
@@ -5812,10 +5824,10 @@ public class Ability57_Builder implements Ability, Listener {
         if (w == null || w.body != event.getEntity()) return;
         Player o = Bukkit.getPlayer(owner);
         w.body = null;
-        finishWorker(o, s, slot, false);
-        s.lockUntil[slot] = System.currentTimeMillis() + WORKER_DEATH_LOCK_MS;
+        w.died = true;
+        if (o != null) o.sendMessage(Component.text("[빌더] 마네킹 " + (slot + 1) + " 이(가) 쓰러졌습니다.", NamedTextColor.RED));
+        finishWorker(o, s, slot, false);                       // (쉬는 시간 = 일한 시간 25% + 20분)
         if (o != null) {
-            o.sendMessage(Component.text("[빌더] 마네킹 " + (slot + 1) + " 이(가) 쓰러졌습니다. 20분 동안 사용할 수 없습니다.", NamedTextColor.RED));
             if (s.buttonsOn && s.menu == Menu.MAIN) setMainButtons(o, s);
         }
     }
@@ -6035,6 +6047,17 @@ public class Ability57_Builder implements Ability, Listener {
         };
     }
 
+    /** 쉬는 시간 문구 (근무시간) */
+    private static String restText(long ms) {
+        long sec = Math.max(0, (ms + 999) / 1000);
+        String t = String.format("(%02d:%02d)", sec / 60, sec % 60);
+        long min5 = 5 * 60, min20 = 20 * 60, min40 = 40 * 60;
+        if (sec <= min5) return "마네킹은 잠시 쉴게요. Zzz.  " + t;
+        if (sec <= min20) return "마네킹이 오늘 반차를 쓰겠다고 하네요. (/>w<)/   " + t;
+        if (sec < min40) return "마네킹이 오늘 연차를 사용했어요! 피곤한 일이 있었을까요?  " + t;
+        return "마네킹이 휴가를 다녀오겠데요. 회복의 시간이 필요한가봐요! (∪.∪ )...zzz";
+    }
+
     private static String mmss(long ms) {
         long sec = Math.max(0, ms / 1000);
         return String.format("%d:%02d", sec / 60, sec % 60);
@@ -6065,7 +6088,7 @@ public class Ability57_Builder implements Ability, Listener {
         switch (s.menu) {
             case MAIN -> {
                 if (slot < WORKERS) {
-                    if (s.lockUntil[slot] > now) return Component.text("사용 불가 " + mmss(s.lockUntil[slot] - now), NamedTextColor.RED);
+                    if (s.lockUntil[slot] > now) return Component.text(restText(s.lockUntil[slot] - now), NamedTextColor.AQUA);
                     Worker w = s.workers[slot];
                     if (w == null) return Component.text("현재 작업중이지 않음. 좌클릭으로 선택.", NamedTextColor.WHITE);
                     if (w.shortageSince > 0) {
