@@ -227,7 +227,7 @@ public class Ability57_Builder implements Ability, Listener {
 
     private enum Kind { ATTACK, DESTROY, BUILD }
 
-    private enum BuildPhase { FIRST, SECOND, HOLD, SIDES, THICKNESS, PICK_TARGET, CONFIRM }
+    private enum BuildPhase { FIRST, SECOND, HOLD, SIDES, THICKNESS, PICK_TARGET, CONFIRM, RECORD_NAME, INSTALL }
 
     private enum Placement { PLACED, SKIPPED, SHORTAGE }
 
@@ -281,6 +281,28 @@ public class Ability57_Builder implements Ability, Listener {
         boolean tallPlant() {
             return data instanceof Bisected && isPlant(data.getMaterial());
         }
+
+        /** 두 칸짜리의 다른 칸 방향 (문·키 큰 식물 = 위, 침대 = 머리 쪽). 한 칸이면 null */
+        BlockFace partnerFace() {
+            if (data instanceof org.bukkit.block.data.type.Bed bed) return bed.getFacing();
+            if (data instanceof Bisected && (data instanceof org.bukkit.block.data.type.Door || isPlant(data.getMaterial()))) return BlockFace.UP;
+            return null;
+        }
+
+        /** 기준 칸 (아래쪽 · 침대 발쪽) */
+        BlockData mainData() {
+            BlockData d = data.clone();
+            if (d instanceof org.bukkit.block.data.type.Bed bed) bed.setPart(org.bukkit.block.data.type.Bed.Part.FOOT);
+            else if (d instanceof Bisected b) b.setHalf(Bisected.Half.BOTTOM);
+            return d;
+        }
+
+        BlockData partnerData() {
+            BlockData d = data.clone();
+            if (d instanceof org.bukkit.block.data.type.Bed bed) bed.setPart(org.bukkit.block.data.type.Bed.Part.HEAD);
+            else if (d instanceof Bisected b) b.setHalf(Bisected.Half.TOP);
+            return d;
+        }
     }
 
     /** inventory 가 null 이면 선택모드로 잠시 보관한 원래 핫바 */
@@ -327,6 +349,8 @@ public class Ability57_Builder implements Ability, Listener {
         World ticketWorld;
         int ticketX, ticketZ;
         int unloadedTicks;          // 몸이 잠시 안 불러와진 틱 수
+        // 지형 설치 : 칸마다 다른 블록 (pack 좌표 → 설치 조건)
+        Map<Long, BuildRules> terrain;
     }
 
     /** 지점선택 상태 */
@@ -379,6 +403,18 @@ public class Ability57_Builder implements Ability, Listener {
         Material material;
         int needed;
         String cellsKey;
+        // 지형 기록 / 설치
+        boolean record;
+        int recordSlot = -1;
+        String installName;
+        String recordKey;
+        int recordCount;            // 기록할 블록 수 (한도 + 1 에서 셈을 멈춤)
+        List<int[]> install;        // 지형 설치 : 저장된 상대 좌표 (null = 설치 모드 아님)
+        List<BlockData> instBase;   // 저장된 블록 (회전 전)
+        int instX, instZ;           // 저장된 가로 크기
+        int instRot;                // 0~3 (시계 방향 90°)
+        List<int[]> instCells = new ArrayList<>();      // 지금 기준점·사분면·회전으로 놓일 칸
+        List<BlockData> instData = new ArrayList<>();
 
         BuildRules rules() {
             boolean standard = shovel == ShovelMode.OFF && material != Material.SNOWBALL;
@@ -401,6 +437,7 @@ public class Ability57_Builder implements Ability, Listener {
         ShovelMode optShovel = ShovelMode.OFF;
         Stripe optStripe = Stripe.OFF;
         boolean optBreak, optIgnoreShortage, optGravity, optFloor = true;
+        boolean optRecord;                         // 지형 기록 : 켜고 모양을 고르면 그 모양으로 구역 지정
         final Worker[] workers = new Worker[WORKERS];
         final long[] lockUntil = new long[WORKERS];
         Sel sel;
@@ -415,6 +452,7 @@ public class Ability57_Builder implements Ability, Listener {
         Inventory inv;
         final List<Material> targets = new ArrayList<>();
         final List<Integer> counts = new ArrayList<>();
+        BuilderTerrainStorage.Header[] headers;     // -4 = 지형 기록 칸, -5 = 지형 설치 칸
 
         Holder(UUID owner, boolean shapes, int store) {
             this.owner = owner;
@@ -435,6 +473,7 @@ public class Ability57_Builder implements Ability, Listener {
     private HotbarStash hotbar;                             // 핫바 보관 (공용)
     private final NamespacedKey[] toolKeys = new NamespacedKey[9];
     private final BuilderStorage storage;
+    private final BuilderTerrainStorage terrains;
 
     public Ability57_Builder(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
@@ -445,6 +484,7 @@ public class Ability57_Builder implements Ability, Listener {
             toolKeys[i] = new NamespacedKey(plugin, "builder_tool_" + i);
         }
         this.storage = new BuilderStorage(plugin, this::isButton);
+        this.terrains = new BuilderTerrainStorage(plugin.getDataFolder().toPath());
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         new BukkitRunnable() {
             @Override
@@ -513,7 +553,14 @@ public class Ability57_Builder implements Ability, Listener {
             }
             case POINT_BUILD -> {
                 Sel sel = s.sel;
+                if (sel.install != null) {                          // 지형 설치 : F = 취소
+                    endSelection(p, s, true);
+                    exitMenu(p, s);
+                    manager.flash(p, Component.text("취소", NamedTextColor.GRAY), 1.0);
+                    return true;
+                }
                 if (sel.phase != BuildPhase.FIRST) {
+                    sel.recordSlot = -1;
                     p.clearTitle();
                     sel.buildError = null;
                     sel.replaceTarget = null;
@@ -579,6 +626,14 @@ public class Ability57_Builder implements Ability, Listener {
             }
         } else if (s.menu == Menu.POINT_BUILD) {
             Sel sel = s.sel;
+            if (sel.install != null) {                              // 지형 설치 : 우클릭 = 90° 회전
+                if (manager.isFreshRightClick(p)) {
+                    sel.instRot = (sel.instRot + 1) & 3;
+                    sel.cellsKey = null;
+                    p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.4f);
+                }
+                return true;
+            }
             boolean canRotate = sel.shape.rotationStep > 0
                     && (sel.phase == BuildPhase.CONFIRM || sel.phase == BuildPhase.THICKNESS);
             if (canRotate || (sel.phase == BuildPhase.CONFIRM && sel.dirMode)) {
@@ -642,6 +697,7 @@ public class Ability57_Builder implements Ability, Listener {
         s.optStripe = Stripe.OFF;
         s.optBreak = s.optIgnoreShortage = s.optGravity = false;
         s.optFloor = true;
+        s.optRecord = false;
     }
 
     private void clickMain(Player p, State s, int slot) {
@@ -851,8 +907,14 @@ public class Ability57_Builder implements Ability, Listener {
                 HotbarWheel.restore(p);
                 afterShapeConfirmed(p, s);
             }
+            case INSTALL -> tryStartInstall(p, s);
+            case RECORD_NAME -> m.flashError(p, "채팅에 지형 이름을 입력해주세요");
             case CONFIRM -> {
-                if (needsReplaceTarget(sel)) openTargets(p, s);
+                if (sel.record) {
+                    String problem = recordProblem(p, sel);
+                    if (problem != null) m.flashError(p, problem);
+                    else openTerrainSlots(p, s, true);
+                } else if (needsReplaceTarget(sel)) openTargets(p, s);
                 else tryStartBuild(p, s);
             }
             case PICK_TARGET -> openTargets(p, s);
@@ -931,6 +993,15 @@ public class Ability57_Builder implements Ability, Listener {
             }
             return;
         }
+        // 지형 저장 칸 (기록 = -4 / 설치 = -5)
+        if (top.getHolder() instanceof Holder hs && (hs.store == -4 || hs.store == -5)) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != top) return;
+            int slot = event.getRawSlot();
+            if (slot < 0 || slot >= BuilderTerrainStorage.SLOTS || hs.headers == null) return;
+            clickTerrainSlot(p, state(p), hs, slot);
+            return;
+        }
         // 교체할 블록 목록
         if (top.getHolder() instanceof Holder ht && ht.store == -2) {
             event.setCancelled(true);
@@ -951,6 +1022,22 @@ public class Ability57_Builder implements Ability, Listener {
             event.setCancelled(true);
             int slot = event.getRawSlot();
             if (slot < 0 || slot >= top.getSize()) return;
+            if (slot == TERRAIN_RECORD) {
+                State s = state(p);
+                s.optRecord = !s.optRecord;
+                renderOptions(top, s);
+                p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.4f);
+                return;
+            }
+            if (slot == TERRAIN_INSTALL) {
+                State s = state(p);
+                s.menu = Menu.SUB;                                  // 닫힐 때 SUB 로 돌아가지 않게 먼저 표시
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    p.closeInventory();
+                    openTerrainSlots(p, s, false);
+                });
+                return;
+            }
             if (slot == OPT_SHOVEL || slot >= OPT_TOP) {
                 State s = state(p);
                 toggleBuildOption(s, slot);
@@ -965,7 +1052,8 @@ public class Ability57_Builder implements Ability, Listener {
                 s.menu = Menu.SUB;                                  // 닫힐 때 SUB 로 돌아가지 않게 먼저 표시
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     p.closeInventory();
-                    startSelection(p, s, true, picked);
+                    if (s.optRecord) startRecord(p, s, picked);
+                    else startSelection(p, s, true, picked);
                 });
             }
             return;
@@ -1003,7 +1091,7 @@ public class Ability57_Builder implements Ability, Listener {
     public void onInvDrag(InventoryDragEvent event) {
         Inventory top = event.getView().getTopInventory();
         if (!(top.getHolder() instanceof Holder h)) return;
-        if (h.shapes || h.store == -2 || h.store == -3) {
+        if (h.shapes || h.store <= -2) {
             event.setCancelled(true);
             return;
         }
@@ -1020,7 +1108,7 @@ public class Ability57_Builder implements Ability, Listener {
             // 모양을 고르지 않고 닫으면 마네킹 선택 화면 그대로
             return;
         }
-        if (s == null || h.store == -2 || h.store == -3) return;
+        if (s == null || h.store <= -2) return;
         saveTools(p, s);
     }
 
@@ -1134,6 +1222,8 @@ public class Ability57_Builder implements Ability, Listener {
     }
 
     private static final int OPT_SHOVEL = 27, INFO_SNOW = 28, INFO_PLANT = 29;  // — 임의로 정한 값
+    private static final int TERRAIN_RECORD = 36, TERRAIN_INSTALL = 37;           // — 임의로 정한 값
+    private static final int TERRAIN_BASE = 1000;                                 // 지형 기록 최대 블록 (+ 마법 1당 1)
     private static final int OPT_TOP = 45, OPT_CEIL = 46, OPT_REPLACE = 47, OPT_DIR = 48;
     private static final int OPT_STRIPE = 49, OPT_BREAK = 50, OPT_SHORTAGE = 51, OPT_GRAVITY = 52, OPT_FLOOR = 53;  // — 임의로 정한 값
 
@@ -1173,8 +1263,14 @@ public class Ability57_Builder implements Ability, Listener {
         }
     }
 
-    /** 5번째 줄은 지형 기록·설치용으로 비워 둠. */
+    /** 5번째 줄 = 지형 기록·설치 */
     private void renderOptions(Inventory inv, State s) {
+        inv.setItem(TERRAIN_RECORD, option(Material.GLOBE_BANNER_PATTERN, "지형 기록", s.optRecord,
+                "켜고 위의 모양을 고르면 그 모양 안의 블록 배치를 저장", "빈 칸 빼고 최대 " + TERRAIN_BASE + "개 + 마법 1당 1개",
+                "Q - 저장할 칸 고르기 → 채팅에 이름"));
+        inv.setItem(TERRAIN_INSTALL, option(Material.BOOKSHELF, "지형 설치", null,
+                "저장한 지형을 마네킹이 그대로 지음", "좌클릭 - 기준 블록 (내가 있는 쪽으로 놓임)",
+                "우클릭 - 90° 회전 · Q - 시작 · F - 취소", "부수고 놓기 · 재료 부족 무시 · 그래비티 설정을 따름"));
         inv.setItem(OPT_TOP, option(Material.DIRT_PATH, "블록 윗면에만", s.optTop, "구역 안 블록 윗면에만 설치"));
         inv.setItem(OPT_CEIL, option(Material.POINTED_DRIPSTONE, "천장에만", s.optCeiling, "구역 안 블록 천장에만 설치"));
         inv.setItem(OPT_REPLACE, option(Material.GRASS_BLOCK, "블록 교체", s.optReplace, "구역 안에서 고른 한 종류만 바꾸고 돌려받음"));
@@ -1719,7 +1815,8 @@ public class Ability57_Builder implements Ability, Listener {
         if (!p.isFlying()) p.setFlying(true);                    // 지점선택 중에는 항상 나는 상태
         if (sel.build) {
             tickBuildSelection(p, s, sel);
-            if (s.sel == sel) tickCursor(p, sel, sel.phase == BuildPhase.FIRST, !picksExistingBlock(p, sel));
+            if (s.sel == sel) tickCursor(p, sel, sel.phase == BuildPhase.FIRST || sel.phase == BuildPhase.INSTALL,
+                    sel.install != null || !picksExistingBlock(p, sel));
             if (s.sel == sel) tickDirDisplay(p, sel);
         } else {
             tickCursor(p, sel, !sel.confirm, false);                // 파괴 : 조준한 블록
@@ -1890,15 +1987,26 @@ public class Ability57_Builder implements Ability, Listener {
             hideCells(sel);
             return;
         }
+        if (sel.record) {
+            if (sel.phase == BuildPhase.CONFIRM) sel.buildError = recordProblem(p, sel);
+            int[][] box = buildBox(sel);
+            long vol = (long) (box[1][0] - box[0][0] + 1) * (box[1][1] - box[0][1] + 1) * (box[1][2] - box[0][2] + 1);
+            boolean red = sel.buildError != null;
+            String key = (sel.cellsKey == null ? "" : sel.cellsKey) + "|rec";
+            if (vol > BUILD_MAX_VOLUME) showCells(p, sel, boxEdges(box[0], box[1]), true, key);
+            else showCells(p, sel, recordCells(sel), red, key);
+            return;
+        }
         List<int[]> real = sel.material == null ? List.of() : buildCells(sel);
         sel.needed = real.size();
         if (sel.phase == BuildPhase.CONFIRM) sel.buildError = buildProblem(p, state(p), real);
         List<int[]> cells = sel.material == null ? shapeCells(sel) : real;
-        if (sel.rules().tallPlant()) {
+        BlockFace partner = sel.placeData == null ? null : sel.rules().partnerFace();
+        if (partner != null) {
             cells = new ArrayList<>(real.size() * 2);
             for (int[] c : real) {
                 cells.add(c);
-                cells.add(new int[]{c[0], c[1] + 1, c[2]});
+                cells.add(new int[]{c[0] + partner.getModX(), c[1] + partner.getModY(), c[2] + partner.getModZ()});
             }
         }
         int[][] box = buildBox(sel);
@@ -2425,6 +2533,13 @@ public class Ability57_Builder implements Ability, Listener {
     private void clickBuild(Player p, State s) {
         Sel sel = s.sel;
         switch (sel.phase) {
+            case INSTALL -> {                                       // 기준 블록 (누른 면 바깥 칸부터 놓임)
+                int[] hit = pickBlock(p, true);
+                if (hit == null) return;
+                sel.a = hit;
+                sel.cellsKey = null;
+                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 1.4f);
+            }
             case FIRST, SECOND -> {
                 Location eye = p.getEyeLocation();
                 RayTraceResult r = p.getWorld().rayTraceBlocks(eye, eye.getDirection(), PICK_RANGE, FluidCollisionMode.NEVER, true);
@@ -2454,7 +2569,7 @@ public class Ability57_Builder implements Ability, Listener {
     }
 
     private static boolean picksExistingBlock(Player p, Sel sel) {
-        return sel.replaceMode || sel.breakAndPlace || sel.shovel != ShovelMode.OFF
+        return sel.record || sel.replaceMode || sel.breakAndPlace || sel.shovel != ShovelMode.OFF
                 || p.getInventory().getItemInMainHand().getType() == Material.SNOWBALL;
     }
 
@@ -2513,6 +2628,10 @@ public class Ability57_Builder implements Ability, Listener {
 
     private void tickBuildSelection(Player p, State s, Sel sel) {
         AbilityManager m = plugin.getAbilityManager();
+        if (sel.install != null) {
+            tickInstall(p, s, sel);
+            return;
+        }
         if (sel.phase == BuildPhase.SECOND) {
             sel.c = currentSecond(p, sel);
         } else if (sel.phase == BuildPhase.HOLD) {
@@ -2522,6 +2641,12 @@ public class Ability57_Builder implements Ability, Listener {
                 if (e != null) sel.extent = clampExtent(e);
                 if (sel.extent * sel.normalSign < 0) sel.extent = 0;   // 누른 면 쪽(내 쪽)으로만
             } else if (++sel.holdMisses >= 2) {                      // 뗌 → 확정
+                if (sel.record) {                                   // 지형 기록 : 재료 없이 (원기둥 각 · 두께는 그대로 물음)
+                    p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.4f);
+                    if (sel.shape.cylinder()) sel.phase = BuildPhase.SIDES;
+                    else afterShapeConfirmed(p, s);
+                    return;                                         // (다음 틱에 미리보기 갱신)
+                }
                 sel.material = heldBlock(p, sel.shovel);
                 sel.shovelStartSlot = p.getInventory().getHeldItemSlot();
                 sel.placeData = placeDataOf(sel.material, sel.shovel);
@@ -2542,7 +2667,7 @@ public class Ability57_Builder implements Ability, Listener {
                 }
             }
         }
-        if (sel.phase == BuildPhase.SECOND || sel.phase == BuildPhase.HOLD) {
+        if (!sel.record && (sel.phase == BuildPhase.SECOND || sel.phase == BuildPhase.HOLD)) {
             Material mat = heldBlock(p, sel.shovel);
             if (mat != sel.material) {
                 sel.material = mat;
@@ -2599,6 +2724,13 @@ public class Ability57_Builder implements Ability, Listener {
     /** 모양·두께가 정해진 뒤 : 교체 모드면 바꿀 블록 목록, 아니면 시작 확인 */
     private void proceed(Player p, State s) {
         Sel sel = s.sel;
+        if (sel.record) {                                       // 지형 기록 : Q 로 저장할 칸 고르기
+            sel.phase = BuildPhase.CONFIRM;
+            sel.recordKey = null;
+            sel.buildError = recordProblem(p, sel);
+            if (sel.buildError != null) plugin.getAbilityManager().flashError(p, sel.buildError);
+            return;
+        }
         if (needsReplaceTarget(sel)) {
             openTargets(p, s);
             return;
@@ -2647,7 +2779,17 @@ public class Ability57_Builder implements Ability, Listener {
     public void onChat(AsyncChatEvent event) {
         Player p = event.getPlayer();
         State s = states.get(p.getUniqueId());
-        if (s == null || s.sel == null || !s.sel.build || s.sel.phase != BuildPhase.THICKNESS) return;
+        if (s == null || s.sel == null || !s.sel.build) return;
+        if (s.sel.phase == BuildPhase.RECORD_NAME) {
+            event.setCancelled(true);
+            String name = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (s.sel == null || s.sel.phase != BuildPhase.RECORD_NAME) return;
+                saveTerrain(p, s, name);
+            });
+            return;
+        }
+        if (s.sel.phase != BuildPhase.THICKNESS) return;
         event.setCancelled(true);
         String text = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
         Bukkit.getScheduler().runTask(plugin, () -> {
@@ -2666,6 +2808,375 @@ public class Ability57_Builder implements Ability, Listener {
             s.sel.thickness = t;
             s.sel.cellsKey = null;
             proceed(p, s);
+        });
+    }
+
+    // =========================================================================
+    // 지형 기록 · 설치 (2026-12-08)
+    // =========================================================================
+
+    private int terrainLimit(Player p) {
+        return TERRAIN_BASE + (int) Math.max(0, Math.floor(StatBridge.getMagic(p)));
+    }
+
+    /** 지형 기록·설치에는 모양 창의 모드를 쓰지 않음 (설치는 부수고 놓기 · 재료 부족 무시 · 그래비티만 따름) */
+    private static void plainSelection(Sel sel, boolean keepWork) {
+        sel.onTop = sel.onCeiling = sel.replaceMode = sel.dirMode = false;
+        sel.shovel = ShovelMode.OFF;
+        sel.stripe = Stripe.OFF;
+        sel.floor = true;
+        if (!keepWork) sel.breakAndPlace = sel.ignoreShortage = sel.gravity = false;
+    }
+
+    private void startRecord(Player p, State s, Shape shape) {
+        if (s.picked < 0 || s.sel != null) return;
+        startSelection(p, s, true, shape);
+        Sel sel = s.sel;
+        if (sel == null) return;
+        sel.record = true;
+        plainSelection(sel, false);
+        p.sendMessage(Component.text("[빌더] 기록할 구역을 「" + shape.label + "」 으로 고르세요. (좌클릭 - 첫 지점, 우클릭 꾹 - 둘째 지점 + 길이)", NamedTextColor.AQUA));
+    }
+
+    /** 기록 구역 안의 칸 (모양 그대로) */
+    private List<int[]> recordCells(Sel sel) {
+        return shapeCells(sel);
+    }
+
+    /** 기록할 블록 데이터 (빼는 칸이면 null). 두 칸짜리는 아래쪽·발쪽만, 물 머금음은 뺌. */
+    private static BlockData recordData(Block b) {
+        Material t = b.getType();
+        if (t.isAir() || t.getHardness() < 0) return null;
+        BlockData d = b.getBlockData();
+        if (d instanceof Bisected bi && bi.getHalf() == Bisected.Half.TOP
+                && (d instanceof org.bukkit.block.data.type.Door || isPlant(t))) return null;
+        if (d instanceof org.bukkit.block.data.type.Bed bed && bed.getPart() == org.bukkit.block.data.type.Bed.Part.HEAD) return null;
+        Material item = d.getPlacementMaterial();
+        if (item == null || item.isAir() || !isBuildingMaterial(item)) return null;
+        if (d instanceof org.bukkit.block.data.Waterlogged wl) wl.setWaterlogged(false);
+        if (d instanceof org.bukkit.block.data.type.Piston piston) piston.setExtended(false);
+        return d;
+    }
+
+    /** 기록할 수 없는 이유 (없으면 null) */
+    private String recordProblem(Player p, Sel sel) {
+        int[][] box = buildBox(sel);
+        if (box == null) return "지점이 없습니다.";
+        int[] lo = box[0], hi = box[1];
+        long volume = (long) (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1);
+        if (volume > BUILD_MAX_VOLUME) return "영역이 너무 큽니다.";
+        int limit = terrainLimit(p);
+        String key = sel.shape + java.util.Arrays.toString(lo) + java.util.Arrays.toString(hi) + "|" + sel.thickness + "|" + sel.sidesIndex
+                + "|" + sel.rotation + "|" + limit + "|" + (sel.ticks / 40);
+        if (!key.equals(sel.recordKey)) {
+            sel.recordKey = key;
+            World w = sel.anchor.getWorld();
+            int n = 0;
+            for (int[] c : recordCells(sel)) {
+                if (recordData(w.getBlockAt(c[0], c[1], c[2])) != null && ++n > limit) break;
+            }
+            sel.recordCount = n;
+        }
+        if (sel.recordCount == 0) return "기록할 블록이 없습니다.";
+        if (sel.recordCount > limit) return "블록이 너무 많습니다 (최대 " + limit + "개).";
+        return null;
+    }
+
+    /** 지형 저장 칸 창 (record = 저장할 칸 고르기 / 아니면 불러올 지형 고르기). 파일은 비동기로 읽음 */
+    private void openTerrainSlots(Player p, State s, boolean record) {
+        UUID id = p.getUniqueId();
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            BuilderTerrainStorage.Header[] headers = new BuilderTerrainStorage.Header[BuilderTerrainStorage.SLOTS];
+            for (int i = 0; i < headers.length; i++) {
+                try {
+                    headers[i] = terrains.header(id, i);
+                } catch (java.io.IOException e) {
+                    plugin.getLogger().warning("[빌더] 지형 파일을 읽지 못함 (" + id + " " + (i + 1) + "번) : " + e.getMessage());
+                }
+            }
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (!p.isOnline()) return;
+                if (record ? s.sel == null || !s.sel.record || s.sel.phase != BuildPhase.CONFIRM
+                        : s.menu != Menu.SUB || s.sel != null) return;
+                Holder h = new Holder(id, false, record ? -4 : -5);
+                Inventory inv = Bukkit.createInventory(h, 54,
+                        Component.text(record ? "지형 기록 - 저장할 칸 선택" : "지형 설치 - 불러올 지형 선택"));
+                h.inv = inv;
+                h.headers = headers;
+                for (int i = 0; i < headers.length; i++) inv.setItem(i, terrainIcon(headers[i], i, record));
+                ItemStack wall = new ItemStack(Material.BARRIER);
+                wall.editMeta(meta -> meta.customName(Component.text(" ")));
+                for (int i = headers.length; i < 54; i++) inv.setItem(i, wall);
+                p.openInventory(inv);
+                p.playSound(p.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 0.8f, 1f);
+            });
+        });
+    }
+
+    private static ItemStack terrainIcon(BuilderTerrainStorage.Header h, int slot, boolean record) {
+        if (h == null) {
+            return option(Material.PAPER, (slot + 1) + "번 - 빈 칸", null, record ? "클릭 - 여기에 저장" : "저장된 지형이 없습니다");
+        }
+        BuilderTerrainStorage.Size size = h.size();
+        return option(Material.WRITABLE_BOOK, h.name(), null, (slot + 1) + "번 칸",
+                "블록 " + h.count() + "개 · 크기 " + size.x() + "×" + size.y() + "×" + size.z(),
+                record ? "클릭 - 덮어쓰기" : "클릭 - 설치");
+    }
+
+    private void clickTerrainSlot(Player p, State s, Holder h, int slot) {
+        BuilderTerrainStorage.Header old = h.headers[slot];
+        if (h.store == -4) {
+            Sel sel = s.sel;
+            if (sel == null || !sel.record || sel.phase != BuildPhase.CONFIRM) return;
+            sel.recordSlot = slot;
+            sel.phase = BuildPhase.RECORD_NAME;
+            p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.4f);
+            Bukkit.getScheduler().runTask(plugin, () -> p.closeInventory());
+            p.sendMessage(Component.text("[빌더] 지형 이름을 채팅에 입력하세요. (최대 " + BuilderTerrainStorage.NAME_MAX + "자"
+                    + (old != null ? ", 「" + old.name() + "」 덮어씀" : "") + ", F = 지점 다시 지정)", NamedTextColor.AQUA));
+            return;
+        }
+        if (old == null) {
+            p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1f);
+            return;
+        }
+        if (s.picked < 0 || s.workers[s.picked] != null) return;
+        Bukkit.getScheduler().runTask(plugin, () -> p.closeInventory());
+        UUID id = p.getUniqueId();
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            BuilderTerrainStorage.Terrain t;
+            try {
+                t = terrains.load(id, slot);
+            } catch (java.io.IOException e) {
+                plugin.getLogger().warning("[빌더] 지형 파일을 읽지 못함 (" + id + " " + (slot + 1) + "번) : " + e.getMessage());
+                Bukkit.getScheduler().runTask(plugin, () -> p.sendMessage(Component.text("[빌더] 지형 파일을 읽지 못했습니다.", NamedTextColor.RED)));
+                return;
+            }
+            Bukkit.getScheduler().runTask(plugin, () -> beginInstall(p, s, t));
+        });
+    }
+
+    private void beginInstall(Player p, State s, BuilderTerrainStorage.Terrain t) {
+        if (!p.isOnline() || p.isDead() || s.menu != Menu.SUB || s.sel != null || s.picked < 0 || s.workers[s.picked] != null) return;
+        List<int[]> rel = new ArrayList<>();
+        List<BlockData> base = new ArrayList<>();
+        int broken = 0;
+        for (BuilderTerrainStorage.Cell c : t.cells()) {
+            BlockData d;
+            try {
+                d = Bukkit.createBlockData(c.data());
+            } catch (IllegalArgumentException e) {
+                broken++;
+                continue;
+            }
+            Material item = d.getPlacementMaterial();
+            if (item == null || item.isAir() || !isBuildingMaterial(item)) {
+                broken++;
+                continue;
+            }
+            rel.add(new int[]{c.pos().x(), c.pos().y(), c.pos().z()});
+            base.add(d);
+        }
+        if (rel.isEmpty()) {
+            p.sendMessage(Component.text("[빌더] 설치할 수 있는 블록이 없는 지형입니다.", NamedTextColor.RED));
+            return;
+        }
+        startSelection(p, s, true, Shape.BOX_FULL);
+        Sel sel = s.sel;
+        if (sel == null) return;
+        plainSelection(sel, true);
+        sel.install = rel;
+        sel.instBase = base;
+        sel.instX = t.header().size().x();
+        sel.instZ = t.header().size().z();
+        sel.installName = t.header().name();
+        sel.phase = BuildPhase.INSTALL;
+        p.sendMessage(Component.text("[빌더] 「" + sel.installName + "」 : 좌클릭 - 기준 블록, 우클릭 - 90° 회전, Q - 시작, F - 취소", NamedTextColor.AQUA));
+        if (broken > 0) p.sendMessage(Component.text("[빌더] 지금 서버에 없는 블록 " + broken + "개는 빼고 설치해요.", NamedTextColor.GOLD));
+    }
+
+    /** 기준점 + 내가 있는 사분면 + 회전 → 놓일 칸 (모양은 뒤집지 않고 내 쪽으로 밀기만) */
+    private static void placeInstall(Player p, Sel sel) {
+        int sx = p.getLocation().getX() >= sel.a[0] + 0.5 ? 1 : -1;
+        int sz = p.getLocation().getZ() >= sel.a[2] + 0.5 ? 1 : -1;
+        int rot = sel.instRot;
+        int w = rot % 2 == 0 ? sel.instX : sel.instZ, d = rot % 2 == 0 ? sel.instZ : sel.instX;
+        int baseX = sx > 0 ? sel.a[0] : sel.a[0] - (w - 1);
+        int baseZ = sz > 0 ? sel.a[2] : sel.a[2] - (d - 1);
+        org.bukkit.block.structure.StructureRotation sr = org.bukkit.block.structure.StructureRotation.values()[rot];
+        World world = sel.anchor.getWorld();
+        sel.instCells = new ArrayList<>(sel.install.size());
+        sel.instData = new ArrayList<>(sel.install.size());
+        for (int i = 0; i < sel.install.size(); i++) {
+            int[] c = sel.install.get(i);
+            int x = c[0], z = c[2];
+            int rx = switch (rot) {
+                case 1 -> sel.instZ - 1 - z;
+                case 2 -> sel.instX - 1 - x;
+                case 3 -> z;
+                default -> x;
+            };
+            int rz = switch (rot) {
+                case 1 -> x;
+                case 2 -> sel.instZ - 1 - z;
+                case 3 -> sel.instX - 1 - x;
+                default -> z;
+            };
+            int y = sel.a[1] + c[1];
+            if (y < world.getMinHeight() || y >= world.getMaxHeight()) continue;
+            BlockData data = sel.instBase.get(i).clone();
+            if (rot != 0) data.rotate(sr);
+            sel.instCells.add(new int[]{baseX + rx, y, baseZ + rz});
+            sel.instData.add(data);
+        }
+    }
+
+    private void tickInstall(Player p, State s, Sel sel) {
+        if (sel.a == null) {
+            for (BlockDisplay d : sel.cells) d.remove();
+            sel.cells.clear();
+            sel.previewKey = null;
+            return;
+        }
+        int sx = p.getLocation().getX() >= sel.a[0] + 0.5 ? 1 : -1;
+        int sz = p.getLocation().getZ() >= sel.a[2] + 0.5 ? 1 : -1;
+        String key = java.util.Arrays.toString(sel.a) + sx + sz + "|" + sel.instRot + "|" + (sel.ticks / 20);
+        if (key.equals(sel.cellsKey)) return;
+        sel.cellsKey = key;
+        placeInstall(p, sel);
+        sel.needed = sel.instCells.size();
+        boolean red = !sel.ignoreShortage && !installShortage(p, s, installNeeds(sel)).isEmpty();
+        showCells(p, sel, sel.instCells, red, key);
+    }
+
+    private static Map<Material, Integer> installNeeds(Sel sel) {
+        Map<Material, Integer> need = new java.util.LinkedHashMap<>();
+        for (BlockData d : sel.instData) need.merge(d.getPlacementMaterial(), 1, Integer::sum);
+        return need;
+    }
+
+    /** 모자란 재료 "이름 × 개수" 목록 */
+    private List<String> installShortage(Player p, State s, Map<Material, Integer> need) {
+        List<String> lack = new ArrayList<>();
+        for (Map.Entry<Material, Integer> en : need.entrySet()) {
+            int have = count(p, s, en.getKey());
+            if (have < en.getValue()) lack.add(KoreanNames.of(en.getKey()) + " × " + (en.getValue() - have));
+        }
+        return lack;
+    }
+
+    private void tryStartInstall(Player p, State s) {
+        Sel sel = s.sel;
+        AbilityManager m = plugin.getAbilityManager();
+        if (sel.a == null) {
+            m.flashError(p, "좌클릭으로 기준 블록을 먼저 정해주세요");
+            return;
+        }
+        placeInstall(p, sel);
+        World world = sel.anchor.getWorld();
+        Map<Long, BuildRules> rules = new HashMap<>();
+        List<int[]> solid = new ArrayList<>(), soft = new ArrayList<>();
+        Map<Material, Integer> need = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < sel.instCells.size(); i++) {
+            int[] c = sel.instCells.get(i);
+            BlockData d = sel.instData.get(i);
+            Block b = world.getBlockAt(c[0], c[1], c[2]);
+            if (b.getBlockData().matches(d)) continue;                     // 이미 같은 블록
+            if (!isOpen(b) && !(sel.breakAndPlace && b.getType().getHardness() >= 0
+                    && !(b.getState(false) instanceof Container))) continue;   // 막힌 칸 (부수고 놓기가 아니면 건너뜀)
+            Material item = d.getPlacementMaterial();
+            rules.put(pack(c[0], c[1], c[2]), new BuildRules(item, d, ShovelMode.OFF, false, false, false, null,
+                    sel.breakAndPlace, sel.gravity));
+            (d.getMaterial().isSolid() ? solid : soft).add(c);
+            need.merge(item, 1, Integer::sum);
+        }
+        if (rules.isEmpty()) {
+            m.flashError(p, "설치할 칸이 없습니다 (이미 같거나 막혀 있음)");
+            return;
+        }
+        if (!sel.ignoreShortage) {
+            List<String> lack = installShortage(p, s, need);
+            if (!lack.isEmpty()) {
+                m.flashError(p, "재료가 부족합니다");
+                p.sendMessage(Component.text("[빌더] 재료가 부족해서 설치를 시작할 수 없습니다.", NamedTextColor.RED));
+                for (String line : lack) p.sendMessage(Component.text("  " + line, NamedTextColor.RED));
+                return;
+            }
+        }
+        int slot = sel.worker;
+        String name = sel.installName;
+        Location spawnAt = sel.decoy != null && sel.decoy.isValid() ? sel.decoy.getLocation() : sel.anchor;
+        exitMenu(p, s);
+        // 받침이 필요한 블록 (횃불·식물·문 등) 은 단단한 블록을 다 지은 뒤에
+        List<int[]> order = buildOrder(solid, spawnAt.getBlockX(), spawnAt.getBlockZ());
+        int[] last = order.isEmpty() ? new int[]{spawnAt.getBlockX(), 0, spawnAt.getBlockZ()} : order.get(order.size() - 1);
+        order.addAll(buildOrder(soft, last[0], last[2]));
+        Worker w = new Worker();
+        w.kind = Kind.BUILD;
+        w.build = order;
+        w.terrain = rules;
+        int[] first = order.get(0);
+        w.rules = rules.get(pack(first[0], first[1], first[2]));
+        w.ignoreShortage = sel.ignoreShortage;
+        w.body = spawnWorker(p, slot, spawnAt);
+        s.workers[slot] = w;
+        startWorkerTask(p, s, slot, w);
+        p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.6f, 1.5f);
+        p.sendMessage(Component.text("[빌더] 「" + name + "」 설치를 시작합니다. (" + order.size() + "칸)", NamedTextColor.GREEN));
+    }
+
+    private void saveTerrain(Player p, State s, String name) {
+        Sel sel = s.sel;
+        int len = name.codePointCount(0, name.length());
+        if (name.isBlank() || len > BuilderTerrainStorage.NAME_MAX) {
+            p.sendMessage(Component.text("[빌더] 이름은 1 ~ " + BuilderTerrainStorage.NAME_MAX + "자로 입력해주세요.", NamedTextColor.RED));
+            return;
+        }
+        if (buildBox(sel) == null || sel.recordSlot < 0) return;
+        World w = sel.anchor.getWorld();
+        List<int[]> found = new ArrayList<>();
+        List<String> datas = new ArrayList<>();
+        int[] lo = null, hi = null;
+        for (int[] c : recordCells(sel)) {
+            BlockData d = recordData(w.getBlockAt(c[0], c[1], c[2]));
+            if (d == null) continue;
+            found.add(c);
+            datas.add(d.getAsString());
+            lo = lo == null ? c.clone() : min(lo, c);
+            hi = hi == null ? c.clone() : max(hi, c);
+        }
+        List<BuilderTerrainStorage.Cell> cells = new ArrayList<>(found.size());
+        for (int i = 0; i < found.size(); i++) {
+            int[] c = found.get(i);
+            cells.add(new BuilderTerrainStorage.Cell(new BuilderTerrainStorage.Position(c[0] - lo[0], c[1] - lo[1], c[2] - lo[2]), datas.get(i)));
+        }
+        int limit = terrainLimit(p);
+        if (cells.isEmpty() || cells.size() > limit) {
+            sel.phase = BuildPhase.CONFIRM;
+            sel.recordKey = null;
+            String problem = cells.isEmpty() ? "기록할 블록이 없습니다." : "블록이 너무 많습니다 (" + cells.size() + " / 최대 " + limit + "개).";
+            sel.buildError = problem;
+            p.sendMessage(Component.text("[빌더] " + problem, NamedTextColor.RED));
+            return;
+        }
+        BuilderTerrainStorage.Header h = new BuilderTerrainStorage.Header(name, java.time.Instant.now(),
+                new BuilderTerrainStorage.Size(hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1), cells.size());
+        BuilderTerrainStorage.Terrain t = new BuilderTerrainStorage.Terrain(h, cells);
+        int slot = sel.recordSlot;
+        UUID id = p.getUniqueId();
+        exitMenu(p, s);
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            try {
+                terrains.save(id, slot, t);
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    p.sendMessage(Component.text("[빌더] 지형 「" + name + "」 을(를) " + (slot + 1) + "번 칸에 저장했어요. (블록 "
+                            + cells.size() + "개)", NamedTextColor.GREEN));
+                    p.playSound(p.getLocation(), Sound.ITEM_BOOK_PUT, 1f, 1f);
+                });
+            } catch (java.io.IOException e) {
+                plugin.getLogger().warning("[빌더] 지형 저장 실패 (" + id + " " + (slot + 1) + "번) : " + e.getMessage());
+                Bukkit.getScheduler().runTask(plugin, () -> p.sendMessage(Component.text("[빌더] 지형을 저장하지 못했습니다.", NamedTextColor.RED)));
+            }
         });
     }
 
@@ -2759,7 +3270,8 @@ public class Ability57_Builder implements Ability, Listener {
         BuildRules rules = sel.rules();
         World world = sel.anchor.getWorld();
         List<int[]> cells = new ArrayList<>();
-        Set<Long> occupied = rules.snow() || rules.tallPlant() ? new HashSet<>() : null;
+        BlockFace partner = rules.partnerFace();
+        Set<Long> occupied = rules.snow() || partner != null ? new HashSet<>() : null;
         for (int[] pos : shapeCells(sel)) {
             Block at = world.getBlockAt(pos[0], pos[1], pos[2]);
             if (rules.snow() && at.getType().isSolid()) {
@@ -2769,7 +3281,10 @@ public class Ability57_Builder implements Ability, Listener {
             }
             if (!cellOk(at, rules)) continue;
             if (occupied != null && !occupied.add(pack(pos[0], pos[1], pos[2]))) continue;
-            if (rules.tallPlant()) occupied.add(pack(pos[0], pos[1] + 1, pos[2]));
+            if (partner != null) {
+                int[] o = {pos[0] + partner.getModX(), pos[1] + partner.getModY(), pos[2] + partner.getModZ()};
+                if (!occupied.add(pack(o[0], o[1], o[2]))) continue;
+            }
             cells.add(pos);
         }
         return cells;
@@ -2935,6 +3450,7 @@ public class Ability57_Builder implements Ability, Listener {
         }
         int[] c = w.build.get(w.index);
         Block blk = world.getBlockAt(c[0], c[1], c[2]);
+        if (w.terrain != null) w.rules = w.terrain.get(pack(c[0], c[1], c[2]));   // 지형 설치 : 칸마다 다른 블록
         BuildRules rules = w.rules;
         if (!cellOk(blk, rules)) {
             nextBuildCell(blk, w);
@@ -3079,15 +3595,14 @@ public class Ability57_Builder implements Ability, Listener {
         if (brokenData != null) blk.setType(Material.AIR, false);
         BlockState upperBefore = null;
         BlockPlaceEvent event;
-        if (rules.tallPlant()) {
-            Block upper = blk.getRelative(BlockFace.UP);
+        BlockFace partner = rules.partnerFace();
+        if (partner != null) {                                  // 두 칸짜리 (키 큰 식물 · 문 · 침대)
+            Block upper = blk.getRelative(partner);
             upperBefore = upper.getState();
-            Bisected lower = (Bisected) data.clone();
-            lower.setHalf(Bisected.Half.BOTTOM);
-            Bisected top = (Bisected) lower.clone();
-            top.setHalf(Bisected.Half.TOP);
+            BlockData lower = rules.mainData();
+            BlockData top = rules.partnerData();
             blk.setBlockData(lower, false);
-            if (!top.isSupported(upper)) {
+            if (rules.tallPlant() && !top.isSupported(upper)) {
                 before.update(true, false);
                 return Placement.SKIPPED;
             }
@@ -3240,7 +3755,10 @@ public class Ability57_Builder implements Ability, Listener {
         boolean floating = rules.gravity() && gravityBlock(type);
         boolean checkSupport = plant || (!type.isSolid() && !floating);
         if (checkSupport && !data.isSupported(at)) return false;
-        return !rules.tallPlant() || (at.getY() + 1 < at.getWorld().getMaxHeight() && isOpen(at.getRelative(BlockFace.UP)));
+        BlockFace partner = rules.partnerFace();
+        if (partner == null) return true;
+        if (partner == BlockFace.UP && at.getY() + 1 >= at.getWorld().getMaxHeight()) return false;
+        return isOpen(at.getRelative(partner));
     }
 
     private static boolean isOpen(Block at) {
@@ -3781,7 +4299,8 @@ public class Ability57_Builder implements Ability, Listener {
             }
             case POINT_BUILD -> {
                 Sel sel = s.sel;
-                Component time = Component.text(sel.shape.label + " " + String.format("%.0f", (SEL_MAX_TICKS - sel.ticks) / 20.0) + "s", NamedTextColor.AQUA);
+                String label = sel.install != null ? "지형 설치 「" + sel.installName + "」" : sel.record ? "지형 기록" : sel.shape.label;
+                Component time = Component.text(label + " " + String.format("%.0f", (SEL_MAX_TICKS - sel.ticks) / 20.0) + "s", NamedTextColor.AQUA);
                 Component info = switch (sel.phase) {
                     case FIRST -> Component.text("좌클릭 - 첫 지점", NamedTextColor.WHITE).append(sep)
                             .append(Component.text("F - 취소", NamedTextColor.GRAY));
@@ -3791,13 +4310,21 @@ public class Ability57_Builder implements Ability, Listener {
                     case SIDES -> Component.text("휠 - 각진 정도 " + SIDES[sel.sidesIndex] + "각형", NamedTextColor.WHITE).append(sep)
                             .append(Component.text("Q - 확정", NamedTextColor.WHITE, TextDecoration.BOLD));
                     case THICKNESS -> Component.text("채팅에 벽 두께(숫자)를 입력하세요", NamedTextColor.YELLOW);
+                    case RECORD_NAME -> Component.text("채팅에 지형 이름을 입력하세요 (최대 " + BuilderTerrainStorage.NAME_MAX + "자)", NamedTextColor.YELLOW)
+                            .append(sep).append(Component.text("F - 다시 지정", NamedTextColor.GRAY));
+                    case INSTALL -> (sel.a == null
+                            ? Component.text("좌클릭 - 기준 블록", NamedTextColor.WHITE)
+                            : Component.text("Q - 시작", NamedTextColor.WHITE, TextDecoration.BOLD).append(sep)
+                                    .append(Component.text("좌클릭 - 기준 다시", NamedTextColor.WHITE)))
+                            .append(sep).append(Component.text("우클릭 - 회전 " + sel.instRot * 90 + "°", NamedTextColor.AQUA))
+                            .append(sep).append(Component.text("F - 취소", NamedTextColor.GRAY));
                     case PICK_TARGET -> Component.text("바꿀 블록을 고르세요", NamedTextColor.YELLOW).append(sep)
                             .append(Component.text("Q - 목록 다시 열기", NamedTextColor.WHITE)).append(sep)
                             .append(Component.text("F - 다시 지정", NamedTextColor.GRAY));
                     case CONFIRM -> (sel.buildError != null
                             ? Component.text(sel.buildError, NamedTextColor.RED)
-                            : Component.text("건축을 시작할까요?", NamedTextColor.AQUA)).append(sep)
-                                    .append(Component.text(needsReplaceTarget(sel) ? "Q - 바꿀 블록 선택" : "Q - 시작",
+                            : Component.text(sel.record ? "지형을 기록할까요?" : "건축을 시작할까요?", NamedTextColor.AQUA)).append(sep)
+                                    .append(Component.text(sel.record ? "Q - 저장할 칸 선택" : needsReplaceTarget(sel) ? "Q - 바꿀 블록 선택" : "Q - 시작",
                                             NamedTextColor.WHITE, TextDecoration.BOLD)).append(sep)
                                     .append(sel.dirMode && sel.placeData != null
                                             ? Component.text((sel.shape.rotationStep > 0 ? "앉기 + " : "")
@@ -3819,7 +4346,14 @@ public class Ability57_Builder implements Ability, Listener {
                         mat = sep.append(Component.text(sel.needed + " / " + have + "개", color));
                     }
                 }
-                String hints = buildModeHints(p, sel);
+                if (sel.record && sel.phase == BuildPhase.CONFIRM) {
+                    int limit = terrainLimit(p);
+                    mat = sep.append(Component.text("블록 " + (sel.recordCount > limit ? limit + "+" : sel.recordCount) + " / " + limit,
+                            sel.recordCount > limit ? NamedTextColor.RED : NamedTextColor.GREEN));
+                } else if (sel.install != null && sel.a != null) {
+                    mat = sep.append(Component.text(sel.needed + "칸", NamedTextColor.GREEN));
+                }
+                String hints = sel.record ? "" : buildModeHints(p, sel);
                 if (!hints.isEmpty()) mat = mat.append(sep).append(Component.text(hints, NamedTextColor.YELLOW));
                 return time.append(sep).append(info).append(mat);
             }
