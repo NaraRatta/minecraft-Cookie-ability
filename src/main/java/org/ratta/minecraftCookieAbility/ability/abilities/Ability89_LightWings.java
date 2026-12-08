@@ -62,6 +62,7 @@ import java.util.UUID;
  *   [패시브] 창술 (2026-12-09) : 손에 든 검의 좌클릭 = 창 찌르기 (26.4 창 부품 복사, 사거리 = 내 공격 사거리 × 1.1)
  *     부품은 들고 있는 동안만 진짜 검에 붙임 (PDC 표시) → 손에서 벗어나거나 · 상자 등을 열거나 · 떨어뜨리거나 · 능력이 바뀌면 원래대로
  *     이미 손동작 · 찌르기 · 사거리 부품이 따로 붙은 무기 (데이터팩 · 다른 능력 무기) 는 건드리지 않음
+ *     우클릭 연계 동안은 보통 검 : 창 찌르기는 서버에 좌클릭 신호 (PlayerInteractEvent) 가 안 와서 돌진이 안 나가고, 기술 휘두르기도 찌르기 모션이 됨 (2026-12-09 사용자)
  *   [연계 중 좌클릭] 돌진 찌르기 (2026-12-09) : 바라보는 쪽 (위아래 포함) 으로 간파 찌르기 거리의 50% 돌진, 지나간 대상 평타 피해 (100%). 연계당 1번, 연계 순서 · 시간과 따로
  */
 public class Ability89_LightWings extends WingFlight {
@@ -183,6 +184,7 @@ public class Ability89_LightWings extends WingFlight {
             s = new Skill();
             s.until = now + DURATION_MS;
             skills.put(id, s);
+            stripHeld(p);                                          // 연계 동안은 보통 검 (창 찌르기는 좌클릭 신호가 안 와서 돌진 X, 기술 휘두르기도 검처럼)
         }
         if (now < s.nextUse || s.dash != null || s.thrustLeft > 0) return true;
         int step = s.next;
@@ -434,6 +436,7 @@ public class Ability89_LightWings extends WingFlight {
         for (Player p : Bukkit.getOnlinePlayers()) {
             var inv = p.getInventory();
             boolean mine = plugin.getAbilityManager() != null && plugin.getAbilityManager().getAbility(p) == this
+                    && !skills.containsKey(p.getUniqueId())                 // 연계 중 X
                     && p.getOpenInventory().getTopInventory().getType() == org.bukkit.event.inventory.InventoryType.CRAFTING;
             int held = inv.getHeldItemSlot();
             for (int i = 0; i < inv.getSize(); i++) {
@@ -458,6 +461,13 @@ public class Ability89_LightWings extends WingFlight {
                 p.setItemOnCursor(cursor);
             }
         }
+    }
+
+    private void stripHeld(Player p) {
+        ItemStack it = p.getInventory().getItemInMainHand();
+        if (!spearMarked(it)) return;
+        stripSpear(it);
+        p.getInventory().setItemInMainHand(it);
     }
 
     /** 떨어뜨리거나 죽어서 땅에 생긴 아이템도 원래대로 */

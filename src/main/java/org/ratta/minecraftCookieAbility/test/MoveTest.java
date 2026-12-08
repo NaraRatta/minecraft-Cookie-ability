@@ -85,6 +85,12 @@ public class MoveTest implements org.bukkit.event.Listener {
         click(e.getPlayer(), true);                          // 엔티티를 때린 좌클릭 (허공 · 블록은 onInteract)
     }
 
+    /** 창 찌르기처럼 좌클릭 신호 없이 바로 맞힌 평타 (허공 찌르기는 서버가 알 수 없음) */
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+    public void onMelee(org.bukkit.event.entity.EntityDamageByEntityEvent e) {
+        if (e.getDamager() instanceof Player p && e.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_ATTACK) click(p, true);
+    }
+
     @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
     public void onInteractEntity(org.bukkit.event.player.PlayerInteractEntityEvent e) {
         click(e.getPlayer(), false);
