@@ -116,6 +116,22 @@ import java.util.UUID;
  *   휘두른 자리에 공간이 깨진 듯한 균열 (검은 틈 + 보랏빛 가장자리) 이 1.2초 남았다가 부서짐
  */
 public class Ability58_Seolha implements Ability, Listener {
+    // ===== 패시브 빙결 (2026-12-09, 26.4 FREEZING 효과) =====
+    /** 기술 피해가 들어갈 때마다 빙결 +7초 */
+    private static final int FREEZE_ADD_TICKS = 140;
+    /** 빙결 최대 지속 (임의로 정한 값 : 60초) */
+    private static final int FREEZE_MAX_TICKS = 1200;
+
+    /** 설하 기술 피해 + 빙결 +7초 (방패로 막았거나 죽었으면 X) */
+    private static void iceHit(LivingEntity le, double damage, Player p) {
+        AbilityUtil.abilityDamage(le, damage, p);
+        if (le == p || le.isDead() || !le.isValid() || AbilityUtil.shieldBlockedNow(le)) return;
+        PotionEffect cur = le.getPotionEffect(PotionEffectType.FREEZING);
+        if (cur != null && cur.isInfinite()) return;
+        int left = cur == null ? 0 : cur.getDuration();
+        le.addPotionEffect(new PotionEffect(PotionEffectType.FREEZING, Math.min(FREEZE_MAX_TICKS, left + FREEZE_ADD_TICKS), 0, false, true, true));
+    }
+
     /** 26.4 : ITEM_SNOWBALL 파티클이 없어져서 ITEM 파티클 + 눈덩이로 */
     private static final org.bukkit.inventory.ItemStack SNOWBALL_ITEM = new org.bukkit.inventory.ItemStack(org.bukkit.Material.SNOWBALL);
 
@@ -1228,7 +1244,7 @@ public class Ability58_Seolha implements Ability, Listener {
                     }
                     Cc.push(le, Cc.Type.KNOCKBACK, v);
                     if (moving && le != p && targetable(le, p) && hit.add(le.getUniqueId())) {
-                        AbilityUtil.abilityDamage(le, attack(p) * WALL_HIT, p);
+                        iceHit(le, attack(p) * WALL_HIT, p);
                         w.playSound(le.getLocation(), Sound.ENTITY_PLAYER_HURT_FREEZE, 0.8f, 1f);
                     }
                     break;
@@ -1264,7 +1280,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 if (lf < -hw || lf > WALL_LEN + hw || ly > WALL_H || ly + le.getHeight() < 0) continue;
                 if (Math.abs(ll) > WALL_CRUSH_RADIUS + hw) continue;
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, attack(p) * WALL_CRUSH, p);
+                iceHit(le, attack(p) * WALL_CRUSH, p);
             }
             w.playSound(center, Sound.BLOCK_GLASS_BREAK, 1.5f, 0.6f);
             w.playSound(center, Sound.ENTITY_PLAYER_HURT_FREEZE, 1.5f, 0.7f);
@@ -1470,7 +1486,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 if (fw < prev - 1.8 || fw > offset + 1.0 || lat > halfWidth || y < -1.5 || y > IGLOO_H + 0.2) continue;
                 hit.add(le.getUniqueId());
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, attack(p) * LAUNCH_HIT * water.damage(), p);
+                iceHit(le, attack(p) * LAUNCH_HIT * water.damage(), p);
                 Cc.push(le, Cc.Type.KNOCKBACK, dir.clone().multiply(LAUNCH_KNOCK).setY(0.3));
                 w.spawnParticle(Particle.BLOCK, le.getLocation().add(0, 1, 0), 15, 0.3, 0.4, 0.3, 0, Material.ICE.createBlockData());
                 w.playSound(le.getLocation(), Sound.BLOCK_GLASS_BREAK, 0.8f, 1.2f);
@@ -1586,7 +1602,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 }
                 if (!on) continue;
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, attack(p) * FLOOR_SHATTER, p);
+                iceHit(le, attack(p) * FLOOR_SHATTER, p);
                 w.spawnParticle(Particle.BLOCK, le.getLocation().add(0, 0.5, 0), 12, 0.3, 0.3, 0.3, 0, Material.BLUE_ICE.createBlockData());
             }
         }
@@ -2026,7 +2042,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 if (y > l.getY() + le.getHeight()) continue;       // 아직 눈이 안 닿음
                 done.add(le.getUniqueId());
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, attack(p) * STORM_DAMAGE, p);
+                iceHit(le, attack(p) * STORM_DAMAGE, p);
                 if (!le.isOnGround()) {                          // 공중 → 떨어뜨림 (낙하 피해 그대로)
                     if (le.isGliding()) le.setGliding(false);
                     Cc.push(le, Cc.Type.LAUNCH, new Vector(0, -3, 0));
@@ -2197,7 +2213,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 if (ang < a0 - slack || ang > a1 + slack) continue;
                 hit.add(le.getUniqueId());
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, attack(p) * RIFT_DAMAGE, p);
+                iceHit(le, attack(p) * RIFT_DAMAGE, p);
                 Location hl = le.getLocation().add(0, le.getHeight() / 2, 0);
                 w.spawnParticle(Particle.DUST, hl, 12, 0.3, 0.4, 0.3, 0, RIFT_DARK);
                 w.spawnParticle(Particle.END_ROD, hl, 6, 0.2, 0.3, 0.2, 0.08);
@@ -2342,7 +2358,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 if (!targetable(e, p)) continue;
                 LivingEntity le = (LivingEntity) e;
                 le.setNoDamageTicks(0);                            // 겹친 폭발도 다 들어가게
-                AbilityUtil.abilityDamage(le, attack(p) * SPIKE_DAMAGE, p);
+                iceHit(le, attack(p) * SPIKE_DAMAGE, p);
             }
         }
 
