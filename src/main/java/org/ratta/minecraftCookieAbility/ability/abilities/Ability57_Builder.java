@@ -401,6 +401,7 @@ public class Ability57_Builder implements Ability, Listener {
         int[] evade;                // 불 · 용암을 피해 가는 칸
         LivingEntity threat;        // 위협하는 몹
         final List<ItemStack> carry = new ArrayList<>();          // 마네킹이 들고 있는 것 (취소하면 돌려줌)
+        final Map<ItemStack, Location> carryFrom = new java.util.IdentityHashMap<>();   // 그 아이템이 원래 있던 곳 (넣을 곳이 없으면 거기에 둠)
         List<int[]> path;
         int pathIndex;
         int[] pathGoal;
@@ -3712,8 +3713,25 @@ public class Ability57_Builder implements Ability, Listener {
         tasks.clear();
     }
 
-    /** 가방 → (버튼이 없을 때만) 핫바 → 재료 창고 → 발밑에 떨굼. 능력 핫바가 켜져 있으면 핫바엔 안 넣음 (끄면 덮어써져 사라졌음) */
+    /** 마네킹이 들고 갈 것 (원래 있던 곳 = 그 작업 블록 위) */
+    private static void pick(Worker w, WorkTask t, java.util.Collection<ItemStack> items) {
+        Location from = t.block.getLocation().add(0.5, 1.0, 0.5);
+        for (ItemStack it : new ArrayList<>(items)) {
+            if (it == null || it.isEmpty()) continue;
+            w.carry.add(it);
+            w.carryFrom.put(it, from);
+        }
+    }
+
     private void deliver(Player p, List<ItemStack> items) {
+        deliver(p, items, null);
+    }
+
+    /**
+     * 가방 → (버튼이 없을 때만) 핫바 → 재료 창고 → 그래도 넣을 곳이 없으면 원래 있던 곳 (from, 없으면 내 발밑) 에 둠.
+     * 능력 핫바가 켜져 있으면 핫바엔 안 넣음 (끄면 덮어써져 사라졌음)
+     */
+    private void deliver(Player p, List<ItemStack> items, Map<ItemStack, Location> from) {
         boolean buttons = false;
         for (int i = 0; i < 9; i++) buttons |= isButton(p.getInventory().getItem(i));
         State st = states.get(p.getUniqueId());
@@ -3725,7 +3743,10 @@ public class Ability57_Builder implements Ability, Listener {
             java.util.Collection<ItemStack> lefts = buttons ? List.of(rest) : p.getInventory().addItem(rest).values();
             for (ItemStack left : lefts) {
                 int over = storage.put(p, left);
-                if (over > 0) p.getWorld().dropItemNaturally(p.getLocation(), left.asQuantity(over));
+                if (over <= 0) continue;
+                Location at = from == null ? null : from.get(it);
+                if (at == null || at.getWorld() == null) at = p.getLocation();
+                at.getWorld().dropItemNaturally(at, left.asQuantity(over));
             }
         }
     }
@@ -4328,7 +4349,7 @@ public class Ability57_Builder implements Ability, Listener {
     /** 일을 못 하게 됨 → 이 일에 묶인 것을 들고 다음 일로 */
     private static void taskFail(Player owner, Worker w, WorkTask t, String why) {
         owner.sendMessage(Component.text("" + why, NamedTextColor.RED));
-        w.carry.addAll(pending(t));
+        pick(w, t, pending(t));
         if (!t.done && t.levels > 0) w.refundLevels += t.levels;
         t.smelt.clear();
         t.fuel.clear();
@@ -4418,8 +4439,9 @@ public class Ability57_Builder implements Ability, Listener {
             face(m, home.toVector().add(new Vector(0, 1, 0)));
             m.swingMainHand();
             boolean any = !w.carry.isEmpty();
-            deliver(owner, w.carry);
+            deliver(owner, w.carry, w.carryFrom);
             w.carry.clear();
+            w.carryFrom.clear();
             if (w.refundLevels > 0) owner.giveExpLevels(w.refundLevels);
             w.refundLevels = 0;
             if (any) owner.playSound(owner.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.8f, 1f);
@@ -4445,10 +4467,10 @@ public class Ability57_Builder implements Ability, Listener {
         }
         if (w.workTicks < t.crafts * CRAFT_TICKS) return;
         ItemStack result = t.recipe.getResult();
-        w.carry.addAll(BuilderWork.stacks(Map.of(result.asOne(), result.getAmount() * t.crafts)));
+        pick(w, t, BuilderWork.stacks(Map.of(result.asOne(), result.getAmount() * t.crafts)));
         for (Map.Entry<Material, Integer> en : t.alloc.entrySet()) {       // 우유 양동이 → 빈 양동이 등
             Material rest = en.getKey().getCraftingRemainingItem();
-            if (rest != null && !rest.isAir()) w.carry.addAll(BuilderWork.stacks(Map.of(new ItemStack(rest), en.getValue())));
+            if (rest != null && !rest.isAir()) pick(w, t, BuilderWork.stacks(Map.of(new ItemStack(rest), en.getValue())));
         }
         m.getWorld().playSound(m.getLocation(), Sound.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 0.8f, 1f);
         holdItem(m, result.asOne());
@@ -4474,7 +4496,7 @@ public class Ability57_Builder implements Ability, Listener {
             m.getWorld().playSound(t.block.getLocation(), snd, 0.5f, 1f);
         }
         if (w.workTicks < UI_WORK_TICKS) return;
-        w.carry.add(t.result.clone());
+        pick(w, t, List.of(t.result.clone()));
         holdItem(m, t.result);
         t.consumed.clear();
         t.levels = 0;
@@ -4601,13 +4623,13 @@ public class Ability57_Builder implements Ability, Listener {
         org.bukkit.inventory.FurnaceInventory inv = f.getInventory();
         m.swingMainHand();
         if (!isEmpty(inv.getResult())) {
-            w.carry.add(inv.getResult().clone());
+            pick(w, t, List.of(inv.getResult().clone()));
             holdItem(m, inv.getResult());
             inv.setResult(null);
             m.getWorld().playSound(t.block.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.5f, 1.2f);
         }
         if (!isEmpty(inv.getFuel()) && inv.getFuel().getType() == Material.BUCKET) {
-            w.carry.add(inv.getFuel().clone());
+            pick(w, t, List.of(inv.getFuel().clone()));
             inv.setFuel(null);
         }
         if (t.fetchOnly) {
@@ -4617,7 +4639,7 @@ public class Ability57_Builder implements Ability, Listener {
         if (isEmpty(inv.getSmelting()) && !t.smelt.isEmpty()) inv.setSmelting(t.smelt.remove(0));
         ItemStack in = inv.getSmelting();
         if (isEmpty(in)) {                                       // 다 구움 → 남은 연료도 가져감
-            w.carry.addAll(t.fuel);
+            pick(w, t, t.fuel);
             t.fuel.clear();
             t.done = true;
             return;
@@ -4634,9 +4656,9 @@ public class Ability57_Builder implements Ability, Listener {
             } else if (f.getCookTime() > 0 && f.getBurnTime() > 0) {
                 t.noFuel = 0;
             } else if (++t.noFuel >= 3) {                       // 연료를 다 씀 → 못 구운 것은 돌려줌
-                w.carry.add(in.clone());
+                pick(w, t, List.of(in.clone()));
                 inv.setSmelting(null);
-                w.carry.addAll(t.smelt);
+                pick(w, t, t.smelt);
                 t.smelt.clear();
                 owner.sendMessage(Component.text("연료가 부족해서 못 구운 것은 그대로 가져가요.", NamedTextColor.GOLD));
                 t.done = true;
@@ -4687,7 +4709,7 @@ public class Ability57_Builder implements Ability, Listener {
             }
             pool.values().removeIf(v -> v <= 0);
             inv.setContents(out);
-            w.carry.addAll(BuilderWork.stacks(pool));
+            pick(w, t, BuilderWork.stacks(pool));
             w.body.swingMainHand();
         }
         if (w.workTicks >= 22) {
@@ -6017,18 +6039,25 @@ public class Ability57_Builder implements Ability, Listener {
         removeSeat(w);
         closeDoors(w, true);
         if (w.kind == Kind.WORK) {
-            List<ItemStack> left = new ArrayList<>(w.carry);
             int levels = w.refundLevels;
             if (w.tasks != null) for (WorkTask t : w.tasks) {
-                left.addAll(pending(t));
-                if (!t.done) levels += t.levels;
+                if (!t.done) {
+                    levels += t.levels;
+                    pick(w, t, pending(t));
+                }
                 t.done = true;
             }
-            w.carry.clear();
+            List<ItemStack> left = new ArrayList<>(w.carry);
             w.refundLevels = 0;
             if (owner != null && levels > 0) owner.giveExpLevels(levels);
-            if (owner != null) deliver(owner, left);
-            else if (body != null && body.isValid()) for (ItemStack it : left) body.getWorld().dropItemNaturally(body.getLocation(), it);
+            if (owner != null) deliver(owner, left, w.carryFrom);
+            else for (ItemStack it : left) {                      // 주인이 없으면 원래 있던 곳에
+                Location at = w.carryFrom.get(it);
+                if (at == null && body != null && body.isValid()) at = body.getLocation();
+                if (at != null) at.getWorld().dropItemNaturally(at, it);
+            }
+            w.carry.clear();
+            w.carryFrom.clear();
         }
         if (w.miningData != null && body != null && body.isValid()) {
             int[] pos = w.build.get(w.index);
