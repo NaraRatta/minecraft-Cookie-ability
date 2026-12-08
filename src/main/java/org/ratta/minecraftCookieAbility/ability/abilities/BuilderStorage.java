@@ -251,6 +251,11 @@ final class BuilderStorage implements Listener {
         return data(p).plainCounts.getOrDefault(material, 0);
     }
 
+    /** 이름·인챈트 없는 아이템 종류별 창고 개수 (복사본) */
+    Map<Material, Integer> counts(Player p) {
+        return new EnumMap<>(data(p).plainCounts);
+    }
+
     int take(Player p, Material material, int amount) {
         PlayerStorage data = data(p);
         int remaining = Math.min(amount, data.plainCounts.getOrDefault(material, 0));
@@ -266,6 +271,28 @@ final class BuilderStorage implements Listener {
             }
         }
         return amount - fromStorage + remaining;
+    }
+
+    /** 마네킹이 가져온 아이템을 창고 1 → 2 에 넣음 (같은 아이템 칸 먼저, 그다음 빈 칸). 못 넣은 개수 반환 */
+    int put(Player p, ItemStack item) {
+        if (item == null || item.isEmpty() || isButton.test(item)) return item == null ? 0 : item.getAmount();
+        PlayerStorage data = data(p);
+        int left = item.getAmount();
+        int max = storageMax(item);
+        for (int pass = 0; pass < 2 && left > 0; pass++) {
+            for (int store = 0; store < STORAGE_COUNT && left > 0; store++) {
+                Stock[] slots = data.warehouses[store].slots;
+                for (int i = 0; i < CAPACITY && left > 0; i++) {
+                    Stock stock = slots[i];
+                    if (pass == 0 ? stock == null || !stock.item.isSimilar(item) || stock.amount >= max : stock != null) continue;
+                    int have = stock == null ? 0 : stock.amount;
+                    int add = Math.min(left, max - have);
+                    setSlot(p, data, store, i, new Stock(item.asQuantity(1), have + add), true);
+                    left -= add;
+                }
+            }
+        }
+        return left;
     }
 
     void markUsed(Player p, Material material) {

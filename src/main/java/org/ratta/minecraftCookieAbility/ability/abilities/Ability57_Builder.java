@@ -184,7 +184,7 @@ public class Ability57_Builder implements Ability, Listener {
     private static final int DIG_START_SLOT = 52, DIG_CANCEL_SLOT = 53;
     private static final int DEFAULT_SIDES_INDEX = 10;      // 32각형
 
-    private enum Menu { NONE, MAIN, SUB, ATTACK, POINT_DESTROY, SHAPE_PICK, POINT_BUILD }
+    private enum Menu { NONE, MAIN, SUB, ATTACK, POINT_DESTROY, SHAPE_PICK, POINT_BUILD, POINT_WORK }
 
     private enum Shape {
         BOX_FULL(Material.STONE, "꽉 찬 사각형", false),
@@ -225,7 +225,30 @@ public class Ability57_Builder implements Ability, Listener {
         }
     }
 
-    private enum Kind { ATTACK, DESTROY, BUILD }
+    private enum Kind { ATTACK, DESTROY, BUILD, WORK }
+
+    private enum Station { CRAFT, FURNACE, CHEST }
+
+    /** 작업모드에서 고른 일 (시작 전) */
+    private static final class WorkJob {
+        final Station station;
+        final Block block;
+        // 작업대
+        org.bukkit.inventory.Recipe recipe;
+        List<List<Material>> ing;
+        int crafts;
+        // 화로류
+        final List<ItemStack> smelt = new ArrayList<>(), fuel = new ArrayList<>();
+        boolean fetchOnly;
+        // 상자
+        ItemStack[] layout;
+        Map<ItemStack, Integer> add = new HashMap<>(), remove = new HashMap<>();
+
+        WorkJob(Station station, Block block) {
+            this.station = station;
+            this.block = block;
+        }
+    }
 
     private enum BuildPhase { FIRST, SECOND, HOLD, SIDES, THICKNESS, PICK_TARGET, CONFIRM, RECORD_NAME, INSTALL }
 
@@ -351,6 +374,20 @@ public class Ability57_Builder implements Ability, Listener {
         int unloadedTicks;          // 몸이 잠시 안 불러와진 틱 수
         // 지형 설치 : 칸마다 다른 블록 (pack 좌표 → 설치 조건)
         Map<Long, BuildRules> terrain;
+        // 작업모드
+        WorkJob job;
+        int stage;                  // 0 가는 중 · 1 작업 중 · 2 돌아오는 중
+        int workTicks;
+        int noFuelChecks;
+        int[] spot;                 // 작업 블록 옆 설 칸
+        Map<Material, Integer> craftAlloc;
+        final List<ItemStack> carry = new ArrayList<>();          // 마네킹이 들고 있는 것 (취소하면 돌려줌)
+        final List<ItemStack> smeltQueue = new ArrayList<>(), fuelQueue = new ArrayList<>();
+        List<int[]> path;
+        int pathIndex;
+        int[] pathGoal;
+        int noPathTicks;            // 경로를 못 찾은 뒤 다시 찾기까지 (그동안 직선 이동)
+        final List<int[]> openedDoors = new ArrayList<>();
     }
 
     /** 지점선택 상태 */
@@ -403,6 +440,9 @@ public class Ability57_Builder implements Ability, Listener {
         Material material;
         int needed;
         String cellsKey;
+        // 작업모드
+        boolean work;
+        WorkJob job;
         // 지형 기록 / 설치
         boolean record;
         int recordSlot = -1;
@@ -453,6 +493,15 @@ public class Ability57_Builder implements Ability, Listener {
         final List<Material> targets = new ArrayList<>();
         final List<Integer> counts = new ArrayList<>();
         BuilderTerrainStorage.Header[] headers;     // -4 = 지형 기록 칸, -5 = 지형 설치 칸
+        // 작업모드 창 (-6 화로 넣기 · -7 레시피 목록 · -8 제작 개수 · -9 상자 정리)
+        Block block;
+        List<org.bukkit.inventory.Recipe> recipes;
+        Map<Material, Integer> pool;
+        int page;
+        org.bukkit.inventory.Recipe recipe;
+        List<List<Material>> ing;
+        int crafts = 1, maxCrafts;
+        ItemStack[] bagBefore, chestBefore;
 
         Holder(UUID owner, boolean shapes, int store) {
             this.owner = owner;
@@ -551,6 +600,18 @@ public class Ability57_Builder implements Ability, Listener {
                 manager.flash(p, Component.text("지점 삭제", NamedTextColor.GRAY), 1.0);
                 return true;
             }
+            case POINT_WORK -> {
+                Sel sel = s.sel;
+                if (sel.job != null) {                              // 고른 일 취소 (화로에 넣은 것은 돌려줌)
+                    returnJobItems(p, sel.job);
+                    sel.job = null;
+                    manager.flash(p, Component.text("작업 취소", NamedTextColor.GRAY), 1.0);
+                } else {
+                    exitMenu(p, s);
+                    manager.flash(p, Component.text("취소", NamedTextColor.GRAY), 1.0);
+                }
+                return true;
+            }
             case POINT_BUILD -> {
                 Sel sel = s.sel;
                 if (sel.install != null) {                          // 지형 설치 : F = 취소
@@ -606,6 +667,7 @@ public class Ability57_Builder implements Ability, Listener {
                 }
             }
             case POINT_BUILD -> clickBuild(p, s);
+            case POINT_WORK -> clickWork(p, s);
             default -> {
             }
         }
@@ -736,6 +798,7 @@ public class Ability57_Builder implements Ability, Listener {
             }
             case 1 -> startSelection(p, s, false, null);
             case 2 -> openShapes(p, s);
+            case 3 -> startWork(p, s);
             case 8 -> {
                 s.menu = Menu.MAIN;
                 s.picked = -1;
@@ -791,7 +854,8 @@ public class Ability57_Builder implements Ability, Listener {
         inv.setItem(0, button(Material.IRON_SWORD, "공격모드", NamedTextColor.RED, "attack"));
         inv.setItem(1, button(Material.IRON_PICKAXE, "파괴모드", NamedTextColor.GOLD, "destroy"));
         inv.setItem(2, button(Material.MACE, "건축모드", NamedTextColor.AQUA, "build"));
-        for (int i = 3; i < 8; i++) inv.setItem(i, null);
+        inv.setItem(3, button(Material.CRAFTING_TABLE, "작업모드", NamedTextColor.GREEN, "work"));
+        for (int i = 4; i < 8; i++) inv.setItem(i, null);
         inv.setItem(8, button(Material.BARRIER, "취소", NamedTextColor.GRAY, "cancel"));
     }
 
@@ -851,7 +915,7 @@ public class Ability57_Builder implements Ability, Listener {
     public void onDrop(PlayerDropItemEvent event) {
         Player p = event.getPlayer();
         State s = states.get(p.getUniqueId());
-        if (s != null && s.sel != null && (s.menu == Menu.POINT_DESTROY || s.menu == Menu.POINT_BUILD)) {
+        if (s != null && s.sel != null && (s.menu == Menu.POINT_DESTROY || s.menu == Menu.POINT_BUILD || s.menu == Menu.POINT_WORK)) {
             event.setCancelled(true);                           // 지점선택 중 Q = 확인 (아이템은 안 버림)
             Bukkit.getScheduler().runTask(plugin, () -> pressQ(p, s));
             return;
@@ -864,6 +928,10 @@ public class Ability57_Builder implements Ability, Listener {
         Sel sel = s.sel;
         if (sel == null) return;
         AbilityManager m = plugin.getAbilityManager();
+        if (s.menu == Menu.POINT_WORK) {
+            tryStartWork(p, s);
+            return;
+        }
         if (s.menu == Menu.POINT_DESTROY) {
             if (sel.a == null || sel.b == null) {
                 m.flashError(p, "좌클릭·우클릭으로 두 지점을 먼저 정해주세요");
@@ -946,7 +1014,7 @@ public class Ability57_Builder implements Ability, Listener {
             s.sel.confirm = false;
             s.sel.planError = null;
         }
-        if (s.buttonsOn || s.menu == Menu.POINT_DESTROY || s.menu == Menu.POINT_BUILD) plugin.getAbilityManager().showActionBar(p);
+        if (s.buttonsOn || s.menu == Menu.POINT_DESTROY || s.menu == Menu.POINT_BUILD || s.menu == Menu.POINT_WORK) plugin.getAbilityManager().showActionBar(p);
         // 원기둥 각진 정도 : 휠
         if (s.menu == Menu.POINT_BUILD && s.sel != null && s.sel.phase == BuildPhase.SIDES) {
             int steps = HotbarWheel.steps(event);
@@ -991,6 +1059,11 @@ public class Ability57_Builder implements Ability, Listener {
                     startDestroy(p, s);
                 });
             }
+            return;
+        }
+        // 작업모드 창
+        if (top.getHolder() instanceof Holder hw && hw.store <= -6) {
+            clickWorkInv(event, p, top, hw);
             return;
         }
         // 지형 저장 칸 (기록 = -4 / 설치 = -5)
@@ -1092,7 +1165,10 @@ public class Ability57_Builder implements Ability, Listener {
         Inventory top = event.getView().getTopInventory();
         if (!(top.getHolder() instanceof Holder h)) return;
         if (h.shapes || h.store <= -2) {
-            event.setCancelled(true);
+            boolean intoTop = event.getRawSlots().stream().anyMatch(i -> i < top.getSize());
+            // 화로 넣기 · 상자 정리 창은 끌어서 나누기 허용 (화로는 구울 것·연료만)
+            boolean free = h.store == -9 || (h.store == -6 && (!intoTop || furnaceItemOk(h, event.getOldCursor())));
+            if (!free || isButton(event.getOldCursor())) event.setCancelled(true);
             return;
         }
         boolean intoTop = event.getRawSlots().stream().anyMatch(i -> i < top.getSize());
@@ -1104,6 +1180,14 @@ public class Ability57_Builder implements Ability, Listener {
         if (!(event.getPlayer() instanceof Player p)) return;
         if (!(event.getInventory().getHolder() instanceof Holder h)) return;
         State s = states.get(p.getUniqueId());
+        if (h.store == -6) {
+            closeFurnaceInv(p, s, h, event.getInventory());
+            return;
+        }
+        if (h.store == -9) {
+            closeChestInv(p, s, h, event.getInventory());
+            return;
+        }
         if (h.shapes) {
             // 모양을 고르지 않고 닫으면 마네킹 선택 화면 그대로
             return;
@@ -1760,6 +1844,10 @@ public class Ability57_Builder implements Ability, Listener {
         Sel sel = s.sel;
         if (sel == null) return;
         s.sel = null;
+        if (sel.job != null) {                                    // 시작하지 않은 작업 : 화로에 넣으려던 것 돌려줌
+            returnJobItems(p, sel.job);
+            sel.job = null;
+        }
         hideCells(sel);
         removeDirDisplay(sel);
         p.clearTitle();
@@ -2809,6 +2897,737 @@ public class Ability57_Builder implements Ability, Listener {
             s.sel.cellsKey = null;
             proceed(p, s);
         });
+    }
+
+    // =========================================================================
+    // 작업모드 (2026-12-08) — 나는 제자리, 마네킹이 작업대 · 화로류 · 상자에서 일하고 돌아옴
+    // =========================================================================
+
+    private static final int CRAFT_TICKS = 10;              // 한 번 만드는 데 0.5초 — 임의로 정한 값
+    private static final int MAX_CRAFTS = 64;               // 한 번에 최대 64번 제작 — 임의로 정한 값
+    private static final double DELIVER_RANGE = 2.5;        // 주인과 이만큼 가까우면 건네줌
+    private static final int RECIPE_PAGE = 45;
+
+    private void startWork(Player p, State s) {
+        if (s.picked < 0) return;
+        startSelection(p, s, false, null);
+        Sel sel = s.sel;
+        if (sel == null) return;
+        sel.work = true;
+        s.menu = Menu.POINT_WORK;
+        for (int i = 0; i < 9; i++) p.getInventory().setItem(i, button(Material.CRAFTING_TABLE, "작업 (Q - 시작 · F - 취소)", NamedTextColor.GREEN, "work" + i));
+        s.buttonsOn = true;
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    private static String jobText(WorkJob job) {
+        return switch (job.station) {
+            case CRAFT -> "작업대 : " + KoreanNames.of(job.recipe.getResult()) + " × " + job.recipe.getResult().getAmount() * job.crafts
+                    + " (" + job.crafts + "번)";
+            case FURNACE -> job.fetchOnly ? KoreanNames.of(job.block.getType()) + " : 결과만 가져오기"
+                    : KoreanNames.of(job.block.getType()) + " : 구울 것 " + total(job.smelt) + "개 · 연료 " + total(job.fuel) + "개";
+            case CHEST -> "상자 정리 : 넣을 것 " + sum(job.add) + "개 · 뺄 것 " + sum(job.remove) + "개";
+        };
+    }
+
+    private static int total(List<ItemStack> items) {
+        int n = 0;
+        for (ItemStack it : items) n += it.getAmount();
+        return n;
+    }
+
+    private static int sum(Map<ItemStack, Integer> m) {
+        int n = 0;
+        for (int v : m.values()) n += v;
+        return n;
+    }
+
+    /** 시작하지 않은 일의 아이템 돌려주기 (화로에 넣으려던 것만 실제로 빠져 있음) */
+    private void returnJobItems(Player p, WorkJob job) {
+        List<ItemStack> back = new ArrayList<>(job.smelt);
+        back.addAll(job.fuel);
+        job.smelt.clear();
+        job.fuel.clear();
+        deliver(p, back);
+    }
+
+    /** 가방 → 재료 창고 → 발밑에 떨굼 */
+    private void deliver(Player p, List<ItemStack> items) {
+        for (ItemStack it : items) {
+            if (it == null || it.isEmpty()) continue;
+            for (ItemStack left : p.getInventory().addItem(it.clone()).values()) {
+                int rest = storage.put(p, left);
+                if (rest > 0) p.getWorld().dropItemNaturally(p.getLocation(), left.asQuantity(rest));
+            }
+        }
+    }
+
+    /** 재료 수 (가방 + 보관 중인 핫바 + 창고, 이름 없는 아이템) */
+    private Map<Material, Integer> workPool(Player p, State s) {
+        Map<Material, Integer> pool = storage.counts(p);
+        List<ItemStack> all = new ArrayList<>(java.util.Arrays.asList(p.getInventory().getStorageContents()));
+        if (s.buttonsOn && s.saved != null) all.addAll(java.util.Arrays.asList(s.saved));
+        for (ItemStack it : all) {
+            if (it == null || it.isEmpty() || it.hasItemMeta()) continue;
+            pool.merge(it.getType(), it.getAmount(), Integer::sum);
+        }
+        return pool;
+    }
+
+    /** 다른 플러그인 보호 확인 : 주인이 이 블록을 우클릭한 것처럼 물어봄 */
+    private boolean mayUse(Player p, Block b) {
+        PlayerInteractEvent ev = new PlayerInteractEvent(p, org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK, null, b, BlockFace.UP);
+        callWorkerEvent(ev);
+        return ev.useInteractedBlock() != Event.Result.DENY;
+    }
+
+    private void clickWork(Player p, State s) {
+        Sel sel = s.sel;
+        AbilityManager m = plugin.getAbilityManager();
+        int[] hit = pickBlock(p, false);
+        if (hit == null) return;
+        Block b = p.getWorld().getBlockAt(hit[0], hit[1], hit[2]);
+        Material t = b.getType();
+        boolean craft = t == Material.CRAFTING_TABLE, furnace = BuilderWork.isFurnace(t), chest = BuilderWork.isChest(t);
+        if (!craft && !furnace && !chest) {
+            m.flashError(p, "작업대 · 화로 · 용광로 · 훈연기 · 상자를 눌러주세요");
+            return;
+        }
+        if (!mayUse(p, b)) {
+            m.flashError(p, "이 블록을 쓸 권한이 없습니다");
+            return;
+        }
+        // 같은 화로를 다시 누르면 넣어 둔 것을 그대로 다시 보여줌
+        List<ItemStack> again = new ArrayList<>();
+        if (sel.job != null) {
+            if (furnace && sel.job.station == Station.FURNACE && sel.job.block.equals(b)) {
+                again.addAll(sel.job.smelt);
+                again.addAll(sel.job.fuel);
+                sel.job.smelt.clear();
+                sel.job.fuel.clear();
+            } else {
+                returnJobItems(p, sel.job);
+            }
+            sel.job = null;
+        }
+        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 1.4f);
+        if (craft) openRecipes(p, s, b, 0);
+        else if (chest) openChestInv(p, b);
+        else {
+            org.bukkit.inventory.FurnaceInventory fi = ((org.bukkit.block.Furnace) b.getState(false)).getInventory();
+            boolean busy = !isEmpty(fi.getSmelting()) || !isEmpty(fi.getResult());
+            if (busy && again.isEmpty()) {                              // 이미 돌아가는 화로 : 결과만 가져옴
+                WorkJob job = new WorkJob(Station.FURNACE, b);
+                job.fetchOnly = true;
+                sel.job = job;
+                p.sendMessage(Component.text("[빌더] 이미 돌아가는 " + KoreanNames.of(t) + " 입니다. 지금 나와 있는 결과만 가져와요. (Q - 시작)", NamedTextColor.YELLOW));
+                return;
+            }
+            openFurnaceInv(p, b, again);
+        }
+    }
+
+    private static boolean isEmpty(ItemStack it) {
+        return it == null || it.isEmpty();
+    }
+
+    // ----- 작업대 : 레시피 목록 → 개수 -----
+
+    private void openRecipes(Player p, State s, Block b, int page) {
+        Map<Material, Integer> pool = workPool(p, s);
+        List<org.bukkit.inventory.Recipe> list = BuilderWork.craftable(pool);
+        if (list.isEmpty()) {
+            plugin.getAbilityManager().flashError(p, "지금 재료로 만들 수 있는 것이 없습니다");
+            return;
+        }
+        java.text.Collator ko = java.text.Collator.getInstance(java.util.Locale.KOREAN);
+        list.sort((x, y) -> ko.compare(KoreanNames.of(x.getResult()), KoreanNames.of(y.getResult())));
+        Holder h = new Holder(p.getUniqueId(), false, -7);
+        h.block = b;
+        h.recipes = list;
+        h.pool = pool;
+        h.page = Math.max(0, Math.min(page, (list.size() - 1) / RECIPE_PAGE));
+        Inventory inv = Bukkit.createInventory(h, 54, Component.text("작업대 - 만들 것 선택"));
+        h.inv = inv;
+        int from = h.page * RECIPE_PAGE;
+        for (int i = 0; i < RECIPE_PAGE && from + i < list.size(); i++) {
+            org.bukkit.inventory.Recipe r = list.get(from + i);
+            List<List<Material>> ing = BuilderWork.ingredients(r);
+            Map<Material, Integer> one = BuilderWork.allocate(ing, 1, pool);
+            ItemStack icon = r.getResult().clone();
+            List<Component> lore = new ArrayList<>();
+            StringBuilder sb = new StringBuilder("재료 : ");
+            boolean first = true;
+            for (Map.Entry<Material, Integer> en : one.entrySet()) {
+                if (!first) sb.append(", ");
+                sb.append(KoreanNames.of(en.getKey())).append(" × ").append(en.getValue());
+                first = false;
+            }
+            lore.add(loreLine(sb.toString(), NamedTextColor.GRAY));
+            lore.add(loreLine("최대 " + BuilderWork.maxCrafts(ing, pool, MAX_CRAFTS) + "번", NamedTextColor.GREEN));
+            icon.editMeta(meta -> meta.lore(lore));
+            inv.setItem(i, icon);
+        }
+        int pages = (list.size() - 1) / RECIPE_PAGE + 1;
+        if (h.page > 0) inv.setItem(45, option(Material.ARROW, "이전 페이지", null));
+        inv.setItem(49, option(Material.PAPER, "페이지 " + (h.page + 1) + " / " + pages, null, "가방 + 재료 창고의 재료로 만들 수 있는 것만"));
+        if (h.page + 1 < pages) inv.setItem(53, option(Material.ARROW, "다음 페이지", null));
+        p.openInventory(inv);
+    }
+
+    private void openCraftCount(Player p, Holder from, org.bukkit.inventory.Recipe r) {
+        Holder h = new Holder(p.getUniqueId(), false, -8);
+        h.block = from.block;
+        h.pool = from.pool;
+        h.page = from.page;
+        h.recipe = r;
+        h.ing = BuilderWork.ingredients(r);
+        h.maxCrafts = Math.max(1, BuilderWork.maxCrafts(h.ing, from.pool, MAX_CRAFTS));
+        h.crafts = 1;
+        Inventory inv = Bukkit.createInventory(h, 27, Component.text("작업대 - 몇 번 만들까요?"));
+        h.inv = inv;
+        renderCraftCount(h);
+        p.openInventory(inv);
+    }
+
+    private static void renderCraftCount(Holder h) {
+        Inventory inv = h.inv;
+        int made = h.recipe.getResult().getAmount() * h.crafts;
+        ItemStack icon = h.recipe.getResult().asQuantity(Math.max(1, Math.min(made, 99)));
+        icon.editMeta(meta -> meta.lore(List.of(
+                loreLine(h.crafts + "번 만들기 → " + made + "개", NamedTextColor.GREEN),
+                loreLine("최대 " + h.maxCrafts + "번", NamedTextColor.GRAY))));
+        inv.setItem(9, option(Material.RED_STAINED_GLASS_PANE, "-10", null));
+        inv.setItem(10, option(Material.RED_STAINED_GLASS_PANE, "-1", null));
+        inv.setItem(13, icon);
+        inv.setItem(16, option(Material.LIME_STAINED_GLASS_PANE, "+1", null));
+        inv.setItem(17, option(Material.LIME_STAINED_GLASS_PANE, "+10", null));
+        inv.setItem(18, option(Material.ARROW, "뒤로", null));
+        inv.setItem(22, option(Material.LIME_CONCRETE, "확정", null, "Q 를 누르면 마네킹이 재료를 들고 가서 만들어 옴"));
+        inv.setItem(26, option(Material.HOPPER, "최대", null));
+    }
+
+    // ----- 화로류 : 구울 것 · 연료 넣기 -----
+
+    private void openFurnaceInv(Player p, Block b, List<ItemStack> prefill) {
+        Holder h = new Holder(p.getUniqueId(), false, -6);
+        h.block = b;
+        Inventory inv = Bukkit.createInventory(h, 27, Component.text(KoreanNames.of(b.getType()) + " - 구울 것과 연료를 넣으세요"));
+        h.inv = inv;
+        for (ItemStack it : prefill) inv.addItem(it);
+        p.openInventory(inv);
+    }
+
+    private static boolean furnaceItemOk(Holder h, ItemStack it) {
+        return isEmpty(it) || BuilderWork.cookResult(h.block.getType(), it) != null || BuilderWork.isFuel(it);
+    }
+
+    private void closeFurnaceInv(Player p, State s, Holder h, Inventory inv) {
+        List<ItemStack> items = new ArrayList<>();
+        for (ItemStack it : inv.getContents()) if (!isEmpty(it)) items.add(it.clone());
+        inv.clear();
+        if (items.isEmpty()) return;
+        Sel sel = s == null ? null : s.sel;
+        if (sel == null || !sel.work || sel.job != null) {
+            deliver(p, items);
+            return;
+        }
+        WorkJob job = new WorkJob(Station.FURNACE, h.block);
+        for (ItemStack it : items) {
+            if (BuilderWork.cookResult(h.block.getType(), it) != null) job.smelt.add(it);
+            else if (BuilderWork.isFuel(it)) job.fuel.add(it);
+            else deliver(p, List.of(it));
+        }
+        if (job.smelt.isEmpty()) {
+            plugin.getAbilityManager().flashError(p, "구울 아이템이 없습니다");
+            returnJobItems(p, job);
+            return;
+        }
+        sel.job = job;
+        if (job.fuel.isEmpty()) p.sendMessage(Component.text("[빌더] 연료가 없어요. 화로에 남은 불로만 굽고, 못 구운 것은 돌려줘요.", NamedTextColor.GOLD));
+        p.sendMessage(Component.text("[빌더] " + jobText(job) + " (Q - 시작)", NamedTextColor.GREEN));
+    }
+
+    // ----- 상자 : 가상 창에서 정리 -----
+
+    private void openChestInv(Player p, Block b) {
+        if (!(b.getState(false) instanceof org.bukkit.block.Container c)) return;
+        Inventory real = c.getInventory();
+        Holder h = new Holder(p.getUniqueId(), false, -9);
+        h.block = b;
+        int size = real.getSize() > 27 ? 54 : 27;
+        Inventory inv = Bukkit.createInventory(h, size, Component.text("상자 정리 (가상) - 닫으면 정해짐"));
+        h.inv = inv;
+        h.chestBefore = new ItemStack[size];
+        for (int i = 0; i < Math.min(size, real.getSize()); i++) {
+            ItemStack it = real.getItem(i);
+            h.chestBefore[i] = isEmpty(it) ? null : it.clone();
+            inv.setItem(i, h.chestBefore[i] == null ? null : it.clone());
+        }
+        ItemStack[] bag = p.getInventory().getContents();
+        h.bagBefore = new ItemStack[bag.length];
+        for (int i = 0; i < bag.length; i++) h.bagBefore[i] = bag[i] == null ? null : bag[i].clone();
+        p.openInventory(inv);
+        p.sendMessage(Component.text("[빌더] 상자를 원하는 모양으로 정리하세요. 가방에서 넣은 것은 마네킹이 가져가고, 뺀 것은 나에게 가져다줘요.", NamedTextColor.AQUA));
+    }
+
+    private void closeChestInv(Player p, State s, Holder h, Inventory inv) {
+        p.setItemOnCursor(null);                                  // 손에 든 것은 가상 → 버림
+        ItemStack[] layout = new ItemStack[inv.getSize()];
+        for (int i = 0; i < layout.length; i++) {
+            ItemStack it = inv.getItem(i);
+            layout[i] = isEmpty(it) || isButton(it) ? null : it.clone();
+        }
+        inv.clear();
+        // 가방은 연 때 그대로 (실제로 옮기는 건 마네킹). 핫바는 버튼이라 못 건드림 → 가방 27칸 + 왼손만
+        //   (창을 연 채로 선택 시간이 끝나 핫바가 이미 복구됐어도 덮어쓰지 않게)
+        for (int i = 9; i < 36; i++) p.getInventory().setItem(i, h.bagBefore[i]);
+        p.getInventory().setItemInOffHand(h.bagBefore[40]);
+        Sel sel = s == null ? null : s.sel;
+        if (sel == null || !sel.work) return;
+        Map<ItemStack, Integer> before = BuilderWork.tally(h.chestBefore), after = BuilderWork.tally(layout);
+        WorkJob job = new WorkJob(Station.CHEST, h.block);
+        job.layout = layout;
+        for (Map.Entry<ItemStack, Integer> en : after.entrySet()) {
+            int d = en.getValue() - before.getOrDefault(en.getKey(), 0);
+            if (d > 0) job.add.put(en.getKey(), d);
+        }
+        for (Map.Entry<ItemStack, Integer> en : before.entrySet()) {
+            int d = en.getValue() - after.getOrDefault(en.getKey(), 0);
+            if (d > 0) job.remove.put(en.getKey(), d);
+        }
+        boolean moved = false;
+        for (int i = 0; i < layout.length && !moved; i++) {
+            ItemStack a = layout[i], b = h.chestBefore[i];
+            moved = a == null ? b != null : !a.equals(b);
+        }
+        if (!moved) {
+            p.sendMessage(Component.text("[빌더] 상자에서 바뀐 것이 없어요.", NamedTextColor.GRAY));
+            return;
+        }
+        sel.job = job;
+        p.sendMessage(Component.text("[빌더] " + jobText(job) + " (Q - 시작)", NamedTextColor.GREEN));
+    }
+
+    // ----- 작업 창 클릭 -----
+
+    private void clickWorkInv(InventoryClickEvent event, Player p, Inventory top, Holder h) {
+        int raw = event.getRawSlot();
+        boolean inTop = event.getClickedInventory() == top;
+        if (isButton(event.getCurrentItem()) || isButton(event.getCursor())
+                || (event.getHotbarButton() >= 0 && isButton(p.getInventory().getItem(event.getHotbarButton())))) {
+            event.setCancelled(true);
+            return;
+        }
+        switch (h.store) {
+            case -6 -> {                                            // 화로 : 구울 것 · 연료만
+                ItemStack incoming = null;
+                InventoryAction a = event.getAction();
+                if (inTop) {
+                    if (a == InventoryAction.HOTBAR_SWAP) incoming = event.getHotbarButton() >= 0
+                            ? p.getInventory().getItem(event.getHotbarButton()) : p.getInventory().getItemInOffHand();
+                    else if (a.name().startsWith("PLACE") || a == InventoryAction.SWAP_WITH_CURSOR) incoming = event.getCursor();
+                } else if (a == InventoryAction.MOVE_TO_OTHER_INVENTORY) {
+                    incoming = event.getCurrentItem();
+                }
+                if (!furnaceItemOk(h, incoming)) {
+                    event.setCancelled(true);
+                    plugin.getAbilityManager().flashError(p, "이 화로로 구울 수 있는 것이나 연료만 넣을 수 있습니다");
+                }
+            }
+            case -9 -> {                                            // 상자 정리 : 버리기만 막음
+                if (event.getAction().name().startsWith("DROP") || event.getClick() == org.bukkit.event.inventory.ClickType.WINDOW_BORDER_LEFT
+                        || event.getClick() == org.bukkit.event.inventory.ClickType.WINDOW_BORDER_RIGHT) event.setCancelled(true);
+            }
+            case -7 -> {
+                event.setCancelled(true);
+                if (!inTop) return;
+                State s = state(p);
+                if (raw == 45 && h.page > 0) Bukkit.getScheduler().runTask(plugin, () -> openRecipes(p, s, h.block, h.page - 1));
+                else if (raw == 53) Bukkit.getScheduler().runTask(plugin, () -> openRecipes(p, s, h.block, h.page + 1));
+                else if (raw >= 0 && raw < RECIPE_PAGE && h.page * RECIPE_PAGE + raw < h.recipes.size()) {
+                    org.bukkit.inventory.Recipe r = h.recipes.get(h.page * RECIPE_PAGE + raw);
+                    Bukkit.getScheduler().runTask(plugin, () -> openCraftCount(p, h, r));
+                }
+            }
+            case -8 -> {
+                event.setCancelled(true);
+                if (!inTop) return;
+                State s = state(p);
+                int before = h.crafts;
+                switch (raw) {
+                    case 9 -> h.crafts -= 10;
+                    case 10 -> h.crafts -= 1;
+                    case 16 -> h.crafts += 1;
+                    case 17 -> h.crafts += 10;
+                    case 26 -> h.crafts = h.maxCrafts;
+                    case 18 -> {
+                        Bukkit.getScheduler().runTask(plugin, () -> openRecipes(p, s, h.block, h.page));
+                        return;
+                    }
+                    case 22 -> {
+                        if (s.sel == null || !s.sel.work) return;
+                        WorkJob job = new WorkJob(Station.CRAFT, h.block);
+                        job.recipe = h.recipe;
+                        job.ing = h.ing;
+                        job.crafts = h.crafts;
+                        if (s.sel.job != null) returnJobItems(p, s.sel.job);
+                        s.sel.job = job;
+                        p.sendMessage(Component.text("[빌더] " + jobText(job) + " (Q - 시작)", NamedTextColor.GREEN));
+                        p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.4f);
+                        Bukkit.getScheduler().runTask(plugin, () -> p.closeInventory());
+                        return;
+                    }
+                    default -> {
+                        return;
+                    }
+                }
+                h.crafts = Math.max(1, Math.min(h.maxCrafts, h.crafts));
+                if (h.crafts != before) {
+                    renderCraftCount(h);
+                    p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 1.6f);
+                }
+            }
+            default -> event.setCancelled(true);
+        }
+    }
+
+    // ----- 시작 -----
+
+    private void tryStartWork(Player p, State s) {
+        Sel sel = s.sel;
+        AbilityManager m = plugin.getAbilityManager();
+        WorkJob job = sel.job;
+        if (job == null) {
+            m.flashError(p, "먼저 작업할 블록을 좌클릭해주세요");
+            return;
+        }
+        Material t = job.block.getType();
+        boolean ok = switch (job.station) {
+            case CRAFT -> t == Material.CRAFTING_TABLE;
+            case FURNACE -> BuilderWork.isFurnace(t);
+            case CHEST -> BuilderWork.isChest(t);
+        };
+        if (!ok) {
+            m.flashError(p, "작업할 블록이 사라졌습니다");
+            return;
+        }
+        Worker w = new Worker();
+        w.kind = Kind.WORK;
+        w.job = job;
+        switch (job.station) {
+            case CRAFT -> {
+                Map<Material, Integer> alloc = BuilderWork.allocate(job.ing, job.crafts, workPool(p, s));
+                if (alloc == null) {
+                    m.flashError(p, "재료가 부족합니다");
+                    return;
+                }
+                for (Map.Entry<Material, Integer> en : alloc.entrySet()) {
+                    take(p, s, en.getKey(), en.getValue());
+                    w.carry.addAll(BuilderWork.stacks(Map.of(new ItemStack(en.getKey()), en.getValue())));
+                }
+                w.craftAlloc = alloc;
+            }
+            case FURNACE -> {
+                w.smeltQueue.addAll(job.smelt);
+                w.fuelQueue.addAll(job.fuel);
+                job.smelt.clear();
+                job.fuel.clear();
+            }
+            case CHEST -> {
+                List<String> lack = new ArrayList<>();
+                for (Map.Entry<ItemStack, Integer> en : job.add.entrySet()) {
+                    if (!p.getInventory().containsAtLeast(en.getKey(), en.getValue())) {
+                        lack.add(KoreanNames.of(en.getKey()) + " × " + en.getValue());
+                    }
+                }
+                if (!lack.isEmpty()) {
+                    m.flashError(p, "상자에 넣을 아이템이 가방에 없습니다");
+                    p.sendMessage(Component.text("[빌더] 가방에 없는 아이템 :", NamedTextColor.RED));
+                    for (String line : lack) p.sendMessage(Component.text("  " + line, NamedTextColor.RED));
+                    return;
+                }
+                for (ItemStack st : BuilderWork.stacks(job.add)) {
+                    p.getInventory().removeItem(st.clone());
+                    w.carry.add(st);
+                }
+            }
+        }
+        sel.job = null;                                           // (아이템은 이제 마네킹이 들고 있음)
+        int slot = sel.worker;
+        Location spawnAt = sel.decoy != null && sel.decoy.isValid() ? sel.decoy.getLocation() : sel.anchor;
+        exitMenu(p, s);
+        w.body = spawnWorker(p, slot, spawnAt);
+        s.workers[slot] = w;
+        startWorkerTask(p, s, slot, w);
+        p.playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 0.6f, 1.4f);
+        p.sendMessage(Component.text("[빌더] " + (slot + 1) + "번 마네킹 출발 : " + jobText(job), NamedTextColor.GREEN));
+    }
+
+    // ----- 마네킹 동작 -----
+
+    private static int[] cell(Location l) {
+        return new int[]{l.getBlockX(), l.getBlockY(), l.getBlockZ()};
+    }
+
+    /** 일을 못 하게 됨 → 들고 있는 것을 들고 돌아옴 */
+    private static void workFail(Player owner, Worker w, String why) {
+        owner.sendMessage(Component.text("[빌더] " + why + " 들고 있는 것을 가지고 돌아가요.", NamedTextColor.RED));
+        w.stage = 2;
+        w.path = null;
+    }
+
+    private void tickWork(Player owner, State s, int slot, Worker w) {
+        Mannequin m = w.body;
+        WorkJob job = w.job;
+        Block st = job.block;
+        switch (w.stage) {
+            case 0 -> {
+                if (st.getType().isAir()) {
+                    workFail(owner, w, "작업할 블록이 사라졌어요.");
+                    return;
+                }
+                if (w.spot == null || !BuilderWork.standable(st.getWorld(), w.spot[0], w.spot[1], w.spot[2])) {
+                    w.spot = BuilderWork.standSpot(st, cell(m.getLocation()));
+                    if (w.spot == null) {
+                        workFail(owner, w, "작업할 블록 옆에 설 자리가 없어요.");
+                        return;
+                    }
+                }
+                if (!m.getWorld().equals(st.getWorld())) {
+                    m.teleport(new Location(st.getWorld(), w.spot[0] + 0.5, w.spot[1], w.spot[2] + 0.5));
+                    return;
+                }
+                if (flyTo(m, w, w.spot)) {
+                    w.stage = 1;
+                    w.workTicks = 0;
+                    closeDoors(w, true);
+                }
+            }
+            case 1 -> {
+                face(m, new Vector(st.getX() + 0.5, st.getY() + 0.5, st.getZ() + 0.5));
+                w.workTicks++;
+                switch (job.station) {
+                    case CRAFT -> tickCraft(owner, w);
+                    case FURNACE -> {
+                        if (w.workTicks % 5 == 0) tickFurnace(owner, w);
+                    }
+                    case CHEST -> tickChest(owner, w);
+                }
+            }
+            default -> {
+                Location home = owner.getLocation();
+                if (!home.getWorld().equals(m.getWorld()) || home.distanceSquared(m.getLocation()) > 128 * 128) {
+                    m.teleport(home.clone().add(home.getDirection().setY(0).normalize().multiply(1.5)));
+                    return;
+                }
+                if (m.getLocation().distance(home) <= DELIVER_RANGE) {
+                    face(m, home.toVector().add(new Vector(0, 1, 0)));
+                    m.swingMainHand();
+                    boolean any = !w.carry.isEmpty();
+                    deliver(owner, w.carry);
+                    w.carry.clear();
+                    if (any) owner.playSound(owner.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.8f, 1f);
+                    owner.sendMessage(Component.text((slot + 1) + "번 마네킹이 작업을 마치고 돌아왔어요.", NamedTextColor.GREEN));
+                    finishWorker(owner, s, slot, true);
+                    return;
+                }
+                int[] goal = cell(home);
+                if (w.pathGoal != null && Math.abs(w.pathGoal[0] - goal[0]) + Math.abs(w.pathGoal[1] - goal[1])
+                        + Math.abs(w.pathGoal[2] - goal[2]) <= 2) goal = w.pathGoal;   // 주인이 조금 움직인 건 경로 그대로
+                flyTo(m, w, goal);
+            }
+        }
+    }
+
+    private void tickCraft(Player owner, Worker w) {
+        if (w.job.block.getType() != Material.CRAFTING_TABLE) {
+            workFail(owner, w, "작업대가 사라졌어요.");
+            return;
+        }
+        if (w.workTicks % CRAFT_TICKS == 0) {
+            w.body.swingMainHand();
+            w.body.getWorld().playSound(w.body.getLocation(), Sound.BLOCK_WOOD_HIT, 0.6f, 1.2f);
+        }
+        if (w.workTicks < w.job.crafts * CRAFT_TICKS) return;
+        w.carry.clear();
+        ItemStack result = w.job.recipe.getResult();
+        w.carry.addAll(BuilderWork.stacks(Map.of(result.asOne(), result.getAmount() * w.job.crafts)));
+        for (Map.Entry<Material, Integer> en : w.craftAlloc.entrySet()) {       // 우유 양동이 → 빈 양동이 등
+            Material rest = en.getKey().getCraftingRemainingItem();
+            if (rest != null && !rest.isAir()) w.carry.addAll(BuilderWork.stacks(Map.of(new ItemStack(rest), en.getValue())));
+        }
+        w.body.getWorld().playSound(w.body.getLocation(), Sound.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 0.8f, 1f);
+        holdItem(w.body, result.asOne());
+        w.stage = 2;
+        w.path = null;
+    }
+
+    private void tickFurnace(Player owner, Worker w) {
+        if (!(w.job.block.getState(false) instanceof org.bukkit.block.Furnace f)) {
+            workFail(owner, w, "화로가 사라졌어요.");
+            return;
+        }
+        org.bukkit.inventory.FurnaceInventory inv = f.getInventory();
+        if (!isEmpty(inv.getResult())) {
+            w.carry.add(inv.getResult().clone());
+            inv.setResult(null);
+            w.body.swingMainHand();
+        }
+        if (!isEmpty(inv.getFuel()) && inv.getFuel().getType() == Material.BUCKET) {      // 용암 양동이를 다 쓴 빈 양동이
+            w.carry.add(inv.getFuel().clone());
+            inv.setFuel(null);
+        }
+        if (w.job.fetchOnly) {
+            w.stage = 2;
+            w.path = null;
+            return;
+        }
+        if (isEmpty(inv.getSmelting()) && !w.smeltQueue.isEmpty()) {
+            inv.setSmelting(w.smeltQueue.remove(0));
+            w.body.swingMainHand();
+        }
+        ItemStack in = inv.getSmelting();
+        if (!isEmpty(in)) {
+            if (f.getBurnTime() <= 0 && isEmpty(inv.getFuel())) {
+                if (!w.fuelQueue.isEmpty()) {
+                    ItemStack fuel = w.fuelQueue.get(0);
+                    inv.setFuel(fuel.asOne());
+                    if (fuel.getAmount() <= 1) w.fuelQueue.remove(0);
+                    else fuel.setAmount(fuel.getAmount() - 1);
+                    w.noFuelChecks = 0;
+                    w.body.swingMainHand();
+                } else if (++w.noFuelChecks >= 3) {                 // 연료를 다 씀 → 못 구운 것은 돌려줌
+                    w.carry.add(in.clone());
+                    inv.setSmelting(null);
+                    w.carry.addAll(w.smeltQueue);
+                    w.smeltQueue.clear();
+                    owner.sendMessage(Component.text("[빌더] 연료가 부족해서 못 구운 것은 그대로 가져가요.", NamedTextColor.GOLD));
+                    w.stage = 2;
+                    w.path = null;
+                }
+            } else {
+                w.noFuelChecks = 0;
+            }
+            return;
+        }
+        w.carry.addAll(w.fuelQueue);                                // 다 구움 → 남은 연료도 돌려줌
+        w.fuelQueue.clear();
+        w.stage = 2;
+        w.path = null;
+    }
+
+    private void tickChest(Player owner, Worker w) {
+        if (!(w.job.block.getState(false) instanceof org.bukkit.block.Container c)) {
+            workFail(owner, w, "상자가 사라졌어요.");
+            return;
+        }
+        if (w.workTicks == 1 && c instanceof org.bukkit.block.Lidded lid) lid.open();
+        if (w.workTicks == 10) {
+            Inventory inv = c.getInventory();
+            Map<ItemStack, Integer> pool = BuilderWork.tally(inv.getContents());
+            for (ItemStack it : w.carry) pool.merge(it.asOne(), it.getAmount(), Integer::sum);
+            ItemStack[] out = new ItemStack[inv.getSize()];
+            ItemStack[] layout = w.job.layout;
+            for (int i = 0; i < Math.min(out.length, layout.length); i++) {
+                ItemStack want = layout[i];
+                if (isEmpty(want)) continue;
+                ItemStack key = want.asOne();
+                int have = pool.getOrDefault(key, 0), use = Math.min(have, want.getAmount());
+                if (use <= 0) continue;
+                out[i] = want.asQuantity(use);
+                pool.put(key, have - use);
+            }
+            pool.values().removeIf(v -> v <= 0);
+            inv.setContents(out);
+            w.carry.clear();
+            w.carry.addAll(BuilderWork.stacks(pool));
+            w.body.swingMainHand();
+        }
+        if (w.workTicks >= 20) {
+            if (c instanceof org.bukkit.block.Lidded lid) lid.close();
+            w.stage = 2;
+            w.path = null;
+        }
+    }
+
+    // ----- 길찾기 따라 날기 · 문 열고 닫기 -----
+
+    /** A* 경로를 따라 날아감 (못 찾으면 직선, 막히면 순간이동). 목표 칸에 도착하면 true */
+    private boolean flyTo(Mannequin m, Worker w, int[] goal) {
+        Location loc = m.getLocation();
+        World world = loc.getWorld();
+        Vector target = new Vector(goal[0] + 0.5, goal[1], goal[2] + 0.5);
+        if (loc.toVector().distanceSquared(target) < 0.04) return true;
+        boolean fresh = w.path == null || w.pathGoal == null || !java.util.Arrays.equals(w.pathGoal, goal) || w.pathIndex >= w.path.size();
+        if (fresh) {
+            if (w.noPathTicks > 0) {
+                w.noPathTicks--;
+                moveSmart(m, w, target);
+                return false;
+            }
+            w.path = BuilderWork.findPath(world, cell(loc), goal);
+            w.pathGoal = goal.clone();
+            w.pathIndex = 0;
+            if (w.path == null || w.path.isEmpty()) {
+                w.path = null;
+                w.noPathTicks = 40;
+                moveSmart(m, w, target);
+                return false;
+            }
+        }
+        int[] next = w.path.get(w.pathIndex);
+        if (!BuilderWork.standable(world, next[0], next[1], next[2])) {   // 길이 막힘 → 다시 찾기
+            w.path = null;
+            return false;
+        }
+        openDoor(world.getBlockAt(next[0], next[1], next[2]), w);
+        openDoor(world.getBlockAt(next[0], next[1] + 1, next[2]), w);
+        Vector nv = new Vector(next[0] + 0.5, next[1], next[2] + 0.5);
+        Vector from = loc.toVector();
+        Vector delta = nv.clone().subtract(from);
+        double dist = delta.length();
+        double speed = MOVE_SPEED * w.speedMul;
+        Vector to = dist <= speed ? nv : from.clone().add(delta.clone().multiply(speed / dist));
+        Location dest = to.toLocation(world);
+        if (delta.lengthSquared() > 1e-6) dest.setYaw((float) Math.toDegrees(Math.atan2(-delta.getX(), delta.getZ())));
+        dest.setPitch(0);
+        m.teleport(dest);
+        if (dist <= speed) w.pathIndex++;
+        closeDoors(w, false);
+        return false;
+    }
+
+    private static void openDoor(Block b, Worker w) {
+        if (!BuilderWork.openable(b) || !(b.getBlockData() instanceof org.bukkit.block.data.Openable o) || o.isOpen()) return;
+        o.setOpen(true);
+        b.setBlockData(o, true);
+        b.getWorld().playSound(b.getLocation(), doorSound(b.getType(), true), 0.7f, 1f);
+        w.openedDoors.add(new int[]{b.getX(), b.getY(), b.getZ()});
+    }
+
+    /** 지나간 문은 닫음 (all = 남은 것 모두) */
+    private static void closeDoors(Worker w, boolean all) {
+        if (w.openedDoors.isEmpty() || w.body == null) return;
+        Location at = w.body.getLocation();
+        java.util.Iterator<int[]> it = w.openedDoors.iterator();
+        while (it.hasNext()) {
+            int[] d = it.next();
+            Block b = at.getWorld().getBlockAt(d[0], d[1], d[2]);
+            if (!all && at.toVector().distanceSquared(new Vector(d[0] + 0.5, d[1], d[2] + 0.5)) < 2.5 * 2.5) continue;
+            it.remove();
+            if (b.getBlockData() instanceof org.bukkit.block.data.Openable o && o.isOpen()) {
+                o.setOpen(false);
+                b.setBlockData(o, true);
+                b.getWorld().playSound(b.getLocation(), doorSound(b.getType(), false), 0.7f, 1f);
+            }
+        }
+    }
+
+    private static Sound doorSound(Material t, boolean open) {
+        if (Tag.TRAPDOORS.isTagged(t)) return open ? Sound.BLOCK_WOODEN_TRAPDOOR_OPEN : Sound.BLOCK_WOODEN_TRAPDOOR_CLOSE;
+        if (Tag.FENCE_GATES.isTagged(t)) return open ? Sound.BLOCK_FENCE_GATE_OPEN : Sound.BLOCK_FENCE_GATE_CLOSE;
+        return open ? Sound.BLOCK_WOODEN_DOOR_OPEN : Sound.BLOCK_WOODEN_DOOR_CLOSE;
     }
 
     // =========================================================================
@@ -3938,6 +4757,7 @@ public class Ability57_Builder implements Ability, Listener {
                     case ATTACK -> tickAttack(o, s, slot, w);
                     case DESTROY -> tickDestroy(o, s, slot, w);
                     case BUILD -> tickBuild(o, s, slot, w);
+                    case WORK -> tickWork(o, s, slot, w);
                 }
             }
         };
@@ -3954,6 +4774,17 @@ public class Ability57_Builder implements Ability, Listener {
         releaseChunk(w);
         if (w.kind == Kind.ATTACK && w.target != null) s.attackLock.put(w.target.getUniqueId(), System.currentTimeMillis() + RETARGET_LOCK_MS);
         Mannequin body = w.body;
+        if (w.kind == Kind.WORK) {
+            closeDoors(w, true);
+            List<ItemStack> left = new ArrayList<>(w.carry);
+            left.addAll(w.smeltQueue);
+            left.addAll(w.fuelQueue);
+            w.carry.clear();
+            w.smeltQueue.clear();
+            w.fuelQueue.clear();
+            if (owner != null) deliver(owner, left);
+            else if (body != null && body.isValid()) for (ItemStack it : left) body.getWorld().dropItemNaturally(body.getLocation(), it);
+        }
         if (w.miningData != null && body != null && body.isValid()) {
             int[] pos = w.build.get(w.index);
             resetBuildMining(body.getWorld().getBlockAt(pos[0], pos[1], pos[2]), w);
@@ -4129,7 +4960,7 @@ public class Ability57_Builder implements Ability, Listener {
     public void onInteract(PlayerInteractEvent event) {
         Player p = event.getPlayer();
         State s = states.get(p.getUniqueId());
-        if (s == null || s.menu == Menu.NONE) return;
+        if (s == null || s.menu == Menu.NONE || workerAction) return;   // (작업모드 권한 확인용 이벤트는 그대로)
         event.setUseInteractedBlock(Event.Result.DENY);
         event.setUseItemInHand(Event.Result.DENY);
     }
@@ -4204,6 +5035,7 @@ public class Ability57_Builder implements Ability, Listener {
             case ATTACK -> "공격";
             case DESTROY -> "파괴";
             case BUILD -> "건축";
+            case WORK -> "작업";
         };
     }
 
@@ -4256,10 +5088,12 @@ public class Ability57_Builder implements Ability, Listener {
                     case 0 -> Component.text("공격모드. 좌클릭으로 선택", NamedTextColor.RED);
                     case 1 -> Component.text("파괴모드. 좌클릭으로 선택", NamedTextColor.GOLD);
                     case 2 -> Component.text("건축모드. 좌클릭으로 선택", NamedTextColor.AQUA);
+                    case 3 -> Component.text("작업모드 (작업대 · 화로 · 상자). 좌클릭으로 선택", NamedTextColor.GREEN);
                     case 8 -> Component.text("좌클릭을 눌러 현재 선택을 취소합니다", NamedTextColor.GRAY);
                     default -> Component.text("1 공격", NamedTextColor.RED).append(sep)
                             .append(Component.text("2 파괴", NamedTextColor.GOLD)).append(sep)
-                            .append(Component.text("3 건축", NamedTextColor.AQUA));
+                            .append(Component.text("3 건축", NamedTextColor.AQUA)).append(sep)
+                            .append(Component.text("4 작업", NamedTextColor.GREEN));
                 };
             }
             case ATTACK -> {
@@ -4296,6 +5130,18 @@ public class Ability57_Builder implements Ability, Listener {
                         .append(Component.text("우클릭 - 2번 지점" + (sel.b != null ? " ✔" : ""), NamedTextColor.WHITE)).append(sep)
                         .append(Component.text("F - 지점 삭제", NamedTextColor.GRAY));
                 return time.append(sep).append(modeText).append(info);
+            }
+            case POINT_WORK -> {
+                Sel sel = s.sel;
+                Component time = Component.text("작업모드 " + String.format("%.0f", (SEL_MAX_TICKS - sel.ticks) / 20.0) + "s", NamedTextColor.GREEN);
+                if (sel.job == null) {
+                    return time.append(sep).append(Component.text("작업대 · 화로 · 용광로 · 훈연기 · 상자를 좌클릭", NamedTextColor.WHITE))
+                            .append(sep).append(Component.text("F - 취소", NamedTextColor.GRAY));
+                }
+                return time.append(sep).append(Component.text(jobText(sel.job), NamedTextColor.YELLOW)).append(sep)
+                        .append(Component.text("Q - 시작", NamedTextColor.WHITE, TextDecoration.BOLD)).append(sep)
+                        .append(Component.text("좌클릭 - 다시 고르기", NamedTextColor.WHITE)).append(sep)
+                        .append(Component.text("F - 작업 취소", NamedTextColor.GRAY));
             }
             case POINT_BUILD -> {
                 Sel sel = s.sel;
