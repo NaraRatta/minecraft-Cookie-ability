@@ -63,7 +63,7 @@ import java.util.UUID;
  *     부품은 들고 있는 동안만 진짜 검에 붙임 (PDC 표시) → 손에서 벗어나거나 · 상자 등을 열거나 · 떨어뜨리거나 · 능력이 바뀌면 원래대로
  *     이미 손동작 · 찌르기 · 사거리 부품이 따로 붙은 무기 (데이터팩 · 다른 능력 무기) 는 건드리지 않음
  *     우클릭 연계 동안은 보통 검 : 창 찌르기는 서버에 좌클릭 신호 (PlayerInteractEvent) 가 안 와서 돌진이 안 나가고, 기술 휘두르기도 찌르기 모션이 됨 (2026-12-09 사용자)
- *   [연계 중 좌클릭] 돌진 찌르기 (2026-12-09) : 바라보는 쪽 (위아래 포함) 으로 간파 찌르기 거리의 50% 돌진, 지나간 대상 평타 피해 (100%). 연계당 1번, 연계 순서 · 시간과 따로
+ *   [연계 중 좌클릭] 돌진 찌르기 (2026-12-09) : 검을 창 판정으로 바꾸고 (1틱 뒤 찌르기 모션) 바라보는 쪽 (위아래 포함) 으로 간파 찌르기 거리의 50% 돌진, 지나간 대상 평타 피해 (100%). 연계당 1번, 연계 순서 · 시간과 따로
  */
 public class Ability89_LightWings extends WingFlight {
 
@@ -107,6 +107,8 @@ public class Ability89_LightWings extends WingFlight {
     private static final class Skill {
         int next;                    // 다음에 나갈 기술 (0~5)
         boolean lunged;              // 이번 연계에서 좌클릭 돌진을 썼는지
+        boolean spearHold;           // 돌진 찌르기 동안 손의 검 = 창 부품 (tickSpear 가 빼지 않음)
+        boolean swingLater;          // 방금 창 부품을 뺌 → 휘두르기는 1틱 뒤 (손 아이템이 먼저 바뀐 뒤에 보이도록)
         long until, nextUse;
         Dash dash;
         int thrustLeft;
@@ -184,9 +186,9 @@ public class Ability89_LightWings extends WingFlight {
             s = new Skill();
             s.until = now + DURATION_MS;
             skills.put(id, s);
-            stripHeld(p);                                          // 연계 동안은 보통 검 (창 찌르기는 좌클릭 신호가 안 와서 돌진 X, 기술 휘두르기도 검처럼)
+            s.swingLater = stripHeld(p);                           // 연계 동안은 보통 검 (창 찌르기는 좌클릭 신호가 안 와서 돌진 X, 기술 휘두르기도 검처럼)
         }
-        if (now < s.nextUse || s.dash != null || s.thrustLeft > 0) return true;
+        if (now < s.nextUse || s.dash != null || s.thrustLeft > 0 || s.spearHold) return true;
         int step = s.next;
         if (!cast(p, s, step, manager)) return true;
         if (step == NAMES.length - 1) {
@@ -236,8 +238,11 @@ public class Ability89_LightWings extends WingFlight {
                 stigma(p, at, atk, weapon, STIGMA_WIDTH * RANGE_MULT / 2);
             }
         }
+        boolean later = s.swingLater;
+        s.swingLater = false;
         if (step != 1) {
-            p.swingMainHand();
+            if (later) Bukkit.getScheduler().runTaskLater(plugin, p::swingMainHand, 1L);
+            else p.swingMainHand();
             guard.put(p.getUniqueId(), System.currentTimeMillis() + GUARD_MS);
         }
         return true;
@@ -351,6 +356,10 @@ public class Ability89_LightWings extends WingFlight {
             hitDash(p, d, 0);
             s.dash = null;
             if (!d.lunge) stopSpin(p);
+            else {                                                 // 돌진 찌르기 끝 = 다시 보통 검 (연계 중)
+                s.spearHold = false;
+                s.swingLater = stripHeld(p);
+            }
             p.setVelocity(d.dir.clone().multiply(0.15));
             return;
         }
@@ -373,18 +382,32 @@ public class Ability89_LightWings extends WingFlight {
         if (s == null || s.lunged || s.dash != null || s.thrustLeft > 0 || !worn(p.getUniqueId())) return false;
         if (!weapon(AbilityUtil.mainHand(p)) || Root.isDisarmed(p) || Root.isRooted(p) || p.isInsideVehicle()) return false;
         s.lunged = true;
-        stopBoost(p);
-        Dash d = new Dash();
-        d.lunge = true;
-        d.dir = p.getEyeLocation().getDirection().normalize();      // 위아래 포함
-        d.left = (DASH_PLUS + reach(p)) * LUNGE_DIST;
-        d.atk = StatBridge.getAttackDamage(p);
-        d.weapon = AbilityUtil.mainHand(p).clone();
-        s.dash = d;
-        p.swingMainHand();
-        World w = p.getWorld();
-        w.playSound(p.getLocation(), Sound.ITEM_SPEAR_LUNGE_2, 1f, 1.2f);
-        w.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.7f);
+        s.spearHold = true;
+        // 좌클릭 = 손의 검을 창으로 바꾸고 (찌르기 모션), 1틱 뒤 (아이템이 바뀐 게 먼저 보이게) 찌르며 돌진
+        ItemStack held = p.getInventory().getItemInMainHand();
+        if (Tag.ITEMS_SWORDS.isTagged(held.getType()) && !spearMarked(held)) {
+            applySpear(p, held);
+            p.getInventory().setItemInMainHand(held);
+        }
+        UUID id = p.getUniqueId();
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline() || skills.get(id) != s || p.isDead()) {
+                s.spearHold = false;
+                return;
+            }
+            stopBoost(p);
+            Dash d = new Dash();
+            d.lunge = true;
+            d.dir = p.getEyeLocation().getDirection().normalize();      // 위아래 포함
+            d.left = (DASH_PLUS + reach(p)) * LUNGE_DIST;
+            d.atk = StatBridge.getAttackDamage(p);
+            d.weapon = AbilityUtil.mainHand(p).clone();
+            s.dash = d;
+            p.swingMainHand();
+            World w = p.getWorld();
+            w.playSound(p.getLocation(), Sound.ITEM_SPEAR_LUNGE_2, 1f, 1.2f);
+            w.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.7f);
+        }, 1L);
         return true;                                               // 원래 좌클릭 (찌르기 · 블록 부수기) X
     }
 
@@ -436,7 +459,7 @@ public class Ability89_LightWings extends WingFlight {
         for (Player p : Bukkit.getOnlinePlayers()) {
             var inv = p.getInventory();
             boolean mine = plugin.getAbilityManager() != null && plugin.getAbilityManager().getAbility(p) == this
-                    && !skills.containsKey(p.getUniqueId())                 // 연계 중 X
+                    && (!skills.containsKey(p.getUniqueId()) || skills.get(p.getUniqueId()).spearHold)   // 연계 중 X (돌진 찌르기 동안만 O)
                     && p.getOpenInventory().getTopInventory().getType() == org.bukkit.event.inventory.InventoryType.CRAFTING;
             int held = inv.getHeldItemSlot();
             for (int i = 0; i < inv.getSize(); i++) {
@@ -463,11 +486,13 @@ public class Ability89_LightWings extends WingFlight {
         }
     }
 
-    private void stripHeld(Player p) {
+    /** 손의 검에서 창 부품을 뺌, 뺐으면 true */
+    private boolean stripHeld(Player p) {
         ItemStack it = p.getInventory().getItemInMainHand();
-        if (!spearMarked(it)) return;
+        if (!spearMarked(it)) return false;
         stripSpear(it);
         p.getInventory().setItemInMainHand(it);
+        return true;
     }
 
     /** 떨어뜨리거나 죽어서 땅에 생긴 아이템도 원래대로 */
