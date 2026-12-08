@@ -151,6 +151,7 @@ public class Ability57_Builder implements Ability, Listener {
     private static final int MAX_EXTENT = 64;
     private static final int[] SIDES = {3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64};
     private static final int PREVIEW_CAP = 1500;            // 미리보기 유리 최대 개수 (겉면만)
+    private static final int WORKER_UNLOADED_GIVEUP_TICKS = 5 * 60 * 20;   // 몸이 5분 넘게 안 불러와지면 작업 끝 — 임의로 정한 값
     private static final int STUCK_TELEPORT_TICKS = 100;    // 파괴·건축 : 5초 동안 1칸도 못 움직이면 목적지로 순간이동
     private static final double LAYER_WEIGHT = 6.0;         // 다음 칸 고를 때 층 하나 차이 = 거리² 6 만큼 (가까운 칸 우선)
     private static final int STUCK_PHASE_TICKS = 60;        // 3초 동안 못 움직이면 블록을 통과해서라도 감
@@ -232,6 +233,10 @@ public class Ability57_Builder implements Ability, Listener {
         int progress;
         int needed;
         boolean finishing;
+        // 2026-12-08 : 주인이 멀리 가도 계속 일하게 지금 있는 청크를 붙잡아 둠
+        World ticketWorld;
+        int ticketX, ticketZ;
+        int unloadedTicks;          // 몸이 잠시 안 불러와진 틱 수
     }
 
     /** 지점선택 상태 */
@@ -2825,6 +2830,36 @@ public class Ability57_Builder implements Ability, Listener {
         return m;
     }
 
+    /** 마네킹이 있는 청크에 플러그인 티켓 (움직이면 옮김) → 주인이 멀어져도 계속 일함 */
+    private void holdChunk(Worker w) {
+        Location at = w.body.getLocation();
+        World world = at.getWorld();
+        int cx = at.getBlockX() >> 4, cz = at.getBlockZ() >> 4;
+        if (world == w.ticketWorld && cx == w.ticketX && cz == w.ticketZ) return;
+        releaseChunk(w);
+        if (world.addPluginChunkTicket(cx, cz, plugin)) {
+            w.ticketWorld = world;
+            w.ticketX = cx;
+            w.ticketZ = cz;
+        }
+    }
+
+    private void releaseChunk(Worker w) {
+        if (w.ticketWorld == null) return;
+        World world = w.ticketWorld;
+        int cx = w.ticketX, cz = w.ticketZ;
+        w.ticketWorld = null;
+        if (!anotherWorkerHolds(world, cx, cz)) world.removePluginChunkTicket(cx, cz, plugin);
+    }
+
+    /** 다른 마네킹도 같은 청크 티켓을 쓰고 있으면 지우지 않음 (티켓은 플러그인당 하나) */
+    private boolean anotherWorkerHolds(World world, int cx, int cz) {
+        for (State st : states.values())
+            for (Worker o : st.workers)
+                if (o != null && o.ticketWorld == world && o.ticketX == cx && o.ticketZ == cz) return true;
+        return false;
+    }
+
     private boolean isWorker(Entity e) {
         return e instanceof Mannequin m && m.getPersistentDataContainer().has(workerKey, PersistentDataType.STRING);
     }
@@ -2838,10 +2873,19 @@ public class Ability57_Builder implements Ability, Listener {
                     cancel();
                     return;
                 }
-                if (w.body == null || !w.body.isValid()) {
+                if (w.body == null) {
                     cancel();
                     return;
                 }
+                if (!w.body.isValid()) {                          // 청크가 내려감 → 멈추지 말고 기다림 (전엔 여기서 영원히 멈춤)
+                    if (++w.unloadedTicks >= WORKER_UNLOADED_GIVEUP_TICKS) {
+                        finishWorker(Bukkit.getPlayer(ownerId), s, slot, false);
+                        cancel();
+                    }
+                    return;
+                }
+                w.unloadedTicks = 0;
+                holdChunk(w);
                 w.ticks++;
                 Player o = Bukkit.getPlayer(ownerId);
                 if (o == null) {                                  // 주인이 나가면 작업 중단
@@ -2874,6 +2918,7 @@ public class Ability57_Builder implements Ability, Listener {
         s.workers[slot] = null;
         w.finishing = true;
         if (w.task != null) w.task.cancel();
+        releaseChunk(w);
         if (w.kind == Kind.ATTACK && w.target != null) s.attackLock.put(w.target.getUniqueId(), System.currentTimeMillis() + RETARGET_LOCK_MS);
         if (w.kind == Kind.BUILD && w.reserved > 0 && w.material != null) {
             ItemStack back = new ItemStack(w.material, w.reserved);
