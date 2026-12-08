@@ -10,7 +10,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
-import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -59,11 +58,6 @@ import java.util.UUID;
  *     5 단죄        : 범위 = 유성 올리기, 150%. 공중 대상은 떨어뜨리고 50% 더 (225%)
  *     6 단죄의 성흔 : (9m + 내 공격 사거리) 안 바닥에 X 를 남기고 바로 순간이동, 칼이 꽂히며 폭 (지름) 2.5m + 마법 28당 1m 안 200%. 쓰면 바로 끝 (회복 O)
  *   [패시브] 능력으로 피해를 주면 10초 동안 나는 배고픔 카운트가 멈춤 (2026-12-05)
- *   [패시브] 창술 (2026-12-09) : 손에 든 검의 좌클릭 = 창 찌르기 (26.4 창 부품 복사, 사거리 = 내 공격 사거리 × 1.1)
- *     부품은 들고 있는 동안만 진짜 검에 붙임 (PDC 표시) → 손에서 벗어나거나 · 상자 등을 열거나 · 떨어뜨리거나 · 능력이 바뀌면 원래대로
- *     이미 손동작 · 찌르기 · 사거리 부품이 따로 붙은 무기 (데이터팩 · 다른 능력 무기) 는 건드리지 않음
- *     우클릭 연계 동안은 보통 검 : 창 찌르기는 서버에 좌클릭 신호 (PlayerInteractEvent) 가 안 와서 돌진이 안 나가고, 기술 휘두르기도 찌르기 모션이 됨 (2026-12-09 사용자)
- *   [연계 중 좌클릭] 돌진 찌르기 (2026-12-09) : 검을 창 판정으로 바꾸고 (1틱 뒤 찌르기 모션) 바라보는 쪽 (위아래 포함) 으로 간파 찌르기 거리의 50% 돌진, 지나간 대상 평타 피해 (100%). 연계당 1번, 연계 순서 · 시간과 따로
  */
 public class Ability89_LightWings extends WingFlight {
 
@@ -106,9 +100,6 @@ public class Ability89_LightWings extends WingFlight {
 
     private static final class Skill {
         int next;                    // 다음에 나갈 기술 (0~5)
-        boolean lunged;              // 이번 연계에서 좌클릭 돌진을 썼는지
-        boolean spearHold;           // 돌진 찌르기 동안 손의 검 = 창 부품 (tickSpear 가 빼지 않음)
-        boolean swingLater;          // 방금 창 부품을 뺌 → 휘두르기는 1틱 뒤 (손 아이템이 먼저 바뀐 뒤에 보이도록)
         long until, nextUse;
         Dash dash;
         int thrustLeft;
@@ -118,7 +109,6 @@ public class Ability89_LightWings extends WingFlight {
     }
 
     private static final class Dash {
-        boolean lunge;               // 좌클릭 돌진 찌르기 (회전 X, 평타 피해)
         Vector dir;
         double left;
         double atk;
@@ -139,7 +129,7 @@ public class Ability89_LightWings extends WingFlight {
                 else skills.remove(id);
             }
         }, 1L, 1L);
-        Bukkit.getScheduler().runTaskTimer(plugin, this::tickSpear, 2L, 2L);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::cleanOldSpear, 20L, 20L);
     }
 
     @Override
@@ -186,9 +176,8 @@ public class Ability89_LightWings extends WingFlight {
             s = new Skill();
             s.until = now + DURATION_MS;
             skills.put(id, s);
-            s.swingLater = stripHeld(p);                           // 연계 동안은 보통 검 (창 찌르기는 좌클릭 신호가 안 와서 돌진 X, 기술 휘두르기도 검처럼)
         }
-        if (now < s.nextUse || s.dash != null || s.thrustLeft > 0 || s.spearHold) return true;
+        if (now < s.nextUse || s.dash != null || s.thrustLeft > 0) return true;
         int step = s.next;
         if (!cast(p, s, step, manager)) return true;
         if (step == NAMES.length - 1) {
@@ -238,11 +227,8 @@ public class Ability89_LightWings extends WingFlight {
                 stigma(p, at, atk, weapon, STIGMA_WIDTH * RANGE_MULT / 2);
             }
         }
-        boolean later = s.swingLater;
-        s.swingLater = false;
         if (step != 1) {
-            if (later) Bukkit.getScheduler().runTaskLater(plugin, p::swingMainHand, 1L);
-            else p.swingMainHand();
+            p.swingMainHand();
             guard.put(p.getUniqueId(), System.currentTimeMillis() + GUARD_MS);
         }
         return true;
@@ -355,174 +341,23 @@ public class Ability89_LightWings extends WingFlight {
         if (d.left <= 0.01 || Root.isRooted(p) || p.isInsideVehicle() || !AbilityUtil.canFit(w, p.getBoundingBox(), d.dir.clone().multiply(Math.min(step, 0.4)))) {
             hitDash(p, d, 0);
             s.dash = null;
-            if (!d.lunge) stopSpin(p);
-            else {                                                 // 돌진 찌르기 끝 = 다시 보통 검 (연계 중)
-                s.spearHold = false;
-                s.swingLater = stripHeld(p);
-            }
+            stopSpin(p);
             p.setVelocity(d.dir.clone().multiply(0.15));
             return;
         }
         hitDash(p, d, step);
-        if (!d.lunge && !p.isRiptiding()) p.startRiptideAttack((int) Math.ceil(d.left / DASH_SPEED) + 1, 0f, new ItemStack(Material.TRIDENT));      // 엔티티에 닿으면 회전이 풀림
+        if (!p.isRiptiding()) p.startRiptideAttack((int) Math.ceil(d.left / DASH_SPEED) + 1, 0f, new ItemStack(Material.TRIDENT));      // 엔티티에 닿으면 회전이 풀림
         d.left -= step;
         p.setVelocity(d.dir.clone().multiply(step));
         w.spawnParticle(Particle.DUST, p.getLocation().add(0, 0.5, 0), 8, 0.4, 0.4, 0.4, 0, GOLD);
         w.spawnParticle(Particle.END_ROD, p.getLocation().add(0, 0.5, 0), 2, 0.3, 0.3, 0.3, 0.01);
     }
 
-    // ----- 연계 중 좌클릭 : 돌진 찌르기 (2026-12-09) -----
-
-    private static final double LUNGE_DIST = 0.5;                // 간파 찌르기 거리의 50% (사용자)
-    private static final double LUNGE_RATIO = 1.0;               // 평타 피해 (사용자)
-
-    @Override
-    public boolean onLeftClick(Player p, AbilityManager manager) {
-        Skill s = skills.get(p.getUniqueId());
-        if (s == null || s.lunged || s.dash != null || s.thrustLeft > 0 || !worn(p.getUniqueId())) return false;
-        if (!weapon(AbilityUtil.mainHand(p)) || Root.isDisarmed(p) || Root.isRooted(p) || p.isInsideVehicle()) return false;
-        s.lunged = true;
-        s.spearHold = true;
-        // 좌클릭 = 손의 검을 창으로 바꾸고 (찌르기 모션), 1틱 뒤 (아이템이 바뀐 게 먼저 보이게) 찌르며 돌진
-        ItemStack held = p.getInventory().getItemInMainHand();
-        if (Tag.ITEMS_SWORDS.isTagged(held.getType()) && !spearMarked(held)) {
-            applySpear(p, held);
-            p.getInventory().setItemInMainHand(held);
-        }
-        UUID id = p.getUniqueId();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!p.isOnline() || skills.get(id) != s || p.isDead()) {
-                s.spearHold = false;
-                return;
-            }
-            stopBoost(p);
-            Dash d = new Dash();
-            d.lunge = true;
-            d.dir = p.getEyeLocation().getDirection().normalize();      // 위아래 포함
-            d.left = (DASH_PLUS + reach(p)) * LUNGE_DIST;
-            d.atk = StatBridge.getAttackDamage(p);
-            d.weapon = AbilityUtil.mainHand(p).clone();
-            s.dash = d;
-            p.swingMainHand();
-            World w = p.getWorld();
-            w.playSound(p.getLocation(), Sound.ITEM_SPEAR_LUNGE_2, 1f, 1.2f);
-            w.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.7f);
-        }, 1L);
-        return true;                                               // 원래 좌클릭 (찌르기 · 블록 부수기) X
-    }
-
-    // ----- 창술 : 검 좌클릭 = 창 찌르기 (2026-12-09) -----
-
-    private static final double SPEAR_REACH_MULT = 1.1;          // 내 공격 사거리 × 1.1 (사용자)
-    private final org.bukkit.NamespacedKey spearKey = new org.bukkit.NamespacedKey(plugin, "lightwing_spear");
-    private static final java.util.List<io.papermc.paper.datacomponent.DataComponentType> SPEAR_PARTS = java.util.List.of(
-            io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_ANIMATION,
-            io.papermc.paper.datacomponent.DataComponentTypes.PIERCING_WEAPON,
-            io.papermc.paper.datacomponent.DataComponentTypes.MINIMUM_ATTACK_CHARGE,
-            io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE);
-
-    private boolean spearMarked(ItemStack it) {
-        return it != null && it.hasItemMeta() && it.getItemMeta().getPersistentDataContainer().has(spearKey);
-    }
-
-    /** 같은 재질의 창 (없으면 철 창) */
-    private static ItemStack spearFor(Material m) {
-        String n = m.name();
-        for (String tier : new String[]{"WOODEN", "STONE", "COPPER", "IRON", "GOLDEN", "DIAMOND", "NETHERITE"})
-            if (n.startsWith(tier + "_")) return new ItemStack(Material.valueOf(tier + "_SPEAR"));
-        return new ItemStack(Material.IRON_SPEAR);
-    }
-
-    private void applySpear(Player p, ItemStack it) {
-        for (var t : SPEAR_PARTS) if (it.isDataOverridden(t)) return;     // 따로 만든 무기는 X
-        ItemStack spear = spearFor(it.getType());
-        it.copyDataFrom(spear, t -> t == io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_ANIMATION
-                || t == io.papermc.paper.datacomponent.DataComponentTypes.PIERCING_WEAPON
-                || t == io.papermc.paper.datacomponent.DataComponentTypes.MINIMUM_ATTACK_CHARGE);
-        var base = spear.getData(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE);
-        float max = (float) (reach(p) * SPEAR_REACH_MULT);
-        var range = io.papermc.paper.datacomponent.item.AttackRange.attackRange().minReach(0f).maxReach(max)
-                .minCreativeReach(0f).maxCreativeReach(Math.max(max, base == null ? max : base.maxCreativeReach()));
-        if (base != null) range.hitboxMargin(base.hitboxMargin()).mobFactor(base.mobFactor());
-        it.setData(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE, range.build());
-        it.editPersistentDataContainer(pdc -> pdc.set(spearKey, org.bukkit.persistence.PersistentDataType.FLOAT, max));
-    }
-
-    private void stripSpear(ItemStack it) {
-        if (!spearMarked(it)) return;
-        for (var t : SPEAR_PARTS) it.resetData(t);
-        it.editPersistentDataContainer(pdc -> pdc.remove(spearKey));
-    }
-
-    /** 0.1초마다 : 89 가 손에 든 검에만 붙이고, 나머지 표시된 아이템은 원래대로 */
-    private void tickSpear() {
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            var inv = p.getInventory();
-            boolean mine = plugin.getAbilityManager() != null && plugin.getAbilityManager().getAbility(p) == this
-                    && (!skills.containsKey(p.getUniqueId()) || skills.get(p.getUniqueId()).spearHold)   // 연계 중 X (돌진 찌르기 동안만 O)
-                    && p.getOpenInventory().getTopInventory().getType() == org.bukkit.event.inventory.InventoryType.CRAFTING;
-            int held = inv.getHeldItemSlot();
-            for (int i = 0; i < inv.getSize(); i++) {
-                ItemStack it = inv.getItem(i);
-                if (it == null) continue;
-                boolean want = mine && i == held && Tag.ITEMS_SWORDS.isTagged(it.getType());
-                if (want) {
-                    Float had = it.hasItemMeta() ? it.getItemMeta().getPersistentDataContainer().get(spearKey, org.bukkit.persistence.PersistentDataType.FLOAT) : null;
-                    float max = (float) (reach(p) * SPEAR_REACH_MULT);
-                    if (had != null && Math.abs(had - max) < 0.01) continue;
-                    if (had != null) stripSpear(it);
-                    applySpear(p, it);
-                    inv.setItem(i, it);
-                } else if (spearMarked(it)) {
-                    stripSpear(it);
-                    inv.setItem(i, it);
-                }
-            }
-            ItemStack cursor = p.getItemOnCursor();
-            if (spearMarked(cursor)) {
-                stripSpear(cursor);
-                p.setItemOnCursor(cursor);
-            }
-        }
-    }
-
-    /** 손의 검에서 창 부품을 뺌, 뺐으면 true */
-    private boolean stripHeld(Player p) {
-        ItemStack it = p.getInventory().getItemInMainHand();
-        if (!spearMarked(it)) return false;
-        stripSpear(it);
-        p.getInventory().setItemInMainHand(it);
-        return true;
-    }
-
-    /** 떨어뜨리거나 죽어서 땅에 생긴 아이템도 원래대로 */
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onSpearItemSpawn(org.bukkit.event.entity.ItemSpawnEvent event) {
-        ItemStack it = event.getEntity().getItemStack();
-        if (spearMarked(it)) {
-            stripSpear(it);
-            event.getEntity().setItemStack(it);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onSpearOpen(org.bukkit.event.inventory.InventoryOpenEvent event) {
-        if (!(event.getPlayer() instanceof Player p)) return;
-        var inv = p.getInventory();
-        for (int i = 0; i < inv.getSize(); i++) {
-            ItemStack it = inv.getItem(i);
-            if (spearMarked(it)) {
-                stripSpear(it);
-                inv.setItem(i, it);
-            }
-        }
-    }
-
     private static void hitDash(Player p, Dash d, double step) {
         BoundingBox box = p.getBoundingBox();
         box = box.clone().union(box.clone().shift(d.dir.clone().multiply(step))).expand(DASH_REACH);
         for (var e : p.getWorld().getNearbyEntities(box)) {
-            if (e instanceof LivingEntity le && target(p, le) && d.hit.add(le.getUniqueId())) hurt(p, le, d.atk * (d.lunge ? LUNGE_RATIO : DASH_RATIO), d.weapon);
+            if (e instanceof LivingEntity le && target(p, le) && d.hit.add(le.getUniqueId())) hurt(p, le, d.atk * DASH_RATIO, d.weapon);
         }
     }
 
@@ -686,6 +521,27 @@ public class Ability89_LightWings extends WingFlight {
         }
     }
 
+    // ----- 옛 창술 정리 (2026-12-09) -----
+    // 창술 (검 좌클릭 = 창 찌르기) 은 창 찌르기의 좌클릭을 서버가 알 수 없어 없앰. 테스트 때 창 부품이 붙은 채 남은 검을 원래대로
+
+    private final org.bukkit.NamespacedKey oldSpearKey = new org.bukkit.NamespacedKey(plugin, "lightwing_spear");
+
+    private void cleanOldSpear() {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            var inv = p.getInventory();
+            for (int i = 0; i < inv.getSize(); i++) {
+                ItemStack it = inv.getItem(i);
+                if (it == null || !it.hasItemMeta() || !it.getItemMeta().getPersistentDataContainer().has(oldSpearKey)) continue;
+                for (var t : java.util.List.of(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_ANIMATION,
+                        io.papermc.paper.datacomponent.DataComponentTypes.PIERCING_WEAPON,
+                        io.papermc.paper.datacomponent.DataComponentTypes.MINIMUM_ATTACK_CHARGE,
+                        io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE)) it.resetData(t);
+                it.editPersistentDataContainer(pdc -> pdc.remove(oldSpearKey));
+                inv.setItem(i, it);
+            }
+        }
+    }
+
     // ----- 정리 -----
 
     @Override
@@ -709,16 +565,6 @@ public class Ability89_LightWings extends WingFlight {
         if (event.getPlugin() != plugin) return;
         for (ItemDisplay d : swords) d.remove();
         swords.clear();
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            var inv = p.getInventory();
-            for (int i = 0; i < inv.getSize(); i++) {
-                ItemStack it = inv.getItem(i);
-                if (spearMarked(it)) {
-                    stripSpear(it);
-                    inv.setItem(i, it);
-                }
-            }
-        }
         super.onDisable(event);
     }
 }
