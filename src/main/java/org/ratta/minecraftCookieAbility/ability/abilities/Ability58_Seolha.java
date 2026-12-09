@@ -99,21 +99,22 @@ import java.util.UUID;
  * 2 얼음 방벽 : 기준점에 가로 5 · 높이 3 벽 + 그 뒤 (내 쪽) 한 줄, 양옆 한 칸 더 바깥에 가로 2 · 높이 3 날개 (방향은 45도 단위).
  *   아래 가운데부터 바깥으로 한 칸씩 생김. 실제 블록 (유리판 → 유리 → 꽁꽁 언 얼음). 10초 지나면 그냥 사라짐.
  *   지속 중에 선택창에서 2번 칸 우클릭 = 벽이 앞으로 순식간에 날아가 맞은 대상 공격력 150% (대상당 한 번) / 좌클릭 = 없애기
- * 3 얼음 길 : 기준점에서 폭 3 · 길이 19 + 마법 10당 1 · 두께 1. 방향은 45도 단위, 위아래는 0 · 약 27(2칸에 1칸) · 45도.
+ * 3 얼음 길 : 기준점 (블록 윗면에 붙지 않음 = 휠로 정한 거리 그대로, 2026-12-10) 에서 폭 3 · 길이 19 + 마법 10당 1 · 두께 1. 방향은 45도 단위, 위아래는 0 · 약 27(2칸에 1칸) · 45도.
  *   기준점에서 끝까지 서서히 생성. 파란 얼음 → 20초 꽁꽁 언 얼음 → 32초 얼음 → 40초 사라짐.
  *   그 위에 서 있는 동안 나만 한 칸 높이를 걸어서 오름. 선택창에서 우클릭으로 끝내면 길이 깨지며 길 위 대상 공격력 75%
- * 4 치유의 얼음기둥 : 기준점에 3×3 · 높이 9 기둥 (눈·꽁꽁 언 얼음·파란 얼음·바다 랜턴·막대 조명). 하나만.
- *   3블록 안 모든 플레이어 3초마다 1 + 마법 10당 1 회복. 처음 15초, 치료받는 사람이 있으면 다시 15초
+ * 4 빙주 폭발 (2026-12-10 : 8번 → 4번, 치유의 얼음기둥 없앰) : 내 앞 폭 7 · 길이 14m (위에서 본 바닥 범위) 에 1×5×1 얼음 기둥이 무작위로 아래서부터 솟음. 나에게 가까운 것부터 끝까지 차례대로.
+ *   얼음 종류 무작위, 기둥끼리 1칸 안 (대각선 포함) 에는 같이 안 생김. 다 솟고 1.5초 뒤 폭발 → 3×3 · 위로 2칸 안 공격력 35% (겹치면 여러 번)
  * 5 거대 눈덩이 : 내 앞에 반지름 3m 눈덩이 (아래부터 빠르게 생성) → 기준점으로 초당 12m 굴러감 (경사를 따라감).
  *   앞이 3블록 이상 높으면 부서짐. 기준점을 지난 뒤에도 그 방향으로 4초 더 굴러감. 누가 닿거나 4초가 지나면 터짐 → 주변 2.5초 이동불가. 피해 X
  * 6 눈바람 : 내 뒤 4m 부터 앞으로 17m, 반지름 3m 원통 (위아래 포함) 안 모두를 바라본 방향으로 넉백.
  *   땅 = 약 9블록 + 마법 1당 0.1, 공중 = 2배. 점프를 누른 채 시전하면 나만 그 방향으로 계속 밀림 (최대 5초 + 마법 1당 0.1초, 점프를 떼면 끝, 낙하 피해 X)
  * 7 떨어지는 눈보라 : 기준점 바닥에서 반지름 5m · 높이 30m 원통. 눈이 위에서 아래로 1초 동안 내려오며, 눈이 몸에 닿는 순간 공격력 40%.
  *   한 번 + 1초마다 두 번 더 (모두 3번). 공중에 있는 것은 떨어뜨림 (낙하 피해 O), 맞으면 3초간 이동속도 -70% (시야 효과 없게)
- * 8 빙주 폭발 : 내 앞 폭 7 · 길이 14m (위에서 본 바닥 범위) 에 1×5×1 얼음 기둥이 무작위로 아래서부터 솟음. 나에게 가까운 것부터 끝까지 차례대로.
- *   얼음 종류 무작위, 기둥끼리 1칸 안 (대각선 포함) 에는 같이 안 생김. 다 솟고 1.5초 뒤 폭발 → 3×3 · 위로 2칸 안 공격력 35% (겹치면 여러 번)
- * 9 우주 가르기 : 내 앞 반원 (반지름 10m) 을 왼쪽 → 오른쪽으로 0.3초 동안 넓게 휘두름. 검이 지나가는 순간 공격력 200% (대상당 한 번).
- *   휘두른 자리에 공간이 깨진 듯한 균열 (검은 틈 + 보랏빛 가장자리) 이 1.2초 남았다가 부서짐
+ * 8 얼음 덩이 분출 (2026-12-10) : 기준점 반지름 15m 안 바닥 (기준점 눈높이에서 보이는 곳만) 에서 얼음 덩이 150개가 1.5초 동안 솟았다 떨어짐.
+ *   떨어지는 얼음 덩이가 몸에 닿으면 공격력 50%, 대상당 한 번
+ * 9 고드름 세례 (2026-12-10) : 시선 방향으로 고드름 3개 (좌우 8도) 를 1초마다 3번 + 마법 10당 1번. 초속 30m, 32m.
+ *   맞은 대상 공격력 20%, 맞은 자리 (대상 · 블록 앞) 에 얼음 (디스플레이, 충돌 X) → 10초 뒤 폭발 반지름 2.5m 공격력 20% (얼음마다)
+ *   지속 중 선택창 9번 칸 우클릭 = 얼음을 지금 모두 터뜨림
  */
 public class Ability58_Seolha implements Ability, Listener {
     // ===== 패시브 빙결 (2026-12-09, 26.4 FREEZING 효과) =====
@@ -186,11 +187,6 @@ public class Ability58_Seolha implements Ability, Listener {
     private static final double FLOOR_SHATTER = 0.75;      // 우클릭으로 끝낼 때 길 위 대상 피해
     private static final double FLOOR_STEP_BONUS = 0.6;    // 기본 0.6 → 1.2 (한 칸 걸어서 오름)
 
-    // 4 얼음기둥
-    private static final int PILLAR_TICKS = 300;           // 15초
-    private static final int PILLAR_HEAL_EVERY = 60;       // 3초
-    private static final double PILLAR_RANGE = 3.0;
-
     // 5 눈덩이
     private static final double BALL_R = 3.0;
     private static final double BALL_SPEED = 0.6;          // 초당 12m (2026-11-19 : 6m → 2배)
@@ -218,17 +214,9 @@ public class Ability58_Seolha implements Ability, Listener {
     private static final int SLOW_TICKS = 60;
     private static final double SLOW_FACTOR = 0.3;         // 이동속도 -70%
 
-    // 9 우주 가르기
-    private static final double RIFT_R = 10.0;             // — 임의로 정한 값
-    private static final double RIFT_ARC = 180.0;          // 앞쪽 반원 — 임의로 정한 값
-    private static final double RIFT_HEIGHT = 3.0;         // 위아래 판정 — 임의로 정한 값
-    private static final double RIFT_DAMAGE = 2.00;
-    private static final int RIFT_SWEEP_TICKS = 6;         // 왼쪽 → 오른쪽 휘두르는 시간 0.3초 — 임의로 정한 값
-    private static final int RIFT_LINGER_TICKS = 24;       // 균열이 남는 시간 1.2초 — 임의로 정한 값
-
     private static final int SKILLS = 9;
 
-    // 8 빙주 폭발
+    // 4 빙주 폭발 (2026-12-10 : 8번 → 4번)
     private static final double SPIKE_WIDTH = 7.0;         // 2026-11-20 : 5 → 7 (양옆 1칸씩)
     private static final double SPIKE_LEN = 14.0;
     private static final int SPIKE_H = 5;                  // 1×5×1, 아래서부터 한 칸씩 (1틱)
@@ -239,10 +227,11 @@ public class Ability58_Seolha implements Ability, Listener {
 
     private static final float DEFAULT_WALK = 0.2f;
 
-    private static final String[] NAMES = {"얼음 벽 충돌", "얼음 방벽", "얼음 길", "치유의 얼음기둥",
-            "거대 눈덩이", "눈바람", "떨어지는 눈보라", "빙주 폭발", "우주 가르기"};
+    // 2026-12-10 : 4 = 빙주 폭발 (치유의 얼음기둥 없앰, 아이콘 그대로), 8 = 얼음 덩이 분출, 9 = 고드름 세례 (우주 가르기 없앰)
+    private static final String[] NAMES = {"얼음 벽 충돌", "얼음 방벽", "얼음 길", "빙주 폭발",
+            "거대 눈덩이", "눈바람", "떨어지는 눈보라", "얼음 덩이 분출", "고드름 세례"};
     private static final Material[] ICONS = {Material.ICE, Material.SNOW_BLOCK, Material.BLUE_ICE, Material.PACKED_ICE,
-            Material.SNOWBALL, Material.FEATHER, Material.POWDER_SNOW_BUCKET, Material.POINTED_DRIPSTONE, Material.ECHO_SHARD};
+            Material.SNOWBALL, Material.FEATHER, Material.POWDER_SNOW_BUCKET, Material.ICE_BALL, Material.ICICLE};
     private static final Material[] PANES = {Material.GLASS_PANE, Material.WHITE_STAINED_GLASS_PANE, Material.LIGHT_BLUE_STAINED_GLASS_PANE};
     private static final Material[] GLASSES = {Material.GLASS, Material.WHITE_STAINED_GLASS, Material.LIGHT_BLUE_STAINED_GLASS};
     private static final Particle.DustOptions AIM_DUST = new Particle.DustOptions(Color.fromRGB(150, 220, 255), 0.8f);
@@ -388,6 +377,11 @@ public class Ability58_Seolha implements Ability, Listener {
                 ig.launch();
                 exitMenu(p, s);
             }
+            return true;
+        }
+        if (slot == 8 && s.fx[8] instanceof IcicleFx ic) {      // 9번 지속 중 우클릭 = 얼음을 지금 모두 터뜨림
+            ic.detonate();
+            p.playSound(p.getLocation(), Sound.BLOCK_GLASS_BREAK, 0.6f, 1.4f);
             return true;
         }
         if (slot < SKILLS && s.fx[slot] != null) {                   // 지속 중인 기술 바로 끝내기
@@ -615,13 +609,18 @@ public class Ability58_Seolha implements Ability, Listener {
 
     /** 바라보는 방향 레이캐스트. 블록 윗면에 닿으면 그 자리, 아니면 눈높이만큼 아래 (= 발 높이 기준) */
     private Location aimPoint(Player p, double dist) {
+        return aimPoint(p, dist, true);
+    }
+
+    /** snap = false : 블록 윗면에 붙지 않음 (3번 얼음 길 — 휠로 정한 거리가 그대로 시작점, 2026-12-10 사용자) */
+    private Location aimPoint(Player p, double dist, boolean snap) {
         Location eye = p.getEyeLocation();
         Vector d = eye.getDirection().normalize();
         World w = p.getWorld();
         RayTraceResult r = w.rayTraceBlocks(eye, d, dist, FluidCollisionMode.NEVER, true);
         Vector at;
         if (r != null) {
-            if (r.getHitBlockFace() == BlockFace.UP) return r.getHitPosition().toLocation(w);
+            if (snap && r.getHitBlockFace() == BlockFace.UP) return r.getHitPosition().toLocation(w);
             at = r.getHitPosition().subtract(d.clone().multiply(0.3));
         } else {
             at = eye.toVector().add(d.clone().multiply(dist));
@@ -640,18 +639,18 @@ public class Ability58_Seolha implements Ability, Listener {
             backToMenu(p, s);
             return;
         }
-        Location ref = aimPoint(p, s.dist);
+        Location ref = aimPoint(p, s.dist, slot != 2);
         Vector f = AbilityUtil.horizontalForward(p), r = AbilityUtil.horizontalRight(p);
         Fx fx = switch (slot) {
             case 0 -> new WallFx(p, ref, f, r);
             case 1 -> new IglooFx(p, ref, f, r);
             case 2 -> new FloorFx(p, ref);
-            case 3 -> new PillarFx(p, ref);
+            case 3 -> new SpikeFx(p);
             case 4 -> new BallFx(p, ref, f);
             case 5 -> windStart(p, s);
             case 6 -> new StormFx(p, ref);
-            case 7 -> new SpikeFx(p);
-            case 8 -> new RiftFx(p);
+            case 7 -> new BurstFx(p, ref);
+            case 8 -> new IcicleFx(p);
             default -> null;
         };
         exitMenu(p, s);
@@ -736,7 +735,7 @@ public class Ability58_Seolha implements Ability, Listener {
         if (s == null) return null;
         if (s.menu == Menu.AIM) {
             Component c = Component.text("❄ " + NAMES[s.skill], NamedTextColor.AQUA);
-            if (s.skill != 5 && s.skill != 7 && s.skill != 8) {
+            if (s.skill != 3 && s.skill != 5 && s.skill != 8) {
                 c = c.append(Component.text("  거리 " + String.format("%.0f", s.dist) + "m / " + String.format("%.0f", maxDist(p)) + "m (휠)", NamedTextColor.WHITE));
             }
             if (s.skill == 5) c = c.append(Component.text("  (점프를 누른 채 시전 = 나만 밀림)", NamedTextColor.GRAY));
@@ -769,7 +768,7 @@ public class Ability58_Seolha implements Ability, Listener {
     // =========================================================================
 
     private void drawAim(Player p, State s) {
-        Location ref = aimPoint(p, s.dist);
+        Location ref = aimPoint(p, s.dist, s.skill != 2);
         Vector R = ref.toVector();
         Vector f = AbilityUtil.horizontalForward(p), r = AbilityUtil.horizontalRight(p);
         switch (s.skill) {
@@ -798,12 +797,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 line(p, top.clone().add(side.clone().multiply(-1.5)), top.clone().add(side.clone().multiply(1.5)), AIM_DUST);
                 line(p, end.clone().add(side.clone().multiply(-1.5)), end.clone().add(side.clone().multiply(1.5)), AIM_DUST);
             }
-            case 3 -> {
-                int bx = ref.getBlockX(), by = ref.getBlockY(), bz = ref.getBlockZ();
-                Vector lo = new Vector(bx - 1, by, bz - 1);
-                aabb(p, lo, lo.clone().add(new Vector(3, 9, 3)));
-                ringXZ(p, new Vector(bx + 0.5, by + 0.1, bz + 0.5), 1.5 + PILLAR_RANGE, AIM_DUST2);
-            }
+            case 3 -> spikeAim(p);
             case 4 -> {
                 Vector start = ballStart(p);
                 ringXZ(p, start.clone().add(new Vector(0, -BALL_R + 0.1, 0)), BALL_R, AIM_DUST);
@@ -834,8 +828,8 @@ public class Ability58_Seolha implements Ability, Listener {
                     line(p, base.clone().add(off), base.clone().add(off).add(new Vector(0, STORM_H, 0)), AIM_DUST2);
                 }
             }
-            case 7 -> spikeAim(p);
-            case 8 -> riftAim(p);
+            case 7 -> burstAim(p, R);
+            case 8 -> icicleAim(p);
             default -> {
             }
         }
@@ -1641,108 +1635,6 @@ public class Ability58_Seolha implements Ability, Listener {
     }
 
     // =========================================================================
-    // 4번 치유의 얼음기둥 (실제 블록)
-    // =========================================================================
-
-    private final class PillarFx extends Fx {
-        final IceBlocks ice;
-        final World w;
-        final int bx, by, bz;
-        int left = PILLAR_TICKS;
-
-        PillarFx(Player p, Location ref) {
-            super(p);
-            w = ref.getWorld();
-            bx = ref.getBlockX();
-            by = ref.getBlockY();
-            bz = ref.getBlockZ();
-            ice = new IceBlocks(w);
-            for (int dy = 0; dy <= 8; dy++) {
-                for (int dx = -1; dx <= 1; dx++) {
-                    for (int dz = -1; dz <= 1; dz++) {
-                        Material m = pillarBlock(dx, dy, dz);
-                        if (m == null) continue;
-                        ice.add(bx + dx, by + dy, bz + dz, dy * 2 + random.nextInt(2), m);
-                    }
-                }
-            }
-            w.playSound(ref, Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 1.6f);
-        }
-
-        /** 기둥 모양 : 눈 받침 → 십자 기둥 → 바다 랜턴 띠 → 십자 → 꼭대기 막대 조명 */
-        Material pillarBlock(int dx, int dy, int dz) {
-            boolean center = dx == 0 && dz == 0, corner = dx != 0 && dz != 0;
-            switch (dy) {
-                case 0 -> {
-                    return center ? Material.BLUE_ICE : corner ? Material.SNOW_BLOCK : Material.PACKED_ICE;
-                }
-                case 1, 2, 3, 4, 6 -> {
-                    return center ? Material.BLUE_ICE : corner ? null : Material.PACKED_ICE;
-                }
-                case 5 -> {
-                    return center ? Material.SEA_LANTERN : Material.PACKED_ICE;
-                }
-                case 7 -> {
-                    return center ? Material.BLUE_ICE : null;
-                }
-                case 8 -> {
-                    return center ? Material.END_ROD : null;
-                }
-                default -> {
-                    return null;
-                }
-            }
-        }
-
-        @Override
-        boolean tick() {
-            ice.tick(t);
-            left--;
-            if (t > 0 && t % PILLAR_HEAL_EVERY == 0) heal();
-            if (t % 10 == 0) {
-                Location top = new Location(w, bx + 0.5, by + 9.2, bz + 0.5);
-                w.spawnParticle(Particle.SNOWFLAKE, top, 4, 0.4, 0.3, 0.4, 0.01);
-            }
-            return left > 0;
-        }
-
-        void heal() {
-            double amount = 1 + Math.floor(StatBridge.getMagic(p) / 10.0);
-            Vector lo = new Vector(bx - 1, by, bz - 1), hi = new Vector(bx + 2, by + 9, bz + 2);
-            boolean any = false;
-            for (Player o : w.getPlayers()) {
-                if (o.isDead() || o.getGameMode() == GameMode.SPECTATOR) continue;
-                Vector c = o.getBoundingBox().getCenter();
-                double dx = Math.max(lo.getX() - c.getX(), Math.max(0, c.getX() - hi.getX()));
-                double dy = Math.max(lo.getY() - c.getY(), Math.max(0, c.getY() - hi.getY()));
-                double dz = Math.max(lo.getZ() - c.getZ(), Math.max(0, c.getZ() - hi.getZ()));
-                if (Math.sqrt(dx * dx + dy * dy + dz * dz) > PILLAR_RANGE + 0.5) continue;
-                any = true;
-                AttributeInstance max = o.getAttribute(Attribute.MAX_HEALTH);
-                double cap = max == null ? 20 : max.getValue();
-                o.setHealth(Math.min(cap, o.getHealth() + amount));
-                w.spawnParticle(Particle.HEART, o.getLocation().add(0, 2.1, 0), 1, 0.2, 0.1, 0.2, 0);
-                w.spawnParticle(Particle.SNOWFLAKE, o.getLocation().add(0, 1, 0), 8, 0.4, 0.6, 0.4, 0.02);
-            }
-            if (any) {
-                left = PILLAR_TICKS;                            // 치료받은 사람이 있으면 다시 15초
-                w.playSound(new Location(w, bx + 0.5, by + 5, bz + 0.5), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.8f);
-            }
-        }
-
-        @Override
-        void stop(boolean early) {
-            ice.restore();
-            w.playSound(new Location(w, bx + 0.5, by + 3, bz + 0.5), Sound.BLOCK_GLASS_BREAK, 1f, 1.2f);
-        }
-
-        @Override
-        int remaining() {
-            return left;
-        }
-    }
-
-    // =========================================================================
     // 5번 거대 눈덩이 (디스플레이로 만든 구 + 굴러가는 회전)
     // =========================================================================
 
@@ -2073,176 +1965,7 @@ public class Ability58_Seolha implements Ability, Listener {
     }
 
     // =========================================================================
-    // 9번 우주 가르기 — 넓게 휘두르는 검격 + 공간이 깨지는 균열
-    // =========================================================================
-
-    private static final Particle.DustOptions RIFT_DARK = new Particle.DustOptions(Color.fromRGB(18, 8, 40), 1.6f);
-    private static final Particle.DustOptions RIFT_EDGE = new Particle.DustOptions(Color.fromRGB(205, 190, 255), 0.9f);
-    private static final Particle.DustOptions RIFT_BLADE = new Particle.DustOptions(Color.fromRGB(235, 245, 255), 1.3f);
-    private static final Particle.DustOptions RIFT_GLOW = new Particle.DustOptions(Color.fromRGB(120, 80, 255), 1.1f);
-
-    /** 조준 표시 : 앞쪽 반원 */
-    private void riftAim(Player p) {
-        Vector o = p.getLocation().toVector().add(new Vector(0, 0.1, 0));
-        Vector f = AbilityUtil.horizontalForward(p), r = AbilityUtil.horizontalRight(p);
-        for (int i = 0; i <= 36; i++) {
-            double a = Math.toRadians(-RIFT_ARC / 2 + RIFT_ARC * i / 36.0);
-            dust(p, o.clone().add(f.clone().multiply(Math.cos(a) * RIFT_R)).add(r.clone().multiply(Math.sin(a) * RIFT_R)), AIM_DUST);
-        }
-        line(p, o, o.clone().add(f.clone().multiply(RIFT_R)), AIM_DUST2);
-    }
-
-    private final class RiftFx extends Fx {
-        final World w;
-        final Vector origin, f, r;
-        final Set<UUID> hit = new HashSet<>();
-        final List<List<Vector>> cracks = new ArrayList<>();
-
-        RiftFx(Player p) {
-            super(p);
-            w = p.getWorld();
-            origin = p.getLocation().toVector().add(new Vector(0, 1.1, 0));
-            f = AbilityUtil.horizontalForward(p);
-            r = AbilityUtil.horizontalRight(p);
-            // 균열 : 가운데에서 바깥으로 갈라지는 들쭉날쭉한 선 (휘두른 면 = 수평, 위아래로 조금씩)
-            int n = 9;
-            for (int k = 0; k < n; k++) {
-                double a = Math.toRadians(-RIFT_ARC / 2 + RIFT_ARC * (k + 0.5) / n + (random.nextDouble() - 0.5) * 12);
-                List<Vector> pts = new ArrayList<>();
-                double dist = 1.5, y = (random.nextDouble() - 0.5) * 0.6;
-                double len = RIFT_R * (0.7 + random.nextDouble() * 0.3);
-                while (dist <= len) {
-                    double ja = a + Math.toRadians((random.nextDouble() - 0.5) * 18);
-                    pts.add(origin.clone().add(f.clone().multiply(Math.cos(ja) * dist)).add(r.clone().multiply(Math.sin(ja) * dist)).add(new Vector(0, y, 0)));
-                    dist += 0.9 + random.nextDouble() * 0.8;
-                    y += (random.nextDouble() - 0.5) * 0.7;
-                }
-                cracks.add(pts);
-                if (random.nextBoolean() && pts.size() > 3) {         // 곁가지
-                    List<Vector> br = new ArrayList<>();
-                    Vector from = pts.get(pts.size() / 2);
-                    br.add(from);
-                    Vector d = from.clone().subtract(origin).setY(0).normalize();
-                    Vector side = new Vector(-d.getZ(), 0, d.getX()).multiply(random.nextBoolean() ? 1 : -1);
-                    Vector cur = from.clone();
-                    for (int s = 0; s < 3; s++) {
-                        cur = cur.clone().add(d.clone().multiply(0.7)).add(side.clone().multiply(0.6)).add(new Vector(0, (random.nextDouble() - 0.5) * 0.5, 0));
-                        br.add(cur);
-                    }
-                    cracks.add(br);
-                }
-            }
-            p.swingMainHand();
-            w.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.5f, 0.5f);
-            w.playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_3, 1.0f, 0.7f);
-        }
-
-        /** 휘두름 각도 (왼쪽 -RIFT_ARC/2 → 오른쪽 +RIFT_ARC/2) */
-        private double sweepAngle(int tick) {
-            return -RIFT_ARC / 2 + RIFT_ARC * Math.min(1.0, tick / (double) RIFT_SWEEP_TICKS);
-        }
-
-        @Override
-        boolean tick() {
-            if (t < RIFT_SWEEP_TICKS) {
-                double a0 = sweepAngle(t), a1 = sweepAngle(t + 1);
-                drawBlade(a0, a1);
-                hitBetween(t == 0 ? a0 - 15 : a0, a1);
-            } else if (t == RIFT_SWEEP_TICKS) {
-                w.playSound(origin.toLocation(w), Sound.BLOCK_GLASS_BREAK, 2.0f, 0.5f);
-                w.playSound(origin.toLocation(w), Sound.BLOCK_END_PORTAL_SPAWN, 0.6f, 1.6f);
-                w.playSound(origin.toLocation(w), Sound.BLOCK_AMETHYST_BLOCK_BREAK, 1.5f, 0.6f);
-                for (List<Vector> c : cracks) for (Vector v : c) w.spawnParticle(Particle.END_ROD, v.getX(), v.getY(), v.getZ(), 2, 0.1, 0.1, 0.1, 0.05);
-            }
-            if (t >= RIFT_SWEEP_TICKS / 2 && t < RIFT_SWEEP_TICKS + RIFT_LINGER_TICKS && t % 2 == 0) drawCracks(t >= RIFT_SWEEP_TICKS);
-            if (t == RIFT_SWEEP_TICKS + RIFT_LINGER_TICKS) {                  // 깨진 조각이 떨어지며 사라짐
-                for (List<Vector> c : cracks) {
-                    for (Vector v : c) {
-                        w.spawnParticle(Particle.DUST, v.getX(), v.getY(), v.getZ(), 3, 0.25, 0.25, 0.25, 0, RIFT_EDGE);
-                        w.spawnParticle(Particle.REVERSE_PORTAL, v.getX(), v.getY(), v.getZ(), 2, 0.2, 0.2, 0.2, 0.02);
-                    }
-                }
-                w.playSound(origin.toLocation(w), Sound.BLOCK_GLASS_BREAK, 1.2f, 1.3f);
-                return false;
-            }
-            return true;
-        }
-
-        private Vector at(double deg, double dist) {
-            double a = Math.toRadians(deg);
-            return origin.clone().add(f.clone().multiply(Math.cos(a) * dist)).add(r.clone().multiply(Math.sin(a) * dist));
-        }
-
-        private void drawBlade(double a0, double a1) {
-            for (double a = a0; a <= a1; a += 4) {
-                for (double d = 1.5; d <= RIFT_R; d += 0.6) {
-                    Vector v = at(a, d);
-                    w.spawnParticle(Particle.DUST, v.getX(), v.getY(), v.getZ(), 1, 0.05, 0.05, 0.05, 0, d > RIFT_R - 1.5 ? RIFT_BLADE : RIFT_GLOW);
-                }
-                Vector tip = at(a, RIFT_R);
-                w.spawnParticle(Particle.END_ROD, tip.getX(), tip.getY(), tip.getZ(), 1, 0.05, 0.05, 0.05, 0.01);
-                Vector mid = at(a, RIFT_R * 0.6);
-                w.spawnParticle(Particle.SWEEP_ATTACK, mid.getX(), mid.getY(), mid.getZ(), 1, 0, 0, 0, 0);
-            }
-        }
-
-        /** 균열 : 검은 틈 + 보랏빛 흰 가장자리 */
-        private void drawCracks(boolean full) {
-            for (List<Vector> c : cracks) {
-                int upto = full ? c.size() - 1 : Math.max(1, c.size() / 2);
-                for (int i = 0; i < upto; i++) {
-                    Vector a = c.get(i), b = c.get(i + 1);
-                    Vector d = b.clone().subtract(a);
-                    int steps = Math.max(2, (int) (d.length() / 0.25));
-                    for (int s = 0; s <= steps; s++) {
-                        Vector v = a.clone().add(d.clone().multiply(s / (double) steps));
-                        w.spawnParticle(Particle.DUST, v.getX(), v.getY(), v.getZ(), 1, 0, 0, 0, 0, RIFT_DARK);
-                        if (s % 2 == 0) w.spawnParticle(Particle.DUST, v.getX(), v.getY() + 0.12, v.getZ(), 1, 0.04, 0.04, 0.04, 0, RIFT_EDGE);
-                    }
-                }
-                if (random.nextInt(3) == 0 && !c.isEmpty()) {
-                    Vector v = c.get(random.nextInt(c.size()));
-                    w.spawnParticle(Particle.REVERSE_PORTAL, v.getX(), v.getY(), v.getZ(), 3, 0.15, 0.15, 0.15, 0.01);
-                }
-            }
-        }
-
-        /** 이번 틱에 검이 지나간 각도 (a0 ~ a1) 안의 대상 → 공격력 200% (대상당 한 번) */
-        private void hitBetween(double a0, double a1) {
-            Location c = origin.toLocation(w);
-            for (Entity e : w.getNearbyEntities(c, RIFT_R + 1, RIFT_HEIGHT, RIFT_R + 1)) {
-                if (!targetable(e, p) || hit.contains(e.getUniqueId())) continue;
-                LivingEntity le = (LivingEntity) e;
-                Vector rel = le.getBoundingBox().getCenter().subtract(origin);
-                double fw = rel.dot(f), side = rel.dot(r);
-                double h = Math.sqrt(fw * fw + side * side);
-                double hw = le.getBoundingBox().getWidthX() / 2;
-                if (h > RIFT_R + hw || Math.abs(rel.getY()) > RIFT_HEIGHT) continue;
-                double ang = Math.toDegrees(Math.atan2(side, fw));
-                double slack = h < 0.5 ? 180 : Math.toDegrees(Math.atan(hw / h));
-                if (ang < a0 - slack || ang > a1 + slack) continue;
-                hit.add(le.getUniqueId());
-                le.setNoDamageTicks(0);
-                iceHit(le, attack(p) * RIFT_DAMAGE, p);
-                Location hl = le.getLocation().add(0, le.getHeight() / 2, 0);
-                w.spawnParticle(Particle.DUST, hl, 12, 0.3, 0.4, 0.3, 0, RIFT_DARK);
-                w.spawnParticle(Particle.END_ROD, hl, 6, 0.2, 0.3, 0.2, 0.08);
-                w.playSound(hl, Sound.BLOCK_AMETHYST_BLOCK_HIT, 1.0f, 0.6f);
-            }
-        }
-
-        @Override
-        void stop(boolean early) {
-        }
-
-        @Override
-        int remaining() {
-            return RIFT_SWEEP_TICKS + RIFT_LINGER_TICKS - t;
-        }
-    }
-
-    // =========================================================================
-    // 8번 빙주 폭발 — 앞 폭 5 · 길이 14m 에 1×5×1 얼음 기둥 (나 → 끝 순서), 1.5초 뒤 폭발
+    // 4번 빙주 폭발 (2026-12-10 : 8번 → 4번) — 앞 폭 7 · 길이 14m 에 1×5×1 얼음 기둥 (나 → 끝 순서), 1.5초 뒤 폭발
     // =========================================================================
 
     private static final Material[] SPIKE_MATS = {Material.ICE, Material.PACKED_ICE, Material.BLUE_ICE};
@@ -2383,6 +2106,369 @@ public class Ability58_Seolha implements Ability, Listener {
         @Override
         int remaining() {
             return endTick - t;
+        }
+    }
+
+    // =========================================================================
+    // 8번 얼음 덩이 분출 (2026-12-09) — 조준점 15m 안 바닥에서 얼음 덩이가 솟았다 떨어지며 50% (대상당 한 번)
+    // =========================================================================
+
+    private static final double BURST_R = 15.0;                // 사용자
+    private static final double BURST_DAMAGE = 0.50;           // 사용자
+    private static final int BURST_BALLS = 150;                // 얼음 덩이 수 — 임의로 정한 값
+    private static final int BURST_SPREAD_TICKS = 30;          // 1.5초 동안 솟음 — 임의로 정한 값
+    private static final double BURST_GRAVITY = 0.05;
+    private static final double BURST_HIT = 0.35;              // 몸 판정 여유 — 임의로 정한 값
+    private static final ItemStack ICE_BALL_ITEM = new ItemStack(Material.ICE_BALL);
+
+    private void burstAim(Player p, Vector center) {
+        ringXZ(p, center.clone().add(new Vector(0, 0.1, 0)), BURST_R, AIM_DUST);
+        ringXZ(p, center.clone().add(new Vector(0, 0.1, 0)), BURST_R * 0.5, AIM_DUST2);
+        mark(p, center);
+    }
+
+    private final class BurstFx extends Fx {
+        private final class Ball {
+            Vector pos, vel;
+            org.bukkit.entity.ItemDisplay d;
+        }
+
+        final World w;
+        final List<double[]> cells = new ArrayList<>();      // x, y(바닥 윗칸), z
+        final List<Ball> balls = new ArrayList<>();
+        final Set<UUID> hit = new HashSet<>();
+        int spawned;
+
+        BurstFx(Player p, Location ref) {
+            super(p);
+            w = ref.getWorld();
+            int cx = ref.getBlockX(), cy = ref.getBlockY(), cz = ref.getBlockZ();
+            Location eye = ref.clone().add(0, 1.6, 0);
+            int r = (int) Math.ceil(BURST_R);
+            for (int x = cx - r; x <= cx + r; x++) {
+                for (int z = cz - r; z <= cz + r; z++) {
+                    double dx = x + 0.5 - ref.getX(), dz = z + 0.5 - ref.getZ();
+                    if (dx * dx + dz * dz > BURST_R * BURST_R) continue;
+                    Integer top = groundTop(x, z, cy);
+                    if (top == null) continue;
+                    // 벽 뒤 바닥 X : 조준점 (눈높이) 에서 그 바닥이 보여야
+                    Vector to = new Vector(x + 0.5, top + 0.3, z + 0.5).subtract(eye.toVector());
+                    double len = to.length();
+                    if (len > 0.5 && w.rayTraceBlocks(eye, to.normalize(), len - 0.4, FluidCollisionMode.NEVER, true) != null) continue;
+                    cells.add(new double[]{x, top, z});
+                }
+            }
+            w.playSound(ref, Sound.ENTITY_ICE_BALL_THROW, 1.5f, 0.6f);
+            w.playSound(ref, Sound.BLOCK_GLASS_BREAK, 1.0f, 0.5f);
+        }
+
+        private Integer groundTop(int x, int z, int cy) {
+            for (int y = cy + 4; y >= cy - 6; y--) {
+                if (y <= w.getMinHeight() || y >= w.getMaxHeight() - 1) continue;
+                if (!w.getBlockAt(x, y - 1, z).isPassable() && w.getBlockAt(x, y, z).isPassable()) return y;
+            }
+            return null;
+        }
+
+        @Override
+        boolean tick() {
+            // 솟기 : 1.5초 동안 고르게
+            if (!cells.isEmpty() && spawned < BURST_BALLS) {
+                int want = Math.min(BURST_BALLS, (int) Math.ceil(BURST_BALLS * (t + 1) / (double) BURST_SPREAD_TICKS));
+                while (spawned < want) {
+                    spawned++;
+                    double[] c = cells.get(random.nextInt(cells.size()));
+                    Ball b = new Ball();
+                    b.pos = new Vector(c[0] + 0.2 + random.nextDouble() * 0.6, c[1] + 0.1, c[2] + 0.2 + random.nextDouble() * 0.6);
+                    b.vel = new Vector((random.nextDouble() - 0.5) * 0.08, 0.55 + random.nextDouble() * 0.35, (random.nextDouble() - 0.5) * 0.08);
+                    float size = 0.7f + random.nextFloat() * 0.5f;
+                    b.d = w.spawn(b.pos.toLocation(w), org.bukkit.entity.ItemDisplay.class, d -> {
+                        d.setItemStack(ICE_BALL_ITEM);
+                        d.setPersistent(false);
+                        d.setTeleportDuration(1);
+                        d.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(size), new Quaternionf()));
+                    });
+                    balls.add(b);
+                    if (random.nextInt(4) == 0) {
+                        Location at = b.pos.toLocation(w);
+                        w.spawnParticle(Particle.BLOCK, at, 5, 0.25, 0.05, 0.25, 0, Material.PACKED_ICE.createBlockData());
+                        w.playSound(at, Sound.BLOCK_ICICLE_BREAK, 0.5f, 1.4f + random.nextFloat() * 0.4f);
+                    }
+                }
+            }
+            // 날기 : 떨어지는 동안만 피해, 땅에 닿으면 깨짐
+            Iterator<Ball> it = balls.iterator();
+            while (it.hasNext()) {
+                Ball b = it.next();
+                b.vel.setY(b.vel.getY() - BURST_GRAVITY);
+                Vector next = b.pos.clone().add(b.vel);
+                boolean gone = false;
+                if (b.vel.getY() < 0) {
+                    for (Entity e : w.getNearbyEntities(next.toLocation(w), 1.5, 1.5, 1.5)) {
+                        if (!targetable(e, p) || hit.contains(e.getUniqueId())) continue;
+                        LivingEntity le = (LivingEntity) e;
+                        if (!le.getBoundingBox().expand(BURST_HIT).contains(next)) continue;
+                        hit.add(le.getUniqueId());
+                        le.setNoDamageTicks(0);
+                        iceHit(le, attack(p) * BURST_DAMAGE, p);
+                        w.spawnParticle(Particle.ITEM, next.toLocation(w), 8, 0.2, 0.2, 0.2, 0.08, ICE_BALL_ITEM);
+                        w.playSound(next.toLocation(w), Sound.BLOCK_ICICLE_HIT, 0.8f, 1.2f);
+                        gone = true;
+                        break;
+                    }
+                    if (!gone && !w.getBlockAt(next.getBlockX(), (int) Math.floor(next.getY()), next.getBlockZ()).isPassable()) {
+                        Location at = next.toLocation(w);
+                        w.spawnParticle(Particle.ITEM, at.clone().add(0, 0.3, 0), 4, 0.15, 0.1, 0.15, 0.06, ICE_BALL_ITEM);
+                        if (random.nextInt(5) == 0) w.playSound(at, Sound.ENTITY_ICE_BALL_BREAK, 0.6f, 0.9f + random.nextFloat() * 0.4f);
+                        gone = true;
+                    }
+                }
+                if (gone || t > BURST_SPREAD_TICKS + 100 || !b.d.isValid()) {
+                    b.d.remove();
+                    it.remove();
+                    continue;
+                }
+                b.pos = next;
+                b.d.teleport(next.toLocation(w));
+            }
+            return (spawned < BURST_BALLS && !cells.isEmpty()) || !balls.isEmpty();
+        }
+
+        @Override
+        void stop(boolean early) {
+            for (Ball b : balls) b.d.remove();
+            balls.clear();
+        }
+    }
+
+    // =========================================================================
+    // 9번 고드름 세례 (2026-12-09) — 고드름 3개씩 1초마다 3번 (+ 마법 10당 1번), 맞으면 20% + 그 자리에 얼음 → 10초 뒤 폭발 20%
+    //   지속 중 선택창 9번 칸 우클릭 = 얼음을 지금 모두 터뜨림
+    // =========================================================================
+
+    private static final double ICICLE_DAMAGE = 0.20;          // 사용자
+    private static final double ICE_BLAST_DAMAGE = 0.20;       // 사용자
+    private static final int ICICLE_VOLLEYS = 3;               // 사용자 (+ 마법 10당 1)
+    private static final double ICICLE_VOLLEY_PER_AP = 10.0;
+    private static final int ICICLE_GAP = 20;                  // 1초 (사용자)
+    private static final int ICE_FUSE = 200;                   // 10초 (사용자)
+    private static final double ICICLE_SPREAD_DEG = 8.0;       // 3개 사이 각도 — 임의로 정한 값
+    private static final double ICICLE_SPEED = 1.5;            // 블록/틱 (초속 30m) — 임의로 정한 값
+    private static final double ICICLE_RANGE = 32.0;           // 최대 거리 — 임의로 정한 값
+    private static final double ICE_BLAST_R = 2.5;             // 얼음 폭발 반지름 — 임의로 정한 값
+    private static final float ICICLE_SCALE = 0.8f;
+
+    private static int icicleVolleys(Player p) {
+        return ICICLE_VOLLEYS + (int) Math.floor(StatBridge.getMagic(p) / ICICLE_VOLLEY_PER_AP);
+    }
+
+    /** 시선을 위축 기준으로 deg 만큼 돌린 방향 */
+    private static Vector turnYaw(Vector d, double deg) {
+        return d.clone().rotateAroundY(Math.toRadians(-deg)).normalize();
+    }
+
+    private void icicleAim(Player p) {
+        Vector eye = p.getEyeLocation().toVector(), d = p.getEyeLocation().getDirection().normalize();
+        for (int k = -1; k <= 1; k++) {
+            Vector dir = turnYaw(d, k * ICICLE_SPREAD_DEG);
+            line(p, eye.clone().add(dir.clone().multiply(1.5)), eye.clone().add(dir.clone().multiply(12)), k == 0 ? AIM_DUST2 : AIM_DUST);
+        }
+    }
+
+    private static BlockData icicleData(org.bukkit.block.data.type.Speleothem.Thickness th) {
+        BlockData bd = Material.ICICLE.createBlockData();
+        if (bd instanceof org.bukkit.block.data.type.Speleothem sp) {
+            sp.setVerticalDirection(BlockFace.DOWN);
+            sp.setThickness(th);
+        }
+        return bd;
+    }
+
+    private final class IcicleFx extends Fx {
+        private final class Shard {
+            Vector pos, dir;
+            double travelled;
+            BlockDisplay tip, body;
+        }
+
+        private final class Ice {
+            int x, y, z;
+            int boomAt;
+            BlockDisplay d;
+        }
+
+        final World w;
+        int volleysLeft;
+        int nextVolley;
+        final List<Shard> shards = new ArrayList<>();
+        final List<Ice> ices = new ArrayList<>();
+
+        IcicleFx(Player p) {
+            super(p);
+            w = p.getWorld();
+            volleysLeft = icicleVolleys(p);
+        }
+
+        private Transformation shardTf(Vector dir, double back) {
+            Quaternionf q = new Quaternionf().rotationTo(new Vector3f(0, -1, 0), new Vector3f((float) dir.getX(), (float) dir.getY(), (float) dir.getZ()));
+            Vector3f center = q.transform(new Vector3f(0.5f, 0.5f, 0.5f).mul(ICICLE_SCALE));
+            Vector3f tr = center.negate().sub((float) (dir.getX() * back), (float) (dir.getY() * back), (float) (dir.getZ() * back));
+            return new Transformation(tr, q, new Vector3f(ICICLE_SCALE), new Quaternionf());
+        }
+
+        private BlockDisplay spawnPart(Location at, BlockData data, Transformation tf) {
+            return w.spawn(at, BlockDisplay.class, d -> {
+                d.setBlock(data);
+                d.setPersistent(false);
+                d.setTeleportDuration(1);
+                d.setTransformation(tf);
+            });
+        }
+
+        private void throwVolley() {
+            if (!p.isOnline() || p.isDead() || !p.getWorld().equals(w)) {
+                volleysLeft = 0;
+                return;
+            }
+            Location eye = p.getEyeLocation();
+            Vector d = eye.getDirection().normalize();
+            for (int k = -1; k <= 1; k++) {
+                Shard s = new Shard();
+                s.dir = turnYaw(d, k * ICICLE_SPREAD_DEG);
+                s.pos = eye.toVector().add(s.dir.clone().multiply(0.8));
+                Location at = s.pos.toLocation(w);
+                at.setYaw(0);
+                at.setPitch(0);
+                s.tip = spawnPart(at, icicleData(org.bukkit.block.data.type.Speleothem.Thickness.TIP), shardTf(s.dir, 0));
+                s.body = spawnPart(at, icicleData(org.bukkit.block.data.type.Speleothem.Thickness.FRUSTUM), shardTf(s.dir, ICICLE_SCALE));
+                shards.add(s);
+            }
+            w.playSound(eye, Sound.ENTITY_ICE_BALL_THROW, 1.0f, 1.4f);
+            w.playSound(eye, Sound.BLOCK_ICICLE_FALL, 0.8f, 1.6f);
+            p.swingMainHand();
+        }
+
+        private void placeIce(int x, int y, int z) {
+            Ice ice = new Ice();
+            ice.x = x;
+            ice.y = y;
+            ice.z = z;
+            ice.boomAt = t + ICE_FUSE;
+            Location at = new Location(w, x, y, z);
+            ice.d = w.spawn(at, BlockDisplay.class, d -> {
+                d.setBlock(Material.ICE.createBlockData());
+                d.setPersistent(false);
+                d.setTransformation(new Transformation(new Vector3f(0.02f), new Quaternionf(), new Vector3f(0.96f), new Quaternionf()));
+            });
+            ices.add(ice);
+            w.spawnParticle(Particle.BLOCK, at.clone().add(0.5, 0.5, 0.5), 10, 0.3, 0.3, 0.3, 0, Material.ICE.createBlockData());
+            w.playSound(at, Sound.BLOCK_ICICLE_LAND, 0.9f, 1.2f);
+        }
+
+        private void end(Shard s) {
+            s.tip.remove();
+            s.body.remove();
+        }
+
+        /** 얼음 하나 폭발 : 반지름 2.5m 안 공격력 20% (얼음마다 따로) */
+        private void boom(Ice ice) {
+            ice.d.remove();
+            Location c = new Location(w, ice.x + 0.5, ice.y + 0.5, ice.z + 0.5);
+            w.spawnParticle(Particle.BLOCK, c, 40, 0.6, 0.6, 0.6, 0, Material.ICE.createBlockData());
+            w.spawnParticle(Particle.SNOWFLAKE, c, 20, 1.0, 0.8, 1.0, 0.08);
+            w.playSound(c, Sound.BLOCK_GLASS_BREAK, 1.0f, 0.7f + random.nextFloat() * 0.3f);
+            w.playSound(c, Sound.ENTITY_GENERIC_EXPLODE, 0.3f, 1.7f);
+            if (!p.isOnline()) return;
+            for (Entity e : w.getNearbyEntities(c, ICE_BLAST_R + 1, ICE_BLAST_R + 1, ICE_BLAST_R + 1)) {
+                if (!targetable(e, p)) continue;
+                LivingEntity le = (LivingEntity) e;
+                if (AbilityUtil.distanceToBody(c.toVector(), le) > ICE_BLAST_R) continue;
+                le.setNoDamageTicks(0);
+                iceHit(le, attack(p) * ICE_BLAST_DAMAGE, p);
+            }
+        }
+
+        /** 9번 칸 우클릭 : 지금 있는 얼음을 모두 터뜨림 */
+        void detonate() {
+            for (Ice ice : ices) boom(ice);
+            ices.clear();
+        }
+
+        @Override
+        boolean tick() {
+            if (volleysLeft > 0 && t >= nextVolley) {
+                throwVolley();
+                volleysLeft--;
+                nextVolley = t + ICICLE_GAP;
+            }
+            Iterator<Shard> it = shards.iterator();
+            while (it.hasNext()) {
+                Shard s = it.next();
+                double step = Math.min(ICICLE_SPEED, ICICLE_RANGE - s.travelled);
+                Location from = s.pos.toLocation(w);
+                RayTraceResult blockHit = w.rayTraceBlocks(from, s.dir, step, FluidCollisionMode.NEVER, true);
+                RayTraceResult entHit = w.rayTraceEntities(from, s.dir, step, 0.3, e -> e != p && targetable(e, p));
+                double bd = blockHit == null ? Double.MAX_VALUE : blockHit.getHitPosition().distance(s.pos);
+                double ed = entHit == null ? Double.MAX_VALUE : entHit.getHitPosition().distance(s.pos);
+                if (entHit != null && ed <= bd && entHit.getHitEntity() instanceof LivingEntity le) {
+                    le.setNoDamageTicks(0);
+                    iceHit(le, attack(p) * ICICLE_DAMAGE, p);
+                    Vector hp = entHit.getHitPosition();
+                    w.playSound(le.getLocation(), Sound.BLOCK_ICICLE_HIT, 1f, 1.1f);
+                    placeIce(hp.getBlockX(), (int) Math.floor(hp.getY()), hp.getBlockZ());
+                    end(s);
+                    it.remove();
+                    continue;
+                }
+                if (blockHit != null && blockHit.getHitBlock() != null) {
+                    Block b = blockHit.getHitBlock();
+                    BlockFace face = blockHit.getHitBlockFace();
+                    Block at = face == null ? b : b.getRelative(face);
+                    placeIce(at.getX(), at.getY(), at.getZ());
+                    end(s);
+                    it.remove();
+                    continue;
+                }
+                s.pos.add(s.dir.clone().multiply(step));
+                s.travelled += step;
+                if (s.travelled >= ICICLE_RANGE - 1e-6) {
+                    w.spawnParticle(Particle.BLOCK, s.pos.toLocation(w), 6, 0.1, 0.1, 0.1, 0, Material.ICE.createBlockData());
+                    end(s);
+                    it.remove();
+                    continue;
+                }
+                Location to = s.pos.toLocation(w);
+                s.tip.teleport(to);
+                s.body.teleport(to);
+                if (t % 2 == 0) w.spawnParticle(Particle.SNOWFLAKE, to, 1, 0.05, 0.05, 0.05, 0.01);
+            }
+            Iterator<Ice> ii = ices.iterator();
+            while (ii.hasNext()) {
+                Ice ice = ii.next();
+                if (t >= ice.boomAt) {
+                    boom(ice);
+                    ii.remove();
+                } else if (ice.boomAt - t <= 40 && (ice.boomAt - t) % 10 == 0) {      // 2초 전부터 깜빡이듯 소리
+                    w.playSound(new Location(w, ice.x + 0.5, ice.y + 0.5, ice.z + 0.5), Sound.BLOCK_ICICLE_STEP, 0.7f, 1.8f);
+                }
+            }
+            return volleysLeft > 0 || !shards.isEmpty() || !ices.isEmpty();
+        }
+
+        @Override
+        void stop(boolean early) {
+            for (Shard s : shards) end(s);
+            shards.clear();
+            volleysLeft = 0;
+            detonate();
+        }
+
+        @Override
+        int remaining() {
+            int last = -1;
+            for (Ice ice : ices) last = Math.max(last, ice.boomAt - t);
+            if (volleysLeft > 0) last = Math.max(last, (nextVolley - t) + (volleysLeft - 1) * ICICLE_GAP + ICE_FUSE);
+            return last;
         }
     }
 
