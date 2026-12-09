@@ -129,7 +129,6 @@ public class Ability89_LightWings extends WingFlight {
                 else skills.remove(id);
             }
         }, 1L, 1L);
-        Bukkit.getScheduler().runTaskTimer(plugin, this::cleanOldSpear, 20L, 20L);
     }
 
     @Override
@@ -517,27 +516,6 @@ public class Ability89_LightWings extends WingFlight {
                 double x = c.getX() + d * 0.707, y = c.getY() + 0.1, z = c.getZ() + d * 0.707 * sign;
                 if (only != null) only.spawnParticle(Particle.DUST, x, y, z, 1, 0, 0, 0, 0, GOLD);
                 else c.getWorld().spawnParticle(Particle.DUST, x, y, z, 2, 0.03, 0.02, 0.03, 0, GOLD);
-            }
-        }
-    }
-
-    // ----- 옛 창술 정리 (2026-12-09) -----
-    // 창술 (검 좌클릭 = 창 찌르기) 은 창 찌르기의 좌클릭을 서버가 알 수 없어 없앰. 테스트 때 창 부품이 붙은 채 남은 검을 원래대로
-
-    private final org.bukkit.NamespacedKey oldSpearKey = new org.bukkit.NamespacedKey(plugin, "lightwing_spear");
-
-    private void cleanOldSpear() {
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            var inv = p.getInventory();
-            for (int i = 0; i < inv.getSize(); i++) {
-                ItemStack it = inv.getItem(i);
-                if (it == null || !it.hasItemMeta() || !it.getItemMeta().getPersistentDataContainer().has(oldSpearKey)) continue;
-                for (var t : java.util.List.of(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_ANIMATION,
-                        io.papermc.paper.datacomponent.DataComponentTypes.PIERCING_WEAPON,
-                        io.papermc.paper.datacomponent.DataComponentTypes.MINIMUM_ATTACK_CHARGE,
-                        io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE)) it.resetData(t);
-                it.editPersistentDataContainer(pdc -> pdc.remove(oldSpearKey));
-                inv.setItem(i, it);
             }
         }
     }

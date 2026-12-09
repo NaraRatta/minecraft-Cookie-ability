@@ -173,6 +173,13 @@ public class Ability100_FormerSailor extends WingFlight {
         return "전직 범선가";
     }
 
+    /** 사슬을 푼 동안은 활공 중 창 찌르기 X (2026-12-09 사용자) */
+    @Override
+    protected boolean glideStabBlocked(Player p) {
+        State st = states.get(p.getUniqueId());
+        return st != null && st.out;
+    }
+
     private boolean owns(Player p) {
         return plugin.getAbilityManager() != null && plugin.getAbilityManager().getAbility(p) == this;
     }

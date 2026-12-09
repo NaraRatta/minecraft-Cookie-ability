@@ -38,6 +38,7 @@ import java.util.UUID;
  *   [달리기 키 유지] 활공 : 바라보는 방향으로 초속 19.8m, 겉날개 타는 모습. 바닥에 닿으면 스치듯 계속 감
  *     활공을 끝내면 1초 뒤부터 다시 활공 (표시 X)
  *     최대 높이에 닿으면 끊기지 않고 서서히 떨어짐 (앞으로는 계속 감). 5m 내려오면 다시 오를 수 있음
+ *     활공 중 무기 (검 · 도끼 · 낫 · 철퇴) 좌클릭 = 창 찌르기, 사거리 = 공격 사거리 × 1.5 (GlideStab, 2026-12-09)
  *   배고픔 : 나는 동안 10초마다 1 (0.5칸). 활공 = 3배, 포화 버프 = 2배 · 활공 4배 (평소 기준). 2분 안에 다시 날면 세던 시간을 이어감.
  *     0 이면 못 남. 크리에이티브 제외
  */
@@ -89,6 +90,7 @@ public abstract class WingFlight extends WingAbility {
         this.color = TextColor.color(rgb);
         this.rightText = rightText;
         Root.init(plugin);
+        GlideStab.init(plugin);
         Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             for (UUID id : new ArrayList<>(flights.keySet())) {
                 Player p = Bukkit.getPlayer(id);
@@ -103,6 +105,11 @@ public abstract class WingFlight extends WingAbility {
 
     /** 능력이 직접 움직이는 중 (돌진) 이면 true → 비행 쪽은 속도를 건드리지 않음 */
     protected boolean moving(Player p) {
+        return false;
+    }
+
+    /** 활공 중 창 찌르기를 막음 (100 : 사슬을 푼 동안) */
+    protected boolean glideStabBlocked(Player p) {
         return false;
     }
 
@@ -237,6 +244,7 @@ public abstract class WingFlight extends WingAbility {
         double height = heightAbove(p), max = maxHeight(p);
         if (p.getCurrentInput().isSprint() && !Root.isRooted(p) && !p.isInWater() && (s.boosting || now >= s.nextBoost)) {
             boost(p, s, height, max);                              // 최대 높이를 넘어도 끊지 않고 서서히 내려감
+            if (!glideStabBlocked(p) && GlideStab.stabbable(p.getInventory().getItemInMainHand())) GlideStab.want(p);   // 활공 중 무기 좌클릭 = 창 찌르기
             hunger(p, s, now);
             return;
         }
