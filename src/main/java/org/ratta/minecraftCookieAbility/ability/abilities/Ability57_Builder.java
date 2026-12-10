@@ -147,7 +147,7 @@ public class Ability57_Builder implements Ability, Listener {
     private static final long WORKER_DEATH_LOCK_MS = 20 * 60 * 1000;
     private static final double WORK_REST = 0.5, DEATH_REST = 0.25;   // 근무시간 : 일한 시간의 50% 쉼 / 쓰러지면 25% + 20분 (2026-12-08)
     private static final int ATTACK_MAX_TICKS = 20 * 60;    // 1분
-    private static final double REACH_MUL = 1.3;            // 사거리 = 본체 × 1.3 (2026-12-08)
+    private static final double REACH_MUL = 1.1;            // 사거리 = 본체 × 1.1 (2026-12-10, 전 1.3)
     private static final double STAT_SHARE = 0.75;          // 체력 · 방어력 = 시전 당시 본체 × 75% (2026-12-08)
     private static final double TARGET_RANGE = 64;
     private static final long RETARGET_LOCK_MS = 10_000;   // 마네킹이 공격을 끝낸 대상은 10초 동안 다시 못 고름 (2026-12-04 메모)
@@ -1730,7 +1730,7 @@ public class Ability57_Builder implements Ability, Listener {
         }
     }
 
-    /** 사거리 = 내 엔티티 상호작용 거리 × 1.3 (기본 3 → 3.9) */
+    /** 사거리 = 내 엔티티 상호작용 거리 × 1.1 (기본 3 → 3.3) */
     private static double workerReach(Player owner) {
         var ai = owner.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
         return (ai == null ? 3.0 : ai.getValue()) * REACH_MUL;
@@ -1805,7 +1805,8 @@ public class Ability57_Builder implements Ability, Listener {
         w.cooldown = attackInterval(owner, hand);                // 공격속도 = 내 순수 공격속도 + 마네킹 무기
         m.swingMainHand();
         w.target.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(w.target, workerDamage(owner, hand, w.target), owner, AbilityUtil.Kind.EXTRA);   // 피해 = 내 순수 공격력 + 마네킹 무기 공격력 + 인챈트
+        // 피해 = 내 순수 공격력 + 마네킹 무기 공격력 + 인챈트. 무기 효과(시리즈 등) = 마네킹이 든 무기 기준 (2026-12-10, 전에는 내 손 무기)
+        workerHit(w.target, workerDamage(owner, hand, w.target), owner, hand);
         hitEnchants(m, w.target, hand);
         m.getWorld().playSound(m.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 1f);
         if (w.target instanceof org.bukkit.entity.Mob mob && w.target instanceof org.bukkit.entity.Enemy) mob.setTarget(m);   // 적대 몹은 마네킹에게 반격
@@ -3558,7 +3559,7 @@ public class Ability57_Builder implements Ability, Listener {
         w.cooldown = attackInterval(owner, hand);
         m.swingMainHand();
         target.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(target, workerDamage(owner, hand, target), owner, AbilityUtil.Kind.EXTRA);
+        workerHit(target, workerDamage(owner, hand, target), owner, hand);
         hitEnchants(m, target, hand);
         world.playSound(m.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 1f);
         if (target instanceof org.bukkit.entity.Mob mob) mob.setTarget(m);
@@ -6101,14 +6102,23 @@ public class Ability57_Builder implements Ability, Listener {
         }
     }
 
+    /** 마네킹 타격 : 무기 효과 (시리즈 등) 는 마네킹이 든 무기로. 맨손이면 무기 효과 없음 (내 손 무기의 효과가 나오지 않게) */
+    private static void workerHit(LivingEntity target, double dmg, Player owner, ItemStack hand) {
+        if (hand == null || hand.getType().isAir())
+            org.ratta.minecraftCookieAbility.auric.AuricGear.plainDamage(target, dmg, owner);
+        else AbilityUtil.abilityDamage(target, dmg, owner, hand, AbilityUtil.Kind.EXTRA);
+    }
+
+    /** 손에 든 모습 = 그 아이템 그대로 (모델 · 색 등 부품 포함, 1개 복사본). 2026-12-10 : 전에는 종류만 복사해 시리즈 무기가 네더라이트로 보였음 */
     private static void holdItem(Mannequin m, ItemStack item) {
         EntityEquipment eq = m.getEquipment();
         if (eq == null) return;
         ItemStack cur = eq.getItemInMainHand();
         if (item == null || item.getType().isAir()) {
             if (!cur.getType().isAir()) eq.setItemInMainHand(null);
-        } else if (cur.getType() != item.getType()) {
-            eq.setItemInMainHand(new ItemStack(item.getType()));
+        } else if (!cur.isSimilar(item)) {
+            eq.setItemInMainHand(item.asOne());
+            eq.setDropChance(EquipmentSlot.HAND, 0f);
         }
     }
 
