@@ -18,6 +18,9 @@ public final class MinecraftCookieAbility extends JavaPlugin {
         // 저장된 능력 데이터 불러오기 (plugins/minecraft-Cookie-ability/abilities.yml)
         this.abilityStorage = new AbilityStorage(this);
 
+        // 능력 수치 덮어쓰기 (plugins/minecraft-Cookie-ability/patch.yml) — 능력을 만들기 전에 읽어야 함
+        org.ratta.minecraftCookieAbility.ability.Patch.init(this);
+
         // 능력 목록·쿨타임·액션바 관리 (0.1초 타이머 1개)
         this.abilityManager = new AbilityManager(this);
         this.abilityManager.start();
@@ -41,6 +44,9 @@ public final class MinecraftCookieAbility extends JavaPlugin {
             // /info [플레이어] — 내 능력 설명 다시 보기 / (OP) 다른 사람 능력 번호
             event.registrar().register(new InfoCommand(abilityStorage, descriptions).build(),
                     "내 능력 설명을 다시 봅니다. (OP : /info <플레이어> = 그 사람의 능력 번호)");
+            // /rk-patch <번호> [이름] [수치] — 능력 수치 보기 · 바꾸기 (patch.yml)
+            event.registrar().register(new PatchCommand(abilityManager).build(),
+                    "능력 수치를 보거나 바꿉니다. (/rk-patch <번호> = 목록, /rk-patch <번호> <이름> <수치|reset>, /rk-patch reload)");
             // [테스트] /move-test <초>
             event.registrar().register(
                     moveTest.build(),

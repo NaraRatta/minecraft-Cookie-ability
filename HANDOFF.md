@@ -204,6 +204,14 @@
 ### 마네킹은 기본으로 화염 저항 · 수중 호흡 (2026-12-08, 사용자)
 - `MannequinDefaults` 가 소환된 모든 마네킹 (spawnClone · 57 일꾼 · 95 몸 등) 에 소환 다음 틱 무한 화염 저항 · 수중 호흡 (입자 · 아이콘 X). 새 능력에서 따로 붙일 필요 없음. 마네킹 효과를 지우는 능력은 그 뒤 `MannequinDefaults.apply(m)` 로 다시 붙일 것
 
+### 밸런스 수치는 `Patch` 로 (2026-12-12, 사용자 — /rk-patch)
+- 공격력 · 마법력 계수, 쿨타임, 지속시간, 토큰, 연료 소모 · 충전, 사거리 · 범위 · 거리 = `Patch.Val` 로 등록 → 서버의 `plugins/minecraft-Cookie-ability/patch.yml` 로 덮어씀 (바꾼 값만 저장, 기본값은 코드)
+- 선언 : `private static final Patch.Val COOLDOWN = Patch.of(24, "right F", "cooldown", 20.0, "쿨타임 (cool_ab)");` (개수 · 틱 · ms = `Patch.ofInt`) → 쓰는 곳 `COOLDOWN.d()` · `.i()` · `.l()`
+- 이름 = 상수 이름 소문자, 묶음 = 입력 방식 영어 (sit F · right F · left · passive · riding left ...). 값은 코드에 쓰는 모양 그대로 (0.2 = 20%)
+- 값은 쓸 때마다 읽음 → `/rk-patch <번호> <이름> <수치>` 하면 다음 사용부터 적용 (쓰는 중 계속 읽는 값은 바로 적용). 연출 · 물리 값 (모델 각도, 파티클, 내부 틱) 은 그대로 상수
+- 변환 도구 : `python -I tools/patch_convert.py <능력 파일> tools/patch_specs/NN.txt` (spec = `묶음 | 상수1 상수2`). 코드에 직접 쓴 숫자 · 다른 상수로 계산하는 상수는 손으로 꺼낸 뒤 변환
+- 새 능력도 처음부터 이렇게
+
 ### 키 · 쿨타임 칸
 - 유틸 = 앉기+F, 공격 = 우클릭+F, Q 는 `PlayerDropItemEvent` (인벤토리 창 100ms 예외는 49·65번 `lastInventoryClick` 방식)
 - 칸 쓰는 순서 : 주 기술 AB → 두 번째 AC → 세 번째·패시브 PS (65·66·67·69 동일). 기획에 쿨타임이 없으면 임의 값을 정하고 HANDOFF 에 적기
@@ -396,6 +404,11 @@
 
 ### 게임 확인 대기 목록
 - 2026-12-12 비움 — 사용자 : "잘 되는 거 같은데 안 지웠던 것". 이후 새 작업만 여기 적기
+- [ ] /rk-patch (2026-12-12, (162)) — `/rk-patch 24` 목록 (묶음별 · 노란색 = 바꾼 값 · 마우스 올리면 설명 · 누르면 명령어 채움), `/rk-patch 24 cooldown 5` → 다음 탑승 끝에 쿨타임 5초, `reset`, `reload`, 서버 껐다 켜도 patch.yml 유지. 처음 쓰는 Paper API (명령어 자동완성 suggests · 클릭 · 마우스 올림) → 빌드 오류 가능성
+
+### Patch 변환 진행 (능력 수치 → /rk-patch)
+- 됨 : 24
+- 남음 : 나머지 전부. 10개 정도씩, 큰 능력 (57 · 58 · 79 · 80) 은 따로. 기술이 많은 능력은 실제 입력 흐름을 보고 묶음 이름 정하기
 
 ### 예정 · 아이디어 (아직 구현 X)
 - 커스텀 인벤토리 한 칸 99개 (2026-12-08, 사용자 "99개면 충분, 아직 기억만") : 아이템 `max_stack_size` 컴포넌트 99 + `Inventory#setMaxStackSize(99)` 둘 다 필요. 꺼낼 때 일반 아이템 (64) 으로 되돌릴지 정할 것. 어느 인벤토리에 쓸지 미정 (57 재료 창고 등). 99 넘게는 가상 수량 방식 (수량을 따로 저장 · 클릭 처리 직접) — 필요 없다고 함
@@ -420,6 +433,13 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-12 (162) — 작성: Claude — /rk-patch (수치 외부 저장) 틀 + 24 취킨
+- 대상: 새 `ability/Patch.java` · `PatchCommand.java`, `MinecraftCookieAbility` (Patch.init · 명령어 등록), 24 취킨, `tools/patch_convert.py` · `tools/patch_specs/24.txt`
+- 요청: 모든 계수 · 쿨타임 · 지속시간 · 연료 등을 플러그인 밖에 저장, `/rk-patch [번호]` 로 보기, `/rk-patch [번호] [이름] [수치]` 로 바꾸면 다음 사용부터 적용
+- 변경: patch.yml (바꾼 값만), 묶음 = 입력 방식, 값 표시 = 코드 모양. 추가로 `reset` (기본값) · `reload` (파일 직접 고친 뒤) · 이름 자동완성. 24 = 17개 (right F · riding move · riding left · chick)
+- 임의로 정한 값: 24 에서 뺀 값 = 몸 크기 · 상승 · 하강 · 대시 틱 · 산탄 퍼짐 · 달걀 속도 (연출 · 물리). 묶음 이름 영어
+- 확인 필요: 빌드 (클라우드에서 컴파일 못 함), 위 6번 항목
 
 ### 2026-12-12 (161) — 작성: Claude — 게임 확인 대기 목록 비움
 - 대상: HANDOFF.md 6번

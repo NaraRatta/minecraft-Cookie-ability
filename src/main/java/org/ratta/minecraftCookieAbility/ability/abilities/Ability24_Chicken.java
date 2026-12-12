@@ -30,6 +30,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -58,30 +59,32 @@ import java.util.UUID;
 public class Ability24_Chicken implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double BASE_DURATION = 5.0;        // 타고 있는 시간
-    private static final double DURATION_PER_AP = 0.1;      // 마법 1당 +0.1초
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(24, "right F", "cooldown", 20.0, "쿨타임 (cool_ab) — 2026-12-04 메모 : 25 → 20초");
+    private static final Patch.Val BASE_DURATION = Patch.of(24, "right F", "base_duration", 5.0, "타고 있는 시간");
+    private static final Patch.Val DURATION_PER_AP = Patch.of(24, "right F", "duration_per_ap", 0.1, "마법 1당 +0.1초");
+    private static final Patch.Val MOUNT_HEALTH_RATIO = Patch.of(24, "right F", "mount_health_ratio", 0.5, "닭 체력 = 마법 × 50%");
+    private static final Patch.Val FLY_SPEED = Patch.of(24, "riding move", "fly_speed", 0.55, "비행 속도 (블록/틱)");
+    private static final Patch.Val DASH_DISTANCE = Patch.of(24, "riding move", "dash_distance", 7.0, "대시 거리");
+    private static final Patch.Val DASH_INTERVAL_MS = Patch.ofInt(24, "riding move", "dash_interval_ms", 1000, "대시 최소 간격");
+    private static final Patch.Val EGG_DAMAGE_RATIO = Patch.of(24, "riding left", "egg_damage_ratio", 0.2, "달걀 1발 = 공격력 20%");
+    private static final Patch.Val FIRE_DELAY_MULTIPLIER = Patch.of(24, "riding left", "fire_delay_multiplier", 3.0, "발사 간격 = 공격 속도 간격 × 3");
+    private static final Patch.Val BASE_EGGS = Patch.ofInt(24, "riding left", "base_eggs", 3, "기본 달걀 수");
+    private static final Patch.Val EGGS_PER_AP = Patch.ofInt(24, "riding left", "eggs_per_ap", 15, "마법 15당 +1개");
+    private static final Patch.Val MAX_EGGS = Patch.ofInt(24, "riding left", "max_eggs", 10, "최대 달걀 수");
+    private static final Patch.Val HATCH_PER_EXTRA = Patch.of(24, "riding left", "hatch_per_extra", 0.10, "10개를 넘는 1개분마다 부화 확률 +10%");
+    private static final Patch.Val CHICK_DAMAGE_RATIO = Patch.of(24, "chick", "chick_damage_ratio", 0.2, "병아리 자폭 = 공격력 20%");
+    private static final Patch.Val CHICK_HEALTH_RATIO = Patch.of(24, "chick", "chick_health_ratio", 0.05, "병아리 체력 = 마법 × 5%");
+    private static final Patch.Val CHICK_BLAST_RADIUS = Patch.of(24, "chick", "chick_blast_radius", 1.5, "병아리 자폭 반지름 (블록)");
+    private static final Patch.Val CHICK_LIFETIME_TICKS = Patch.ofInt(24, "chick", "chick_lifetime_ticks", 8 * 20, "병아리 최대 8초");
+    // ===== 여기까지 =====
     private static final double SCALE = -0.5;               // 몸 크기 50% 로
-    private static final double FLY_SPEED = 0.55;           // 비행 속도 (블록/틱)
     private static final double RISE_SPEED = 0.35;          // 올라가는 속도
     private static final double SINK_SPEED = -0.35;         // 내려가는 속도
     private static final double IDLE_FALL = -0.04;          // 아무것도 안 누를 때 천천히 내려감
-    private static final double DASH_DISTANCE = 7.0;        // 대시 거리
     private static final int DASH_TICKS = 5;                // 대시에 걸리는 틱
-    private static final long DASH_INTERVAL_MS = 1000;      // 대시 최소 간격
-    private static final double MOUNT_HEALTH_RATIO = 0.5;   // 닭 체력 = 마법 × 50%
-    private static final int BASE_EGGS = 3;                 // 기본 달걀 수
-    private static final int EGGS_PER_AP = 15;              // 마법 15당 +1개
-    private static final int MAX_EGGS = 10;                 // 최대 달걀 수
-    private static final double HATCH_PER_EXTRA = 0.10;     // 10개를 넘는 1개분마다 부화 확률 +10%
     private static final double SPREAD = 0.7 / 3.0;         // 3m 에서 0.7블록 퍼짐 (방향 벡터 기준)
     private static final double EGG_SPEED = 1.6;
-    private static final double EGG_DAMAGE_RATIO = 0.2;     // 달걀 1발 = 공격력 20%
-    private static final double FIRE_DELAY_MULTIPLIER = 3.0;   // 발사 간격 = 공격 속도 간격 × 3
-    private static final double CHICK_HEALTH_RATIO = 0.05;  // 병아리 체력 = 마법 × 5%
-    private static final double CHICK_DAMAGE_RATIO = 0.2;   // 병아리 자폭 = 공격력 20%
-    private static final double CHICK_BLAST_RADIUS = 1.5;
-    private static final int CHICK_LIFETIME_TICKS = 8 * 20; // 병아리 최대 8초
-    private static final double COOLDOWN = 20.0;            // 쿨타임 (cool_ab) — 2026-12-04 메모 : 25 → 20초
 
     private static final class Ride {
         Chicken chicken;
@@ -138,8 +141,8 @@ public class Ability24_Chicken implements Ability, Listener {
         UUID uuid = player.getUniqueId();
         double ap = StatBridge.getMagic(player);
         Ride ride = new Ride();
-        ride.until = System.currentTimeMillis() + (long) ((BASE_DURATION + ap * DURATION_PER_AP) * 1000);
-        double health = Math.max(1.0, ap * MOUNT_HEALTH_RATIO);
+        ride.until = System.currentTimeMillis() + (long) ((BASE_DURATION.d() + ap * DURATION_PER_AP.d()) * 1000);
+        double health = Math.max(1.0, ap * MOUNT_HEALTH_RATIO.d());
         ride.chicken = player.getWorld().spawn(player.getLocation(), Chicken.class, c -> {
             AbilityUtil.own(c, player);
             c.setPersistent(false);
@@ -194,7 +197,7 @@ public class Ability24_Chicken implements Ability, Listener {
         // 달리기 키를 새로 누르면 → 누르고 있는 방향으로 7m 대시
         long now = System.currentTimeMillis();
         boolean sprint = input.isSprint();
-        if (sprint && !ride.sprintWasDown && ride.dashTicks <= 0 && now - ride.lastDash >= DASH_INTERVAL_MS) {
+        if (sprint && !ride.sprintWasDown && ride.dashTicks <= 0 && now - ride.lastDash >= DASH_INTERVAL_MS.l()) {
             ride.lastDash = now;
             ride.dashTicks = DASH_TICKS;
             ride.dashDir = move.lengthSquared() > 0 ? move.clone().normalize() : forward.clone();
@@ -206,9 +209,9 @@ public class Ability24_Chicken implements Ability, Listener {
         Vector velocity;
         if (ride.dashTicks > 0) {
             ride.dashTicks--;
-            velocity = ride.dashDir.clone().multiply(DASH_DISTANCE / DASH_TICKS);
+            velocity = ride.dashDir.clone().multiply(DASH_DISTANCE.d() / DASH_TICKS);
         } else {
-            if (move.lengthSquared() > 0) move.normalize().multiply(FLY_SPEED);
+            if (move.lengthSquared() > 0) move.normalize().multiply(FLY_SPEED.d());
             move.setY(input.isJump() ? RISE_SPEED : input.isSneak() ? SINK_SPEED : IDLE_FALL);
             velocity = move;
         }
@@ -230,13 +233,13 @@ public class Ability24_Chicken implements Ability, Listener {
         if (ride == null) return false;
         long now = System.currentTimeMillis();
         double attackSpeed = AbilityUtil.weaponAttackSpeed(player);      // 공통 기준 (2026-12-01)
-        long interval = (long) (1000 / attackSpeed * FIRE_DELAY_MULTIPLIER);
+        long interval = (long) (1000 / attackSpeed * FIRE_DELAY_MULTIPLIER.d());
         if (now - ride.lastShot < interval) return true;
         ride.lastShot = now;
 
-        int total = BASE_EGGS + (int) Math.floor(StatBridge.getMagic(player) / EGGS_PER_AP);
-        int eggs = Math.min(MAX_EGGS, total);
-        double hatchChance = Math.min(1.0, Math.max(0, total - MAX_EGGS) * HATCH_PER_EXTRA);
+        int total = BASE_EGGS.i() + (int) Math.floor(StatBridge.getMagic(player) / EGGS_PER_AP.i());
+        int eggs = Math.min(MAX_EGGS.i(), total);
+        double hatchChance = Math.min(1.0, Math.max(0, total - MAX_EGGS.i()) * HATCH_PER_EXTRA.d());
 
         Vector look = player.getEyeLocation().getDirection();
         Vector right = AbilityUtil.horizontalRight(player);
@@ -265,7 +268,7 @@ public class Ability24_Chicken implements Ability, Listener {
         Location at = event.getEntity().getLocation();
         if (event.getHitEntity() instanceof LivingEntity target && target != shooter && !isOwnChicken(target, shooter)) {
             target.setNoDamageTicks(0); // 산탄이 한꺼번에 맞아도 전부 들어가게
-            AbilityUtil.abilityDamage(target, StatBridge.getAttackDamage(shooter) * EGG_DAMAGE_RATIO, shooter, AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(event.getEntity().getVelocity()));
+            AbilityUtil.abilityDamage(target, StatBridge.getAttackDamage(shooter) * EGG_DAMAGE_RATIO.d(), shooter, AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(event.getEntity().getVelocity()));
             target.getWorld().spawnParticle(Particle.ITEM, target.getLocation().add(0, 1, 0), 6, 0.2, 0.2, 0.2, 0.05,
                     new ItemStack(Material.EGG));
             if (ride != null) ride.eggHits.add(target.getUniqueId());
@@ -285,7 +288,7 @@ public class Ability24_Chicken implements Ability, Listener {
 
     private void hatch(Player owner, Location at) {
         UUID ownerId = owner.getUniqueId();
-        double health = Math.max(1.0, StatBridge.getMagic(owner) * CHICK_HEALTH_RATIO);
+        double health = Math.max(1.0, StatBridge.getMagic(owner) * CHICK_HEALTH_RATIO.d());
         Chicken chick = at.getWorld().spawn(at, Chicken.class, c -> {
             AbilityUtil.own(c, owner);
             c.setBaby();
@@ -303,7 +306,7 @@ public class Ability24_Chicken implements Ability, Listener {
 
             @Override
             public void run() {
-                if (!chick.isValid() || chick.isDead() || t++ > CHICK_LIFETIME_TICKS) {
+                if (!chick.isValid() || chick.isDead() || t++ > CHICK_LIFETIME_TICKS.i()) {
                     if (chick.isValid()) poof(chick);
                     cancel();
                     return;
@@ -350,8 +353,8 @@ public class Ability24_Chicken implements Ability, Listener {
         world.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.6f, 1.8f);
         chick.remove();
         if (owner == null) return;
-        double damage = StatBridge.getAttackDamage(owner) * CHICK_DAMAGE_RATIO;
-        for (LivingEntity e : world.getNearbyLivingEntities(at, CHICK_BLAST_RADIUS)) {
+        double damage = StatBridge.getAttackDamage(owner) * CHICK_DAMAGE_RATIO.d();
+        for (LivingEntity e : world.getNearbyLivingEntities(at, CHICK_BLAST_RADIUS.d())) {
             if (!AbilityUtil.canHit(owner, e) || isOwnChicken(e, owner)) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, owner);
@@ -402,7 +405,7 @@ public class Ability24_Chicken implements Ability, Listener {
         if (scale != null) removeScale(scale);
         p.setFallDistance(0);
         p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 40, 0, false, false));
-        if (cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
+        if (cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN.d());
     }
 
     private void removeScale(AttributeInstance scale) {
