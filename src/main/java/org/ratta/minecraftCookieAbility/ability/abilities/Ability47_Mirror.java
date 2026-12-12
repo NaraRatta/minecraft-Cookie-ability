@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.HotbarWheel;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -78,17 +79,20 @@ import java.util.UUID;
 public class Ability47_Mirror implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double AIM_START = 3.0;
-    private static final double AIM_MIN = 1.0;              // (임의)
-    private static final double AIM_MAX = 20.0;             // (임의)
-    private static final double AIM_STEP_PER_TICK = 0.5;    // 초당 10m (45·46번과 같음)
-    private static final int DURATION_TICKS = 240;          // 12초
-    private static final double COOLDOWN = 15.0;            // 끝난 뒤 (cool_ab)
-    private static final double HIT_ANGLE = 25.0;           // 마네킹 시선 25도 안
-    private static final double EXTRA_REACH = 2.0;          // 내 평타 사거리 + 2m
-    private static final int SPIN_TICKS = 12;               // 위치 바꾸기 전 회전 0.6초
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(47, "right F", "cooldown", 15.0, "끝난 뒤 (cool_ab)");
+    private static final Patch.Val DURATION_TICKS = Patch.ofInt(47, "right F", "duration_ticks", 240, "12초");
+    private static final Patch.Val AIM_START = Patch.of(47, "right F", "aim_start", 3.0, "AIM_START");
+    private static final Patch.Val AIM_MIN = Patch.of(47, "right F", "aim_min", 1.0, "(임의)");
+    private static final Patch.Val AIM_MAX = Patch.of(47, "right F", "aim_max", 20.0, "(임의)");
+    private static final Patch.Val AIM_STEP_PER_TICK = Patch.of(47, "right F", "aim_step_per_tick", 0.5, "초당 10m (45·46번과 같음)");
+    private static final Patch.Val HIT_ANGLE = Patch.of(47, "mannequin", "hit_angle", 25.0, "마네킹 시선 25도 안");
+    private static final Patch.Val EXTRA_REACH = Patch.of(47, "mannequin", "extra_reach", 2.0, "내 평타 사거리 + 2m");
+    private static final Patch.Val EXTRA_USE_REACH = Patch.of(47, "mannequin", "extra_use_reach", 2.0, "EXTRA_USE_REACH");
+    private static final Patch.Val SPIN_TICKS = Patch.ofInt(47, "F swap", "spin_ticks", 12, "위치 바꾸기 전 회전 0.6초");
+    private static final Patch.Val SWAP_SEARCH = Patch.of(47, "F swap", "swap_search", 3.0, "바꿀 자리가 막혔을 때 찾는 범위");
+    // ===== 여기까지 =====
     private static final float SPIN_DEG_PER_TICK = 60f;
-    private static final double SWAP_SEARCH = 3.0;          // 바꿀 자리가 막혔을 때 찾는 범위
     private static final int RISE_TICKS = 12;               // 거울이 솟아오르는 시간
     // 거울 모양 (m)
     private static final float MIRROR_W = 2.0f;
@@ -187,7 +191,7 @@ public class Ability47_Mirror implements Ability, Listener {
 
     private void startAim(Player p, State s, AbilityManager manager) {
         s.aiming = true;
-        s.aimDist = AIM_START;
+        s.aimDist = AIM_START.d();
         s.rcReleased = false;
         UUID uuid = p.getUniqueId();
         s.aimTask = new BukkitRunnable() {
@@ -205,8 +209,8 @@ public class Ability47_Mirror implements Ability, Listener {
                 AbilityManager m = plugin.getAbilityManager();
                 boolean holding = m.isHoldingRightClick(q);
                 if (!holding) s.rcReleased = true;
-                else if (s.rcReleased) s.aimDist = Math.min(AIM_MAX, s.aimDist + AIM_STEP_PER_TICK);
-                if (q.isSneaking()) s.aimDist = Math.max(AIM_MIN, s.aimDist - AIM_STEP_PER_TICK);
+                else if (s.rcReleased) s.aimDist = Math.min(AIM_MAX.d(), s.aimDist + AIM_STEP_PER_TICK.d());
+                if (q.isSneaking()) s.aimDist = Math.max(AIM_MIN.d(), s.aimDist - AIM_STEP_PER_TICK.d());
                 Location spot = aimSpot(q, s.aimDist);
                 if (spot == null) {
                     removeMirror(s.preview);
@@ -241,7 +245,7 @@ public class Ability47_Mirror implements Ability, Listener {
         if (s == null || !s.aiming) return;
         int steps = HotbarWheel.steps(event);
         if (steps == 0) return;
-        s.aimDist = Math.max(AIM_MIN, Math.min(AIM_MAX, s.aimDist + steps * HotbarWheel.METERS_PER_STEP));
+        s.aimDist = Math.max(AIM_MIN.d(), Math.min(AIM_MAX.d(), s.aimDist + steps * HotbarWheel.METERS_PER_STEP));
         plugin.getAbilityManager().showActionBar(q);
     }
 
@@ -420,7 +424,7 @@ public class Ability47_Mirror implements Ability, Listener {
                     return;
                 }
                 a.ticks++;
-                if (a.ticks >= DURATION_TICKS) {
+                if (a.ticks >= DURATION_TICKS.i()) {
                     end(uuid, s);
                     return;
                 }
@@ -486,7 +490,7 @@ public class Ability47_Mirror implements Ability, Listener {
         a.clone.swingMainHand();
 
         AttributeInstance reachAttr = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
-        double reach = (reachAttr == null ? 3.0 : reachAttr.getValue()) + EXTRA_REACH;
+        double reach = (reachAttr == null ? 3.0 : reachAttr.getValue()) + EXTRA_REACH.d();
         Location eye = a.clone.getEyeLocation();
         Vector look = eye.getDirection();
         LivingEntity best = null;
@@ -497,7 +501,7 @@ public class Ability47_Mirror implements Ability, Listener {
             Vector to = center.clone().subtract(eye.toVector());
             double dist = AbilityUtil.distanceToBody(eye.toVector(), e);
             if (dist > reach) continue;
-            if (to.lengthSquared() > 1e-6 && Math.toDegrees(to.angle(look)) > HIT_ANGLE) continue;
+            if (to.lengthSquared() > 1e-6 && Math.toDegrees(to.angle(look)) > HIT_ANGLE.d()) continue;
             if (dist < bestDist) {
                 bestDist = dist;
                 best = e;
@@ -521,7 +525,7 @@ public class Ability47_Mirror implements Ability, Listener {
             return;
         }
         if (a.spinLeft > 0) return;
-        a.spinLeft = SPIN_TICKS;
+        a.spinLeft = SPIN_TICKS.i();
         a.spinYaw = a.clone.getLocation().getYaw();
         p.getWorld().playSound(a.clone.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 0.8f, 1.4f);
     }
@@ -568,11 +572,11 @@ public class Ability47_Mirror implements Ability, Listener {
         }
         Vector best = null;
         double bestD = Double.MAX_VALUE;
-        for (double dx = -SWAP_SEARCH; dx <= SWAP_SEARCH; dx += 0.5) {
-            for (double dz = -SWAP_SEARCH; dz <= SWAP_SEARCH; dz += 0.5) {
+        for (double dx = -SWAP_SEARCH.d(); dx <= SWAP_SEARCH.d(); dx += 0.5) {
+            for (double dz = -SWAP_SEARCH.d(); dz <= SWAP_SEARCH.d(); dz += 0.5) {
                 for (double up : ups) {
                     double d = dx * dx + dz * dz + up * up;
-                    if (d > SWAP_SEARCH * SWAP_SEARCH || d >= bestD) continue;
+                    if (d > SWAP_SEARCH.d() * SWAP_SEARCH.d() || d >= bestD) continue;
                     Vector c = at.toVector().add(new Vector(dx, up, dz));
                     if (AbilityUtil.canFit(w, p.getBoundingBox(), c.clone().subtract(feet))) {
                         best = c;
@@ -606,7 +610,7 @@ public class Ability47_Mirror implements Ability, Listener {
         }
         Player p = plugin.getServer().getPlayer(uuid);
         if (p != null) {
-            plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
+            plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN.d());
             plugin.getAbilityManager().showActionBar(p);
         }
     }
@@ -627,7 +631,6 @@ public class Ability47_Mirror implements Ability, Listener {
     // 우클릭 : 분신이 바라보는 문·레버·버튼 사용
     // =========================================================================
 
-    private static final double EXTRA_USE_REACH = 2.0;
 
     private Active activeOf(Player p) {
         State s = states.get(p.getUniqueId());
@@ -647,7 +650,7 @@ public class Ability47_Mirror implements Ability, Listener {
                 && event.getClickedBlock().getType().isInteractable() && !p.isSneaking()) return;
 
         AttributeInstance reachAttr = p.getAttribute(Attribute.BLOCK_INTERACTION_RANGE);
-        double reach = (reachAttr == null ? 4.5 : reachAttr.getValue()) + EXTRA_USE_REACH;
+        double reach = (reachAttr == null ? 4.5 : reachAttr.getValue()) + EXTRA_USE_REACH.d();
         Location eye = a.clone.getEyeLocation();
         var hit = a.clone.getWorld().rayTraceBlocks(eye, eye.getDirection(), reach, org.bukkit.FluidCollisionMode.NEVER, false);
         if (hit == null || hit.getHitBlock() == null) return;
@@ -745,7 +748,7 @@ public class Ability47_Mirror implements Ability, Listener {
                     .append(sep).append(Component.text("앉기 - 줄이기", NamedTextColor.WHITE));
         }
         if (s != null && s.active != null) {
-            double left = Math.max(0, (DURATION_TICKS - s.active.ticks) / 20.0);
+            double left = Math.max(0, (DURATION_TICKS.i() - s.active.ticks) / 20.0);
             String swap = s.active.swapUsed ? "자리 바꾸기 사용함" : "F: 자리 바꾸기";
             return Component.text("거울 " + String.format("%.1f", left) + "s  |  " + swap, NamedTextColor.WHITE);
         }

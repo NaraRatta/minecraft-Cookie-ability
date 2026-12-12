@@ -39,6 +39,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -76,38 +77,41 @@ import java.util.UUID;
 public class Ability50_Freya implements Ability, Listener {
 
     // ===== 석궁 =====
-    private static final long AUTO_LOAD_MS = 4000;          // 석궁을 안 들고 있을 때 : 마지막 사용 후 4초
-    private static final int RELOAD_TICKS = 30;             // 석궁을 들고 있을 때 : 1.5초
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val AUTO_LOAD_MS = Patch.ofInt(50, "passive reload", "auto_load_ms", 4000, "석궁을 안 들고 있을 때 : 마지막 사용 후 4초");
+    private static final Patch.Val RELOAD_TICKS = Patch.ofInt(50, "passive reload", "reload_ticks", 30, "석궁을 들고 있을 때 : 1.5초");
+    private static final Patch.Val ZOOM_SLOW = Patch.of(50, "right zoom", "zoom_slow", -0.7, "이동속도 -70% → 시야 약 1.5배");
+    private static final Patch.Val ZOOM_GRAVITY_TICKS = Patch.ofInt(50, "right zoom", "zoom_gravity_ticks", 20, "처음 1초");
+    private static final Patch.Val ZOOM_FALL_SAFE_MS = Patch.ofInt(50, "right zoom", "zoom_fall_safe_ms", 1000, "ZOOM_FALL_SAFE_MS");
+    private static final Patch.Val ZOOM_DELAY_MS = Patch.ofInt(50, "right zoom", "zoom_delay_ms", 300, "ZOOM_DELAY_MS");
+    private static final Patch.Val HIT_RATIO = Patch.of(50, "zoom left shot", "hit_ratio", 0.4, "HIT_RATIO");
+    private static final Patch.Val EXPLODE_HIT_RATIO = Patch.of(50, "zoom left shot", "explode_hit_ratio", 1.6, "EXPLODE_HIT_RATIO");
+    private static final Patch.Val EXPLODE_AREA_RATIO = Patch.of(50, "zoom left shot", "explode_area_ratio", 0.4, "EXPLODE_AREA_RATIO");
+    private static final Patch.Val EXPLODE_SELF_RATIO = Patch.of(50, "zoom left shot", "explode_self_ratio", 0.15, "EXPLODE_SELF_RATIO");
+    private static final Patch.Val EXPLODE_RADIUS = Patch.of(50, "zoom left shot", "explode_radius", 1.5, "EXPLODE_RADIUS");
+    private static final Patch.Val ARROW_SPEED = Patch.of(50, "zoom left shot", "arrow_speed", 25.0, "초당 m");
+    private static final Patch.Val ARROW_SPEED_PER_AP = Patch.of(50, "zoom left shot", "arrow_speed_per_ap", 1.0, "마법 1당 초당 +1m");
+    private static final Patch.Val ARROW_MAX_TICKS = Patch.ofInt(50, "zoom left shot", "arrow_max_ticks", 200, "10초");
+    private static final Patch.Val FUSE_TICKS = Patch.ofInt(50, "zoom left shot", "fuse_ticks", 16, "0.8초");
+    private static final Patch.Val REPEAT_RATIO = Patch.of(50, "zoom left shot", "repeat_ratio", 0.2, "다중 발사 (각도 = 바닐라)");
+    private static final Patch.Val DASH_TOKENS = Patch.ofInt(50, "air sprint dash", "dash_tokens", 2, "DASH_TOKENS");
+    private static final Patch.Val DASH_TOKEN_SECONDS = Patch.of(50, "air sprint dash", "dash_token_seconds", 15, "DASH_TOKEN_SECONDS");
+    private static final Patch.Val DASH_BASE = Patch.of(50, "air sprint dash", "dash_base", 5, "DASH_BASE");
+    private static final Patch.Val DASH_PER_AP = Patch.ofInt(50, "air sprint dash", "dash_per_ap", 15, "DASH_PER_AP");
+    private static final Patch.Val DASH_LIFT = Patch.of(50, "air sprint dash", "dash_lift", 0.25, "DASH_LIFT");
+    private static final Patch.Val VERT_BASE = Patch.of(50, "air sprint dash", "vert_base", 3, "VERT_BASE");
+    private static final Patch.Val VERT_PER_AP = Patch.ofInt(50, "air sprint dash", "vert_per_ap", 30, "VERT_PER_AP");
+    private static final Patch.Val VERT_WINDOW_MS = Patch.ofInt(50, "air sprint dash", "vert_window_ms", 400, "VERT_WINDOW_MS");
+    private static final Patch.Val UPDRAFT_COOLDOWN = Patch.of(50, "Q updraft", "updraft_cooldown", 30, "UPDRAFT_COOLDOWN");
+    private static final Patch.Val UPDRAFT_DELAY_TICKS = Patch.ofInt(50, "Q updraft", "updraft_delay_ticks", 4, "0.2초");
+    private static final Patch.Val UPDRAFT_HEIGHT = Patch.of(50, "Q updraft", "updraft_height", 12, "UPDRAFT_HEIGHT");
+    // ===== 여기까지 =====
     // ===== 줌 =====
-    private static final double ZOOM_SLOW = -0.7;           // 이동속도 -70% → 시야 약 1.5배
-    private static final int ZOOM_GRAVITY_TICKS = 20;       // 처음 1초
     private static final double GRAVITY_UP = -(1 - 0.5 / 3);     // 남는 중력 1/6 (예전 1/2 의 1/3)
     private static final double GRAVITY_DOWN = -(1 - 0.25 / 3);  // 남는 중력 1/12 (예전 1/4 의 1/3)
-    private static final long ZOOM_FALL_SAFE_MS = 1000;
-    private static final long ZOOM_DELAY_MS = 300;
     // ===== 화살 =====
-    private static final double ARROW_SPEED = 25.0;         // 초당 m
-    private static final double ARROW_SPEED_PER_AP = 1.0;   // 마법 1당 초당 +1m
-    private static final int ARROW_MAX_TICKS = 200;         // 10초
-    private static final int FUSE_TICKS = 16;               // 0.8초
-    private static final double EXPLODE_RADIUS = 1.5;
-    private static final double HIT_RATIO = 0.4;
-    private static final double EXPLODE_HIT_RATIO = 1.6;
-    private static final double EXPLODE_AREA_RATIO = 0.4;
-    private static final double EXPLODE_SELF_RATIO = 0.15;
     // ===== 재빠른 돌진 =====
-    private static final int DASH_TOKENS = 2;
-    private static final double DASH_TOKEN_SECONDS = 15;
-    private static final double DASH_BASE = 5;
-    private static final int DASH_PER_AP = 15;
-    private static final double DASH_LIFT = 0.25;
-    private static final double VERT_BASE = 3;
-    private static final int VERT_PER_AP = 30;
-    private static final long VERT_WINDOW_MS = 400;
     // ===== 상승기류 =====
-    private static final double UPDRAFT_COOLDOWN = 30;
-    private static final long UPDRAFT_DELAY_TICKS = 4;      // 0.2초
-    private static final double UPDRAFT_HEIGHT = 12;
     private static final long GUI_DROP_WINDOW_MS = 100;
 
     private static final Particle.DustOptions TRAIL = new Particle.DustOptions(Color.fromRGB(0xBFE9FF), 0.7f);
@@ -120,11 +124,11 @@ public class Ability50_Freya implements Ability, Listener {
         boolean worn;
 
         double hitMult(LivingEntity e) {
-            return hit.add(e.getUniqueId()) ? 1 : REPEAT_RATIO;
+            return hit.add(e.getUniqueId()) ? 1 : REPEAT_RATIO.d();
         }
 
         double blastMult(LivingEntity e) {
-            return blast.add(e.getUniqueId()) ? 1 : REPEAT_RATIO;
+            return blast.add(e.getUniqueId()) ? 1 : REPEAT_RATIO.d();
         }
 
         /** 한 번 쏘면 석궁 내구도는 한 번만 */
@@ -135,7 +139,7 @@ public class Ability50_Freya implements Ability, Listener {
         }
     }
 
-    private static final double REPEAT_RATIO = 0.2, MULTI_ANGLE = Math.toRadians(10);      // 다중 발사 (각도 = 바닐라)
+    private static final double MULTI_ANGLE = Math.toRadians(10);   // 다중 발사 (각도 = 바닐라)
 
     private static final class Shot {
         WaterShot water;
@@ -164,7 +168,7 @@ public class Ability50_Freya implements Ability, Listener {
         int zoomTicks;
         long zoomLockUntil;
         double lastY;
-        int tokens = DASH_TOKENS;
+        int tokens = DASH_TOKENS.i();
         long nextTokenAt;
         boolean fw, bw, left, right, jump, sprint;
         long jumpPressedAt;
@@ -244,7 +248,7 @@ public class Ability50_Freya implements Ability, Listener {
     }
 
     private static int reloadTicks(ItemStack crossbow) {
-        return RELOAD_TICKS;
+        return RELOAD_TICKS.i();
     }
 
     // =========================================================================
@@ -291,7 +295,7 @@ public class Ability50_Freya implements Ability, Listener {
                     }
                 } else {
                     s.reloadLeft = 0;
-                    if (!held && now - s.lastUsedAt >= AUTO_LOAD_MS) {
+                    if (!held && now - s.lastUsedAt >= AUTO_LOAD_MS.l()) {
                         setCharged(p, slot, true);
                         charged = true;
                     }
@@ -314,7 +318,7 @@ public class Ability50_Freya implements Ability, Listener {
         s.zoomStart = System.currentTimeMillis();
         s.zoomTicks = 0;
         s.lastY = p.getLocation().getY();
-        addMod(p, Attribute.MOVEMENT_SPEED, zoomKey, ZOOM_SLOW, AttributeModifier.Operation.MULTIPLY_SCALAR_1);
+        addMod(p, Attribute.MOVEMENT_SPEED, zoomKey, ZOOM_SLOW.d(), AttributeModifier.Operation.MULTIPLY_SCALAR_1);
         p.playSound(p.getLocation(), Sound.ITEM_SPYGLASS_USE, 0.7f, 1.2f);
     }
 
@@ -323,7 +327,7 @@ public class Ability50_Freya implements Ability, Listener {
         s.zooming = false;
         removeMod(p, Attribute.MOVEMENT_SPEED, zoomKey);
         removeMod(p, Attribute.GRAVITY, gravityKey);
-        if (lock) s.zoomLockUntil = System.currentTimeMillis() + ZOOM_DELAY_MS;
+        if (lock) s.zoomLockUntil = System.currentTimeMillis() + ZOOM_DELAY_MS.l();
         p.playSound(p.getLocation(), Sound.ITEM_SPYGLASS_STOP_USING, 0.7f, 1.2f);
     }
 
@@ -331,14 +335,14 @@ public class Ability50_Freya implements Ability, Listener {
     private void tickZoom(Player p, State s, long now) {
         s.zoomTicks++;
         double y = p.getLocation().getY();
-        if (s.zoomTicks <= ZOOM_GRAVITY_TICKS) {
+        if (s.zoomTicks <= ZOOM_GRAVITY_TICKS.i()) {
             double amount = y > s.lastY + 1e-4 ? GRAVITY_UP : GRAVITY_DOWN;
             addMod(p, Attribute.GRAVITY, gravityKey, amount, AttributeModifier.Operation.MULTIPLY_SCALAR_1);
         } else {
             removeMod(p, Attribute.GRAVITY, gravityKey);
         }
         s.lastY = y;
-        if (now - s.zoomStart < ZOOM_FALL_SAFE_MS) p.setFallDistance(0);
+        if (now - s.zoomStart < ZOOM_FALL_SAFE_MS.l()) p.setFallDistance(0);
     }
 
     // =========================================================================
@@ -413,8 +417,8 @@ public class Ability50_Freya implements Ability, Listener {
         shot.pos = eye.toVector().add(dir.clone().multiply(0.4));
         shot.base = base;
         shot.weapon = weapon;
-        shot.step = (ARROW_SPEED + Math.floor(StatBridge.getMagic(p)) * ARROW_SPEED_PER_AP) / 20.0;
-        shot.water = new WaterShot(shot.step * ARROW_MAX_TICKS);
+        shot.step = (ARROW_SPEED.d() + Math.floor(StatBridge.getMagic(p)) * ARROW_SPEED_PER_AP.d()) / 20.0;
+        shot.water = new WaterShot(shot.step * ARROW_MAX_TICKS.i());
         Location at = arrowFacing(shot.pos.toLocation(w), dir);
         shot.arrow = w.spawn(at, Arrow.class, a -> {
             a.setGravity(false);
@@ -452,7 +456,7 @@ public class Ability50_Freya implements Ability, Listener {
                         removeShot(shot);
                         continue;
                     }
-                    if (shot.water.range() < shot.step * ARROW_MAX_TICKS) {
+                    if (shot.water.range() < shot.step * ARROW_MAX_TICKS.i()) {
                         shot.pos = next;
                         explode(shot, owner);
                         continue;
@@ -466,7 +470,7 @@ public class Ability50_Freya implements Ability, Listener {
                         shot.host = le;
                         shot.hostOffset = shot.pos.clone().subtract(le.getLocation().toVector());
                         if (owner != null) {
-                            AbilityUtil.bowDamage(le, shot.base * shot.water.damage() * HIT_RATIO * shot.volley.hitMult(le), owner, shot.weapon,
+                            AbilityUtil.bowDamage(le, shot.base * shot.water.damage() * HIT_RATIO.d() * shot.volley.hitMult(le), owner, shot.weapon,
                                     shot.volley.kind(AbilityUtil.Kind.PROJECTILE, AbilityUtil.Kind.PROJECTILE_EXTRA));
                         }
                         shot.world.playSound(shot.pos.toLocation(shot.world), Sound.ENTITY_ARROW_HIT, 1.0f, 1.2f);
@@ -479,7 +483,7 @@ public class Ability50_Freya implements Ability, Listener {
                     if (shot.age % 2 == 0) {
                         shot.world.spawnParticle(Particle.DUST, shot.pos.getX(), shot.pos.getY(), shot.pos.getZ(), 1, 0, 0, 0, 0, TRAIL);
                     }
-                    if (shot.age >= ARROW_MAX_TICKS) {                // 10초 동안 아무것도 안 맞음 → 바로 폭발
+                    if (shot.age >= ARROW_MAX_TICKS.i()) {                // 10초 동안 아무것도 안 맞음 → 바로 폭발
                         explode(shot, owner);
                         continue;
                     }
@@ -501,7 +505,7 @@ public class Ability50_Freya implements Ability, Listener {
                     shot.world.spawnParticle(Particle.DUST, at, 4, 0.1, 0.1, 0.1, 0, FUSE);
                 }
                 shot.fuse++;
-                if (shot.fuse >= FUSE_TICKS) explode(shot, owner);
+                if (shot.fuse >= FUSE_TICKS.i()) explode(shot, owner);
             }
         }
     }
@@ -522,16 +526,16 @@ public class Ability50_Freya implements Ability, Listener {
         World w = shot.world;
         if (owner != null) {
             if (shot.host != null && shot.host.isValid() && !shot.host.isDead()) {
-                AbilityUtil.bowDamage(shot.host, shot.base * shot.water.damage() * EXPLODE_HIT_RATIO * shot.volley.blastMult(shot.host), owner, shot.weapon,
+                AbilityUtil.bowDamage(shot.host, shot.base * shot.water.damage() * EXPLODE_HIT_RATIO.d() * shot.volley.blastMult(shot.host), owner, shot.weapon,
                         shot.volley.kind(AbilityUtil.Kind.ATTACK, AbilityUtil.Kind.EXTRA));
             }
-            for (LivingEntity e : w.getNearbyLivingEntities(c, EXPLODE_RADIUS + 1)) {
+            for (LivingEntity e : w.getNearbyLivingEntities(c, EXPLODE_RADIUS.d() + 1)) {
                 if (e == shot.host || e.isDead() || e != owner && !AbilityUtil.canHit(owner, e)) continue;
-                if (AbilityUtil.distanceToBody(c.toVector(), e) > EXPLODE_RADIUS) continue;
+                if (AbilityUtil.distanceToBody(c.toVector(), e) > EXPLODE_RADIUS.d()) continue;
                 e.setNoDamageTicks(0);
                 double mult = shot.volley.blastMult(e);
-                if (e == owner) owner.damage(shot.base * shot.water.damage() * EXPLODE_SELF_RATIO * mult);
-                else AbilityUtil.bowDamage(e, shot.base * shot.water.damage() * EXPLODE_AREA_RATIO * mult, owner, shot.weapon, shot.volley.kind(AbilityUtil.Kind.ATTACK, AbilityUtil.Kind.EXTRA));
+                if (e == owner) owner.damage(shot.base * shot.water.damage() * EXPLODE_SELF_RATIO.d() * mult);
+                else AbilityUtil.bowDamage(e, shot.base * shot.water.damage() * EXPLODE_AREA_RATIO.d() * mult, owner, shot.weapon, shot.volley.kind(AbilityUtil.Kind.ATTACK, AbilityUtil.Kind.EXTRA));
             }
         }
         w.spawnParticle(Particle.EXPLOSION, c, 1, 0, 0, 0, 0);
@@ -582,7 +586,7 @@ public class Ability50_Freya implements Ability, Listener {
         if (!sprintEdge) return;                            // 달리기를 "마지막에" 눌렀을 때만
 
         boolean moving = s.fw || s.bw || s.left || s.right;
-        boolean jumped = s.jump || now - s.jumpPressedAt <= VERT_WINDOW_MS;
+        boolean jumped = s.jump || now - s.jumpPressedAt <= VERT_WINDOW_MS.l();
         // 2026-11-28 : "무조건 위로 감" — 점프하고 공중에서 이동 키 + 달리기를 누르면 점프 직후라 늘 수직으로 갔음
         //   → 이동 키를 누르고 있으면 수평이 우선, 이동 키 없이 점프 + 달리기일 때만 수직
         if (moving && (!p.isOnGround() || jumped)) {
@@ -595,19 +599,19 @@ public class Ability50_Freya implements Ability, Listener {
     private void dash(Player p, State s, boolean vertical) {
         tickTokens(p, s);
         if (s.tokens <= 0) return;
-        if (s.tokens >= DASH_TOKENS) s.nextTokenAt = System.currentTimeMillis() + hasteMs(p, DASH_TOKEN_SECONDS);
+        if (s.tokens >= DASH_TOKENS.i()) s.nextTokenAt = System.currentTimeMillis() + hasteMs(p, DASH_TOKEN_SECONDS.d());
         s.tokens--;
         double magic = StatBridge.getMagic(p);
         if (vertical) {
-            double h = VERT_BASE + Math.floor(magic / VERT_PER_AP);
+            double h = VERT_BASE.d() + Math.floor(magic / VERT_PER_AP.i());
             Vector v = p.getVelocity();
             p.setVelocity(new Vector(v.getX(), AbilityUtil.upwardSpeedForHeight(h), v.getZ()));
         } else {
             Vector f = AbilityUtil.horizontalForward(p), r = AbilityUtil.horizontalRight(p);
             Vector dir = f.multiply((s.fw ? 1 : 0) - (s.bw ? 1 : 0)).add(r.multiply((s.right ? 1 : 0) - (s.left ? 1 : 0)));
             if (dir.lengthSquared() < 1e-6) dir = AbilityUtil.horizontalForward(p);
-            double dist = DASH_BASE + Math.floor(magic / DASH_PER_AP);
-            p.setVelocity(AbilityUtil.knockback(dir, dist, AbilityUtil.upwardSpeedForHeight(DASH_LIFT)));
+            double dist = DASH_BASE.d() + Math.floor(magic / DASH_PER_AP.i());
+            p.setVelocity(AbilityUtil.knockback(dir, dist, AbilityUtil.upwardSpeedForHeight(DASH_LIFT.d())));
         }
         // 석궁 즉시 장전 + 줌 후딜 해제
         int slot = crossbowSlot(p);
@@ -622,9 +626,9 @@ public class Ability50_Freya implements Ability, Listener {
 
     private void tickTokens(Player p, State s) {
         long now = System.currentTimeMillis();
-        while (s.tokens < DASH_TOKENS && s.nextTokenAt > 0 && now >= s.nextTokenAt) {
+        while (s.tokens < DASH_TOKENS.i() && s.nextTokenAt > 0 && now >= s.nextTokenAt) {
             s.tokens++;
-            s.nextTokenAt = s.tokens < DASH_TOKENS ? s.nextTokenAt + hasteMs(p, DASH_TOKEN_SECONDS) : 0;
+            s.nextTokenAt = s.tokens < DASH_TOKENS.i() ? s.nextTokenAt + hasteMs(p, DASH_TOKEN_SECONDS.d()) : 0;
         }
     }
 
@@ -655,7 +659,7 @@ public class Ability50_Freya implements Ability, Listener {
         event.setCancelled(true);                           // Q 로는 항상 버릴 수 없음
         AbilityManager manager = plugin.getAbilityManager();
         if (!manager.isReady(p, Cool.AC)) return;
-        manager.setCooldown(p, Cool.AC, UPDRAFT_COOLDOWN);
+        manager.setCooldown(p, Cool.AC, UPDRAFT_COOLDOWN.d());
         World w = p.getWorld();
         w.playSound(p.getLocation(), Sound.ENTITY_BREEZE_CHARGE, 1.0f, 1.0f);
         w.spawnParticle(Particle.CLOUD, p.getLocation(), 10, 0.4, 0.1, 0.4, 0.02);
@@ -664,10 +668,10 @@ public class Ability50_Freya implements Ability, Listener {
             Player q = plugin.getServer().getPlayer(uuid);
             if (q == null || q.isDead()) return;
             Vector v = q.getVelocity();
-            q.setVelocity(new Vector(v.getX(), AbilityUtil.upwardSpeedForHeight(UPDRAFT_HEIGHT), v.getZ()));
+            q.setVelocity(new Vector(v.getX(), AbilityUtil.upwardSpeedForHeight(UPDRAFT_HEIGHT.d()), v.getZ()));
             q.getWorld().playSound(q.getLocation(), Sound.ENTITY_BREEZE_JUMP, 1.0f, 0.8f);
             q.getWorld().spawnParticle(Particle.GUST, q.getLocation(), 1, 0, 0, 0, 0);
-        }, UPDRAFT_DELAY_TICKS);
+        }, UPDRAFT_DELAY_TICKS.l());
     }
 
     // =========================================================================
@@ -678,7 +682,7 @@ public class Ability50_Freya implements Ability, Listener {
     public void onFall(EntityDamageEvent event) {
         if (event.getCause() != EntityDamageEvent.DamageCause.FALL || !(event.getEntity() instanceof Player p)) return;
         State s = states.get(p.getUniqueId());
-        if (s != null && s.zooming && System.currentTimeMillis() - s.zoomStart < ZOOM_FALL_SAFE_MS) event.setCancelled(true);
+        if (s != null && s.zooming && System.currentTimeMillis() - s.zoomStart < ZOOM_FALL_SAFE_MS.l()) event.setCancelled(true);
     }
 
     // =========================================================================
@@ -719,10 +723,10 @@ public class Ability50_Freya implements Ability, Listener {
         State s = states.get(player.getUniqueId());
         if (s == null) return null;
         long now = System.currentTimeMillis();
-        String dash = "재빠른 돌진 " + s.tokens + "/" + DASH_TOKENS;
-        if (s.tokens < DASH_TOKENS) dash += " (" + String.format("%.1f", Math.max(0, (s.nextTokenAt - now) / 1000.0)) + "s)";
+        String dash = "재빠른 돌진 " + s.tokens + "/" + DASH_TOKENS.i();
+        if (s.tokens < DASH_TOKENS.i()) dash += " (" + String.format("%.1f", Math.max(0, (s.nextTokenAt - now) / 1000.0)) + "s)";
         double ac = manager.get(player, Cool.AC);
-        if (s.tokens >= DASH_TOKENS && ac <= 0) return null;          // 모두 쿨타임이 아니면 안 띄움
+        if (s.tokens >= DASH_TOKENS.i() && ac <= 0) return null;          // 모두 쿨타임이 아니면 안 띄움
         String up = ac > 0 ? "상승기류 : " + (int) Math.ceil(ac) + "s" : "상승기류 : 준비";
         return Component.text(dash, NamedTextColor.WHITE)
                 .append(Component.text("  |  ", NamedTextColor.DARK_GRAY))

@@ -26,6 +26,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -47,13 +48,15 @@ import java.util.concurrent.ThreadLocalRandom;
 public class Ability41_Jiangshi implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double COOLDOWN = 15.0;            // cool_ab
-    private static final long PENDING_MS = 3000;            // 앉기+F 후 앉기를 풀 때까지 기다리는 시간
-    private static final double HOP_FORWARD = 0.22;         // 한 번 뛸 때 앞으로 속도 (블록/틱)
-    private static final double HOP_UP = 0.42;              // 점프 높이 (보통 점프)
-    private static final int HOP_REST_TICKS = 3;            // 착지 후 다음 점프까지 쉬는 시간
-    private static final double LAND_RADIUS = 2.0;
-    private static final double LAND_RATIO = 0.5;           // 공격력 50%
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(41, "sit F", "cooldown", 15.0, "cool_ab");
+    private static final Patch.Val PENDING_MS = Patch.ofInt(41, "sit F", "pending_ms", 3000, "앉기+F 후 앉기를 풀 때까지 기다리는 시간");
+    private static final Patch.Val HOP_FORWARD = Patch.of(41, "sit F", "hop_forward", 0.22, "한 번 뛸 때 앞으로 속도 (블록/틱)");
+    private static final Patch.Val HOP_UP = Patch.of(41, "sit F", "hop_up", 0.42, "점프 높이 (보통 점프)");
+    private static final Patch.Val HOP_REST_TICKS = Patch.ofInt(41, "sit F", "hop_rest_ticks", 3, "착지 후 다음 점프까지 쉬는 시간");
+    private static final Patch.Val LAND_RADIUS = Patch.of(41, "sit F", "land_radius", 2.0, "LAND_RADIUS");
+    private static final Patch.Val LAND_RATIO = Patch.of(41, "sit F", "land_ratio", 0.5, "공격력 50%");
+    // ===== 여기까지 =====
 
     /** 소환할 수 있는 언데드 */
     private static final List<Class<? extends Mob>> TYPES = List.of(
@@ -94,7 +97,7 @@ public class Ability41_Jiangshi implements Ability, Listener {
     public boolean onSwapHand(Player player, AbilityManager manager) {
         if (!AbilityUtil.isUtilCombo(player)) return false;
         if (rides.containsKey(player.getUniqueId()) || !manager.isReady(player, Cool.AB)) return true;
-        pendingMount.put(player.getUniqueId(), System.currentTimeMillis() + PENDING_MS);
+        pendingMount.put(player.getUniqueId(), System.currentTimeMillis() + PENDING_MS.l());
         return true;
     }
 
@@ -113,7 +116,7 @@ public class Ability41_Jiangshi implements Ability, Listener {
 
     private void mount(Player p) {
         AbilityManager manager = plugin.getAbilityManager();
-        manager.setCooldown(p, Cool.AB, COOLDOWN);
+        manager.setCooldown(p, Cool.AB, COOLDOWN.d());
         Location loc = p.getLocation();
         loc.setPitch(0);
         World world = p.getWorld();
@@ -153,7 +156,7 @@ public class Ability41_Jiangshi implements Ability, Listener {
                 boolean onGround = z.isOnGround();
                 if (r.airborne && onGround) {           // 착지
                     r.airborne = false;
-                    r.rest = HOP_REST_TICKS;
+                    r.rest = HOP_REST_TICKS.i();
                     land(q, z);
                 }
                 if (onGround && !r.airborne) {
@@ -161,7 +164,7 @@ public class Ability41_Jiangshi implements Ability, Listener {
                         r.rest--;
                     } else {                            // 다음 점프
                         double rad = Math.toRadians(yaw);
-                        Vector v = new Vector(-Math.sin(rad), 0, Math.cos(rad)).multiply(HOP_FORWARD).setY(HOP_UP);
+                        Vector v = new Vector(-Math.sin(rad), 0, Math.cos(rad)).multiply(HOP_FORWARD.d()).setY(HOP_UP.d());
                         z.setVelocity(v);
                         r.airborne = true;
                     }
@@ -170,7 +173,7 @@ public class Ability41_Jiangshi implements Ability, Listener {
                     // 공중에서도 앞으로 계속 나아가게 (마찰로 멈추지 않도록)
                     double rad = Math.toRadians(yaw);
                     Vector v = z.getVelocity();
-                    Vector fwd = new Vector(-Math.sin(rad), 0, Math.cos(rad)).multiply(HOP_FORWARD);
+                    Vector fwd = new Vector(-Math.sin(rad), 0, Math.cos(rad)).multiply(HOP_FORWARD.d());
                     z.setVelocity(new Vector(fwd.getX(), v.getY(), fwd.getZ()));
                 }
 
@@ -183,10 +186,10 @@ public class Ability41_Jiangshi implements Ability, Listener {
     /** 착지 : 반경 2m 안의 적에게 공격력 50% */
     private void land(Player owner, Mob z) {
         Location at = z.getLocation();
-        double damage = StatBridge.getAttackDamage(owner) * LAND_RATIO;
-        for (LivingEntity e : at.getWorld().getNearbyLivingEntities(at, LAND_RADIUS + 1, 2, LAND_RADIUS + 1)) {
+        double damage = StatBridge.getAttackDamage(owner) * LAND_RATIO.d();
+        for (LivingEntity e : at.getWorld().getNearbyLivingEntities(at, LAND_RADIUS.d() + 1, 2, LAND_RADIUS.d() + 1)) {
             if (!AbilityUtil.canHit(owner, e) || e == z) continue;
-            if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.5, 0)), e) > LAND_RADIUS) continue;
+            if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.5, 0)), e) > LAND_RADIUS.d()) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, owner);
         }

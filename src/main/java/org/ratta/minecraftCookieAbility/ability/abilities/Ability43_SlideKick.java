@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -62,19 +63,21 @@ import java.util.concurrent.ThreadLocalRandom;
 public class Ability43_SlideKick implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final int MAX_CHARGES = 2;
-    private static final double CHARGE_SECONDS = 15.0;
-    private static final double SPEED_MULT = 3.0;             // 기본 이동속도의 300%
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MAX_CHARGES = Patch.ofInt(43, "sit F", "max_charges", 2, "MAX_CHARGES");
+    private static final Patch.Val CHARGE_SECONDS = Patch.of(43, "sit F", "charge_seconds", 15.0, "CHARGE_SECONDS");
+    private static final Patch.Val SPEED_MULT = Patch.of(43, "sit F", "speed_mult", 3.0, "기본 이동속도의 300%");
+    private static final Patch.Val MAX_TICKS = Patch.ofInt(43, "sit F", "max_ticks", 60, "최대 3초");
+    private static final Patch.Val HIT_RATIO = Patch.of(43, "sit F", "hit_ratio", 2.0, "공격력 200%");
+    private static final Patch.Val HIT_RADIUS = Patch.of(43, "sit F", "hit_radius", 1.1, "미끄러지는 몸에 닿는 판정");
+    private static final Patch.Val LAUNCH_PER_AP = Patch.ofInt(43, "sit F", "launch_per_ap", 3, "마법 3당 +1m");
+    private static final Patch.Val LAUNCH_PER_ATTACK = Patch.of(43, "sit F", "launch_per_attack", 2.0, "공격력 1당 +2m");
+    private static final Patch.Val MAX_LAUNCH_SPEED = Patch.of(43, "sit F", "max_launch_speed", 3.5, "날아가는 속도 상한 (블록/틱)");
+    private static final Patch.Val JUMP_DISTANCE_PER_HEIGHT = Patch.of(43, "sit F", "jump_distance_per_height", 5.6 / 1.2, "JUMP_DISTANCE_PER_HEIGHT");
+    private static final Patch.Val EVADE_BASE = Patch.of(43, "sit F", "evade_base", 1.0, "회피 확률 1%");
+    private static final Patch.Val EVADE_PER_AP = Patch.ofInt(43, "sit F", "evade_per_ap", 10, "마법 10당 +1%");
+    // ===== 여기까지 =====
     private static final double SPEED_PER_ATTRIBUTE = 2.16;   // 이동속도 속성 0.1 ≈ 0.216 블록/틱
-    private static final int MAX_TICKS = 60;                  // 최대 3초
-    private static final double HIT_RADIUS = 1.1;             // 미끄러지는 몸에 닿는 판정
-    private static final double HIT_RATIO = 2.0;              // 공격력 200%
-    private static final int LAUNCH_PER_AP = 3;               // 마법 3당 +1m
-    private static final double LAUNCH_PER_ATTACK = 2.0;      // 공격력 1당 +2m
-    private static final double MAX_LAUNCH_SPEED = 3.5;       // 날아가는 속도 상한 (블록/틱)
-    private static final double JUMP_DISTANCE_PER_HEIGHT = 5.6 / 1.2;
-    private static final double EVADE_BASE = 1.0;             // 회피 확률 1%
-    private static final int EVADE_PER_AP = 10;               // 마법 10당 +1%
     /**
      * 누운 마네킹 방향 보정. 누운 자세는 마인크래프트가 몸 방향을 좌우 반대로 그려서,
      * "발이 앞" 이 되려면 몸 방향 = -(진행 방향) - 90 이어야 함 (침대 방향 계산과 같음).
@@ -102,7 +105,7 @@ public class Ability43_SlideKick implements Ability, Listener {
     }
 
     private static final class Charges {
-        int count = MAX_CHARGES;
+        int count = MAX_CHARGES.i();
         long nextAt;            // 다음 1회 충전 시각 (count < MAX 일 때)
         boolean jump;           // 점프 키 이전 상태
     }
@@ -137,15 +140,15 @@ public class Ability43_SlideKick implements Ability, Listener {
 
     private static double chargeMs(Player p) {
         double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(p)));
-        return CHARGE_SECONDS * (1 - haste / 100.0) * 1000;
+        return CHARGE_SECONDS.d() * (1 - haste / 100.0) * 1000;
     }
 
     /** 충전 시간 처리 */
     private void tickCharges(Player p, Charges c) {
         long now = System.currentTimeMillis();
-        while (c.count < MAX_CHARGES && c.nextAt > 0 && now >= c.nextAt) {
+        while (c.count < MAX_CHARGES.i() && c.nextAt > 0 && now >= c.nextAt) {
             c.count++;
-            c.nextAt = c.count < MAX_CHARGES ? c.nextAt + (long) chargeMs(p) : 0;
+            c.nextAt = c.count < MAX_CHARGES.i() ? c.nextAt + (long) chargeMs(p) : 0;
         }
     }
 
@@ -163,7 +166,7 @@ public class Ability43_SlideKick implements Ability, Listener {
             manager.showActionBar(player);
             return true;
         }
-        if (c.count == MAX_CHARGES) c.nextAt = System.currentTimeMillis() + (long) chargeMs(player);
+        if (c.count == MAX_CHARGES.i()) c.nextAt = System.currentTimeMillis() + (long) chargeMs(player);
         c.count--;
         start(player);
         manager.showActionBar(player);
@@ -178,8 +181,8 @@ public class Ability43_SlideKick implements Ability, Listener {
         double rad = Math.toRadians(yaw);
         s.dir = new Vector(-Math.sin(rad), 0, Math.cos(rad));
         AttributeInstance move = p.getAttribute(Attribute.MOVEMENT_SPEED);
-        s.speed = (move == null ? 0.1 : move.getValue()) * SPEED_PER_ATTRIBUTE * SPEED_MULT;
-        double evadeChance = (EVADE_BASE + Math.floor(StatBridge.getMagic(p) / EVADE_PER_AP)) / 100.0;
+        s.speed = (move == null ? 0.1 : move.getValue()) * SPEED_PER_ATTRIBUTE * SPEED_MULT.d();
+        double evadeChance = (EVADE_BASE.d() + Math.floor(StatBridge.getMagic(p) / EVADE_PER_AP.i())) / 100.0;
         s.evade = ThreadLocalRandom.current().nextDouble() < evadeChance;
 
         // 마네킹 : 체력·갑옷·무기 그대로, 누운 자세
@@ -207,7 +210,7 @@ public class Ability43_SlideKick implements Ability, Listener {
         s.camera.addPassenger(p);
 
         s.prevInvis = p.getPotionEffect(PotionEffectType.INVISIBILITY);
-        p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, MAX_TICKS + 20, 0, false, false, false));
+        p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, MAX_TICKS.i() + 20, 0, false, false, false));
         hideEquipment(p);
         slides.put(uuid, s);
         if (s.evade) world.spawnParticle(Particle.END_ROD, p.getLocation().add(0, 0.5, 0), 10, 0.3, 0.2, 0.3, 0.02);
@@ -250,7 +253,7 @@ public class Ability43_SlideKick implements Ability, Listener {
 
                 updateCamera(q, s);
                 if (t % 5 == 0) hideEquipment(q);
-                if (t >= MAX_TICKS || (t > 3 && s.stuckTicks >= 3)) finish(uuid, false);
+                if (t >= MAX_TICKS.i() || (t > 3 && s.stuckTicks >= 3)) finish(uuid, false);
             }
         };
         s.task.runTaskTimer(plugin, 1L, 1L);
@@ -260,14 +263,14 @@ public class Ability43_SlideKick implements Ability, Listener {
     private void hitTargets(Player owner, Slide s) {
         Location at = s.body.getLocation();
         double attack = StatBridge.getAttackDamage(owner);
-        double distance = Math.floor(StatBridge.getMagic(owner) / LAUNCH_PER_AP) + attack * LAUNCH_PER_ATTACK;
-        double launch = Math.min(MAX_LAUNCH_SPEED, launchSpeedFor(distance));
-        for (LivingEntity e : at.getWorld().getNearbyLivingEntities(at, HIT_RADIUS + 1, 1.5, HIT_RADIUS + 1)) {
+        double distance = Math.floor(StatBridge.getMagic(owner) / LAUNCH_PER_AP.i()) + attack * LAUNCH_PER_ATTACK.d();
+        double launch = Math.min(MAX_LAUNCH_SPEED.d(), launchSpeedFor(distance));
+        for (LivingEntity e : at.getWorld().getNearbyLivingEntities(at, HIT_RADIUS.d() + 1, 1.5, HIT_RADIUS.d() + 1)) {
             if (!AbilityUtil.canHit(owner, e) || e == s.body || s.hit.contains(e.getUniqueId())) continue;
-            if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.3, 0)), e) > HIT_RADIUS) continue;
+            if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.3, 0)), e) > HIT_RADIUS.d()) continue;
             s.hit.add(e.getUniqueId());
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, attack * HIT_RATIO, owner);
+            AbilityUtil.abilityDamage(e, attack * HIT_RATIO.d(), owner);
             Vector v = s.dir.clone().multiply(launch).setY(launch);
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 if (e.isValid() && !e.isDead()) Cc.push(e, Cc.Type.LAUNCH, v);
@@ -315,7 +318,7 @@ public class Ability43_SlideKick implements Ability, Listener {
             if (s.prevInvis != null) p.addPotionEffect(s.prevInvis);
             showEquipment(p);
             if (jump && end != null) {
-                double v = launchSpeedFor(jumpHeight(p) * JUMP_DISTANCE_PER_HEIGHT);
+                double v = launchSpeedFor(jumpHeight(p) * JUMP_DISTANCE_PER_HEIGHT.d());
                 Vector vel = s.dir.clone().multiply(v).setY(v);
                 plugin.getServer().getScheduler().runTask(plugin, () -> {
                     if (p.isOnline() && !p.isDead()) p.setVelocity(vel);
@@ -467,14 +470,14 @@ public class Ability43_SlideKick implements Ability, Listener {
         Charges c = charges.get(player.getUniqueId());
         if (c == null) return;
         tickCharges(player, c);
-        if (c.count < MAX_CHARGES) manager.showActionBar(player);
+        if (c.count < MAX_CHARGES.i()) manager.showActionBar(player);
     }
 
     @Override
     public Component actionBar(Player player, AbilityManager manager) {
         Charges c = charges.get(player.getUniqueId());
-        if (c == null || c.count >= MAX_CHARGES) return null;
-        String dots = "●".repeat(c.count) + "○".repeat(MAX_CHARGES - c.count);
+        if (c == null || c.count >= MAX_CHARGES.i()) return null;
+        String dots = "●".repeat(c.count) + "○".repeat(MAX_CHARGES.i() - c.count);
         double left = Math.max(0, (c.nextAt - System.currentTimeMillis()) / 1000.0);
         return Component.text("슬라이드 " + dots + "  " + String.format("%.1f", left) + "s",
                 c.count > 0 ? NamedTextColor.YELLOW : NamedTextColor.GRAY);

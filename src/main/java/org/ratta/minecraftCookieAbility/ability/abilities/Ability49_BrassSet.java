@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -56,39 +57,41 @@ import java.util.UUID;
 public class Ability49_BrassSet implements Ability, Listener {
 
     // ===== 패시브 =====
-    private static final long COMBO_WINDOW_MS = 3000;
-    private static final double SECOND_HIT_BONUS = 0.2;
-    private static final long EMPOWER_INTERVAL_MS = 7000;
-    private static final double EMPOWER_BONUS = 0.5;
-    private static final long FOLLOWUP_TICKS = 20;
-    private static final double FOLLOWUP_RATIO = 1.0;
-    private static final double GRIT_PER_HIT = 10;
-    private static final double GRIT_MAX = 100;
-    private static final long GRIT_IDLE_MS = 4000;
-    private static final double GRIT_DECAY_PER_SEC = 2;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COMBO_WINDOW_MS = Patch.ofInt(49, "passive", "combo_window_ms", 3000, "COMBO_WINDOW_MS");
+    private static final Patch.Val SECOND_HIT_BONUS = Patch.of(49, "passive", "second_hit_bonus", 0.2, "SECOND_HIT_BONUS");
+    private static final Patch.Val EMPOWER_INTERVAL_MS = Patch.ofInt(49, "passive", "empower_interval_ms", 7000, "EMPOWER_INTERVAL_MS");
+    private static final Patch.Val EMPOWER_BONUS = Patch.of(49, "passive", "empower_bonus", 0.5, "EMPOWER_BONUS");
+    private static final Patch.Val FOLLOWUP_TICKS = Patch.ofInt(49, "passive", "followup_ticks", 20, "FOLLOWUP_TICKS");
+    private static final Patch.Val FOLLOWUP_RATIO = Patch.of(49, "passive", "followup_ratio", 1.0, "FOLLOWUP_RATIO");
+    private static final Patch.Val GRIT_PER_HIT = Patch.of(49, "passive", "grit_per_hit", 10, "GRIT_PER_HIT");
+    private static final Patch.Val GRIT_MAX = Patch.of(49, "passive", "grit_max", 100, "GRIT_MAX");
+    private static final Patch.Val GRIT_IDLE_MS = Patch.ofInt(49, "passive", "grit_idle_ms", 4000, "GRIT_IDLE_MS");
+    private static final Patch.Val GRIT_DECAY_PER_SEC = Patch.of(49, "passive", "grit_decay_per_sec", 2, "GRIT_DECAY_PER_SEC");
+    private static final Patch.Val PUNCH_COOLDOWN = Patch.of(49, "Q punch", "punch_cooldown", 15, "PUNCH_COOLDOWN");
+    private static final Patch.Val PUNCH_RATIO_PER_GRIT = Patch.of(49, "Q punch", "punch_ratio_per_grit", 0.3, "PUNCH_RATIO_PER_GRIT");
+    private static final Patch.Val PUNCH_LENGTH = Patch.of(49, "Q punch", "punch_length", 8, "PUNCH_LENGTH");
+    private static final Patch.Val PUNCH_NEAR_WIDTH = Patch.of(49, "Q punch", "punch_near_width", 3, "PUNCH_NEAR_WIDTH");
+    private static final Patch.Val PUNCH_FAR_WIDTH = Patch.of(49, "Q punch", "punch_far_width", 6, "PUNCH_FAR_WIDTH");
+    private static final Patch.Val PUNCH_SHIELD_RATIO = Patch.of(49, "Q punch", "punch_shield_ratio", 0.5, "PUNCH_SHIELD_RATIO");
+    private static final Patch.Val PUNCH_SHIELD_TICKS = Patch.ofInt(49, "Q punch", "punch_shield_ticks", 80, "PUNCH_SHIELD_TICKS");
+    private static final Patch.Val PULL_COOLDOWN = Patch.of(49, "sprint Q pull", "pull_cooldown", 12, "PULL_COOLDOWN");
+    private static final Patch.Val PULL_RATIO = Patch.of(49, "sprint Q pull", "pull_ratio", 1.5, "PULL_RATIO");
+    private static final Patch.Val PULL_LENGTH = Patch.of(49, "sprint Q pull", "pull_length", 7, "PULL_LENGTH");
+    private static final Patch.Val PULL_WIDTH = Patch.of(49, "sprint Q pull", "pull_width", 4, "PULL_WIDTH");
+    private static final Patch.Val PULL_TO = Patch.of(49, "sprint Q pull", "pull_to", 1.5, "내 앞 이 거리로 끌어옴");
+    private static final Patch.Val KIDNAP_COOLDOWN = Patch.of(49, "sit Q Q kidnap", "kidnap_cooldown", 500, "KIDNAP_COOLDOWN");
+    private static final Patch.Val KIDNAP_RATIO = Patch.of(49, "sit Q Q kidnap", "kidnap_ratio", 2.0, "KIDNAP_RATIO");
+    private static final Patch.Val KIDNAP_GRAB_RANGE = Patch.of(49, "sit Q Q kidnap", "kidnap_grab_range", 3, "KIDNAP_GRAB_RANGE");
+    private static final Patch.Val KIDNAP_DISTANCE = Patch.of(49, "sit Q Q kidnap", "kidnap_distance", 15, "KIDNAP_DISTANCE");
+    private static final Patch.Val KIDNAP_PEAK = Patch.of(49, "sit Q Q kidnap", "kidnap_peak", 5, "포물선 최고 높이 (임의)");
+    private static final Patch.Val KIDNAP_TICKS = Patch.ofInt(49, "sit Q Q kidnap", "kidnap_ticks", 24, "1.2초 (임의)");
+    private static final Patch.Val DOUBLE_Q_MS = Patch.ofInt(49, "sit Q Q kidnap", "double_q_ms", 500, "DOUBLE_Q_MS");
+    // ===== 여기까지 =====
     // ===== 강펀치 =====
-    private static final double PUNCH_COOLDOWN = 15;
-    private static final double PUNCH_RATIO_PER_GRIT = 0.3;
-    private static final double PUNCH_LENGTH = 8;
-    private static final double PUNCH_NEAR_WIDTH = 3;
-    private static final double PUNCH_FAR_WIDTH = 6;
-    private static final double PUNCH_SHIELD_RATIO = 0.5;
-    private static final int PUNCH_SHIELD_TICKS = 80;
     // ===== 끌어오기 =====
-    private static final double PULL_COOLDOWN = 12;
-    private static final double PULL_LENGTH = 7;
-    private static final double PULL_WIDTH = 4;
-    private static final double PULL_RATIO = 1.5;
-    private static final double PULL_TO = 1.5;              // 내 앞 이 거리로 끌어옴
     private static final int PULL_TICKS = 6;                // 끌려오는 시간 0.3초 (임의)
     // ===== 납치 =====
-    private static final long DOUBLE_Q_MS = 500;
-    private static final double KIDNAP_COOLDOWN = 500;
-    private static final double KIDNAP_GRAB_RANGE = 3;
-    private static final double KIDNAP_DISTANCE = 15;
-    private static final double KIDNAP_PEAK = 5;            // 포물선 최고 높이 (임의)
-    private static final int KIDNAP_TICKS = 24;             // 1.2초 (임의)
-    private static final double KIDNAP_RATIO = 2.0;
     private static final long GUI_DROP_WINDOW_MS = 100;
 
     private static final Particle.DustOptions BRASS = new Particle.DustOptions(Color.fromRGB(0xD8A93B), 1.1f);
@@ -157,15 +160,15 @@ public class Ability49_BrassSet implements Ability, Listener {
         if (melee) {
             double full = StatBridge.getAttackDamage(p);
             if (full > 0) damage *= Math.min(1.0, attack(p) / full);
-            s.comboCount = now - s.lastHitAt <= COMBO_WINDOW_MS ? s.comboCount + 1 : 1;
+            s.comboCount = now - s.lastHitAt <= COMBO_WINDOW_MS.l() ? s.comboCount + 1 : 1;
             s.lastHitAt = now;
-            if (s.comboCount % 2 == 0) damage *= 1 + SECOND_HIT_BONUS;
+            if (s.comboCount % 2 == 0) damage *= 1 + SECOND_HIT_BONUS.d();
         }
 
         // 패시브2 : 7초마다 한 번 +50%, 1초 뒤 한 번 더
         if (now >= s.empowerReadyAt) {
-            s.empowerReadyAt = now + EMPOWER_INTERVAL_MS;
-            damage *= 1 + EMPOWER_BONUS;
+            s.empowerReadyAt = now + EMPOWER_INTERVAL_MS.l();
+            damage *= 1 + EMPOWER_BONUS.d();
             target.getWorld().spawnParticle(Particle.DUST, target.getLocation().add(0, target.getHeight() / 2, 0), 12, 0.3, 0.4, 0.3, 0, BRASS);
             UUID uuid = p.getUniqueId();
             plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
@@ -174,13 +177,13 @@ public class Ability49_BrassSet implements Ability, Listener {
                 dealingFollowup = true;
                 try {
                     target.setNoDamageTicks(0);
-                    AbilityUtil.abilityDamage(target, attack(q) * FOLLOWUP_RATIO, q);
+                    AbilityUtil.abilityDamage(target, attack(q) * FOLLOWUP_RATIO.d(), q);
                 } finally {
                     dealingFollowup = false;
                 }
                 target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, target.getHeight() / 2, 0), 12, 0.3, 0.4, 0.3, 0.2);
                 target.getWorld().playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 0.8f);
-            }, FOLLOWUP_TICKS);
+            }, FOLLOWUP_TICKS.l());
         }
         event.setDamage(damage);
     }
@@ -194,7 +197,7 @@ public class Ability49_BrassSet implements Ability, Listener {
         if (!(event.getEntity() instanceof Player p) || !owns(p)) return;
         if (event.getFinalDamage() <= 0) return;
         State s = state(p);
-        s.grit = Math.min(GRIT_MAX, s.grit + GRIT_PER_HIT);
+        s.grit = Math.min(GRIT_MAX.d(), s.grit + GRIT_PER_HIT.d());
         s.lastHurtAt = System.currentTimeMillis();
         plugin.getAbilityManager().showActionBar(p);
     }
@@ -231,7 +234,7 @@ public class Ability49_BrassSet implements Ability, Listener {
 
         if (p.isSneaking()) {
             // 앉기 + Q, Q (0.5초 안) = 납치. 한 번만 누르고 끝나면 강펀치
-            if (s.pendingPunch != null && now - s.sneakQAt <= DOUBLE_Q_MS) {
+            if (s.pendingPunch != null && now - s.sneakQAt <= DOUBLE_Q_MS.l()) {
                 s.pendingPunch.cancel();
                 s.pendingPunch = null;
                 kidnap(p, s, manager);
@@ -243,7 +246,7 @@ public class Ability49_BrassSet implements Ability, Listener {
                 s.pendingPunch = null;
                 Player q = plugin.getServer().getPlayer(uuid);
                 if (q != null && owns(q)) punch(q, s, manager);
-            }, DOUBLE_Q_MS / 50 + 1);
+            }, DOUBLE_Q_MS.l() / 50 + 1);
             return;
         }
         if (p.isSprinting()) {
@@ -263,25 +266,25 @@ public class Ability49_BrassSet implements Ability, Listener {
             manager.flashError(p, "투지가 없습니다");
             return;
         }
-        manager.setCooldown(p, Cool.AB, PUNCH_COOLDOWN);
+        manager.setCooldown(p, Cool.AB, PUNCH_COOLDOWN.d());
         double used = Math.floor(s.grit);
         s.grit = 0;
-        double damage = used * attack(p) * PUNCH_RATIO_PER_GRIT;
+        double damage = used * attack(p) * PUNCH_RATIO_PER_GRIT.d();
         World w = p.getWorld();
         Vector f = AbilityUtil.horizontalForward(p), r = new Vector(-f.getZ(), 0, f.getX());
         Location origin = p.getLocation();
-        for (LivingEntity e : w.getNearbyLivingEntities(origin.clone().add(f.clone().multiply(PUNCH_LENGTH / 2)), PUNCH_LENGTH / 2 + PUNCH_FAR_WIDTH, 3, PUNCH_LENGTH / 2 + PUNCH_FAR_WIDTH)) {
+        for (LivingEntity e : w.getNearbyLivingEntities(origin.clone().add(f.clone().multiply(PUNCH_LENGTH.d() / 2)), PUNCH_LENGTH.d() / 2 + PUNCH_FAR_WIDTH.d(), 3, PUNCH_LENGTH.d() / 2 + PUNCH_FAR_WIDTH.d())) {
             if (!AbilityUtil.canHit(p, e)) continue;
             Vector rel = e.getLocation().toVector().subtract(origin.toVector());
             double along = rel.dot(f), across = Math.abs(rel.dot(r));
-            if (along < 0 || along > PUNCH_LENGTH || rel.getY() < -1.5 || rel.getY() > 3) continue;
+            if (along < 0 || along > PUNCH_LENGTH.d() || rel.getY() < -1.5 || rel.getY() > 3) continue;
             double half = halfWidthAt(along) + e.getWidth() / 2;
             if (across > half) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, p);
             Cc.push(e, Cc.Type.KNOCKBACK, f.clone().multiply(0.6).setY(0.25));
         }
-        giveShield(p, s, used * PUNCH_SHIELD_RATIO);
+        giveShield(p, s, used * PUNCH_SHIELD_RATIO.d());
         drawTrapezoid(p, origin, f, r);
         p.swingMainHand();
         w.playSound(origin, Sound.ENTITY_IRON_GOLEM_ATTACK, 1.0f, 0.7f);
@@ -289,14 +292,14 @@ public class Ability49_BrassSet implements Ability, Listener {
     }
 
     private static double halfWidthAt(double along) {
-        double t = Math.max(0, Math.min(1, along / PUNCH_LENGTH));
-        return (PUNCH_NEAR_WIDTH + (PUNCH_FAR_WIDTH - PUNCH_NEAR_WIDTH) * t) / 2;
+        double t = Math.max(0, Math.min(1, along / PUNCH_LENGTH.d()));
+        return (PUNCH_NEAR_WIDTH.d() + (PUNCH_FAR_WIDTH.d() - PUNCH_NEAR_WIDTH.d()) * t) / 2;
     }
 
     private static void drawTrapezoid(Player p, Location origin, Vector f, Vector r) {
         World w = p.getWorld();
         Vector o = origin.toVector().add(new Vector(0, 0.2, 0));
-        for (double a = 0; a <= PUNCH_LENGTH; a += 0.4) {
+        for (double a = 0; a <= PUNCH_LENGTH.d(); a += 0.4) {
             double half = halfWidthAt(a);
             for (double side : new double[]{-half, half}) {
                 Vector q = o.clone().add(f.clone().multiply(a)).add(r.clone().multiply(side));
@@ -307,8 +310,8 @@ public class Ability49_BrassSet implements Ability, Listener {
                 w.spawnParticle(Particle.SWEEP_ATTACK, c.getX(), c.getY(), c.getZ(), 1, half * 0.5, 0.1, 0, 0);
             }
         }
-        for (double b = -PUNCH_FAR_WIDTH / 2; b <= PUNCH_FAR_WIDTH / 2; b += 0.4) {
-            Vector q = o.clone().add(f.clone().multiply(PUNCH_LENGTH)).add(r.clone().multiply(b));
+        for (double b = -PUNCH_FAR_WIDTH.d() / 2; b <= PUNCH_FAR_WIDTH.d() / 2; b += 0.4) {
+            Vector q = o.clone().add(f.clone().multiply(PUNCH_LENGTH.d())).add(r.clone().multiply(b));
             w.spawnParticle(Particle.DUST, q.getX(), q.getY(), q.getZ(), 1, 0, 0, 0, 0, BRASS);
         }
     }
@@ -330,7 +333,7 @@ public class Ability49_BrassSet implements Ability, Listener {
             s.shieldTask = null;
             Player q = plugin.getServer().getPlayer(uuid);
             if (q != null) removeShield(q);
-        }, PUNCH_SHIELD_TICKS);
+        }, PUNCH_SHIELD_TICKS.i());
     }
 
     private void removeShield(Player p) {
@@ -357,20 +360,20 @@ public class Ability49_BrassSet implements Ability, Listener {
         Location origin = p.getLocation();
         List<LivingEntity> caught = new ArrayList<>();
         boolean front = false, back = false;
-        for (LivingEntity e : w.getNearbyLivingEntities(origin, PULL_LENGTH + 1, 3, PULL_LENGTH + 1)) {
+        for (LivingEntity e : w.getNearbyLivingEntities(origin, PULL_LENGTH.d() + 1, 3, PULL_LENGTH.d() + 1)) {
             if (!AbilityUtil.canHit(p, e)) continue;
             Vector rel = e.getLocation().toVector().subtract(origin.toVector());
             double along = rel.dot(f), across = Math.abs(rel.dot(r));
-            if (Math.abs(along) > PULL_LENGTH || across > PULL_WIDTH / 2 + e.getWidth() / 2) continue;
+            if (Math.abs(along) > PULL_LENGTH.d() || across > PULL_WIDTH.d() / 2 + e.getWidth() / 2) continue;
             if (rel.getY() < -2 || rel.getY() > 3) continue;
             caught.add(e);
             if (along >= 0) front = true;
             else back = true;
         }
-        manager.setCooldown(p, Cool.AC, PULL_COOLDOWN);
-        Location dest = origin.clone().add(f.clone().multiply(PULL_TO));
+        manager.setCooldown(p, Cool.AC, PULL_COOLDOWN.d());
+        Location dest = origin.clone().add(f.clone().multiply(PULL_TO.d()));
         boolean damage = front && back;
-        double amount = attack(p) * PULL_RATIO;
+        double amount = attack(p) * PULL_RATIO.d();
         for (LivingEntity e : caught) {
             dragTo(e, dest);
             if (damage) {
@@ -379,8 +382,8 @@ public class Ability49_BrassSet implements Ability, Listener {
             }
         }
         // 앞뒤 14m 띠 이펙트
-        for (double a = -PULL_LENGTH; a <= PULL_LENGTH; a += 0.5) {
-            for (double side : new double[]{-PULL_WIDTH / 2, PULL_WIDTH / 2}) {
+        for (double a = -PULL_LENGTH.d(); a <= PULL_LENGTH.d(); a += 0.5) {
+            for (double side : new double[]{-PULL_WIDTH.d() / 2, PULL_WIDTH.d() / 2}) {
                 Vector q = origin.toVector().add(f.clone().multiply(a)).add(r.clone().multiply(side)).add(new Vector(0, 0.2, 0));
                 w.spawnParticle(Particle.DUST, q.getX(), q.getY(), q.getZ(), 1, 0, 0, 0, 0, damage ? GRIT_RED : BRASS);
             }
@@ -423,7 +426,7 @@ public class Ability49_BrassSet implements Ability, Listener {
             manager.flashError(p, "3m 안에 대상이 없습니다");
             return;
         }
-        manager.setCooldown(p, Cool.PS, KIDNAP_COOLDOWN);
+        manager.setCooldown(p, Cool.PS, KIDNAP_COOLDOWN.d());
         s.kidnapping = true;
         World w = p.getWorld();
         w.playSound(p.getLocation(), Sound.ENTITY_EVOKER_PREPARE_ATTACK, 1.0f, 1.4f);
@@ -457,10 +460,10 @@ public class Ability49_BrassSet implements Ability, Listener {
                     return;
                 }
                 // 포물선 : 수평 15m, 최고 높이 5m
-                double k = Math.min(1.0, (double) t / KIDNAP_TICKS);
-                double kPrev = Math.max(0, (double) (t - 1) / KIDNAP_TICKS);
-                Vector posNow = start.clone().add(dir.clone().multiply(KIDNAP_DISTANCE * k)).add(new Vector(0, 4 * KIDNAP_PEAK * k * (1 - k), 0));
-                Vector posPrev = start.clone().add(dir.clone().multiply(KIDNAP_DISTANCE * kPrev)).add(new Vector(0, 4 * KIDNAP_PEAK * kPrev * (1 - kPrev), 0));
+                double k = Math.min(1.0, (double) t / KIDNAP_TICKS.i());
+                double kPrev = Math.max(0, (double) (t - 1) / KIDNAP_TICKS.i());
+                Vector posNow = start.clone().add(dir.clone().multiply(KIDNAP_DISTANCE.d() * k)).add(new Vector(0, 4 * KIDNAP_PEAK.d() * k * (1 - k), 0));
+                Vector posPrev = start.clone().add(dir.clone().multiply(KIDNAP_DISTANCE.d() * kPrev)).add(new Vector(0, 4 * KIDNAP_PEAK.d() * kPrev * (1 - kPrev), 0));
                 Vector vel = posNow.clone().subtract(posPrev);
                 if (k >= 1) vel.setY(-0.8);                 // 끝나면 아래로
                 q.setVelocity(vel);
@@ -472,12 +475,12 @@ public class Ability49_BrassSet implements Ability, Listener {
                 target.setFallDistance(0);
                 if (t % 2 == 0) w.spawnParticle(Particle.DUST, q.getLocation().add(0, 1, 0), 3, 0.3, 0.3, 0.3, 0, BRASS);
                 boolean landed = t > 4 && (q.isOnGround() || !q.getLocation().clone().subtract(0, 0.2, 0).getBlock().isPassable());
-                if (landed || t > KIDNAP_TICKS + 40) {
+                if (landed || t > KIDNAP_TICKS.i() + 40) {
                     cancel();
                     s.kidnapping = false;
                     Location at = q.getLocation();
                     target.setNoDamageTicks(0);
-                    AbilityUtil.abilityDamage(target, attack(q) * KIDNAP_RATIO, q);
+                    AbilityUtil.abilityDamage(target, attack(q) * KIDNAP_RATIO.d(), q);
                     w.spawnParticle(Particle.EXPLOSION, at, 1, 0, 0, 0, 0);
                     w.spawnParticle(Particle.DUST, at.clone().add(0, 0.2, 0), 30, 1.2, 0.1, 1.2, 0, BRASS);
                     w.playSound(at, Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.0f, 1.0f);
@@ -493,10 +496,10 @@ public class Ability49_BrassSet implements Ability, Listener {
         Vector look = eye.getDirection();
         LivingEntity best = null;
         double bestScore = Double.MAX_VALUE;
-        for (LivingEntity e : p.getWorld().getNearbyLivingEntities(p.getLocation(), KIDNAP_GRAB_RANGE + 1)) {
+        for (LivingEntity e : p.getWorld().getNearbyLivingEntities(p.getLocation(), KIDNAP_GRAB_RANGE.d() + 1)) {
             if (!AbilityUtil.canHit(p, e) || Cc.blocked(e, Cc.Type.KIDNAP)) continue;
             double dist = AbilityUtil.distanceToBody(eye.toVector(), e);
-            if (dist > KIDNAP_GRAB_RANGE) continue;
+            if (dist > KIDNAP_GRAB_RANGE.d()) continue;
             Vector to = e.getBoundingBox().getCenter().subtract(eye.toVector());
             double angle = to.lengthSquared() < 1e-6 ? 0 : Math.toDegrees(to.angle(look));
             double score = angle + dist * 10;
@@ -529,8 +532,8 @@ public class Ability49_BrassSet implements Ability, Listener {
     @Override
     public void onTick(Player player, AbilityManager manager) {
         State s = state(player);
-        if (s.grit > 0 && System.currentTimeMillis() - s.lastHurtAt >= GRIT_IDLE_MS) {
-            s.grit = Math.max(0, s.grit - GRIT_DECAY_PER_SEC / 10.0);
+        if (s.grit > 0 && System.currentTimeMillis() - s.lastHurtAt >= GRIT_IDLE_MS.l()) {
+            s.grit = Math.max(0, s.grit - GRIT_DECAY_PER_SEC.d() / 10.0);
         }
         if (s.grit > 0) manager.showActionBar(player);
     }

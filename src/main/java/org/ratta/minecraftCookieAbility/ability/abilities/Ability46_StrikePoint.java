@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.HotbarWheel;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import com.destroystokyo.paper.profile.PlayerProfile;
 import net.kyori.adventure.text.Component;
@@ -87,46 +88,48 @@ import java.util.UUID;
 public class Ability46_StrikePoint implements Ability, Listener {
 
     // ===== 수치 설정 : 타격지점 =====
-    private static final int MAX_TOKENS = 8;
-    private static final double TOKEN_SECONDS = 16.0;
-    private static final int MAX_POINTS = 4;
-    private static final double AIM_START = 3.0;            // 45번과 같음
-    private static final double AIM_MIN = 1.0;              // 앉기로 줄일 수 있는 최소 거리 (임의)
-    private static final double AIM_MAX = 20.0;
-    private static final double AIM_STEP_PER_TICK = 0.5;    // 초당 10m (45번과 같음)
-    private static final double MAX_HEIGHT = 4.0;           // 바닥에서 최대 4m
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MAX_TOKENS = Patch.ofInt(46, "right F", "max_tokens", 8, "MAX_TOKENS");
+    private static final Patch.Val TOKEN_SECONDS = Patch.of(46, "right F", "token_seconds", 16.0, "TOKEN_SECONDS");
+    private static final Patch.Val MAX_POINTS = Patch.ofInt(46, "right F", "max_points", 4, "MAX_POINTS");
+    private static final Patch.Val AIM_START = Patch.of(46, "right F", "aim_start", 3.0, "45번과 같음");
+    private static final Patch.Val AIM_MIN = Patch.of(46, "right F", "aim_min", 1.0, "앉기로 줄일 수 있는 최소 거리 (임의)");
+    private static final Patch.Val AIM_MAX = Patch.of(46, "right F", "aim_max", 20.0, "AIM_MAX");
+    private static final Patch.Val AIM_STEP_PER_TICK = Patch.of(46, "right F", "aim_step_per_tick", 0.5, "초당 10m (45번과 같음)");
+    private static final Patch.Val MAX_HEIGHT = Patch.of(46, "right F", "max_height", 4.0, "바닥에서 최대 4m");
+    private static final Patch.Val SETUP_MS = Patch.ofInt(46, "right F", "setup_ms", 30_000, "설치유예 30초");
+    private static final Patch.Val COUNT_BASE = Patch.of(46, "sit F", "count_base", 45.0, "COUNT_BASE");
+    private static final Patch.Val COUNT_PER_AP = Patch.ofInt(46, "sit F", "count_per_ap", 3, "마법 3당 +1초");
+    private static final Patch.Val COUNTER_VIEW = Patch.of(46, "sit F", "counter_view", 10.0, "카운트가 보이는 거리");
+    private static final Patch.Val GLOW_INTERVAL_MS = Patch.ofInt(46, "sit F", "glow_interval_ms", 10_000, "GLOW_INTERVAL_MS");
+    private static final Patch.Val AREA_GLOW_TICKS = Patch.ofInt(46, "sit F", "area_glow_ticks", 80, "4초");
+    private static final Patch.Val ROLL_MAX_TOKENS = Patch.ofInt(46, "Q roll", "roll_max_tokens", 2, "ROLL_MAX_TOKENS");
+    private static final Patch.Val ROLL_TOKEN_SECONDS = Patch.of(46, "Q roll", "roll_token_seconds", 15.0, "ROLL_TOKEN_SECONDS");
+    private static final Patch.Val ROLL_FIND_RANGE = Patch.of(46, "Q roll", "roll_find_range", 5.0, "ROLL_FIND_RANGE");
+    private static final Patch.Val ROLL_SPEED_START = Patch.of(46, "Q roll", "roll_speed_start", 3.0, "초당 m");
+    private static final Patch.Val ROLL_SPEED_MAX = Patch.of(46, "Q roll", "roll_speed_max", 12.0, "ROLL_SPEED_MAX");
+    private static final Patch.Val ROLL_ACCEL_SECONDS = Patch.of(46, "Q roll", "roll_accel_seconds", 1.0, "ROLL_ACCEL_SECONDS");
+    private static final Patch.Val SPRINT_BONUS = Patch.of(46, "Q roll", "sprint_bonus", 2.0, "이동속도의 200%");
+    private static final Patch.Val BUFF_BASE = Patch.of(46, "roll jump", "buff_base", 5.0, "BUFF_BASE");
+    private static final Patch.Val BUFF_PER_AP = Patch.ofInt(46, "roll jump", "buff_per_ap", 10, "마법 10당 +1초");
+    private static final Patch.Val BUFF_SPEED = Patch.of(46, "roll jump", "buff_speed", 1.4, "+140%");
+    private static final Patch.Val BUFF_STEP = Patch.of(46, "roll jump", "buff_step", 0.4, "0.6 → 1.0 블록");
+    private static final Patch.Val EXIT_GLOW_BASE = Patch.of(46, "roll jump", "exit_glow_base", 4.0, "EXIT_GLOW_BASE");
+    private static final Patch.Val EXIT_GLOW_PER_AP = Patch.ofInt(46, "roll jump", "exit_glow_per_ap", 10, "마법 10당 +1m");
+    private static final Patch.Val EXIT_GLOW_TICKS = Patch.ofInt(46, "roll jump", "exit_glow_ticks", 200, "10초");
+    private static final Patch.Val PASSIVE_EXTRA_RANGE = Patch.of(46, "passive", "passive_extra_range", 4.0, "PASSIVE_EXTRA_RANGE");
+    private static final Patch.Val PASSIVE_PER_AP = Patch.ofInt(46, "passive", "passive_per_ap", 10, "마법 10당 +1m");
+    private static final Patch.Val PASSIVE_GLOW_CUT = Patch.ofInt(46, "passive", "passive_glow_cut", 60, "발광 3초 감소");
+    private static final Patch.Val ATTACK_READY = Patch.of(46, "passive", "attack_ready", 0.9, "평타 게이지 90% 이상이면 \"다 찬 것\"");
+    // ===== 여기까지 =====
     private static final double SCAN_UP = 6.0;              // 기대 높이 위로 바닥을 찾는 범위
     private static final double SCAN_DOWN = 24.0;           // 아래로 바닥을 찾는 범위
-    private static final long SETUP_MS = 30_000;            // 설치유예 30초
-    private static final double COUNT_BASE = 45.0;
-    private static final int COUNT_PER_AP = 3;              // 마법 3당 +1초
-    private static final double COUNTER_VIEW = 10.0;        // 카운트가 보이는 거리
-    private static final long GLOW_INTERVAL_MS = 10_000;
-    private static final int AREA_GLOW_TICKS = 80;          // 4초
     // ===== 수치 설정 : 굴러가유 =====
-    private static final int ROLL_MAX_TOKENS = 2;
-    private static final double ROLL_TOKEN_SECONDS = 15.0;
-    private static final double ROLL_FIND_RANGE = 5.0;
     private static final double ROLL_FIND_TOLERANCE = 1.2;  // 조준선과 선 사이 허용 거리 (임의)
-    private static final double ROLL_SPEED_START = 3.0;     // 초당 m
-    private static final double ROLL_SPEED_MAX = 12.0;
-    private static final double ROLL_ACCEL_SECONDS = 1.0;
     private static final double SPEED_PER_ATTRIBUTE = 2.16 * 20;  // 이동속도 속성 0.1 ≈ 초당 4.32m
-    private static final double SPRINT_BONUS = 2.0;         // 이동속도의 200%
     private static final double HEAD_RADIUS = 0.25;
     private static final double EXIT_SEARCH = 3.0;
-    private static final double BUFF_BASE = 5.0;
-    private static final int BUFF_PER_AP = 10;              // 마법 10당 +1초
-    private static final double BUFF_SPEED = 1.4;           // +140%
-    private static final double BUFF_STEP = 0.4;            // 0.6 → 1.0 블록
-    private static final double EXIT_GLOW_BASE = 4.0;
-    private static final int EXIT_GLOW_PER_AP = 10;         // 마법 10당 +1m
-    private static final int EXIT_GLOW_TICKS = 200;         // 10초
     // ===== 수치 설정 : 패시브 =====
-    private static final double PASSIVE_EXTRA_RANGE = 4.0;
-    private static final int PASSIVE_PER_AP = 10;           // 마법 10당 +1m
-    private static final int PASSIVE_GLOW_CUT = 60;         // 발광 3초 감소
-    private static final double ATTACK_READY = 0.9;         // 평타 게이지 90% 이상이면 "다 찬 것"
     // ===== 카메라 (43번과 같음) =====
     private static final double CAM_DIST = 7.0;
     private static final double CAM_PIVOT_Y = 0.6;
@@ -194,9 +197,9 @@ public class Ability46_StrikePoint implements Ability, Listener {
     }
 
     private static final class State {
-        int tokens = MAX_TOKENS;
+        int tokens = MAX_TOKENS.i();
         long nextTokenAt;
-        int rollTokens = ROLL_MAX_TOKENS;
+        int rollTokens = ROLL_MAX_TOKENS.i();
         long nextRollAt;
         // 조준
         boolean aiming;
@@ -257,13 +260,13 @@ public class Ability46_StrikePoint implements Ability, Listener {
 
     private void tickTokens(Player p, State s) {
         long now = System.currentTimeMillis();
-        while (s.tokens < MAX_TOKENS && s.nextTokenAt > 0 && now >= s.nextTokenAt) {
+        while (s.tokens < MAX_TOKENS.i() && s.nextTokenAt > 0 && now >= s.nextTokenAt) {
             s.tokens++;
-            s.nextTokenAt = s.tokens < MAX_TOKENS ? s.nextTokenAt + hasteMs(p, TOKEN_SECONDS) : 0;
+            s.nextTokenAt = s.tokens < MAX_TOKENS.i() ? s.nextTokenAt + hasteMs(p, TOKEN_SECONDS.d()) : 0;
         }
-        while (s.rollTokens < ROLL_MAX_TOKENS && s.nextRollAt > 0 && now >= s.nextRollAt) {
+        while (s.rollTokens < ROLL_MAX_TOKENS.i() && s.nextRollAt > 0 && now >= s.nextRollAt) {
             s.rollTokens++;
-            s.nextRollAt = s.rollTokens < ROLL_MAX_TOKENS ? s.nextRollAt + hasteMs(p, ROLL_TOKEN_SECONDS) : 0;
+            s.nextRollAt = s.rollTokens < ROLL_MAX_TOKENS.i() ? s.nextRollAt + hasteMs(p, ROLL_TOKEN_SECONDS.d()) : 0;
         }
     }
 
@@ -319,7 +322,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
 
     private void startAim(Player p, State s, AbilityManager manager) {
         s.aiming = true;
-        s.aimDist = AIM_START;
+        s.aimDist = AIM_START.d();
         s.rcReleased = false;
         UUID uuid = p.getUniqueId();
         s.aimTask = new BukkitRunnable() {
@@ -335,8 +338,8 @@ public class Ability46_StrikePoint implements Ability, Listener {
                 AbilityManager m = plugin.getAbilityManager();
                 boolean holding = m.isHoldingRightClick(q);
                 if (!holding) s.rcReleased = true;
-                else if (s.rcReleased) s.aimDist = Math.min(AIM_MAX, s.aimDist + AIM_STEP_PER_TICK);
-                if (q.isSneaking()) s.aimDist = Math.max(AIM_MIN, s.aimDist - AIM_STEP_PER_TICK);
+                else if (s.rcReleased) s.aimDist = Math.min(AIM_MAX.d(), s.aimDist + AIM_STEP_PER_TICK.d());
+                if (q.isSneaking()) s.aimDist = Math.max(AIM_MIN.d(), s.aimDist - AIM_STEP_PER_TICK.d());
                 Vector origin = aimOrigin(q, s);
                 Vector target = aimTarget(q, aimBase(q, s), s.aimDist);
                 drawAim(q, origin, target, nextBase(s) != null);
@@ -351,7 +354,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
     /** 다음 지점이 이어질 묶음 (설치유예 중이고 4개 미만) */
     private static Pattern nextBase(State s) {
         Pattern b = s.building;
-        return b != null && !b.linked && b.points.size() < MAX_POINTS ? b : null;
+        return b != null && !b.linked && b.points.size() < MAX_POINTS.i() ? b : null;
     }
 
     /** 조준 시작점 : 첫 지점이면 내 눈, 아니면 마지막 지점 */
@@ -410,7 +413,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
             }
         }
         if (best == null) return null;
-        double y = Math.max(best, Math.min(expect, best + MAX_HEIGHT));
+        double y = Math.max(best, Math.min(expect, best + MAX_HEIGHT.d()));
         // 띄운 높이가 천장에 박히면 천장 아래로
         while (y > best && !w.getBlockAt(bx, (int) Math.floor(y), bz).isPassable()) y = Math.max(best, Math.floor(y) - 0.2);
         return new Vector(x, y, z);
@@ -443,7 +446,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
         if (s == null || !s.aiming) return;
         int steps = HotbarWheel.steps(event);
         if (steps == 0) return;
-        s.aimDist = Math.max(AIM_MIN, Math.min(AIM_MAX, s.aimDist + steps * HotbarWheel.METERS_PER_STEP));
+        s.aimDist = Math.max(AIM_MIN.d(), Math.min(AIM_MAX.d(), s.aimDist + steps * HotbarWheel.METERS_PER_STEP));
         plugin.getAbilityManager().showActionBar(q);
     }
 
@@ -464,7 +467,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
         cancelAim(p, s);
         tickTokens(p, s);
         if (s.tokens <= 0) return;
-        if (s.tokens >= MAX_TOKENS) s.nextTokenAt = System.currentTimeMillis() + hasteMs(p, TOKEN_SECONDS);
+        if (s.tokens >= MAX_TOKENS.i()) s.nextTokenAt = System.currentTimeMillis() + hasteMs(p, TOKEN_SECONDS.d());
         s.tokens--;
         place(p, s, target);
     }
@@ -475,7 +478,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
             b = new Pattern();
             b.owner = p.getUniqueId();
             b.world = p.getWorld();
-            b.setupUntil = System.currentTimeMillis() + SETUP_MS;
+            b.setupUntil = System.currentTimeMillis() + SETUP_MS.l();
             patterns.add(b);
             s.building = b;
         }
@@ -483,7 +486,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
         Location at = point.toLocation(b.world);
         ring(b.world, point, RING_RADIUS * 1.6, POINT_SKY, RING_POINTS);
         b.world.playSound(at, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.8f, 1.4f);
-        if (b.points.size() >= MAX_POINTS) link(b);
+        if (b.points.size() >= MAX_POINTS.i()) link(b);
         plugin.getAbilityManager().showActionBar(p);
     }
 
@@ -497,7 +500,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
         Player owner = plugin.getServer().getPlayer(b.owner);
         double magic = owner == null ? 0 : StatBridge.getMagic(owner);
         long now = System.currentTimeMillis();
-        b.countUntil = now + (long) ((COUNT_BASE + Math.floor(magic / COUNT_PER_AP)) * 1000);
+        b.countUntil = now + (long) ((COUNT_BASE.d() + Math.floor(magic / COUNT_PER_AP.i())) * 1000);
         b.nextGlowAt = now;                         // 연결되자마자 한 번, 이후 10초마다
         for (Vector v : b.points) {
             Location at = v.toLocation(b.world).add(0, 1.0, 0);
@@ -545,7 +548,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
             if (t % 2 == 0) drawPattern(b, t);
             if (b.linked && t % 2 == 0) updateCounters(b, now);
             if (b.linked && b.points.size() >= 3 && now >= b.nextGlowAt) {
-                b.nextGlowAt = now + GLOW_INTERVAL_MS;
+                b.nextGlowAt = now + GLOW_INTERVAL_MS.l();
                 glowInside(b);
                 playPulse(b);
             }
@@ -628,7 +631,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
             d.text(text);
             Set<UUID> viewers = b.counterViewers.get(i);
             for (Player viewer : b.world.getPlayers()) {
-                boolean near = viewer.getLocation().distanceSquared(d.getLocation()) <= COUNTER_VIEW * COUNTER_VIEW;
+                boolean near = viewer.getLocation().distanceSquared(d.getLocation()) <= COUNTER_VIEW.d() * COUNTER_VIEW.d();
                 boolean shown = viewers.contains(viewer.getUniqueId());
                 if (near && !shown) {
                     viewer.showEntity(plugin, d);
@@ -658,7 +661,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
             if (box.getMaxY() < minY - 0.1 || box.getMinY() > maxY + 0.1) continue;
             Location l = e.getLocation();
             if (!insidePolygon(b.points, l.getX(), l.getZ())) continue;
-            glow(e, AREA_GLOW_TICKS);
+            glow(e, AREA_GLOW_TICKS.i());
         }
     }
 
@@ -727,7 +730,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
             manager.flashError(p, "굴러가유 토큰이 없습니다");
             return;
         }
-        if (s.rollTokens >= ROLL_MAX_TOKENS) s.nextRollAt = System.currentTimeMillis() + hasteMs(p, ROLL_TOKEN_SECONDS);
+        if (s.rollTokens >= ROLL_MAX_TOKENS.i()) s.nextRollAt = System.currentTimeMillis() + hasteMs(p, ROLL_TOKEN_SECONDS.d());
         s.rollTokens--;
         startRoll(p, s, hit);
         manager.showActionBar(p);
@@ -740,7 +743,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
     private Hit findLine(Player p, Roll current) {
         Vector eye = current != null ? current.pos.clone() : p.getEyeLocation().toVector();
         Vector look = p.getEyeLocation().getDirection();
-        Vector rayEnd = eye.clone().add(look.clone().multiply(ROLL_FIND_RANGE));
+        Vector rayEnd = eye.clone().add(look.clone().multiply(ROLL_FIND_RANGE.d()));
         Hit best = null;
         double bestDist = ROLL_FIND_TOLERANCE;
         for (Pattern b : patterns) {
@@ -930,10 +933,10 @@ public class Ability46_StrikePoint implements Ability, Listener {
             r.along = 0;
         }
         double elapsed = (System.currentTimeMillis() - r.startedAt) / 1000.0;
-        double speed = ROLL_SPEED_START + (ROLL_SPEED_MAX - ROLL_SPEED_START) * Math.min(1, elapsed / ROLL_ACCEL_SECONDS);
+        double speed = ROLL_SPEED_START.d() + (ROLL_SPEED_MAX.d() - ROLL_SPEED_START.d()) * Math.min(1, elapsed / ROLL_ACCEL_SECONDS.d());
         if (s.sprint) {
             AttributeInstance move = q.getAttribute(Attribute.MOVEMENT_SPEED);
-            speed += (move == null ? 0.1 : move.getValue()) * SPEED_PER_ATTRIBUTE * SPRINT_BONUS;
+            speed += (move == null ? 0.1 : move.getValue()) * SPEED_PER_ATTRIBUTE * SPRINT_BONUS.d();
         }
         double step = speed / 20.0, total = step;
         for (int guard = 0; guard < 8 && step > 1e-6; guard++) {
@@ -1011,14 +1014,14 @@ public class Ability46_StrikePoint implements Ability, Listener {
         if (!buff) return;
         // 나온 뒤 : 이동속도 +300%, 1블록 오르기, 주변 발광
         double magic = StatBridge.getMagic(p);
-        s.buffUntil = System.currentTimeMillis() + (long) ((BUFF_BASE + Math.floor(magic / BUFF_PER_AP)) * 1000);
-        addMod(p, Attribute.MOVEMENT_SPEED, BUFF_SPEED, AttributeModifier.Operation.ADD_SCALAR);
-        addMod(p, Attribute.STEP_HEIGHT, BUFF_STEP, AttributeModifier.Operation.ADD_NUMBER);
-        double radius = EXIT_GLOW_BASE + Math.floor(magic / EXIT_GLOW_PER_AP);
+        s.buffUntil = System.currentTimeMillis() + (long) ((BUFF_BASE.d() + Math.floor(magic / BUFF_PER_AP.i())) * 1000);
+        addMod(p, Attribute.MOVEMENT_SPEED, BUFF_SPEED.d(), AttributeModifier.Operation.ADD_SCALAR);
+        addMod(p, Attribute.STEP_HEIGHT, BUFF_STEP.d(), AttributeModifier.Operation.ADD_NUMBER);
+        double radius = EXIT_GLOW_BASE.d() + Math.floor(magic / EXIT_GLOW_PER_AP.i());
         for (LivingEntity e : p.getWorld().getNearbyLivingEntities(p.getLocation(), radius)) {
             if (e == p || e.isDead()) continue;
             if (e.getLocation().distanceSquared(p.getLocation()) > radius * radius) continue;
-            glow(e, EXIT_GLOW_TICKS);
+            glow(e, EXIT_GLOW_TICKS.i());
         }
         AbilityUtil.ring(p.getLocation(), radius, LINE_SKY, 64);
         plugin.getAbilityManager().showActionBar(p);
@@ -1087,11 +1090,11 @@ public class Ability46_StrikePoint implements Ability, Listener {
         if (!owns(p)) return;
         State s = states.get(p.getUniqueId());
         if (s != null && (s.aiming || s.roll != null)) return;
-        if (p.getAttackCooldown() < ATTACK_READY) return;           // 평타가 다 찼을 때만
+        if (p.getAttackCooldown() < ATTACK_READY.d()) return;           // 평타가 다 찼을 때만
 
         AttributeInstance reachAttr = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
-        double reach = (reachAttr == null ? 3.0 : reachAttr.getValue()) + PASSIVE_EXTRA_RANGE
-                + Math.floor(StatBridge.getMagic(p) / PASSIVE_PER_AP);
+        double reach = (reachAttr == null ? 3.0 : reachAttr.getValue()) + PASSIVE_EXTRA_RANGE.d()
+                + Math.floor(StatBridge.getMagic(p) / PASSIVE_PER_AP.i());
         Location eye = p.getEyeLocation();
         // 벽(블록)을 때려도 적용 : 블록은 무시하고 엔티티만 찾음
         RayTraceResult hit = p.getWorld().rayTraceEntities(eye, eye.getDirection(), reach, 0.3,
@@ -1102,7 +1105,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
         PotionEffect g = target.getPotionEffect(PotionEffectType.GLOWING);
         if (g != null) {
             target.removePotionEffect(PotionEffectType.GLOWING);
-            int left = g.isInfinite() ? g.getDuration() : g.getDuration() - PASSIVE_GLOW_CUT;
+            int left = g.isInfinite() ? g.getDuration() : g.getDuration() - PASSIVE_GLOW_CUT.i();
             if (left > 0) target.addPotionEffect(g.withDuration(left));
         }
         // 지금 공격력 + 무기 효과 그대로 평타
@@ -1208,7 +1211,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
         tickTokens(player, s);
         if (s.buffUntil > 0 && System.currentTimeMillis() >= s.buffUntil) endBuff(player, s);
         boolean busy = s.aiming || s.roll != null || s.building != null || s.buffUntil > 0
-                || s.tokens < MAX_TOKENS || s.rollTokens < ROLL_MAX_TOKENS;
+                || s.tokens < MAX_TOKENS.i() || s.rollTokens < ROLL_MAX_TOKENS.i();
         if (busy) manager.showActionBar(player);
     }
 
@@ -1218,7 +1221,7 @@ public class Ability46_StrikePoint implements Ability, Listener {
         if (s == null) return null;
         if (s.aiming) {
             // 항목마다 흰색·회색을 번갈아 써서 구분 (구분선은 진한 회색)
-            Component bar = Component.text("타격지점 " + s.tokens + "/" + MAX_TOKENS + "  " + String.format("%.1f", s.aimDist) + "m", NamedTextColor.WHITE)
+            Component bar = Component.text("타격지점 " + s.tokens + "/" + MAX_TOKENS.i() + "  " + String.format("%.1f", s.aimDist) + "m", NamedTextColor.WHITE)
                     .append(SEP)
                     .append(Component.text("우클릭 - 거리증가", NamedTextColor.GRAY))
                     .append(SEP)
@@ -1236,12 +1239,12 @@ public class Ability46_StrikePoint implements Ability, Listener {
             sep(text).append("설치유예 ").append(String.format("%.1f", Math.max(0, (s.building.setupUntil - now) / 1000.0)))
                     .append("s (앉기+F: 연결)");
         }
-        if (s.tokens < MAX_TOKENS) {
-            sep(text).append("타격지점 ").append(s.tokens).append("/").append(MAX_TOKENS)
+        if (s.tokens < MAX_TOKENS.i()) {
+            sep(text).append("타격지점 ").append(s.tokens).append("/").append(MAX_TOKENS.i())
                     .append(" (").append(String.format("%.1f", Math.max(0, (s.nextTokenAt - now) / 1000.0))).append("s)");
         }
-        if (s.rollTokens < ROLL_MAX_TOKENS) {
-            sep(text).append("굴러가유 ").append(s.rollTokens).append("/").append(ROLL_MAX_TOKENS)
+        if (s.rollTokens < ROLL_MAX_TOKENS.i()) {
+            sep(text).append("굴러가유 ").append(s.rollTokens).append("/").append(ROLL_MAX_TOKENS.i())
                     .append(" (").append(String.format("%.1f", Math.max(0, (s.nextRollAt - now) / 1000.0))).append("s)");
         }
         if (s.buffUntil > now) {

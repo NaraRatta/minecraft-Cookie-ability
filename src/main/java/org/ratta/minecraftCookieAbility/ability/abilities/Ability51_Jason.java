@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -77,26 +78,28 @@ import java.util.UUID;
 public class Ability51_Jason implements Ability, Listener {
 
     // ===== 투척 =====
-    private static final int CHARGE_TICKS = 20;             // 1초
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val CHARGE_TICKS = Patch.ofInt(51, "right hold · left throw", "charge_ticks", 20, "1초");
+    private static final Patch.Val AFTER_MS = Patch.ofInt(51, "right hold · left throw", "after_ms", 2500, "놓거나 던지면 후딜 2.5초");
+    private static final Patch.Val SPEAR_RATIO = Patch.of(51, "right hold · left throw", "spear_ratio", 2.0, "SPEAR_RATIO");
+    private static final Patch.Val SPEAR_KNOCKBACK = Patch.of(51, "right hold · left throw", "spear_knockback", 14.0, "SPEAR_KNOCKBACK");
+    private static final Patch.Val SPEAR_SPEED = Patch.of(51, "right hold · left throw", "spear_speed", 40.0 / 20.0, "블록/틱");
+    private static final Patch.Val SPEAR_GRAVITY = Patch.of(51, "right hold · left throw", "spear_gravity", 2.0 / (15.0 * 15.0), "30m(15틱)에 1블록 떨어지도록");
+    private static final Patch.Val SPEAR_LIFE_MS = Patch.ofInt(51, "right hold · left throw", "spear_life_ms", 30_000, "SPEAR_LIFE_MS");
+    private static final Patch.Val PICKUP_RANGE = Patch.of(51, "right hold · left throw", "pickup_range", 2.0, "PICKUP_RANGE");
+    private static final Patch.Val HOP_COOLDOWN = Patch.of(51, "sit F", "hop_cooldown", 120, "HOP_COOLDOWN");
+    private static final Patch.Val HOP_MAX_TICKS = Patch.ofInt(51, "sit F", "hop_max_ticks", 600, "30초");
+    private static final Patch.Val HOP_RANGE = Patch.of(51, "sit F", "hop_range", 100, "HOP_RANGE");
+    private static final Patch.Val HOP_RING = Patch.of(51, "sit F", "hop_ring", 12, "HOP_RING");
+    private static final Patch.Val HOP_GLOW_TICKS = Patch.ofInt(51, "sit F", "hop_glow_ticks", 100, "5초");
+    private static final Patch.Val HOP_SPEED_BONUS = Patch.of(51, "sit F", "hop_speed_bonus", 1.0, "이동속도 총 200% (+100%)");
+    private static final Patch.Val HOP_STEP_HEIGHT = Patch.of(51, "sit F", "hop_step_height", 3.0, "3칸까지는 그냥 걸어서 올라감        // 경계까지 이만큼 가까워지면 파티클 벽이 보임");
+    // ===== 여기까지 =====
     private static final float WARN_VOLUME = 2.0f;          // 약 30m 까지 들림
-    private static final long AFTER_MS = 2500;              // 놓거나 던지면 후딜 2.5초
-    private static final double SPEAR_SPEED = 40.0 / 20.0;  // 블록/틱
-    private static final double SPEAR_GRAVITY = 2.0 / (15.0 * 15.0);  // 30m(15틱)에 1블록 떨어지도록
-    private static final double SPEAR_RATIO = 2.0;
-    private static final double SPEAR_KNOCKBACK = 14.0;
-    private static final long SPEAR_LIFE_MS = 30_000;
-    private static final double PICKUP_RANGE = 2.0;
     private static final float SPEAR_SCALE = 1.0f;          // 실제 아이템 크기 그대로
     private static final float SPEAR_TILT_X = -90f;          // 창끝이 뒤를 보면 -90 으로
     // ===== 깜짝폴짝 =====
-    private static final double HOP_COOLDOWN = 120;
-    private static final int HOP_MAX_TICKS = 600;           // 30초
-    private static final double HOP_RANGE = 100;
-    private static final double HOP_RING = 12;
-    private static final int HOP_GLOW_TICKS = 100;          // 5초
     private static final double WALL_SHOW_DIST = 20;
-    private static final double HOP_SPEED_BONUS = 1.0;      // 이동속도 총 200% (+100%)
-    private static final double HOP_STEP_HEIGHT = 3.0;      // 3칸까지는 그냥 걸어서 올라감        // 경계까지 이만큼 가까워지면 파티클 벽이 보임
 
     private static final Particle.DustOptions WALL = new Particle.DustOptions(Color.fromRGB(0xD8DCE0), 1.6f);
     private static final Particle.DustOptions RING = new Particle.DustOptions(Color.fromRGB(0xFFFFFF), 1.2f);
@@ -209,14 +212,14 @@ public class Ability51_Jason implements Ability, Listener {
                     s.warned = false;
                 }
                 if (p.isSprinting()) p.setSprinting(false);  // 준비 중 달리기 불가
-                if (!s.warned && now - s.chargeStart >= CHARGE_TICKS * 50L) {
+                if (!s.warned && now - s.chargeStart >= CHARGE_TICKS.i() * 50L) {
                     s.warned = true;
                     p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, WARN_VOLUME, 0.7f);
                 }
                 plugin.getAbilityManager().showActionBar(p);
             } else if (s.chargeStart != 0) {
                 s.chargeStart = 0;                          // 놓았음 → 후딜 2.5초
-                if (s.spear == null) s.lockUntil = now + AFTER_MS;
+                if (s.spear == null) s.lockUntil = now + AFTER_MS.l();
                 plugin.getAbilityManager().showActionBar(p);
             }
         }
@@ -237,7 +240,7 @@ public class Ability51_Jason implements Ability, Listener {
             hopToDoor(player, s);
             return true;
         }
-        if (s.chargeStart == 0 || System.currentTimeMillis() - s.chargeStart < CHARGE_TICKS * 50L) return false;
+        if (s.chargeStart == 0 || System.currentTimeMillis() - s.chargeStart < CHARGE_TICKS.i() * 50L) return false;
         throwSpear(player, s);
         return true;
     }
@@ -248,7 +251,7 @@ public class Ability51_Jason implements Ability, Listener {
 
     private void throwSpear(Player p, State s) {
         s.chargeStart = 0;
-        s.lockUntil = System.currentTimeMillis() + AFTER_MS;
+        s.lockUntil = System.currentTimeMillis() + AFTER_MS.l();
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
@@ -258,10 +261,10 @@ public class Ability51_Jason implements Ability, Listener {
         sp.pos = eye.toVector().add(dir.clone().multiply(0.6));
         double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
         AbilityUtil.setArc(sp, af);
-        sp.vel = dir.clone().multiply(SPEAR_SPEED / af);
-        double lifeTicks = SPEAR_LIFE_MS / 50.0;
-        sp.water = new WaterShot(lifeTicks * (sp.vel.length() + SPEAR_GRAVITY * af * lifeTicks / 2));
-        sp.damage = StatBridge.getAttackDamage(p) * SPEAR_RATIO;
+        sp.vel = dir.clone().multiply(SPEAR_SPEED.d() / af);
+        double lifeTicks = SPEAR_LIFE_MS.l() / 50.0;
+        sp.water = new WaterShot(lifeTicks * (sp.vel.length() + SPEAR_GRAVITY.d() * af * lifeTicks / 2));
+        sp.damage = StatBridge.getAttackDamage(p) * SPEAR_RATIO.d();
         sp.thrownAt = System.currentTimeMillis();
         ItemStack item = spearFor(AbilityUtil.mainHand(p));
         Location at = sp.pos.toLocation(w);
@@ -293,7 +296,7 @@ public class Ability51_Jason implements Ability, Listener {
             Spear sp = s.spear;
             if (sp == null) continue;
             Player owner = plugin.getServer().getPlayer(sp.owner);
-            if (sp.display == null || !sp.display.isValid() || now - sp.thrownAt >= SPEAR_LIFE_MS) {
+            if (sp.display == null || !sp.display.isValid() || now - sp.thrownAt >= SPEAR_LIFE_MS.l()) {
                 recover(s, owner);
                 continue;
             }
@@ -317,7 +320,7 @@ public class Ability51_Jason implements Ability, Listener {
                         if (owner != null) {
                             le.setNoDamageTicks(0);
                             AbilityUtil.abilityDamage(le, sp.damage * sp.water.damage(), owner, AbilityUtil.Kind.PROJECTILE, next.clone().subtract(move));
-                            Vector kb = AbilityUtil.knockback(sp.vel, SPEAR_KNOCKBACK, 0.45);
+                            Vector kb = AbilityUtil.knockback(sp.vel, SPEAR_KNOCKBACK.d(), 0.45);
                             plugin.getServer().getScheduler().runTask(plugin, () -> {
                                 if (le.isValid() && !le.isDead()) Cc.push(le, Cc.Type.KNOCKBACK, kb);
                             });
@@ -328,7 +331,7 @@ public class Ability51_Jason implements Ability, Listener {
                     }
                 } else {
                     sp.pos = next;
-                    sp.vel.setY(sp.vel.getY() - SPEAR_GRAVITY * AbilityUtil.arcOf(sp));
+                    sp.vel.setY(sp.vel.getY() - SPEAR_GRAVITY.d() * AbilityUtil.arcOf(sp));
                     // 지나간 자리에 흰 별 + 바람 소리
                     sp.world.spawnParticle(Particle.END_ROD, sp.pos.getX(), sp.pos.getY(), sp.pos.getZ(), 1, 0, 0, 0, 0);
                     sp.world.spawnParticle(Particle.FIREWORK, sp.pos.getX(), sp.pos.getY(), sp.pos.getZ(), 1, 0.05, 0.05, 0.05, 0);
@@ -347,7 +350,7 @@ public class Ability51_Jason implements Ability, Listener {
 
             // 지형에 박힌 창 : 2m 안으로 다가가면 회수
             if (sp.stuck && sp.host == null && owner != null && owner.getWorld().equals(sp.world)
-                    && AbilityUtil.distanceToBody(sp.pos, owner) <= PICKUP_RANGE) {
+                    && AbilityUtil.distanceToBody(sp.pos, owner) <= PICKUP_RANGE.d()) {
                 recover(s, owner);
             }
         }
@@ -404,9 +407,9 @@ public class Ability51_Jason implements Ability, Listener {
         h.prevInvis = p.getPotionEffect(PotionEffectType.INVISIBILITY);
         p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, PotionEffect.INFINITE_DURATION, 0, false, false, false));
         hideArmor(p);
-        addMod(p, Attribute.MOVEMENT_SPEED, HOP_SPEED_BONUS, AttributeModifier.Operation.MULTIPLY_SCALAR_1);
+        addMod(p, Attribute.MOVEMENT_SPEED, HOP_SPEED_BONUS.d(), AttributeModifier.Operation.MULTIPLY_SCALAR_1);
         AttributeInstance step = p.getAttribute(Attribute.STEP_HEIGHT);
-        if (step != null) addMod(p, Attribute.STEP_HEIGHT, HOP_STEP_HEIGHT - step.getBaseValue(), AttributeModifier.Operation.ADD_NUMBER);
+        if (step != null) addMod(p, Attribute.STEP_HEIGHT, HOP_STEP_HEIGHT.d() - step.getBaseValue(), AttributeModifier.Operation.ADD_NUMBER);
         s.hop = h;
         s.chargeStart = 0;
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1.0f, 1.2f);
@@ -423,8 +426,8 @@ public class Ability51_Jason implements Ability, Listener {
                 }
                 h.ticks++;
                 boolean outside = !q.getWorld().equals(h.origin.getWorld())
-                        || q.getLocation().distance(h.origin) > HOP_RANGE;
-                if (outside || h.ticks >= HOP_MAX_TICKS) {   // 100m 이탈·30초 → 마네킹 자리로
+                        || q.getLocation().distance(h.origin) > HOP_RANGE.d();
+                if (outside || h.ticks >= HOP_MAX_TICKS.i()) {   // 100m 이탈·30초 → 마네킹 자리로
                     cancel();
                     endHop(q, s, h.origin.clone(), false);
                     return;
@@ -454,11 +457,11 @@ public class Ability51_Jason implements Ability, Listener {
         Location me = p.getLocation();
         double dx = me.getX() - c.getX(), dz = me.getZ() - c.getZ();
         double dist = Math.sqrt(dx * dx + dz * dz);
-        if (dist < HOP_RANGE - WALL_SHOW_DIST) return;
+        if (dist < HOP_RANGE.d() - WALL_SHOW_DIST) return;
         double base = Math.atan2(dz, dx);
-        double span = 18.0 / HOP_RANGE;                      // 내 앞뒤 약 18m 폭
-        for (double a = base - span; a <= base + span; a += 0.8 / HOP_RANGE) {
-            double x = c.getX() + Math.cos(a) * HOP_RANGE, z = c.getZ() + Math.sin(a) * HOP_RANGE;
+        double span = 18.0 / HOP_RANGE.d();                      // 내 앞뒤 약 18m 폭
+        for (double a = base - span; a <= base + span; a += 0.8 / HOP_RANGE.d()) {
+            double x = c.getX() + Math.cos(a) * HOP_RANGE.d(), z = c.getZ() + Math.sin(a) * HOP_RANGE.d();
             for (double y = me.getY() - 1; y <= me.getY() + 4; y += 1.2) {
                 p.spawnParticle(Particle.DUST, x, y, z, 1, 0.2, 0.2, 0.2, 0, WALL);
             }
@@ -469,7 +472,7 @@ public class Ability51_Jason implements Ability, Listener {
     private void hopToDoor(Player p, State s) {
         Hop h = s.hop;
         Location eye = p.getEyeLocation();
-        RayTraceResult hit = p.getWorld().rayTraceBlocks(eye, eye.getDirection(), HOP_RANGE * 2, FluidCollisionMode.NEVER, false);
+        RayTraceResult hit = p.getWorld().rayTraceBlocks(eye, eye.getDirection(), HOP_RANGE.d() * 2, FluidCollisionMode.NEVER, false);
         if (hit == null || hit.getHitBlock() == null) {
             plugin.getAbilityManager().flashError(p, "조준점에 문이 없습니다");
             return;
@@ -480,7 +483,7 @@ public class Ability51_Jason implements Ability, Listener {
             plugin.getAbilityManager().flashError(p, "조준점에 문이 없습니다");
             return;
         }
-        if (b.getLocation().add(0.5, 0.5, 0.5).distance(h.origin) > HOP_RANGE) {
+        if (b.getLocation().add(0.5, 0.5, 0.5).distance(h.origin) > HOP_RANGE.d()) {
             plugin.getAbilityManager().flashError(p, "100m 밖의 문입니다");
             return;
         }
@@ -540,7 +543,7 @@ public class Ability51_Jason implements Ability, Listener {
             p.setFallDistance(0);
         }
         if (pulse) pulse(p);
-        plugin.getAbilityManager().setCooldown(p, Cool.AC, HOP_COOLDOWN);
+        plugin.getAbilityManager().setCooldown(p, Cool.AC, HOP_COOLDOWN.d());
         plugin.getAbilityManager().showActionBar(p);
     }
 
@@ -550,12 +553,12 @@ public class Ability51_Jason implements Ability, Listener {
         Location c = p.getLocation();
         w.playSound(c, Sound.ENTITY_EVOKER_CAST_SPELL, 1.0f, 1.4f);
         w.playSound(c, Sound.BLOCK_BELL_USE, 0.8f, 1.6f);
-        for (LivingEntity e : w.getNearbyLivingEntities(c, HOP_RING)) {
+        for (LivingEntity e : w.getNearbyLivingEntities(c, HOP_RING.d())) {
             if (e == p || e.isDead()) continue;
-            if (e.getLocation().distanceSquared(c) > HOP_RING * HOP_RING) continue;
+            if (e.getLocation().distanceSquared(c) > HOP_RING.d() * HOP_RING.d()) continue;
             if (e instanceof Player pl && pl.isSneaking()) continue;
             if (e.getPose() == org.bukkit.entity.Pose.SNEAKING) continue;
-            e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, HOP_GLOW_TICKS, 0, false, false, true));
+            e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, HOP_GLOW_TICKS.i(), 0, false, false, true));
         }
         new BukkitRunnable() {
             private int t = 0;
@@ -566,7 +569,7 @@ public class Ability51_Jason implements Ability, Listener {
                     cancel();
                     return;
                 }
-                double r = HOP_RING * t / 8.0;
+                double r = HOP_RING.d() * t / 8.0;
                 AbilityUtil.ring(c, r, RING, (int) (16 + r * 8));
             }
         }.runTaskTimer(plugin, 0L, 1L);
@@ -687,15 +690,15 @@ public class Ability51_Jason implements Ability, Listener {
         List<String> parts = new ArrayList<>();
         NamedTextColor color = NamedTextColor.GRAY;
         if (s.hop != null) {
-            parts.add("깜짝폴짝 " + String.format("%.1f", (HOP_MAX_TICKS - s.hop.ticks) / 20.0) + "s  |  좌클릭: 조준한 문으로 이동");
+            parts.add("깜짝폴짝 " + String.format("%.1f", (HOP_MAX_TICKS.i() - s.hop.ticks) / 20.0) + "s  |  좌클릭: 조준한 문으로 이동");
             color = NamedTextColor.WHITE;
         } else if (s.chargeStart != 0) {
             double held = (now - s.chargeStart) / 1000.0;
-            parts.add(held >= CHARGE_TICKS / 20.0 ? "투척 준비 완료  |  좌클릭: 던지기" : "투척 준비 " + String.format("%.1f", held) + "s");
+            parts.add(held >= CHARGE_TICKS.i() / 20.0 ? "투척 준비 완료  |  좌클릭: 던지기" : "투척 준비 " + String.format("%.1f", held) + "s");
             color = NamedTextColor.WHITE;
         }
         if (s.spear != null) {
-            double left = Math.max(0, (SPEAR_LIFE_MS - (now - s.spear.thrownAt)) / 1000.0);
+            double left = Math.max(0, (SPEAR_LIFE_MS.l() - (now - s.spear.thrownAt)) / 1000.0);
             parts.add("창 회수 " + String.format("%.0f", left) + "s");
         } else if (s.lockUntil > now && s.chargeStart == 0) {
             parts.add("투척 " + String.format("%.1f", (s.lockUntil - now) / 1000.0) + "s");
@@ -727,7 +730,7 @@ public class Ability51_Jason implements Ability, Listener {
         State old = states.get(uuid);
         long now = System.currentTimeMillis();
         long lock = old == null ? 0 : old.lockUntil;
-        if (old != null && old.spear != null) lock = Math.max(lock, old.spear.thrownAt + SPEAR_LIFE_MS);
+        if (old != null && old.spear != null) lock = Math.max(lock, old.spear.thrownAt + SPEAR_LIFE_MS.l());
         clear(uuid);
         if (lock > now) {
             State keep = new State();

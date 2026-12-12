@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.HotbarWheel;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -55,25 +56,27 @@ import java.util.concurrent.ThreadLocalRandom;
 public class Ability45_ParrotDance implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final int BASE_TOKENS = 3;
-    private static final int TOKEN_PER_AP = 50;             // 마법 50당 +1
-    private static final double TOKEN_SECONDS = 45.0;
-    private static final double AIM_MIN = 3.0;
-    private static final double AIM_MAX = 30.0;
-    private static final int AIM_MAX_PER_AP = 7;            // 마법 7당 최대 거리 +1m
-    private static final double AIM_GROW_PER_TICK = 0.5;    // 우클릭을 누르고 있으면 초당 10m 씩 멀어짐
-    private static final double FLY_SPEED = 0.75;           // 초당 15m
-    private static final long PARROT_LIFE_MS = 45000;
-    private static final long ATTACH_MS = 30000;
-    private static final double ATTACH_RANGE = 0.5;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val BASE_TOKENS = Patch.ofInt(45, "right F", "base_tokens", 3, "BASE_TOKENS");
+    private static final Patch.Val TOKEN_PER_AP = Patch.ofInt(45, "right F", "token_per_ap", 50, "마법 50당 +1");
+    private static final Patch.Val TOKEN_SECONDS = Patch.of(45, "right F", "token_seconds", 45.0, "TOKEN_SECONDS");
+    private static final Patch.Val AIM_MIN = Patch.of(45, "right F", "aim_min", 3.0, "AIM_MIN");
+    private static final Patch.Val AIM_MAX = Patch.of(45, "right F", "aim_max", 30.0, "AIM_MAX");
+    private static final Patch.Val AIM_MAX_PER_AP = Patch.ofInt(45, "right F", "aim_max_per_ap", 7, "마법 7당 최대 거리 +1m");
+    private static final Patch.Val AIM_GROW_PER_TICK = Patch.of(45, "right F", "aim_grow_per_tick", 0.5, "우클릭을 누르고 있으면 초당 10m 씩 멀어짐");
+    private static final Patch.Val FLY_SPEED = Patch.of(45, "right F", "fly_speed", 0.75, "초당 15m");
+    private static final Patch.Val PARROT_LIFE_MS = Patch.ofInt(45, "right F", "parrot_life_ms", 45000, "PARROT_LIFE_MS");
+    private static final Patch.Val ATTACH_MS = Patch.ofInt(45, "right F", "attach_ms", 30000, "ATTACH_MS");
+    private static final Patch.Val ATTACH_RANGE = Patch.of(45, "right F", "attach_range", 0.5, "ATTACH_RANGE");
+    private static final Patch.Val BLINK_COOLDOWN = Patch.of(45, "sit F", "blink_cooldown", 10.0, "cool_ac");
+    private static final Patch.Val BLINK_ANGLE = Patch.of(45, "sit F", "blink_angle", 15.0, "BLINK_ANGLE");
+    private static final Patch.Val BLINK_RANGE = Patch.of(45, "sit F", "blink_range", 80.0, "BLINK_RANGE");
+    private static final Patch.Val BLINK_SPEED = Patch.of(45, "sit F", "blink_speed", 1.5, "초당 30m");
+    private static final Patch.Val AFTER_BLINK_MS = Patch.ofInt(45, "passive", "after_blink_ms", 3000, "AFTER_BLINK_MS");
+    private static final Patch.Val AFTER_BLINK_BONUS = Patch.of(45, "passive", "after_blink_bonus", 0.3, "AFTER_BLINK_BONUS");
+    private static final Patch.Val ATTACHED_BONUS = Patch.of(45, "passive", "attached_bonus", 2.0, "+200%");
+    // ===== 여기까지 =====
     private static final double BEHIND_HEAD_GAP = 0.25;     // 머리 뒤 간격 (몸 두께 절반 + 이만큼)
-    private static final double BLINK_COOLDOWN = 10.0;      // cool_ac
-    private static final double BLINK_ANGLE = 15.0;
-    private static final double BLINK_RANGE = 80.0;
-    private static final double BLINK_SPEED = 1.5;          // 초당 30m
-    private static final long AFTER_BLINK_MS = 3000;
-    private static final double AFTER_BLINK_BONUS = 0.3;
-    private static final double ATTACHED_BONUS = 2.0;       // +200%
     private static final Particle.DustOptions AIM_MARK = new Particle.DustOptions(Color.fromRGB(0x3CD43C), 1.0f);
     private static final Particle.DustOptions TARGET_RED = new Particle.DustOptions(Color.fromRGB(0xFF2A2A), 1.1f);
     // 생멸 잔상
@@ -139,16 +142,16 @@ public class Ability45_ParrotDance implements Ability, Listener {
     }
 
     private static int maxTokens(Player p) {
-        return BASE_TOKENS + (int) Math.floor(StatBridge.getMagic(p) / TOKEN_PER_AP);
+        return BASE_TOKENS.i() + (int) Math.floor(StatBridge.getMagic(p) / TOKEN_PER_AP.i());
     }
 
     private static double aimMax(Player p) {
-        return AIM_MAX + Math.floor(StatBridge.getMagic(p) / AIM_MAX_PER_AP);
+        return AIM_MAX.d() + Math.floor(StatBridge.getMagic(p) / AIM_MAX_PER_AP.i());
     }
 
     private static long tokenMs(Player p) {
         double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(p)));
-        return (long) (TOKEN_SECONDS * (1 - haste / 100.0) * 1000);
+        return (long) (TOKEN_SECONDS.d() * (1 - haste / 100.0) * 1000);
     }
 
     private void tickTokens(Player p, State s) {
@@ -221,7 +224,7 @@ public class Ability45_ParrotDance implements Ability, Listener {
 
     private void startAim(Player p, State s, AbilityManager manager) {
         s.aiming = true;
-        s.aimDist = AIM_MIN;
+        s.aimDist = AIM_MIN.d();
         s.rcReleased = false;
         UUID uuid = p.getUniqueId();
         s.aimTask = new BukkitRunnable() {
@@ -237,7 +240,7 @@ public class Ability45_ParrotDance implements Ability, Listener {
                 AbilityManager m = plugin.getAbilityManager();
                 boolean holding = m.isHoldingRightClick(q);
                 if (!holding) s.rcReleased = true;
-                else if (s.rcReleased) s.aimDist = Math.min(aimMax(q), s.aimDist + AIM_GROW_PER_TICK);
+                else if (s.rcReleased) s.aimDist = Math.min(aimMax(q), s.aimDist + AIM_GROW_PER_TICK.d());
                 Vector[] path = aimPath(q, s.aimDist);
                 drawAim(q, path[1]);
                 m.showActionBar(q);
@@ -274,7 +277,7 @@ public class Ability45_ParrotDance implements Ability, Listener {
         if (s == null || !s.aiming) return;
         int steps = HotbarWheel.steps(event);
         if (steps == 0) return;
-        s.aimDist = Math.max(AIM_MIN, Math.min(aimMax(q), s.aimDist + steps * HotbarWheel.METERS_PER_STEP));
+        s.aimDist = Math.max(AIM_MIN.d(), Math.min(aimMax(q), s.aimDist + steps * HotbarWheel.METERS_PER_STEP));
         plugin.getAbilityManager().showActionBar(q);
     }
 
@@ -359,7 +362,7 @@ public class Ability45_ParrotDance implements Ability, Listener {
             Vector pos = pr.getLocation().toVector();
             Vector to = b.spot.clone().subtract(pos);
             double dist = to.length();
-            double step = FLY_SPEED * b.water.speed();
+            double step = FLY_SPEED.d() * b.water.speed();
             boolean arrived = dist <= step;
             Vector next = arrived ? b.spot : pos.clone().add(to.clone().multiply(step / dist));
             if (!b.water.advance(world, pos, next) && (b.water.range() < b.range || b.water.speed() < WaterShot.MIN_SPEED)) {
@@ -368,7 +371,7 @@ public class Ability45_ParrotDance implements Ability, Listener {
             }
             if (arrived) {
                 b.arrived = true;
-                b.placedUntil = now + PARROT_LIFE_MS;
+                b.placedUntil = now + PARROT_LIFE_MS.l();
                 Location at = b.spot.toLocation(world);
                 at.setYaw(pr.getLocation().getYaw());
                 pr.teleport(at);
@@ -401,13 +404,13 @@ public class Ability45_ParrotDance implements Ability, Listener {
     /** 선분 from→to 에 닿은 엔티티 (나·앵무새·마네킹·관전자 제외). 가장 앞쪽(from 에 가까운) 것 */
     private LivingEntity findHost(Bird b, World world, Vector from, Vector to) {
         Vector mid = from.clone().add(to).multiply(0.5);
-        double reach = from.distance(to) / 2 + ATTACH_RANGE + 2;
+        double reach = from.distance(to) / 2 + ATTACH_RANGE.d() + 2;
         LivingEntity best = null;
         double bestDist = Double.MAX_VALUE;
         for (LivingEntity e : world.getNearbyLivingEntities(mid.toLocation(world), reach)) {
             if (!AbilityUtil.canHit(b.owner, e) || e == b.parrot || e instanceof Parrot) continue;
             if (e.getUniqueId().equals(b.owner)) continue;                     // 나에게는 붙지 않음
-            if (AbilityUtil.distanceToSegment(from, to, e) > ATTACH_RANGE) continue;
+            if (AbilityUtil.distanceToSegment(from, to, e) > ATTACH_RANGE.d()) continue;
             double d = e.getLocation().toVector().distanceSquared(from);
             if (d < bestDist) {
                 bestDist = d;
@@ -420,7 +423,7 @@ public class Ability45_ParrotDance implements Ability, Listener {
     /** 달라붙기 — 한 번 정해지면 그 엔티티에게 고정 */
     private static void attach(Bird b, LivingEntity host, long now) {
         b.host = host;
-        b.hostUntil = now + ATTACH_MS;
+        b.hostUntil = now + ATTACH_MS.l();
         b.arrived = true;
         b.parrot.teleport(behindHead(host));
     }
@@ -454,12 +457,12 @@ public class Ability45_ParrotDance implements Ability, Listener {
         Location eye = p.getEyeLocation();
         Vector look = eye.getDirection();
         Bird best = null;
-        double bestAngle = BLINK_ANGLE;
+        double bestAngle = BLINK_ANGLE.d();
         for (Bird b : birds) {
             if (!b.owner.equals(p.getUniqueId()) || b.parrot == null || !b.parrot.isValid()) continue;
             if (!b.parrot.getWorld().equals(p.getWorld())) continue;
             Vector to = b.parrot.getLocation().toVector().subtract(eye.toVector());
-            if (to.lengthSquared() < 1e-4 || to.length() > BLINK_RANGE) continue;
+            if (to.lengthSquared() < 1e-4 || to.length() > BLINK_RANGE.d()) continue;
             double angle = Math.toDegrees(to.angle(look));
             if (angle <= bestAngle) {
                 bestAngle = angle;
@@ -476,7 +479,7 @@ public class Ability45_ParrotDance implements Ability, Listener {
             manager.flashError(p, "조준점 근처에 앵무새가 없습니다");
             return;
         }
-        manager.setCooldown(p, Cool.AC, BLINK_COOLDOWN);
+        manager.setCooldown(p, Cool.AC, BLINK_COOLDOWN.d());
         UUID uuid = p.getUniqueId();
         s.travelMode = p.getGameMode();
         Location startAt = p.getLocation().add(0, 1, 0);
@@ -500,12 +503,12 @@ public class Ability45_ParrotDance implements Ability, Listener {
                 }
                 Location now = q.getLocation();
                 Vector to = dest.toVector().subtract(now.toVector());
-                if (!now.getWorld().equals(dest.getWorld()) || to.length() <= BLINK_SPEED) {
+                if (!now.getWorld().equals(dest.getWorld()) || to.length() <= BLINK_SPEED.d()) {
                     arrive(q, s, dest);
                     cancel();
                     return;
                 }
-                Location next = now.clone().add(to.normalize().multiply(BLINK_SPEED));
+                Location next = now.clone().add(to.normalize().multiply(BLINK_SPEED.d()));
                 next.setYaw(now.getYaw());
                 next.setPitch(now.getPitch());
                 q.teleport(next);
@@ -530,7 +533,7 @@ public class Ability45_ParrotDance implements Ability, Listener {
         p.teleport(at);
         p.setGameMode(original != null ? original : GameMode.SURVIVAL);
         p.setFallDistance(0);
-        s.blinkBuffUntil = System.currentTimeMillis() + AFTER_BLINK_MS;
+        s.blinkBuffUntil = System.currentTimeMillis() + AFTER_BLINK_MS.l();
         burst(at.clone().add(0, 1, 0));
     }
 
@@ -615,10 +618,10 @@ public class Ability45_ParrotDance implements Ability, Listener {
         if (!(damager instanceof Player p) || event.getEntity() == p || !owns(p)) return;
         State s = states.get(p.getUniqueId());
         double bonus = 0;
-        if (s != null && System.currentTimeMillis() < s.blinkBuffUntil) bonus += AFTER_BLINK_BONUS;
+        if (s != null && System.currentTimeMillis() < s.blinkBuffUntil) bonus += AFTER_BLINK_BONUS.d();
         for (Bird b : new ArrayList<>(birds)) {
             if (b.host == event.getEntity() && b.owner.equals(p.getUniqueId())) {
-                bonus += ATTACHED_BONUS * b.water.damage();
+                bonus += ATTACHED_BONUS.d() * b.water.damage();
                 removeBird(b);
                 break;
             }

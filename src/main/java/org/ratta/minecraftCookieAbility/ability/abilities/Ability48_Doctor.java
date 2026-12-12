@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -87,45 +88,47 @@ public class Ability48_Doctor implements Ability, Listener {
     private static final double HAND_HEIGHT = 0.75;
     private static final double GRIP_OFFSET = 0.42;         // 손잡이가 손에 오도록 검 중심을 날 방향으로 이동
     // ===== 에너지 =====
-    private static final double ENERGY_MAX = 100;
-    private static final double ENERGY_HIGH = 50;
-    private static final double ENERGY_DASH = 10;
-    private static final double ENERGY_CHARGE = 20;
-    private static final long ENERGY_IDLE_MS = 10_000;
-    private static final double ENERGY_DECAY_PER_SEC = 7;
-    private static final long OVERLOAD_MS = 15_000;
-    private static final double HIGH_HEAL_RATIO = 0.2;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val ENERGY_MAX = Patch.of(48, "passive energy", "energy_max", 100, "ENERGY_MAX");
+    private static final Patch.Val ENERGY_HIGH = Patch.of(48, "passive energy", "energy_high", 50, "ENERGY_HIGH");
+    private static final Patch.Val ENERGY_DASH = Patch.of(48, "passive energy", "energy_dash", 10, "ENERGY_DASH");
+    private static final Patch.Val ENERGY_CHARGE = Patch.of(48, "passive energy", "energy_charge", 20, "ENERGY_CHARGE");
+    private static final Patch.Val ENERGY_IDLE_MS = Patch.ofInt(48, "passive energy", "energy_idle_ms", 10_000, "ENERGY_IDLE_MS");
+    private static final Patch.Val ENERGY_DECAY_PER_SEC = Patch.of(48, "passive energy", "energy_decay_per_sec", 7, "ENERGY_DECAY_PER_SEC");
+    private static final Patch.Val OVERLOAD_MS = Patch.ofInt(48, "passive energy", "overload_ms", 15_000, "OVERLOAD_MS");
+    private static final Patch.Val HIGH_HEAL_RATIO = Patch.of(48, "passive energy", "high_heal_ratio", 0.2, "HIGH_HEAL_RATIO");
+    private static final Patch.Val MAX_TOKENS = Patch.ofInt(48, "right F dash", "max_tokens", 5, "MAX_TOKENS");
+    private static final Patch.Val TOKEN_SECONDS = Patch.of(48, "right F dash", "token_seconds", 20, "TOKEN_SECONDS");
+    private static final Patch.Val DASH_BASE = Patch.of(48, "right F dash", "dash_base", 13, "2026-12-04 메모 : 10 → 13m");
+    private static final Patch.Val DASH_PER_AP = Patch.ofInt(48, "right F dash", "dash_per_ap", 10, "마법 10당 +1m");
+    private static final Patch.Val DASH_SPEED = Patch.of(48, "right F dash", "dash_speed", 13 / 20.0, "블록/틱 — 2026-12-04 메모 : 초당 7.5 → 13m");
+    private static final Patch.Val DASH_RATIO = Patch.of(48, "right F dash", "dash_ratio", 1.5, "DASH_RATIO");
+    private static final Patch.Val DASH_HIT_RADIUS = Patch.of(48, "right F dash", "dash_hit_radius", 1.2, "DASH_HIT_RADIUS");
+    private static final Patch.Val DASH_BUFF_TICKS = Patch.ofInt(48, "right F dash", "dash_buff_ticks", 40, "저항 I · 화염저항 I 2초");
+    private static final Patch.Val RECOVER_TICKS = Patch.ofInt(48, "right F dash", "recover_ticks", 6, "후딜 0.3초");
+    private static final Patch.Val LEAP_HEIGHT = Patch.of(48, "dash leap · left slam", "leap_height", 4.0, "LEAP_HEIGHT");
+    private static final Patch.Val SLAM_SPEED = Patch.of(48, "dash leap · left slam", "slam_speed", 1.6, "블록/틱");
+    private static final Patch.Val SLAM_HALF = Patch.of(48, "dash leap · left slam", "slam_half", 1.5, "3×3");
+    private static final Patch.Val SLAM_WINDOW_TICKS = Patch.ofInt(48, "dash leap · left slam", "slam_window_ticks", 60, "도약 후 좌클릭을 기다리는 최대 시간 (임의)");
+    private static final Patch.Val CHARGE_COOLDOWN = Patch.of(48, "sit F charge", "charge_cooldown", 15, "CHARGE_COOLDOWN");
+    private static final Patch.Val CHARGE_RATIO = Patch.of(48, "sit F charge", "charge_ratio", 2.0, "CHARGE_RATIO");
+    private static final Patch.Val CHARGE_LEN_BASE = Patch.of(48, "sit F charge", "charge_len_base", 15, "CHARGE_LEN_BASE");
+    private static final Patch.Val CHARGE_LEN_PER_AP = Patch.ofInt(48, "sit F charge", "charge_len_per_ap", 4, "마법 4당 +1m");
+    private static final Patch.Val CHARGE_WIDTH = Patch.of(48, "sit F charge", "charge_width", 3.0, "CHARGE_WIDTH");
+    private static final Patch.Val CHARGE_WIDTH_HIGH = Patch.of(48, "sit F charge", "charge_width_high", 3.5, "CHARGE_WIDTH_HIGH");
+    private static final Patch.Val CHARGE_WIDTH_PER_SEC = Patch.of(48, "sit F charge", "charge_width_per_sec", 1.5, "CHARGE_WIDTH_PER_SEC");
+    private static final Patch.Val CHARGE_GROW_TICKS = Patch.ofInt(48, "sit F charge", "charge_grow_ticks", 100, "5초");
+    private static final Patch.Val CHARGE_FORCE_TICKS = Patch.ofInt(48, "sit F charge", "charge_force_ticks", 140, "5초 + 2초 → 자동 발동");
+    private static final Patch.Val CHARGE_DAMAGE_TICKS = Patch.ofInt(48, "sit F charge", "charge_damage_ticks", 60, "3초부터 피해");
+    private static final Patch.Val LAUNCH_HEIGHT = Patch.of(48, "sit F charge", "launch_height", 8.0, "LAUNCH_HEIGHT");
+    private static final Patch.Val ROOT_TICKS = Patch.ofInt(48, "sit F charge", "root_ticks", 50, "2.5초");
+    private static final Patch.Val SELF_ROOT_TICKS = Patch.ofInt(48, "sit F charge", "self_root_ticks", 16, "0.8초");
+    private static final Patch.Val RECAST_MS = Patch.ofInt(48, "sit F charge", "recast_ms", 1000, "RECAST_MS");
+    // ===== 여기까지 =====
     // ===== 키네틱 돌진 =====
-    private static final int MAX_TOKENS = 5;
-    private static final double TOKEN_SECONDS = 20;
-    private static final double DASH_BASE = 13;             // 2026-12-04 메모 : 10 → 13m
-    private static final int DASH_PER_AP = 10;              // 마법 10당 +1m
-    private static final double DASH_SPEED = 13 / 20.0;     // 블록/틱 — 2026-12-04 메모 : 초당 7.5 → 13m
-    private static final int DASH_BUFF_TICKS = 40;          // 저항 I · 화염저항 I 2초
-    private static final double DASH_RATIO = 1.5;
-    private static final double DASH_HIT_RADIUS = 1.2;
-    private static final int RECOVER_TICKS = 6;             // 후딜 0.3초
-    private static final double LEAP_HEIGHT = 4.0;
-    private static final double SLAM_SPEED = 1.6;           // 블록/틱
     private static final double SLAM_MAX_DOWN_ANGLE = 45;   // 바로 아래 기준
     private static final double SLAM_MAX_SIDE_ANGLE = 90;   // 돌진 방향 기준 좌우
-    private static final double SLAM_HALF = 1.5;            // 3×3
-    private static final int SLAM_WINDOW_TICKS = 60;        // 도약 후 좌클릭을 기다리는 최대 시간 (임의)
     // ===== 앉기 + F =====
-    private static final double CHARGE_COOLDOWN = 15;
-    private static final double CHARGE_LEN_BASE = 15;
-    private static final int CHARGE_LEN_PER_AP = 4;         // 마법 4당 +1m
-    private static final double CHARGE_WIDTH = 3.0;
-    private static final double CHARGE_WIDTH_HIGH = 3.5;
-    private static final double CHARGE_WIDTH_PER_SEC = 1.5;
-    private static final int CHARGE_GROW_TICKS = 100;       // 5초
-    private static final int CHARGE_FORCE_TICKS = 140;      // 5초 + 2초 → 자동 발동
-    private static final int CHARGE_DAMAGE_TICKS = 60;      // 3초부터 피해
-    private static final double CHARGE_RATIO = 2.0;
-    private static final double LAUNCH_HEIGHT = 8.0;
-    private static final int ROOT_TICKS = 50;               // 2.5초
-    private static final int SELF_ROOT_TICKS = 16;          // 0.8초
-    private static final long RECAST_MS = 1000;
     private static final double CAM_DIST = 7.0;
     private static final double CAM_PIVOT_Y = 1.4;
 
@@ -149,7 +152,7 @@ public class Ability48_Doctor implements Ability, Listener {
         long overloadUntil;
         boolean fireByUs;
         // 돌진
-        int tokens = MAX_TOKENS;
+        int tokens = MAX_TOKENS.i();
         long nextTokenAt;
         Phase phase = Phase.NONE;
         boolean highSkill;          // 이 기술을 에너지 50 이상으로 시작함 → 무적
@@ -222,15 +225,15 @@ public class Ability48_Doctor implements Ability, Listener {
     }
 
     private boolean high(State s) {
-        return !overloaded(s) && s.energy >= ENERGY_HIGH;
+        return !overloaded(s) && s.energy >= ENERGY_HIGH.d();
     }
 
     private void addEnergy(Player p, State s, double amount) {
         if (overloaded(s)) return;
-        s.energy = Math.min(ENERGY_MAX, s.energy + amount);
+        s.energy = Math.min(ENERGY_MAX.d(), s.energy + amount);
         s.energyChangedAt = System.currentTimeMillis();
-        if (s.energy >= ENERGY_MAX) {
-            s.overloadUntil = System.currentTimeMillis() + OVERLOAD_MS;
+        if (s.energy >= ENERGY_MAX.d()) {
+            s.overloadUntil = System.currentTimeMillis() + OVERLOAD_MS.l();
             removeHighEffects(p, s);
             p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BEACON_DEACTIVATE, 1.0f, 0.6f);
             p.getWorld().spawnParticle(Particle.LARGE_SMOKE, p.getLocation().add(0, 1, 0), 20, 0.3, 0.6, 0.3, 0.02);
@@ -253,12 +256,12 @@ public class Ability48_Doctor implements Ability, Listener {
             s.energy = 0;
             s.energyChangedAt = now;
             s.tokens = 0;
-            s.nextTokenAt = now + hasteMs(p, TOKEN_SECONDS);
-            manager.setCooldown(p, Cool.AB, CHARGE_COOLDOWN);
+            s.nextTokenAt = now + hasteMs(p, TOKEN_SECONDS.d());
+            manager.setCooldown(p, Cool.AB, CHARGE_COOLDOWN.d());
             p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 1.2f);
         }
-        if (!overloaded(s) && s.energy > 0 && now - s.energyChangedAt >= ENERGY_IDLE_MS) {
-            s.energy = Math.max(0, s.energy - ENERGY_DECAY_PER_SEC / 10.0);
+        if (!overloaded(s) && s.energy > 0 && now - s.energyChangedAt >= ENERGY_IDLE_MS.l()) {
+            s.energy = Math.max(0, s.energy - ENERGY_DECAY_PER_SEC.d() / 10.0);
         }
         if (high(s)) {
             PotionEffect fire = p.getPotionEffect(PotionEffectType.FIRE_RESISTANCE);
@@ -270,9 +273,9 @@ public class Ability48_Doctor implements Ability, Listener {
             removeHighEffects(p, s);
         }
         // 돌진 토큰 충전
-        while (s.tokens < MAX_TOKENS && s.nextTokenAt > 0 && now >= s.nextTokenAt) {
+        while (s.tokens < MAX_TOKENS.i() && s.nextTokenAt > 0 && now >= s.nextTokenAt) {
             s.tokens++;
-            s.nextTokenAt = s.tokens < MAX_TOKENS ? s.nextTokenAt + hasteMs(p, TOKEN_SECONDS) : 0;
+            s.nextTokenAt = s.tokens < MAX_TOKENS.i() ? s.nextTokenAt + hasteMs(p, TOKEN_SECONDS.d()) : 0;
         }
     }
 
@@ -427,7 +430,7 @@ public class Ability48_Doctor implements Ability, Listener {
             manager.flashError(player, "키네틱 돌진 토큰이 없습니다");
             return true;
         }
-        if (s.tokens >= MAX_TOKENS) s.nextTokenAt = System.currentTimeMillis() + hasteMs(player, TOKEN_SECONDS);
+        if (s.tokens >= MAX_TOKENS.i()) s.nextTokenAt = System.currentTimeMillis() + hasteMs(player, TOKEN_SECONDS.d());
         s.tokens--;
         startDash(player, s);
         return true;
@@ -462,10 +465,10 @@ public class Ability48_Doctor implements Ability, Listener {
         s.phase = Phase.DASH;
         s.highSkill = high(s);
         s.dashDir = AbilityUtil.horizontalForward(p);
-        double distance = DASH_BASE + Math.floor(StatBridge.getMagic(p) / DASH_PER_AP);
-        int totalTicks = (int) Math.ceil(distance / DASH_SPEED);
-        p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, DASH_BUFF_TICKS, 0, false, true, true));
-        p.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, DASH_BUFF_TICKS, 0, false, true, true));
+        double distance = DASH_BASE.d() + Math.floor(StatBridge.getMagic(p) / DASH_PER_AP.i());
+        int totalTicks = (int) Math.ceil(distance / DASH_SPEED.d());
+        p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, DASH_BUFF_TICKS.i(), 0, false, true, true));
+        p.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, DASH_BUFF_TICKS.i(), 0, false, true, true));
         // 내 이동 입력·신속·구속이 섞이지 않도록 걷기 속도 0 + 1블록은 그냥 오름
         Root.hold(p, "doctor_dash");                 // 돌진 중 걷기 · 점프 X (공용 Root, 시야 변화 X)
         addMod(p, Attribute.STEP_HEIGHT, dashKey, 0.5, AttributeModifier.Operation.ADD_NUMBER);
@@ -494,21 +497,21 @@ public class Ability48_Doctor implements Ability, Listener {
                 if (feet.isLiquid()) vy = 0.22;
                 else if (below.isLiquid()) vy = 0.04;
                 else vy = Math.min(q.getVelocity().getY(), -0.08);
-                q.setVelocity(s.dashDir.clone().multiply(DASH_SPEED).setY(vy));
+                q.setVelocity(s.dashDir.clone().multiply(DASH_SPEED.d()).setY(vy));
                 q.setFallDistance(0);
 
-                for (LivingEntity e : q.getWorld().getNearbyLivingEntities(at, DASH_HIT_RADIUS + 1.5)) {
+                for (LivingEntity e : q.getWorld().getNearbyLivingEntities(at, DASH_HIT_RADIUS.d() + 1.5)) {
                     if (!AbilityUtil.canHit(q, e) || hit.contains(e.getUniqueId())) continue;
-                    if (AbilityUtil.distanceToBody(q.getBoundingBox().getCenter(), e) > DASH_HIT_RADIUS) continue;
+                    if (AbilityUtil.distanceToBody(q.getBoundingBox().getCenter(), e) > DASH_HIT_RADIUS.d()) continue;
                     hit.add(e.getUniqueId());
-                    hitNoKnockback(q, e, StatBridge.getAttackDamage(q) * DASH_RATIO);
+                    hitNoKnockback(q, e, StatBridge.getAttackDamage(q) * DASH_RATIO.d());
                 }
                 if (t % 2 == 0) {
                     q.getWorld().spawnParticle(Particle.DUST, at.clone().add(0, 0.9, 0), 3, 0.25, 0.4, 0.25, 0, KINETIC);
                     q.getWorld().spawnParticle(Particle.CLOUD, at.clone().add(0, 0.1, 0), 1, 0.1, 0, 0.1, 0.01);
                 }
                 double moved = at.toVector().setY(0).distance(last.toVector().setY(0));
-                stuck = moved < DASH_SPEED * 0.25 ? stuck + 1 : 0;
+                stuck = moved < DASH_SPEED.d() * 0.25 ? stuck + 1 : 0;
                 last = at;
                 if (t >= totalTicks || (t > 3 && stuck >= 3)) {
                     cancel();
@@ -528,7 +531,7 @@ public class Ability48_Doctor implements Ability, Listener {
         endDashMods(p);
         Vector v = p.getVelocity();
         p.setVelocity(new Vector(0, Math.min(0, v.getY()), 0));
-        addEnergy(p, s, ENERGY_DASH);
+        addEnergy(p, s, ENERGY_DASH.d());
         if (s.highSkill && !overloaded(s)) {
             leap(p, s);
             return;
@@ -538,18 +541,18 @@ public class Ability48_Doctor implements Ability, Listener {
         animate(s, 0f, 170f, 3);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.0f, 0.8f);
         p.getWorld().spawnParticle(Particle.SWEEP_ATTACK, p.getLocation().add(s.dashDir.clone().multiply(1.2)).add(0, 1.2, 0), 1);
-        root(p, RECOVER_TICKS);
+        root(p, RECOVER_TICKS.i());
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             s.animAngle = null;
             if (s.phase == Phase.RECOVER) s.phase = Phase.NONE;
             s.highSkill = false;
-        }, RECOVER_TICKS);
+        }, RECOVER_TICKS.i());
     }
 
     private void leap(Player p, State s) {
         s.phase = Phase.LEAP;
         animate(s, s.swordAngle, 180f, 4);                 // 검을 위로
-        p.setVelocity(new Vector(0, AbilityUtil.upwardSpeedForHeight(LEAP_HEIGHT), 0));
+        p.setVelocity(new Vector(0, AbilityUtil.upwardSpeedForHeight(LEAP_HEIGHT.d()), 0));
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, 1.0f, 1.0f);
         UUID uuid = p.getUniqueId();
         s.task = new BukkitRunnable() {
@@ -565,7 +568,7 @@ public class Ability48_Doctor implements Ability, Listener {
                 t++;
                 if (t % 2 == 0) q.getWorld().spawnParticle(Particle.DUST, q.getLocation().add(0, 0.5, 0), 2, 0.2, 0.2, 0.2, 0, KINETIC);
                 // 좌클릭 없이 착지하거나 너무 오래 지나면 그냥 끝
-                if ((t > 5 && q.isOnGround()) || t > SLAM_WINDOW_TICKS) {
+                if ((t > 5 && q.isOnGround()) || t > SLAM_WINDOW_TICKS.i()) {
                     cancel();
                     s.phase = Phase.NONE;
                     s.animAngle = null;
@@ -609,7 +612,7 @@ public class Ability48_Doctor implements Ability, Listener {
                     return;
                 }
                 t++;
-                q.setVelocity(dir.clone().multiply(SLAM_SPEED));
+                q.setVelocity(dir.clone().multiply(SLAM_SPEED.d()));
                 q.setFallDistance(0);
                 q.getWorld().spawnParticle(Particle.DUST, q.getLocation().add(0, 1, 0), 3, 0.2, 0.3, 0.2, 0, KINETIC);
                 Location at = q.getLocation();
@@ -634,33 +637,33 @@ public class Ability48_Doctor implements Ability, Listener {
         p.setFallDistance(0);
         Location c = p.getLocation();
         World w = p.getWorld();
-        double damage = StatBridge.getAttackDamage(p) * DASH_RATIO;
-        for (LivingEntity e : w.getNearbyLivingEntities(c, SLAM_HALF + 1, 3, SLAM_HALF + 1)) {
+        double damage = StatBridge.getAttackDamage(p) * DASH_RATIO.d();
+        for (LivingEntity e : w.getNearbyLivingEntities(c, SLAM_HALF.d() + 1, 3, SLAM_HALF.d() + 1)) {
             if (!AbilityUtil.canHit(p, e)) continue;
             Location l = e.getLocation();
-            if (Math.abs(l.getX() - c.getX()) > SLAM_HALF || Math.abs(l.getZ() - c.getZ()) > SLAM_HALF) continue;
+            if (Math.abs(l.getX() - c.getX()) > SLAM_HALF.d() || Math.abs(l.getZ() - c.getZ()) > SLAM_HALF.d()) continue;
             if (l.getY() < c.getY() - 1.5 || l.getY() > c.getY() + 2.5) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, p);
         }
         Block ground = c.clone().subtract(0, 0.5, 0).getBlock();
         if (!ground.getType().isAir()) {
-            w.spawnParticle(Particle.BLOCK, c.clone().add(0, 0.1, 0), 50, SLAM_HALF * 0.7, 0.1, SLAM_HALF * 0.7, 0.1, ground.getBlockData());
+            w.spawnParticle(Particle.BLOCK, c.clone().add(0, 0.1, 0), 50, SLAM_HALF.d() * 0.7, 0.1, SLAM_HALF.d() * 0.7, 0.1, ground.getBlockData());
         }
-        for (double x = -SLAM_HALF; x <= SLAM_HALF; x += 0.5) {
-            for (double z : new double[]{-SLAM_HALF, SLAM_HALF}) {
+        for (double x = -SLAM_HALF.d(); x <= SLAM_HALF.d(); x += 0.5) {
+            for (double z : new double[]{-SLAM_HALF.d(), SLAM_HALF.d()}) {
                 w.spawnParticle(Particle.DUST, c.getX() + x, c.getY() + 0.1, c.getZ() + z, 1, 0, 0, 0, 0, KINETIC);
                 w.spawnParticle(Particle.DUST, c.getX() + z, c.getY() + 0.1, c.getZ() + x, 1, 0, 0, 0, 0, KINETIC);
             }
         }
         w.playSound(c, Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.0f, 0.9f);
         s.phase = Phase.RECOVER;
-        root(p, RECOVER_TICKS);
+        root(p, RECOVER_TICKS.i());
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             s.animAngle = null;
             if (s.phase == Phase.RECOVER) s.phase = Phase.NONE;
             s.highSkill = false;
-        }, RECOVER_TICKS);
+        }, RECOVER_TICKS.i());
     }
 
     /** 밀지 않는 피해 */
@@ -726,11 +729,11 @@ public class Ability48_Doctor implements Ability, Listener {
                 updateCamera(q, s);
                 drawArea(q, s);
                 if (s.chargeTicks % 5 == 0) hideArmor(q);
-                if (s.chargeTicks == CHARGE_DAMAGE_TICKS) {
+                if (s.chargeTicks == CHARGE_DAMAGE_TICKS.i()) {
                     q.getWorld().playSound(s.chargeOrigin, Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 1.6f);
                 }
                 plugin.getAbilityManager().showActionBar(q);
-                if (s.chargeTicks >= CHARGE_FORCE_TICKS) {
+                if (s.chargeTicks >= CHARGE_FORCE_TICKS.i()) {
                     cancel();
                     releaseCharge(q, s);
                 }
@@ -740,19 +743,19 @@ public class Ability48_Doctor implements Ability, Listener {
     }
 
     private double chargeLength(Player p) {
-        return CHARGE_LEN_BASE + Math.floor(StatBridge.getMagic(p) / CHARGE_LEN_PER_AP);
+        return CHARGE_LEN_BASE.d() + Math.floor(StatBridge.getMagic(p) / CHARGE_LEN_PER_AP.i());
     }
 
     private double chargeWidth(State s) {
-        double base = s.highSkill ? CHARGE_WIDTH_HIGH : CHARGE_WIDTH;
-        return base + CHARGE_WIDTH_PER_SEC * Math.min(s.chargeTicks, CHARGE_GROW_TICKS) / 20.0;
+        double base = s.highSkill ? CHARGE_WIDTH_HIGH.d() : CHARGE_WIDTH.d();
+        return base + CHARGE_WIDTH_PER_SEC.d() * Math.min(s.chargeTicks, CHARGE_GROW_TICKS.i()) / 20.0;
     }
 
     /** 바닥에 직사각형 테두리 (3초가 지나면 빨간색) */
     private void drawArea(Player p, State s) {
         if (s.chargeTicks % 2 != 0) return;
         World w = s.chargeOrigin.getWorld();
-        Particle.DustOptions dust = s.chargeTicks >= CHARGE_DAMAGE_TICKS ? AREA_RED : AREA_WHITE;
+        Particle.DustOptions dust = s.chargeTicks >= CHARGE_DAMAGE_TICKS.i() ? AREA_RED : AREA_WHITE;
         double len = chargeLength(p), half = chargeWidth(s) / 2;
         Vector f = s.chargeDir, r = new Vector(-f.getZ(), 0, f.getX());
         Vector o = s.chargeOrigin.toVector().add(new Vector(0, 0.15, 0));
@@ -774,8 +777,8 @@ public class Ability48_Doctor implements Ability, Listener {
         s.phase = Phase.RECOVER;                            // 두 번 발동되지 않게 (분신이 사라질 때까지 잠깐)
         World w = s.chargeOrigin.getWorld();
         double len = chargeLength(p), half = chargeWidth(s) / 2;
-        boolean damaging = s.chargeTicks >= CHARGE_DAMAGE_TICKS;
-        double damage = StatBridge.getAttackDamage(p) * CHARGE_RATIO;
+        boolean damaging = s.chargeTicks >= CHARGE_DAMAGE_TICKS.i();
+        double damage = StatBridge.getAttackDamage(p) * CHARGE_RATIO.d();
         Vector f = s.chargeDir, r = new Vector(-f.getZ(), 0, f.getX());
         Vector o = s.chargeOrigin.toVector();
         Location mid = s.chargeOrigin.clone().add(f.clone().multiply(len / 2));
@@ -803,11 +806,11 @@ public class Ability48_Doctor implements Ability, Listener {
         boolean wasHigh = s.highSkill;
         // 분신 모션이 보이도록 0.15초 뒤 원래 자리로 돌아옴
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> endCharge(p, s, true), 3L);
-        addEnergy(p, s, ENERGY_CHARGE);
+        addEnergy(p, s, ENERGY_CHARGE.d());
         AbilityManager manager = plugin.getAbilityManager();
-        manager.setCooldown(p, Cool.AB, CHARGE_COOLDOWN);
+        manager.setCooldown(p, Cool.AB, CHARGE_COOLDOWN.d());
         if (wasHigh && !s.recastUsed) {
-            s.recastUntil = System.currentTimeMillis() + RECAST_MS + 150;
+            s.recastUntil = System.currentTimeMillis() + RECAST_MS.l() + 150;
         } else {
             s.recastUntil = 0;
             s.recastUsed = false;
@@ -836,18 +839,18 @@ public class Ability48_Doctor implements Ability, Listener {
         s.animAngle = null;
         s.phase = Phase.NONE;
         s.highSkill = false;
-        if (rootSelf) root(p, SELF_ROOT_TICKS);
+        if (rootSelf) root(p, SELF_ROOT_TICKS.i());
         // 재사용 창이 끝나면 다시 사용 가능 상태 초기화
         if (s.recastUsed && System.currentTimeMillis() >= s.recastUntil) s.recastUsed = false;
     }
 
     /** 8m 띄우고 2.5초 동안 가로로 못 움직임 (높이는 그대로 떨어짐) */
     private void launchAndRoot(LivingEntity e) {
-        Vector up = new Vector(0, AbilityUtil.upwardSpeedForHeight(LAUNCH_HEIGHT), 0);
+        Vector up = new Vector(0, AbilityUtil.upwardSpeedForHeight(LAUNCH_HEIGHT.d()), 0);
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (e.isValid() && !e.isDead()) Cc.push(e, Cc.Type.LAUNCH, up);
         });
-        root(e, ROOT_TICKS);
+        root(e, ROOT_TICKS.i());
     }
 
     // =========================================================================
@@ -976,7 +979,7 @@ public class Ability48_Doctor implements Ability, Listener {
         if (!(event.getEntity() instanceof Player p) || !owns(p)) return;
         State s = states.get(p.getUniqueId());
         if (s == null || !high(s)) return;
-        double heal = event.getFinalDamage() * HIGH_HEAL_RATIO;
+        double heal = event.getFinalDamage() * HIGH_HEAL_RATIO.d();
         if (heal <= 0) return;
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (!p.isOnline() || p.isDead()) return;
@@ -1015,10 +1018,10 @@ public class Ability48_Doctor implements Ability, Listener {
         long now = System.currentTimeMillis();
         Component sep = Component.text("  |  ", NamedTextColor.DARK_GRAY);
         if (s.phase == Phase.CHARGE) {
-            boolean red = s.chargeTicks >= CHARGE_DAMAGE_TICKS;
+            boolean red = s.chargeTicks >= CHARGE_DAMAGE_TICKS.i();
             NamedTextColor c = red ? NamedTextColor.RED : NamedTextColor.WHITE;
-            String left = s.chargeTicks >= CHARGE_GROW_TICKS
-                    ? "최대! " + String.format("%.1f", (CHARGE_FORCE_TICKS - s.chargeTicks) / 20.0) + "s 뒤 자동 발동"
+            String left = s.chargeTicks >= CHARGE_GROW_TICKS.i()
+                    ? "최대! " + String.format("%.1f", (CHARGE_FORCE_TICKS.i() - s.chargeTicks) / 20.0) + "s 뒤 자동 발동"
                     : "폭 " + String.format("%.1f", chargeWidth(s)) + "m";
             return Component.text("차지 " + String.format("%.1f", s.chargeTicks / 20.0) + "s", c, TextDecoration.BOLD)
                     .append(sep).append(Component.text(left, c))
@@ -1028,7 +1031,7 @@ public class Ability48_Doctor implements Ability, Listener {
             return Component.text("좌클릭 - 내려찍기", NamedTextColor.WHITE, TextDecoration.BOLD);
         }
         // 에너지 0 · 돌진 토큰 가득 · 차지 쿨타임 없음 · 재사용 창 없음 → 아무것도 띄우지 않음
-        if (!overloaded(s) && s.energy < 1 && s.tokens >= MAX_TOKENS && manager.get(player, Cool.AB) <= 0
+        if (!overloaded(s) && s.energy < 1 && s.tokens >= MAX_TOKENS.i() && manager.get(player, Cool.AB) <= 0
                 && !(s.recastUntil > now && !s.recastUsed)) {
             return null;
         }
@@ -1036,11 +1039,11 @@ public class Ability48_Doctor implements Ability, Listener {
         if (overloaded(s)) {
             bar = Component.text("과부하 " + String.format("%.1f", (s.overloadUntil - now) / 1000.0) + "s", NamedTextColor.RED, TextDecoration.BOLD);
         } else {
-            NamedTextColor c = s.energy >= ENERGY_HIGH ? NamedTextColor.AQUA : NamedTextColor.WHITE;
+            NamedTextColor c = s.energy >= ENERGY_HIGH.d() ? NamedTextColor.AQUA : NamedTextColor.WHITE;
             bar = Component.text("에너지 " + (int) Math.floor(s.energy), c);
         }
-        String dash = "돌진 " + s.tokens + "/" + MAX_TOKENS;
-        if (s.tokens < MAX_TOKENS) dash += " (" + String.format("%.1f", Math.max(0, (s.nextTokenAt - now) / 1000.0)) + "s)";
+        String dash = "돌진 " + s.tokens + "/" + MAX_TOKENS.i();
+        if (s.tokens < MAX_TOKENS.i()) dash += " (" + String.format("%.1f", Math.max(0, (s.nextTokenAt - now) / 1000.0)) + "s)";
         bar = bar.append(sep).append(Component.text(dash, NamedTextColor.GRAY));
         if (s.recastUntil > now && !s.recastUsed) {
             bar = bar.append(sep).append(Component.text("앉기+F 한 번 더!", NamedTextColor.AQUA));

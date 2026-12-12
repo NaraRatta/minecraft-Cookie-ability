@@ -21,6 +21,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -40,17 +41,19 @@ import java.util.UUID;
 public class Ability44_Bennett implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double SLASH_RANGE = 3.0;
-    private static final double SLASH_HALF_ANGLE = 60.0;    // 좌우 60도씩 (총 120도)
-    private static final int SLASH_FIRE_TICKS = 80;         // 불 4초
-    private static final double SLASH_COOLDOWN = 2.0;       // cool_ab
-    private static final double FIELD_RADIUS = 8.0;
-    private static final int FIELD_TICKS = 120;             // 장판 6초
-    private static final double HEAL_PER_SECOND = 2.0;
-    private static final double HEAL_ATTACK_RATIO = 0.30;  // + 공격력 30% (초당)
-    private static final double HEAL_BELOW = 0.7;           // 체력 70% 미만일 때만
-    private static final int FIELD_FIRE_TICKS = 40;         // 장판 안에 있으면 계속 불 (2초씩 갱신)
-    private static final double FIELD_COOLDOWN = 35.0;      // cool_ac
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val SLASH_COOLDOWN = Patch.of(44, "right F", "slash_cooldown", 2.0, "cool_ab");
+    private static final Patch.Val SLASH_RANGE = Patch.of(44, "right F", "slash_range", 3.0, "SLASH_RANGE");
+    private static final Patch.Val SLASH_HALF_ANGLE = Patch.of(44, "right F", "slash_half_angle", 60.0, "좌우 60도씩 (총 120도)");
+    private static final Patch.Val SLASH_FIRE_TICKS = Patch.ofInt(44, "right F", "slash_fire_ticks", 80, "불 4초");
+    private static final Patch.Val FIELD_COOLDOWN = Patch.of(44, "Q field", "field_cooldown", 35.0, "cool_ac");
+    private static final Patch.Val FIELD_RADIUS = Patch.of(44, "Q field", "field_radius", 8.0, "FIELD_RADIUS");
+    private static final Patch.Val FIELD_TICKS = Patch.ofInt(44, "Q field", "field_ticks", 120, "장판 6초");
+    private static final Patch.Val HEAL_PER_SECOND = Patch.of(44, "Q field", "heal_per_second", 2.0, "HEAL_PER_SECOND");
+    private static final Patch.Val HEAL_ATTACK_RATIO = Patch.of(44, "Q field", "heal_attack_ratio", 0.30, "+ 공격력 30% (초당)");
+    private static final Patch.Val HEAL_BELOW = Patch.of(44, "Q field", "heal_below", 0.7, "체력 70% 미만일 때만");
+    private static final Patch.Val FIELD_FIRE_TICKS = Patch.ofInt(44, "Q field", "field_fire_ticks", 40, "장판 안에 있으면 계속 불 (2초씩 갱신)");
+    // ===== 여기까지 =====
     private static final long GUI_DROP_WINDOW_MS = 100;
     // 따봉 그림 (O = 테두리, S = 손, B = 소매)
     private static final String[] THUMB = {
@@ -105,7 +108,7 @@ public class Ability44_Bennett implements Ability, Listener {
     public boolean onSwapHand(Player player, AbilityManager manager) {
         if (!AbilityUtil.isAttackCombo(manager, player) || !AbilityUtil.isSword(AbilityUtil.mainHand(player))) return false;
         if (!manager.isReady(player, Cool.AB)) return true;
-        manager.setCooldown(player, Cool.AB, SLASH_COOLDOWN);
+        manager.setCooldown(player, Cool.AB, SLASH_COOLDOWN.d());
 
         World world = player.getWorld();
         Vector fwd = AbilityUtil.horizontalForward(player);
@@ -118,12 +121,12 @@ public class Ability44_Bennett implements Ability, Listener {
             world.spawnParticle(Particle.SWEEP_ATTACK, at, 1, 0, 0, 0, 0);
             world.spawnParticle(Particle.FLAME, at, 4, 0.2, 0.15, 0.2, 0.02);
         }
-        for (LivingEntity e : world.getNearbyLivingEntities(center, SLASH_RANGE + 1)) {
+        for (LivingEntity e : world.getNearbyLivingEntities(center, SLASH_RANGE.d() + 1)) {
             if (!AbilityUtil.canHit(player, e)) continue;
-            if (AbilityUtil.distanceToBody(center.toVector(), e) > SLASH_RANGE) continue;
+            if (AbilityUtil.distanceToBody(center.toVector(), e) > SLASH_RANGE.d()) continue;
             Vector to = e.getLocation().toVector().subtract(player.getLocation().toVector()).setY(0);
-            if (to.lengthSquared() > 1e-4 && Math.toDegrees(to.angle(fwd)) > SLASH_HALF_ANGLE) continue;
-            e.setFireTicks(Math.max(e.getFireTicks(), SLASH_FIRE_TICKS));
+            if (to.lengthSquared() > 1e-4 && Math.toDegrees(to.angle(fwd)) > SLASH_HALF_ANGLE.d()) continue;
+            e.setFireTicks(Math.max(e.getFireTicks(), SLASH_FIRE_TICKS.i()));
         }
         return true;
     }
@@ -155,7 +158,7 @@ public class Ability44_Bennett implements Ability, Listener {
         event.setCancelled(true);       // Q 로는 버릴 수 없음
         AbilityManager manager = plugin.getAbilityManager();
         if (!manager.isReady(p, Cool.AC)) return;
-        manager.setCooldown(p, Cool.AC, FIELD_COOLDOWN);
+        manager.setCooldown(p, Cool.AC, FIELD_COOLDOWN.d());
         field(p);
     }
 
@@ -169,27 +172,27 @@ public class Ability44_Bennett implements Ability, Listener {
 
             @Override
             public void run() {
-                if (t++ >= FIELD_TICKS) {
+                if (t++ >= FIELD_TICKS.i()) {
                     cancel();
                     return;
                 }
                 // 장판 테두리 + 안쪽 불씨
-                if (t % 2 == 0) AbilityUtil.ring(center.clone().add(0, 0.1, 0), FIELD_RADIUS, RING, 96);
+                if (t % 2 == 0) AbilityUtil.ring(center.clone().add(0, 0.1, 0), FIELD_RADIUS.d(), RING, 96);
                 if (t % 4 == 0) world.spawnParticle(Particle.FLAME, center.clone().add(0, 0.2, 0), 10,
-                        FIELD_RADIUS * 0.5, 0.05, FIELD_RADIUS * 0.5, 0.01);
+                        FIELD_RADIUS.d() * 0.5, 0.05, FIELD_RADIUS.d() * 0.5, 0.01);
                 if (t % 4 == 0) drawThumb(center.clone().add(0, THUMB_FLOOR_Y, 0), forward);
 
                 if (t % 10 != 0) return;        // 0.5초마다 판정
                 Player me = plugin.getServer().getPlayer(ownerId);
-                for (LivingEntity e : world.getNearbyLivingEntities(center, FIELD_RADIUS + 1, 3, FIELD_RADIUS + 1)) {
+                for (LivingEntity e : world.getNearbyLivingEntities(center, FIELD_RADIUS.d() + 1, 3, FIELD_RADIUS.d() + 1)) {
                     if (e.isDead() || !inField(center, e)) continue;
-                    e.setFireTicks(Math.max(e.getFireTicks(), FIELD_FIRE_TICKS));
+                    e.setFireTicks(Math.max(e.getFireTicks(), FIELD_FIRE_TICKS.i()));
                 }
                 if (me != null && !me.isDead() && me.getWorld().equals(world) && inField(center, me)) {
                     AttributeInstance max = me.getAttribute(Attribute.MAX_HEALTH);
                     double maxHp = max == null ? 20 : max.getValue();
-                    if (me.getHealth() < maxHp * HEAL_BELOW) {
-                        double perSec = HEAL_PER_SECOND + StatBridge.getAttackDamage(me) * HEAL_ATTACK_RATIO;
+                    if (me.getHealth() < maxHp * HEAL_BELOW.d()) {
+                        double perSec = HEAL_PER_SECOND.d() + StatBridge.getAttackDamage(me) * HEAL_ATTACK_RATIO.d();
                         me.setHealth(Math.min(maxHp, me.getHealth() + perSec / 2));
                         world.spawnParticle(Particle.HEART, me.getLocation().add(0, 2, 0), 1, 0.2, 0.1, 0.2, 0);
                     }
@@ -202,7 +205,7 @@ public class Ability44_Bennett implements Ability, Listener {
         Location l = e.getLocation();
         double dx = l.getX() - center.getX(), dz = l.getZ() - center.getZ();
         double dy = l.getY() - center.getY();
-        return dx * dx + dz * dz <= FIELD_RADIUS * FIELD_RADIUS && dy > -1.5 && dy < 3;
+        return dx * dx + dz * dz <= FIELD_RADIUS.d() * FIELD_RADIUS.d() && dy > -1.5 && dy < 3;
     }
 
     /** 따봉 그림 — 바닥에 눕혀서 그림. 그림 위쪽이 forward 방향 */
