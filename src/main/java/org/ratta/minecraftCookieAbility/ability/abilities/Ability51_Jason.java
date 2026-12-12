@@ -765,14 +765,14 @@ public class Ability51_Jason implements Ability, Listener {
 
     // ----- 조준한 문 · 상자 표시 (벽 너머, 나에게만) -----
 
+    private static final Set<Material> MARKABLE = Set.of(Material.CHEST, Material.TRAPPED_CHEST, Material.CRAFTING_TABLE,
+            Material.BARREL, Material.ENDER_CHEST, Material.FURNACE, Material.BLAST_FURNACE, Material.SMOKER);
+
     private static boolean isMarkable(Material m) {
         if (Tag.DOORS.isTagged(m) || Tag.TRAPDOORS.isTagged(m)) return true;
         String n = m.name();
         if (n.endsWith("COPPER_CHEST")) return true;
-        return switch (m) {
-            case CHEST, TRAPPED_CHEST, CRAFTING_TABLE, BARREL, ENDER_CHEST, FURNACE, BLAST_FURNACE, SMOKER -> true;
-            default -> false;
-        };
+        return MARKABLE.contains(m);
     }
 
     /** 시선 위 (벽 무시) 에서 처음 만나는 문 · 상자 등. 시전 자리에서 범위 안만 */
