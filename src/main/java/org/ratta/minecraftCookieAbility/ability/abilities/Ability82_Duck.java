@@ -42,6 +42,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -85,67 +86,69 @@ import java.util.UUID;
 public class Ability82_Duck implements Ability, Listener {
 
     // ===== 패시브 =====
-    private static final int MAX_TOKENS = 8;
-    private static final long TOKEN_MS = 2500;
-    private static final double TOKEN_BONUS = 0.08;              // 토큰당 피해 +8%
-    private static final double FULL_CHARGE = 0.9;               // 평타 게이지 90% 이상 = 다 찬 것
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MAX_TOKENS = Patch.ofInt(82, "passive token", "max_tokens", 8, "MAX_TOKENS");
+    private static final Patch.Val TOKEN_MS = Patch.ofInt(82, "passive token", "token_ms", 2500, "TOKEN_MS");
+    private static final Patch.Val TOKEN_BONUS = Patch.of(82, "passive token", "token_bonus", 0.08, "토큰당 피해 +8%");
+    private static final Patch.Val FULL_CHARGE = Patch.of(82, "passive token", "full_charge", 0.9, "평타 게이지 90% 이상 = 다 찬 것");
+    private static final Patch.Val BUFF_MS = Patch.ofInt(82, "passive buff duck", "buff_ms", 5000, "5초, 내가 피해를 줄 때마다 다시 5초");
+    private static final Patch.Val BUFF_EVERY_MS = Patch.ofInt(82, "passive buff duck", "buff_every_ms", 30000, "30초마다 한 번 생길 수 있음 (생길 때부터)");
+    private static final Patch.Val BUFF_AURA = Patch.of(82, "passive buff duck", "buff_aura", 8, "BUFF_AURA");
+    private static final Patch.Val BELL_DMG = Patch.of(82, "passive buff duck", "bell_dmg", 0.30, "공격력 30% — 임의로 정한 값");
+    private static final Patch.Val BELL_DMG_PER_TOKEN = Patch.of(82, "passive buff duck", "bell_dmg_per_token", 0.08, "— 임의로 정한 값");
+    private static final Patch.Val BELL_SPEED = Patch.of(82, "passive buff duck", "bell_speed", 20.0 / 20, "초속 20m");
+    private static final Patch.Val BELL_RANGE = Patch.of(82, "passive buff duck", "bell_range", 60, "BELL_RANGE");
+    private static final Patch.Val BELL_GAP_MS = Patch.ofInt(82, "passive buff duck", "bell_gap_ms", 250, "아령 최소 간격 — 임의로 정한 값");
+    private static final Patch.Val DUCK_COOLDOWN = Patch.of(82, "sit F ducks", "duck_cooldown", 35, "DUCK_COOLDOWN");
+    private static final Patch.Val DUCK_MS = Patch.ofInt(82, "sit F ducks", "duck_ms", 30000, "DUCK_MS");
+    private static final Patch.Val BASE_DUCKS = Patch.ofInt(82, "sit F ducks", "base_ducks", 4, "BASE_DUCKS");
+    private static final Patch.Val AP_PER_DUCK = Patch.of(82, "sit F ducks", "ap_per_duck", 30, "AP_PER_DUCK");
+    private static final Patch.Val DUCK_DMG = Patch.of(82, "sit F ducks", "duck_dmg", 0.10, "공격력 10%");
+    private static final Patch.Val DUCK_DMG_PER_TOKEN = Patch.of(82, "sit F ducks", "duck_dmg_per_token", 0.08, "DUCK_DMG_PER_TOKEN");
+    private static final Patch.Val BLAST_RADIUS = Patch.of(82, "sit F ducks", "blast_radius", 1.5, "자폭 범위 — 임의로 정한 값");
+    private static final Patch.Val DUCK_RUN = Patch.of(82, "sit F ducks", "duck_run", 5.0 / 20, "초속 5m (블록/틱)");
+    private static final Patch.Val DUCK_SWIM = Patch.of(82, "sit F ducks", "duck_swim", 12.0 / 20, "물에서 초속 12m");
+    private static final Patch.Val DUCK_CHASE_MAX = Patch.of(82, "sit F ducks", "duck_chase_max", 30, "최대 30m 달려감");
+    private static final Patch.Val DUCK_MAX_HITS = Patch.ofInt(82, "sit F ducks", "duck_max_hits", 3, "DUCK_MAX_HITS");
+    private static final Patch.Val DUCK_FOLLOW = Patch.of(82, "sit F ducks", "duck_follow", 8, "8m 넘으면 따라옴");
+    private static final Patch.Val DUCK_TELEPORT = Patch.of(82, "sit F ducks", "duck_teleport", 20, "20m 넘으면 순간이동");
+    private static final Patch.Val SPIN_COOLDOWN = Patch.of(82, "right F spin", "spin_cooldown", 13, "SPIN_COOLDOWN");
+    private static final Patch.Val SPIN_MS = Patch.ofInt(82, "right F spin", "spin_ms", 2500, "SPIN_MS");
+    private static final Patch.Val SPIN_SPEED = Patch.of(82, "right F spin", "spin_speed", 1.2, "이동 속도 +20%");
+    private static final Patch.Val SPIN_STORE_MAX = Patch.of(82, "right F spin", "spin_store_max", 50, "SPIN_STORE_MAX");
+    private static final Patch.Val SLAM_RADIUS = Patch.of(82, "right F spin", "slam_radius", 3, "SLAM_RADIUS");
+    private static final Patch.Val SLAM_ATK = Patch.of(82, "right F spin", "slam_atk", 1.0, "SLAM_ATK");
+    private static final Patch.Val SLAM_STORED = Patch.of(82, "right F spin", "slam_stored", 0.5, "SLAM_STORED");
+    private static final Patch.Val ROOT_BASE = Patch.of(82, "right F spin", "root_base", 1.0, "1초");
+    private static final Patch.Val ROOT_PER_10AP = Patch.of(82, "right F spin", "root_per_10ap", 0.1, "마법 10당 0.1초");
+    private static final Patch.Val RIDE_COOLDOWN = Patch.of(82, "spin F chicken", "ride_cooldown", 120, "RIDE_COOLDOWN");
+    private static final Patch.Val RIDE_MS = Patch.ofInt(82, "spin F chicken", "ride_ms", 45000, "RIDE_MS");
+    private static final Patch.Val CHICKEN_HP = Patch.of(82, "spin F chicken", "chicken_hp", 0.5, "내 최대 체력 50%");
+    private static final Patch.Val CHICKEN_SPEED = Patch.of(82, "spin F chicken", "chicken_speed", 2.0, "내 이동 속도의 200%");
+    private static final Patch.Val CHICKEN_JUMP = Patch.of(82, "spin F chicken", "chicken_jump", 1.25 * 3.0, "점프력 300% (블록)");
+    private static final Patch.Val CHICKEN_SIZE = Patch.of(82, "spin F chicken", "chicken_size", 3.0, "크기 3배 — 임의로 정한 값");
+    private static final Patch.Val DASH_DIST = Patch.of(82, "spin F chicken", "dash_dist", 8, "달리기 키 대시 거리 — 임의로 정한 값");
+    private static final Patch.Val DASH_COOLDOWN_MS = Patch.ofInt(82, "spin F chicken", "dash_cooldown_ms", 8000, "DASH_COOLDOWN_MS");
+    // ===== 여기까지 =====
 
     // ===== 오리 =====
-    private static final int BASE_DUCKS = 4;
-    private static final double AP_PER_DUCK = 30;
-    private static final long DUCK_MS = 30000;
-    private static final double DUCK_COOLDOWN = 35;
-    private static final double DUCK_FOLLOW = 8;                 // 8m 넘으면 따라옴
-    private static final double DUCK_TELEPORT = 20;              // 20m 넘으면 순간이동
     private static final double DUCK_FOLLOW_SPEED = 3.0 / 20;    // 따라올 때 초속 3m — 임의로 정한 값
     private static final float DUCK_TURN = 15;                   // 따라오기 전 몸 돌리기 (틱당 15도) — 임의로 정한 값
     private static final double DUCK_GAP = 0.9;                  // 오리끼리 이 거리 안이면 밀어냄 — 임의로 정한 값
-    private static final double BLAST_RADIUS = 1.5;              // 자폭 범위 — 임의로 정한 값
     private static final double DUCK_WANDER_R = 3.5;             // 돌아다니는 범위 (내 주변) — 임의로 정한 값
-    private static final double DUCK_RUN = 5.0 / 20;             // 초속 5m (블록/틱)
-    private static final double DUCK_SWIM = 12.0 / 20;           // 물에서 초속 12m
     private static final double DUCK_WALK = 2.0 / 20;            // 돌아다닐 때 초속 2m — 임의로 정한 값
-    private static final double DUCK_CHASE_MAX = 30;             // 최대 30m 달려감
-    private static final int DUCK_MAX_HITS = 3;
-    private static final double DUCK_DMG = 0.10;                 // 공격력 10%
-    private static final double DUCK_DMG_PER_TOKEN = 0.08;
     private static final float DUCK_SCALE = 0.4f;                // 모델 크기 (원본 2.6블록 → 약 1블록) — 임의로 정한 값
 
     // ===== 헬창 오리 =====
-    private static final long BUFF_MS = 5000;                    // 5초, 내가 피해를 줄 때마다 다시 5초
-    private static final long BUFF_EVERY_MS = 30000;             // 30초마다 한 번 생길 수 있음 (생길 때부터)
-    private static final double BUFF_AURA = 8;
-    private static final double BELL_SPEED = 20.0 / 20;          // 초속 20m
-    private static final double BELL_RANGE = 60;
-    private static final double BELL_DMG = 0.30;                 // 공격력 30% — 임의로 정한 값
-    private static final double BELL_DMG_PER_TOKEN = 0.08;       // — 임의로 정한 값
-    private static final long BELL_GAP_MS = 250;                 // 아령 최소 간격 — 임의로 정한 값
     private static final float BUFF_SCALE = 0.55f;               // 원본 3.3블록 → 약 1.8블록 — 임의로 정한 값
 
     // ===== 회전 · 내려찍기 =====
-    private static final long SPIN_MS = 2500;
-    private static final double SPIN_SPEED = 1.2;                // 이동 속도 +20%
-    private static final double SPIN_STORE_MAX = 50;
-    private static final double SLAM_RADIUS = 3;
-    private static final double SLAM_ATK = 1.0;
-    private static final double SLAM_STORED = 0.5;
-    private static final double ROOT_BASE = 1.0;                 // 1초
-    private static final double ROOT_PER_10AP = 0.1;             // 마법 10당 0.1초
-    private static final double SPIN_COOLDOWN = 13;
     private static final long SPIN_INPUT_GUARD_MS = 250;         // 시작 직후 우클릭은 무시 (우클릭 + F 의 우클릭) — 임의로 정한 값
 
     // ===== 거대한 닭 =====
-    private static final long RIDE_MS = 45000;
-    private static final double RIDE_COOLDOWN = 120;
-    private static final double CHICKEN_HP = 0.5;                // 내 최대 체력 50%
-    private static final double CHICKEN_SPEED = 2.0;             // 내 이동 속도의 200%
-    private static final double CHICKEN_JUMP = 1.25 * 3.0;       // 점프력 300% (블록)
-    private static final double CHICKEN_SIZE = 3.0;              // 크기 3배 — 임의로 정한 값
     private static final double CHICKEN_FLOAT = 0.22;            // 물 위 통통 — 임의로 정한 값
     private static final double REMOUNT_RANGE = 5;
-    private static final double DASH_DIST = 8;                   // 달리기 키 대시 거리 — 임의로 정한 값
     private static final int DASH_TICKS = 5;                     // 0.25초에 — 임의로 정한 값
-    private static final long DASH_COOLDOWN_MS = 8000;
 
     private enum Mode { PAUSE, WANDER, FOLLOW, CHASE }
 
@@ -171,7 +174,7 @@ public class Ability82_Duck implements Ability, Listener {
     }
 
     private static final class Bell {
-        final WaterShot water = new WaterShot(BELL_RANGE);
+        final WaterShot water = new WaterShot(BELL_RANGE.d());
         CubeModel.Instance model;
         Location pos;
         Vector vel;
@@ -351,17 +354,17 @@ public class Ability82_Duck implements Ability, Listener {
         }
         long now = System.currentTimeMillis();
         if (s.tokens > 0 && now >= s.tokenUntil) loseTokens(s);
-        if (s.tokens > 0) event.setDamage(event.getDamage() * (1 + TOKEN_BONUS * s.tokens));
+        if (s.tokens > 0) event.setDamage(event.getDamage() * (1 + TOKEN_BONUS.d() * s.tokens));
 
         boolean direct = projectile || event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK;
         if (!direct) return;                                   // 휩쓸기 등은 배율만
-        boolean full = !projectile && now - s.chargeAt < 300 && s.charge >= FULL_CHARGE;
-        boolean wasMax = s.tokens >= MAX_TOKENS;
-        if (full && s.tokens < MAX_TOKENS) s.tokens++;
-        if (s.tokens > 0) s.tokenUntil = now + TOKEN_MS;
+        boolean full = !projectile && now - s.chargeAt < 300 && s.charge >= FULL_CHARGE.d();
+        boolean wasMax = s.tokens >= MAX_TOKENS.i();
+        if (full && s.tokens < MAX_TOKENS.i()) s.tokens++;
+        if (s.tokens > 0) s.tokenUntil = now + TOKEN_MS.l();
 
         if (s.buff != null) {
-            s.buff.until = now + BUFF_MS;
+            s.buff.until = now + BUFF_MS.l();
             throwBell(p, s, target);
         } else if (wasMax && now >= s.buffReadyAt) spawnBuff(p, s);
         if (!s.ducks.isEmpty()) dispatch(p, s, target);
@@ -397,7 +400,7 @@ public class Ability82_Duck implements Ability, Listener {
             m.flashError(p, "오리 모델을 찾지 못했습니다");
             return;
         }
-        int n = BASE_DUCKS + (int) Math.floor(StatBridge.getMagic(p) / AP_PER_DUCK);
+        int n = BASE_DUCKS.i() + (int) Math.floor(StatBridge.getMagic(p) / AP_PER_DUCK.d());
         Location c = p.getLocation();
         for (int i = 0; i < n; i++) {
             double a = Math.PI * 2 * i / n + Math.random() * 0.4;
@@ -406,8 +409,8 @@ public class Ability82_Duck implements Ability, Listener {
             if (g == null || !g.getBlock().isPassable()) g = c.clone();
             s.ducks.add(spawnDuck(p, g, i % 4 == 3));
         }
-        s.ducksUntil = System.currentTimeMillis() + DUCK_MS;
-        m.setCooldown(p, Cool.AB, DUCK_COOLDOWN);
+        s.ducksUntil = System.currentTimeMillis() + DUCK_MS.l();
+        m.setCooldown(p, Cool.AB, DUCK_COOLDOWN.d());
         World w = p.getWorld();
         w.playSound(c, Sound.ENTITY_CHICKEN_AMBIENT, 1.2f, 1.6f);
         w.playSound(c, Sound.ENTITY_CHICKEN_EGG, 1.0f, 1.2f);
@@ -468,7 +471,7 @@ public class Ability82_Duck implements Ability, Listener {
             d.travelled = 0;
             d.fails = 0;
             d.stuckTicks = 0;
-            d.mod = guessMod(DUCK_RUN);
+            d.mod = guessMod(DUCK_RUN.d());
             d.tick = 0;
             d.body.getWorld().playSound(d.body.getLocation(), Sound.ENTITY_CHICKEN_AMBIENT, 0.8f, 1.9f);
         }
@@ -520,7 +523,7 @@ public class Ability82_Duck implements Ability, Listener {
         boolean water = b.isInWater();
         if (water && b.getVelocity().getY() < 0.05) b.setVelocity(b.getVelocity().setY(0.08));   // 물에 뜸
 
-        if (d.mode != Mode.CHASE && od > DUCK_TELEPORT) {
+        if (d.mode != Mode.CHASE && od > DUCK_TELEPORT.d()) {
             teleportNear(p, d);
             return;
         }
@@ -533,7 +536,7 @@ public class Ability82_Duck implements Ability, Listener {
                     break;
                 }
                 d.travelled += moved;
-                if (d.travelled > DUCK_CHASE_MAX) {                 // 30m 다 달림 → 돌아옴
+                if (d.travelled > DUCK_CHASE_MAX.d()) {                 // 30m 다 달림 → 돌아옴
                     toFollow(d);
                     break;
                 }
@@ -541,7 +544,7 @@ public class Ability82_Duck implements Ability, Listener {
                     peck(p, s, d, t);
                     break;
                 }
-                double want = water ? DUCK_SWIM : DUCK_RUN;
+                double want = water ? DUCK_SWIM.d() : DUCK_RUN.d();
                 if (d.tick % 5 == 1) {
                     var path = pf.findPath(t);
                     if (path == null || !path.canReachFinalPoint()) {
@@ -581,12 +584,12 @@ public class Ability82_Duck implements Ability, Listener {
                     break;
                 }
                 if (d.tick % 5 == 1) {
-                    adjust(d, water ? DUCK_SWIM : DUCK_FOLLOW_SPEED);
+                    adjust(d, water ? DUCK_SWIM.d() : DUCK_FOLLOW_SPEED);
                     pf.moveTo(own, d.mod);
                 }
             }
             case PAUSE -> {
-                if (od > DUCK_FOLLOW) {
+                if (od > DUCK_FOLLOW.d()) {
                     toFollow(d);
                     break;
                 }
@@ -602,7 +605,7 @@ public class Ability82_Duck implements Ability, Listener {
                 }
             }
             case WANDER -> {
-                if (od > DUCK_FOLLOW) {
+                if (od > DUCK_FOLLOW.d()) {
                     toFollow(d);
                     break;
                 }
@@ -612,7 +615,7 @@ public class Ability82_Duck implements Ability, Listener {
                     break;
                 }
                 if (d.tick % 5 == 1) {
-                    adjust(d, water ? DUCK_SWIM * 0.5 : DUCK_WALK);
+                    adjust(d, water ? DUCK_SWIM.d() * 0.5 : DUCK_WALK);
                     pf.moveTo(d.goal, d.mod);
                 }
             }
@@ -659,13 +662,13 @@ public class Ability82_Duck implements Ability, Listener {
 
     /** 닿으면 자폭 : 대상 + 주변 1.5m 에 피해, 오리는 사라짐 */
     private void peck(Player p, State s, Duck d, LivingEntity t) {
-        double dmg = atk(p) * (DUCK_DMG + DUCK_DMG_PER_TOKEN * s.tokens);
+        double dmg = atk(p) * (DUCK_DMG.d() + DUCK_DMG_PER_TOKEN.d() * s.tokens);
         Location at = d.body.getLocation().add(0, 0.3, 0);
         World w = at.getWorld();
         AbilityUtil.abilityDamage(t, dmg, p, AbilityUtil.Kind.EXTRA);
-        for (LivingEntity e : w.getNearbyLivingEntities(at, BLAST_RADIUS + 2)) {
+        for (LivingEntity e : w.getNearbyLivingEntities(at, BLAST_RADIUS.d() + 2)) {
             if (!AbilityUtil.canHit(p, e) || e == t || e == p || isMine(s, e) || ownerOf(e) != null) continue;
-            if (AbilityUtil.distanceToBody(at.toVector(), e) > BLAST_RADIUS) continue;
+            if (AbilityUtil.distanceToBody(at.toVector(), e) > BLAST_RADIUS.d()) continue;
             AbilityUtil.abilityDamage(e, dmg, p, AbilityUtil.Kind.EXTRA);
         }
         w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.6f);
@@ -749,8 +752,8 @@ public class Ability82_Duck implements Ability, Listener {
         g.setPitch(0);
         Buff b = new Buff();
         b.at = g;
-        b.until = System.currentTimeMillis() + BUFF_MS;
-        s.buffReadyAt = System.currentTimeMillis() + BUFF_EVERY_MS;
+        b.until = System.currentTimeMillis() + BUFF_MS.l();
+        s.buffReadyAt = System.currentTimeMillis() + BUFF_EVERY_MS.l();
         b.yaw = yawTo(g, p.getLocation());
         b.model = buffModel.spawn(g, CubeModel.look(b.yaw, 0), BUFF_SCALE, new Vector3f(), 1.0f);
         s.buff = b;
@@ -778,7 +781,7 @@ public class Ability82_Duck implements Ability, Listener {
     private void throwBell(Player p, State s, LivingEntity target) {
         Buff b = s.buff;
         long now = System.currentTimeMillis();
-        if (now - b.lastThrow < BELL_GAP_MS || bellModel.isEmpty()) return;
+        if (now - b.lastThrow < BELL_GAP_MS.l() || bellModel.isEmpty()) return;
         if (!target.getWorld().equals(b.at.getWorld())) return;
         b.lastThrow = now;
         b.yaw = yawTo(b.at, target.getLocation());
@@ -790,8 +793,8 @@ public class Ability82_Duck implements Ability, Listener {
         if (aim.lengthSquared() < 1e-6) return;
         Bell bell = new Bell();
         bell.pos = start;
-        bell.vel = aim.normalize().multiply(BELL_SPEED);
-        bell.damage = atk(p) * (BELL_DMG + BELL_DMG_PER_TOKEN * s.tokens);
+        bell.vel = aim.normalize().multiply(BELL_SPEED.d());
+        bell.damage = atk(p) * (BELL_DMG.d() + BELL_DMG_PER_TOKEN.d() * s.tokens);
         bell.model = bellModel.spawn(start, CubeModel.lookAlong(bell.vel), 1.5f, new Vector3f(30.08f, -45.28f, -6.66f), 1.0f);
         s.bells.add(bell);
         start.getWorld().playSound(start, Sound.ENTITY_WITCH_THROW, 1.0f, 0.7f);
@@ -811,7 +814,7 @@ public class Ability82_Duck implements Ability, Listener {
         }
         if (now >= b.nextAura) {
             b.nextAura = now + 500;
-            if (p.getWorld().equals(b.at.getWorld()) && p.getLocation().distance(b.at) <= BUFF_AURA) {
+            if (p.getWorld().equals(b.at.getWorld()) && p.getLocation().distance(b.at) <= BUFF_AURA.d()) {
                 p.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 60, 1, true, true, true));
             }
             if (Math.random() < 0.3) {
@@ -823,7 +826,7 @@ public class Ability82_Duck implements Ability, Listener {
     private void tickBells(Player p, State s) {
         for (Iterator<Bell> it = s.bells.iterator(); it.hasNext(); ) {
             Bell b = it.next();
-            if (!b.model.isValid() || b.travelled >= BELL_RANGE) {
+            if (!b.model.isValid() || b.travelled >= BELL_RANGE.d()) {
                 b.model.remove();
                 it.remove();
                 continue;
@@ -838,7 +841,7 @@ public class Ability82_Duck implements Ability, Listener {
             double blkD = blk == null ? Double.MAX_VALUE : blk.getHitPosition().distance(b.pos.toVector());
             double entD = ent == null ? Double.MAX_VALUE : ent.getHitPosition().distance(b.pos.toVector());
             Vector next = ent != null && entD <= blkD ? ent.getHitPosition() : blk != null ? blk.getHitPosition() : b.pos.toVector().add(move);
-            if (!b.water.advance(w, b.pos.toVector(), next) && (b.water.range() < BELL_RANGE || b.water.speed() < WaterShot.MIN_SPEED)) {
+            if (!b.water.advance(w, b.pos.toVector(), next) && (b.water.range() < BELL_RANGE.d() || b.water.speed() < WaterShot.MIN_SPEED)) {
                 b.model.remove();
                 it.remove();
                 continue;
@@ -881,7 +884,7 @@ public class Ability82_Duck implements Ability, Listener {
         }
         Spin sp = new Spin();
         sp.start = System.currentTimeMillis();
-        sp.end = sp.start + SPIN_MS;
+        sp.end = sp.start + SPIN_MS.l();
         ItemStack shown = hand.clone();
         Location at = p.getLocation().add(0, 1.0, 0);
         at.setYaw(0);
@@ -893,7 +896,7 @@ public class Ability82_Duck implements Ability, Listener {
             d.setInterpolationDuration(1);
         });
         s.spin = sp;
-        PlayerSpeed.set(p, "duck_spin", SPIN_SPEED, 1.0, false);
+        PlayerSpeed.set(p, "duck_spin", SPIN_SPEED.d(), 1.0, false);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.0f, 0.7f);
         m.showActionBar(p);
     }
@@ -932,18 +935,18 @@ public class Ability82_Duck implements Ability, Listener {
         s.spin = null;
         sp.weapon.remove();
         PlayerSpeed.clear(p, "duck_spin");
-        plugin.getAbilityManager().setCooldown(p, Cool.AC, SPIN_COOLDOWN);
+        plugin.getAbilityManager().setCooldown(p, Cool.AC, SPIN_COOLDOWN.d());
         if (slam) slam(p, s, sp.stored);
     }
 
     private void slam(Player p, State s, double stored) {
         Location c = p.getLocation();
         World w = c.getWorld();
-        double dmg = atk(p) * SLAM_ATK + stored * SLAM_STORED;
-        long rootMs = (long) ((ROOT_BASE + Math.floor(StatBridge.getMagic(p) / 10) * ROOT_PER_10AP) * 1000);
-        for (LivingEntity e : w.getNearbyLivingEntities(c, SLAM_RADIUS + 2)) {
+        double dmg = atk(p) * SLAM_ATK.d() + stored * SLAM_STORED.d();
+        long rootMs = (long) ((ROOT_BASE.d() + Math.floor(StatBridge.getMagic(p) / 10) * ROOT_PER_10AP.d()) * 1000);
+        for (LivingEntity e : w.getNearbyLivingEntities(c, SLAM_RADIUS.d() + 2)) {
             if (!AbilityUtil.canHit(p, e) || isMine(s, e) || ownerOf(e) != null) continue;
-            if (AbilityUtil.distanceToBody(c.toVector(), e) > SLAM_RADIUS) continue;
+            if (AbilityUtil.distanceToBody(c.toVector(), e) > SLAM_RADIUS.d()) continue;
             AbilityUtil.abilityDamage(e, dmg, p);
             Root.apply(e, rootMs);
         }
@@ -955,7 +958,7 @@ public class Ability82_Duck implements Ability, Listener {
         if (!floor.isSolid()) floor = Material.DIRT;
         for (int i = 0; i < 36; i++) {
             double a = Math.PI * 2 * i / 36;
-            w.spawnParticle(Particle.BLOCK, c.clone().add(Math.cos(a) * SLAM_RADIUS, 0.15, Math.sin(a) * SLAM_RADIUS), 3, 0.1, 0.05, 0.1, 0,
+            w.spawnParticle(Particle.BLOCK, c.clone().add(Math.cos(a) * SLAM_RADIUS.d(), 0.15, Math.sin(a) * SLAM_RADIUS.d()), 3, 0.1, 0.05, 0.1, 0,
                     floor.createBlockData());
         }
         plugin.getAbilityManager().showActionBar(p);
@@ -970,7 +973,7 @@ public class Ability82_Duck implements Ability, Listener {
             if (s == null || s.spin == null) return;
             EntityDamageEvent.DamageCause c = event.getCause();
             if (c == EntityDamageEvent.DamageCause.VOID || c == EntityDamageEvent.DamageCause.KILL) return;
-            s.spin.stored = Math.min(SPIN_STORE_MAX, s.spin.stored + event.getDamage());
+            s.spin.stored = Math.min(SPIN_STORE_MAX.d(), s.spin.stored + event.getDamage());
             event.setCancelled(true);
             return;
         }
@@ -996,7 +999,7 @@ public class Ability82_Duck implements Ability, Listener {
                 Location at = d.body.getLocation();
                 at.getWorld().playSound(at, Sound.ENTITY_CHICKEN_HURT, 1.0f, 1.5f);
                 at.getWorld().spawnParticle(Particle.ITEM, at.clone().add(0, 0.4, 0), 3, 0.1, 0.1, 0.1, 0.05, new ItemStack(Material.FEATHER));
-                if (d.hits >= DUCK_MAX_HITS) killDuck(d, true);
+                if (d.hits >= DUCK_MAX_HITS.i()) killDuck(d, true);
             }
             return;
         }
@@ -1031,10 +1034,10 @@ public class Ability82_Duck implements Ability, Listener {
 
     private void startRide(Player p, State s) {
         AttributeInstance maxAttr = p.getAttribute(Attribute.MAX_HEALTH);
-        double hp = Math.max(1, (maxAttr == null ? 20 : maxAttr.getValue()) * CHICKEN_HP);
+        double hp = Math.max(1, (maxAttr == null ? 20 : maxAttr.getValue()) * CHICKEN_HP.d());
         Location at = p.getLocation();
         Ride r = new Ride();
-        r.until = System.currentTimeMillis() + RIDE_MS;
+        r.until = System.currentTimeMillis() + RIDE_MS.l();
         r.chicken = p.getWorld().spawn(at, Chicken.class, c -> {
             AbilityUtil.own(c, p);
             c.setPersistent(false);
@@ -1043,7 +1046,7 @@ public class Ability82_Duck implements Ability, Listener {
             c.setAdult();
             c.setAgeLock(true);
             c.setRemoveWhenFarAway(false);
-            attr(c, Attribute.SCALE, CHICKEN_SIZE);
+            attr(c, Attribute.SCALE, CHICKEN_SIZE.d());
             attr(c, Attribute.STEP_HEIGHT, 1.5);
             attr(c, Attribute.MAX_HEALTH, hp);
             c.setHealth(hp);
@@ -1090,14 +1093,14 @@ public class Ability82_Duck implements Ability, Listener {
             if (in.isLeft()) move.subtract(right);
             AttributeInstance ms = p.getAttribute(Attribute.MOVEMENT_SPEED);
             double walk = (ms == null ? 0.1 : ms.getValue()) / 0.1 * 4.317 / 20;     // 내 걷기 속도 (블록/틱)
-            double speed = walk * CHICKEN_SPEED;
+            double speed = walk * CHICKEN_SPEED.d();
             if (move.lengthSquared() > 0) {
                 move.normalize().multiply(speed);
                 c.setRotation((float) Math.toDegrees(Math.atan2(-move.getX(), move.getZ())), 0);
             }
             double vy = v.getY();
             if (in.isJump() && c.isOnGround()) {
-                vy = AbilityUtil.upwardSpeedForHeight(CHICKEN_JUMP);
+                vy = AbilityUtil.upwardSpeedForHeight(CHICKEN_JUMP.d());
                 c.getWorld().playSound(c.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 1.0f, 1.3f);
                 c.getWorld().spawnParticle(Particle.CLOUD, c.getLocation(), 8, 0.6, 0.1, 0.6, 0.02);
             }
@@ -1106,7 +1109,7 @@ public class Ability82_Duck implements Ability, Listener {
             long now2 = System.currentTimeMillis();
             boolean sprint = in.isSprint();
             if (sprint && !r.sprintPrev && r.dashTicks <= 0 && now2 >= r.dashReadyAt) {
-                r.dashReadyAt = now2 + DASH_COOLDOWN_MS;
+                r.dashReadyAt = now2 + DASH_COOLDOWN_MS.l();
                 r.dashTicks = DASH_TICKS;
                 r.dashDir = move.lengthSquared() > 0 ? move.clone().normalize() : fwd.clone();
                 c.setRotation((float) Math.toDegrees(Math.atan2(-r.dashDir.getX(), r.dashDir.getZ())), 0);
@@ -1116,7 +1119,7 @@ public class Ability82_Duck implements Ability, Listener {
             r.sprintPrev = sprint;
             if (r.dashTicks > 0) {
                 r.dashTicks--;
-                Vector dv = r.dashDir.clone().multiply(DASH_DIST / DASH_TICKS);
+                Vector dv = r.dashDir.clone().multiply(DASH_DIST.d() / DASH_TICKS);
                 c.getWorld().spawnParticle(Particle.CLOUD, c.getLocation().add(0, 0.5, 0), 4, 0.5, 0.3, 0.5, 0.02);
                 c.setVelocity(new Vector(dv.getX(), Math.max(vy, 0), dv.getZ()));
             } else {
@@ -1142,7 +1145,7 @@ public class Ability82_Duck implements Ability, Listener {
             r.chicken.eject();
             r.chicken.remove();
         }
-        if (p != null) plugin.getAbilityManager().setCooldown(p, Cool.PS, RIDE_COOLDOWN);
+        if (p != null) plugin.getAbilityManager().setCooldown(p, Cool.PS, RIDE_COOLDOWN.d());
     }
 
     @EventHandler
@@ -1178,8 +1181,8 @@ public class Ability82_Duck implements Ability, Listener {
         long now = System.currentTimeMillis();
         List<Component> parts = new ArrayList<>();
         if (s != null && s.tokens > 0) {
-            parts.add(Component.text("토큰 " + s.tokens + "/" + MAX_TOKENS + " (" + Cool.format(Math.max(0, s.tokenUntil - now) / 1000.0) + "s)",
-                    s.tokens >= MAX_TOKENS ? NamedTextColor.GOLD : NamedTextColor.YELLOW));
+            parts.add(Component.text("토큰 " + s.tokens + "/" + MAX_TOKENS.i() + " (" + Cool.format(Math.max(0, s.tokenUntil - now) / 1000.0) + "s)",
+                    s.tokens >= MAX_TOKENS.i() ? NamedTextColor.GOLD : NamedTextColor.YELLOW));
         }
         if (s != null && !s.ducks.isEmpty()) {
             parts.add(Component.text("오리 " + s.ducks.size() + "마리 " + Cool.format((s.ducksUntil - now) / 1000.0) + "s", NamedTextColor.YELLOW));

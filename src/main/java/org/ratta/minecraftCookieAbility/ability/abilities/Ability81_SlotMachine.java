@@ -49,6 +49,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.CombatStance;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
@@ -72,7 +73,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *   1 슬롯기기 : 좌클릭 = 눈앞에 기계 설치 → 5초 안에 채팅으로 숫자 = 그만큼 걸기 (최소 100, 입력 없으면 100). 100 미만이면 공짜 (100 건 셈)
  *        5초 동안 돌고 → 결과 글씨 3초 (색이 계속 바뀜) → 지급 · 기계 바로 파괴 → 액션바 "+N코인 지급! = 현재 N 코인" 2초. 도중에 나가면 건 돈은 날아감
  *        판 3 × 5 전체 패턴 : 가로 3칸 ×1 · 가로 L ×2 · 가로 XL ×3 · 세로 ×1 · 대각 ×1 · 지그 · 재그 ×4 · 지상 · 천상 ×7 · 눈 ×8 · 잭팟 ×10 (다른 패턴에 더해서)
- *        지급 = Σ 무늬 가치 × 패턴 배수 × 건 코인 × PAY_RATE. 같은 무늬의 큰 패턴 안 작은 패턴은 X
+ *        지급 = Σ 무늬 가치 × 패턴 배수 × 건 코인 × PAY_RATE.d(). 같은 무늬의 큰 패턴 안 작은 패턴은 X
  *        666 (1.5%) : 가진 코인 전부 잃음 → ATM 에 있던 코인을 수수료 10% 떼고 꺼내 줌. 100코인 미만이면 5초마다 1코인
  *   2 ATM : 좌클릭 → 채팅으로 넣을 코인. 넣은 코인은 도박에 못 씀. 100코인은 남겨야 함, 한 번에 가진 코인의 50% 까지, 한 번 넣으면 도박을 한 번 해야 다시 넣을 수 있음
  *   4 러시안 룰렛 : 80번 리볼버 모델. Q = 재장전 (10코인, 1.5초 — 임의로 정한 값) → 6칸 중 1칸만 실탄 (어디인지 모름)
@@ -151,24 +152,31 @@ public class Ability81_SlotMachine extends CombatStance {
     // 수치
     // =========================================================================
 
-    private static final long MIN_BET = 100;
-    private static final double PAY_RATE = 0.5;               // 무늬 가치 × 배수 1 = 건 코인의 50% — 임의로 정한 값 (부적 없이 환수율 약 68%)
-    private static final double SIX_CHANCE = 0.015;
-    private static final double ATM_REFUND = 0.9;
-    private static final double ATM_SHOP_FEE = 1.05;
-    private static final double ATM_MAX_RATIO = 0.5;
-    private static final long PASSIVE_GAP_MS = 5000;
-    private static final int BET_WAIT_TICKS = 100, ATM_WAIT_TICKS = 200;
-    private static final int SPIN_TICKS = 100, RESULT_TICKS = 60, AFTER_TICKS = 40;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MIN_BET = Patch.ofInt(81, "1 slot", "min_bet", 100, "MIN_BET");
+    private static final Patch.Val PAY_RATE = Patch.of(81, "1 slot", "pay_rate", 0.5, "무늬 가치 × 배수 1 = 건 코인의 50% — 임의로 정한 값 (부적 없이 환수율 약 68%)");
+    private static final Patch.Val SIX_CHANCE = Patch.of(81, "1 slot", "six_chance", 0.015, "SIX_CHANCE");
+    private static final Patch.Val BET_WAIT_TICKS = Patch.ofInt(81, "1 slot", "bet_wait_ticks", 100, "BET_WAIT_TICKS");
+    private static final Patch.Val SPIN_TICKS = Patch.ofInt(81, "1 slot", "spin_ticks", 100, "SPIN_TICKS");
+    private static final Patch.Val ATM_REFUND = Patch.of(81, "2 ATM", "atm_refund", 0.9, "ATM_REFUND");
+    private static final Patch.Val ATM_SHOP_FEE = Patch.of(81, "2 ATM", "atm_shop_fee", 1.05, "ATM_SHOP_FEE");
+    private static final Patch.Val ATM_MAX_RATIO = Patch.of(81, "2 ATM", "atm_max_ratio", 0.5, "ATM_MAX_RATIO");
+    private static final Patch.Val ATM_WAIT_TICKS = Patch.ofInt(81, "2 ATM", "atm_wait_ticks", 200, "ATM_WAIT_TICKS");
+    private static final Patch.Val CHARM_PRICE_STEP = Patch.of(81, "3 shop", "charm_price_step", 1.0, "CHARM_PRICE_STEP");
+    private static final Patch.Val CHARM_PRICE_DECAY = Patch.of(81, "3 shop", "charm_price_decay", 0.05, "CHARM_PRICE_DECAY");
+    private static final Patch.Val GUARD_PRICE_MULT = Patch.of(81, "3 shop", "guard_price_mult", 10, "GUARD_PRICE_MULT");
+    private static final Patch.Val RESTOCK_TICKS = Patch.ofInt(81, "3 shop", "restock_ticks", 5 * 60 * 20L, "RESTOCK_TICKS");
+    private static final Patch.Val ROUL_COST = Patch.ofInt(81, "4 roulette", "roul_cost", 10, "ROUL_COST");
+    private static final Patch.Val ROUL_DMG = Patch.of(81, "4 roulette", "roul_dmg", 2.5, "ROUL_DMG");
+    private static final Patch.Val ROUL_RANGE = Patch.of(81, "4 roulette", "roul_range", 40, "— 임의로 정한 값");
+    private static final Patch.Val ROUL_GAP_MS = Patch.ofInt(81, "4 roulette", "roul_gap_ms", 500, "— 임의로 정한 값");
+    private static final Patch.Val ROUL_RELOAD_MS = Patch.ofInt(81, "4 roulette", "roul_reload_ms", 1500, "— 임의로 정한 값");
+    private static final Patch.Val PASSIVE_GAP_MS = Patch.ofInt(81, "passive", "passive_gap_ms", 5000, "PASSIVE_GAP_MS");
+    // ===== 여기까지 =====
+    private static final int RESULT_TICKS = 60, AFTER_TICKS = 40;
     private static final int[] STOP_AT = {40, 55, 70, 85, 100};
-    private static final double CHARM_PRICE_STEP = 1.0, CHARM_PRICE_DECAY = 0.05, GUARD_PRICE_MULT = 10;
-    private static final long RESTOCK_TICKS = 5 * 60 * 20L;
     private static final char COIN = '©';
     // 4 러시안 룰렛
-    private static final long ROUL_COST = 10;
-    private static final double ROUL_DMG = 2.5;
-    private static final double ROUL_RANGE = 40;                            // — 임의로 정한 값
-    private static final long ROUL_GAP_MS = 500, ROUL_RELOAD_MS = 1500;     // — 임의로 정한 값
     private static final double ROUL_KICK = 7;                              // 카메라 반동 (80번 리볼버와 같음)
     private static final Particle.DustOptions ROUL_DUST = new Particle.DustOptions(org.bukkit.Color.fromRGB(255, 120, 90), 0.8f);
 
@@ -322,7 +330,7 @@ public class Ability81_SlotMachine extends CombatStance {
                 restock();
                 refreshOpenShops();
             }
-        }.runTaskTimer(plugin, RESTOCK_TICKS, RESTOCK_TICKS);
+        }.runTaskTimer(plugin, RESTOCK_TICKS.l(), RESTOCK_TICKS.l());
         new BukkitRunnable() {
             @Override
             public void run() {
@@ -482,13 +490,13 @@ public class Ability81_SlotMachine extends CombatStance {
         if (p.getInventory().getHeldItemSlot() != 3) return;
         Extra x = extra(p);
         if (x.reloadUntil != 0) return;
-        if (coins(p) < ROUL_COST) {
-            plugin.getAbilityManager().flashError(p, "코인이 모자랍니다 (재장전 " + ROUL_COST + COIN + ")");
+        if (coins(p) < ROUL_COST.l()) {
+            plugin.getAbilityManager().flashError(p, "코인이 모자랍니다 (재장전 " + ROUL_COST.l() + COIN + ")");
             return;
         }
-        setCoins(p, coins(p) - ROUL_COST);
+        setCoins(p, coins(p) - ROUL_COST.l());
         x.chambers = null;
-        x.reloadUntil = System.currentTimeMillis() + ROUL_RELOAD_MS;
+        x.reloadUntil = System.currentTimeMillis() + ROUL_RELOAD_MS.l();
         markAction(d);
         p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 1.0f, 0.9f);
     }
@@ -512,10 +520,10 @@ public class Ability81_SlotMachine extends CombatStance {
         if (x.reloadUntil != 0 || now < x.nextPull) return;
         if (x.chambers == null) {
             p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 2.0f);
-            plugin.getAbilityManager().flashError(p, "빈 총 - Q 재장전 (" + ROUL_COST + COIN + ")");
+            plugin.getAbilityManager().flashError(p, "빈 총 - Q 재장전 (" + ROUL_COST.l() + COIN + ")");
             return;
         }
-        x.nextPull = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, ROUL_GAP_MS);   // 공격속도 (2026-12-01)
+        x.nextPull = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, ROUL_GAP_MS.l());   // 공격속도 (2026-12-01)
         boolean live = x.chambers[x.chamber];
         x.chambers[x.chamber] = false;
         x.chamber = (x.chamber + 1) % 6;
@@ -529,7 +537,7 @@ public class Ability81_SlotMachine extends CombatStance {
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         org.bukkit.util.Vector dir = eye.getDirection().normalize();
-        double range = WaterShot.clip(w, eye.toVector(), dir, ROUL_RANGE);
+        double range = WaterShot.clip(w, eye.toVector(), dir, ROUL_RANGE.d());
         org.bukkit.util.RayTraceResult hit = w.rayTrace(eye, dir, range, org.bukkit.FluidCollisionMode.NEVER, true, 0.1,
                 e -> AbilityUtil.canHit(p, e));
         Location from = muzzle(p, weaponAt(3), 0.9);
@@ -542,7 +550,7 @@ public class Ability81_SlotMachine extends CombatStance {
         }
         if (hit != null && hit.getHitEntity() instanceof org.bukkit.entity.LivingEntity le) {
             le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, atk(p) * ROUL_DMG, p, AbilityUtil.Kind.HITSCAN);
+            AbilityUtil.abilityDamage(le, atk(p) * ROUL_DMG.d(), p, AbilityUtil.Kind.HITSCAN);
             w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 10, 0.15, 0.15, 0.15, 0.2);
         } else if (hit != null && hit.getHitBlock() != null) {
             w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 5, 0.05, 0.05, 0.05, 0, hit.getHitBlock().getBlockData());
@@ -581,8 +589,8 @@ public class Ability81_SlotMachine extends CombatStance {
         }
         if (x.wait == Wait.BET) {
             long have = coins(p);
-            if (n < MIN_BET) {
-                p.sendMessage(Component.text("최소 " + MIN_BET + COIN + " 부터 걸 수 있습니다", NamedTextColor.RED));
+            if (n < MIN_BET.l()) {
+                p.sendMessage(Component.text("최소 " + MIN_BET.l() + COIN + " 부터 걸 수 있습니다", NamedTextColor.RED));
                 return;
             }
             if (n > have) {
@@ -612,11 +620,11 @@ public class Ability81_SlotMachine extends CombatStance {
             Extra x = en.getValue();
             Player p = Bukkit.getPlayer(en.getKey());
             if (p == null) continue;
-            if (coins(p) < MIN_BET && owns(p)) {
-                if (x.nextCoin == 0) x.nextCoin = now + PASSIVE_GAP_MS;
+            if (coins(p) < MIN_BET.l() && owns(p)) {
+                if (x.nextCoin == 0) x.nextCoin = now + PASSIVE_GAP_MS.l();
                 else if (now >= x.nextCoin) {
                     setCoins(p, coins(p) + 1);
-                    x.nextCoin += PASSIVE_GAP_MS;
+                    x.nextCoin += PASSIVE_GAP_MS.l();
                 }
             } else {
                 x.nextCoin = 0;
@@ -625,7 +633,7 @@ public class Ability81_SlotMachine extends CombatStance {
             if (--x.waitLeft > 0) continue;
             if (x.wait == Wait.BET) {
                 x.wait = Wait.NONE;
-                startSpin(p, x, Math.min(MIN_BET, coins(p)));
+                startSpin(p, x, Math.min(MIN_BET.l(), coins(p)));
             } else {
                 x.wait = Wait.NONE;
                 p.sendMessage(Component.text("[ATM] 입력 시간이 지났습니다", NamedTextColor.GRAY));
@@ -656,14 +664,14 @@ public class Ability81_SlotMachine extends CombatStance {
         }
         Machine mc = buildMachine(at, feet.getYaw());
         x.pending = mc;
-        if (coins(p) < MIN_BET) {
+        if (coins(p) < MIN_BET.l()) {
             startSpin(p, x, 0);
             return;
         }
         x.wait = Wait.BET;
-        x.waitLeft = BET_WAIT_TICKS;
+        x.waitLeft = BET_WAIT_TICKS.i();
         mc.title.text(Component.text("걸 코인을 채팅에 입력", NamedTextColor.GOLD));
-        p.sendMessage(Component.text("[슬롯] 걸 코인을 채팅에 숫자로 입력하세요 · 최소 " + MIN_BET + COIN + ", 5초 뒤 자동으로 " + MIN_BET + COIN, NamedTextColor.GOLD));
+        p.sendMessage(Component.text("[슬롯] 걸 코인을 채팅에 숫자로 입력하세요 · 최소 " + MIN_BET.l() + COIN + ", 5초 뒤 자동으로 " + MIN_BET.l() + COIN, NamedTextColor.GOLD));
     }
 
     private Machine buildMachine(Location at, float playerYaw) {
@@ -798,7 +806,7 @@ public class Ability81_SlotMachine extends CombatStance {
         Spin s = new Spin();
         s.m = mc;
         s.bet = bet;
-        s.payBase = Math.max(MIN_BET, bet);
+        s.payBase = Math.max(MIN_BET.l(), bet);
         setCoins(p, coins(p) - bet);
         // 소모형 부적 : 가진 종류마다 1개씩 씀 / 소모형 값은 도박마다 5% 씩 원래대로
         Map<Charm, Double> have = readMap(p, charmKey);
@@ -813,7 +821,7 @@ public class Ability81_SlotMachine extends CombatStance {
         have.values().removeIf(v -> v <= 0);
         writeMap(p, charmKey, have);
         Map<Charm, Double> price = readMap(p, priceKey);
-        price.replaceAll((c, v) -> c.guard ? v : Math.max(1.0, v - CHARM_PRICE_DECAY));
+        price.replaceAll((c, v) -> c.guard ? v : Math.max(1.0, v - CHARM_PRICE_DECAY.d()));
         price.values().removeIf(v -> v <= 1.0);
         writeMap(p, priceKey, price);
         if (!s.charms.isEmpty()) {
@@ -823,7 +831,7 @@ public class Ability81_SlotMachine extends CombatStance {
         }
         fillGrid(s);
         if (s.charms.contains(Charm.DICE) && score(s).points <= 0) fillGrid(s);       // 꽝이면 한 번 다시
-        double sixChance = SIX_CHANCE + (s.charms.contains(Charm.DEAD) ? 0.015 : 0) + (s.charms.contains(Charm.PACT) ? 0.03 : 0);
+        double sixChance = SIX_CHANCE.d() + (s.charms.contains(Charm.DEAD) ? 0.015 : 0) + (s.charms.contains(Charm.PACT) ? 0.03 : 0);
         if (ThreadLocalRandom.current().nextDouble() < sixChance) sixHappens(p, s);
         x.spin = s;
         setAtmReady(p, true);
@@ -891,7 +899,7 @@ public class Ability81_SlotMachine extends CombatStance {
         Machine mc = s.m;
         World w = mc.origin.getWorld();
         int t = s.tick;
-        if (t <= SPIN_TICKS) {
+        if (t <= SPIN_TICKS.i()) {
             for (int c = 0; c < 5; c++) {
                 if (t < STOP_AT[c]) {
                     if (t % 2 == 0) for (int r = 0; r < 3; r++) show(mc, r, c, ThreadLocalRandom.current().nextDouble() < 0.04 ? Icon.SIX : roll(null));
@@ -901,11 +909,11 @@ public class Ability81_SlotMachine extends CombatStance {
                     w.playSound(mc.origin, Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, 1.4f);
                 }
             }
-            if (t % 2 == 0 && t < SPIN_TICKS) w.playSound(mc.origin, Sound.UI_BUTTON_CLICK, 0.2f, 1.8f);
-            if (t == SPIN_TICKS) evaluate(p, s);
+            if (t % 2 == 0 && t < SPIN_TICKS.i()) w.playSound(mc.origin, Sound.UI_BUTTON_CLICK, 0.2f, 1.8f);
+            if (t == SPIN_TICKS.i()) evaluate(p, s);
             return;
         }
-        int after = t - SPIN_TICKS;
+        int after = t - SPIN_TICKS.i();
         if (after < RESULT_TICKS) {
             if (after % 3 == 0 && mc.title.isValid()) {
                 TextColor col = s.six ? (after % 6 == 0 ? TextColor.color(0x8B0000) : TextColor.color(0xFF2020)) : RAINBOW[(after / 3) % RAINBOW.length];
@@ -1027,7 +1035,7 @@ public class Ability81_SlotMachine extends CombatStance {
             points += sc.best();
             parts.add("계산기 한 번 더!");
         }
-        double win = points * s.payBase * PAY_RATE;
+        double win = points * s.payBase * PAY_RATE.d();
         if (ch.contains(Charm.PACT)) win *= 2;
         if (ch.contains(Charm.DOUBLE)) win *= 1.5;
         if (s.angel) win *= 3;
@@ -1076,7 +1084,7 @@ public class Ability81_SlotMachine extends CombatStance {
         if (s.six) {
             long lost = coins(p);
             long keep = s.vault ? lost / 2 : 0;
-            double rate = s.vault || s.skull ? 1.0 : ATM_REFUND;
+            double rate = s.vault || s.skull ? 1.0 : ATM_REFUND.d();
             long back = (long) Math.floor(atm(p) * rate);
             setAtm(p, 0);
             setCoins(p, keep + back);
@@ -1111,7 +1119,7 @@ public class Ability81_SlotMachine extends CombatStance {
     private long atmAllowed(Player p) {
         if (!atmReady(p)) return 0;
         long have = coins(p);
-        return Math.max(0, Math.min((long) Math.floor(have * ATM_MAX_RATIO), have - MIN_BET));
+        return Math.max(0, Math.min((long) Math.floor(have * ATM_MAX_RATIO.d()), have - MIN_BET.l()));
     }
 
     private void askAtm(Player p) {
@@ -1127,7 +1135,7 @@ public class Ability81_SlotMachine extends CombatStance {
             return;
         }
         x.wait = Wait.ATM;
-        x.waitLeft = ATM_WAIT_TICKS;
+        x.waitLeft = ATM_WAIT_TICKS.i();
         p.sendMessage(Component.text("[ATM] 넣을 코인을 채팅에 숫자로 입력하세요 · 최대 " + can + COIN + ", 10초", NamedTextColor.AQUA));
     }
 
@@ -1255,7 +1263,7 @@ public class Ability81_SlotMachine extends CombatStance {
             setCoins(p, have - price);
             return true;
         }
-        long need = (long) Math.ceil((price - have) * ATM_SHOP_FEE);
+        long need = (long) Math.ceil((price - have) * ATM_SHOP_FEE.d());
         if (atm(p) < need) {
             p.sendMessage(Component.text("[상점] 코인이 모자랍니다 · 필요 " + price + COIN + ", 보유 " + have + COIN + ", ATM " + atm(p) + COIN, NamedTextColor.RED));
             p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1.0f);
@@ -1275,7 +1283,7 @@ public class Ability81_SlotMachine extends CombatStance {
         addCharm(p, c, 1);
         Map<Charm, Double> price = readMap(p, priceKey);
         double cur = price.getOrDefault(c, 1.0);
-        price.put(c, c.guard ? cur * GUARD_PRICE_MULT : cur + CHARM_PRICE_STEP);
+        price.put(c, c.guard ? cur * GUARD_PRICE_MULT.d() : cur + CHARM_PRICE_STEP.d());
         writeMap(p, priceKey, price);
         p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, 1.3f);
         p.sendMessage(Component.text("[상점] " + c.label + " 구매 · 보유 " + charmCount(p, c) + "개", NamedTextColor.LIGHT_PURPLE));
@@ -1548,12 +1556,12 @@ public class Ability81_SlotMachine extends CombatStance {
         Component sep = Component.text("   |   ", NamedTextColor.DARK_GRAY);
         if (x.spin != null) {
             Spin s = x.spin;
-            if (s.tick < SPIN_TICKS) return Component.text("결과가 나올때까지... " + String.format("%.1f", (SPIN_TICKS - s.tick) / 20.0) + "s", NamedTextColor.YELLOW);
-            if (s.tick < SPIN_TICKS + RESULT_TICKS) return Component.text("지급까지... " + String.format("%.1f", (SPIN_TICKS + RESULT_TICKS - s.tick) / 20.0) + "s", NamedTextColor.GOLD);
+            if (s.tick < SPIN_TICKS.i()) return Component.text("결과가 나올때까지... " + String.format("%.1f", (SPIN_TICKS.i() - s.tick) / 20.0) + "s", NamedTextColor.YELLOW);
+            if (s.tick < SPIN_TICKS.i() + RESULT_TICKS) return Component.text("지급까지... " + String.format("%.1f", (SPIN_TICKS.i() + RESULT_TICKS - s.tick) / 20.0) + "s", NamedTextColor.GOLD);
         }
         if (x.flash != null && now < x.flashUntil) return x.flash;
         if (x.wait == Wait.BET) {
-            return Component.text("걸 코인을 채팅에 입력 · 최소 " + MIN_BET + COIN + " · " + String.format("%.1f", x.waitLeft / 20.0) + "s 뒤 " + MIN_BET + COIN, NamedTextColor.GOLD);
+            return Component.text("걸 코인을 채팅에 입력 · 최소 " + MIN_BET.l() + COIN + " · " + String.format("%.1f", x.waitLeft / 20.0) + "s 뒤 " + MIN_BET.l() + COIN, NamedTextColor.GOLD);
         }
         if (x.wait == Wait.ATM) {
             return Component.text("ATM : 넣을 코인을 채팅에 입력 · 최대 " + atmAllowed(p) + COIN + " · " + String.format("%.1f", x.waitLeft / 20.0) + "s", NamedTextColor.AQUA);
@@ -1569,11 +1577,11 @@ public class Ability81_SlotMachine extends CombatStance {
         if (slot == 3) {
             Component r;
             if (x.reloadUntil != 0) r = Component.text("장전 중 " + String.format("%.1f", Math.max(0, x.reloadUntil - now) / 1000.0) + "s", NamedTextColor.GRAY);
-            else if (x.chambers == null) r = Component.text("빈 총 · Q 재장전 " + ROUL_COST + COIN, NamedTextColor.RED);
+            else if (x.chambers == null) r = Component.text("빈 총 · Q 재장전 " + ROUL_COST.l() + COIN, NamedTextColor.RED);
             else r = Component.text("남은 약실 " + (6 - x.pulled) + "/6 · 실탄 1발", NamedTextColor.RED);
             return base.append(sep).append(r);
         }
-        if (slot == 0 && coins(p) < MIN_BET) return base.append(sep).append(Component.text("무료 회전 · 5초마다 +1", NamedTextColor.GRAY));
+        if (slot == 0 && coins(p) < MIN_BET.l()) return base.append(sep).append(Component.text("무료 회전 · 5초마다 +1", NamedTextColor.GRAY));
         return base;
     }
 

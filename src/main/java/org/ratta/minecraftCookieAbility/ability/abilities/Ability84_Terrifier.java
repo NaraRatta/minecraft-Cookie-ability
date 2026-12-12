@@ -51,6 +51,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -94,36 +95,54 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 public class Ability84_Terrifier implements Ability, Listener {
 
-    private static final double BAG_COOLDOWN = 8;
-    private static final long USE_LOCK_MS = 750;
-    private static final long CANCEL_LOCK_MS = 300;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val GLOW_BONUS = Patch.of(84, "passive", "glow_bonus", 0.5, "GLOW_BONUS");
+    private static final Patch.Val REHIT_MS = Patch.ofInt(84, "passive", "rehit_ms", 30_000, "기술로 맞힌 대상을 30초 안에 또 맞히면");
+    private static final Patch.Val REHIT_MULT = Patch.of(84, "passive", "rehit_mult", 1.5, "피해 ×1.5 (30초 갱신)");
+    private static final Patch.Val SWAP_MS = Patch.ofInt(84, "passive", "swap_ms", 15_000, "같은 대상을 15초 안에 다른 아이템으로 맞히면 (2026-12-04 메모, UI X)");
+    private static final Patch.Val SWAP_MULT = Patch.of(84, "passive", "swap_mult", 1.3, "피해 +30%");
+    private static final Patch.Val BAG_COOLDOWN = Patch.of(84, "sit F bag", "bag_cooldown", 8, "BAG_COOLDOWN");
+    private static final Patch.Val USE_LOCK_MS = Patch.ofInt(84, "sit F bag", "use_lock_ms", 750, "USE_LOCK_MS");
+    private static final Patch.Val CANCEL_LOCK_MS = Patch.ofInt(84, "sit F bag", "cancel_lock_ms", 300, "CANCEL_LOCK_MS");
+    private static final Patch.Val JUNK_MS = Patch.ofInt(84, "sit F bag", "junk_ms", 3000, "JUNK_MS");
+    private static final Patch.Val GUN_DMG = Patch.of(84, "gun", "gun_dmg", 1.35, "GUN_DMG");
+    private static final Patch.Val GUN_RANGE = Patch.of(84, "gun", "gun_range", 100, "GUN_RANGE");
+    private static final Patch.Val WHIP_DMG = Patch.of(84, "whip", "whip_dmg", 1.35, "길이 7m · 폭 3m");
+    private static final Patch.Val WHIP_LEN = Patch.of(84, "whip", "whip_len", 7, "길이 7m · 폭 3m");
+    private static final Patch.Val WHIP_HALF = Patch.of(84, "whip", "whip_half", 1.5, "길이 7m · 폭 3m");
+    private static final Patch.Val BOTTLE_DMG = Patch.of(84, "bottle", "bottle_dmg", 1.35, "중력 — 임의로 정한 값");
+    private static final Patch.Val BOTTLE_SPEED = Patch.of(84, "bottle", "bottle_speed", 25.0 / 20, "중력 — 임의로 정한 값");
+    private static final Patch.Val BOTTLE_R = Patch.of(84, "bottle", "bottle_r", 2, "중력 — 임의로 정한 값");
+    private static final Patch.Val PUDDLE_MS = Patch.ofInt(84, "bottle", "puddle_ms", 1500, "병 액체 : 땅에 닿은 뒤 1.5초");
+    private static final Patch.Val PUDDLE_R = Patch.of(84, "bottle", "puddle_r", 1.5, "— 임의로 정한 값");
+    private static final Patch.Val FLAME_DMG = Patch.of(84, "flamethrower", "flame_dmg", 1.35, "— 임의로 정한 값");
+    private static final Patch.Val FLAME_SPEED = Patch.of(84, "flamethrower", "flame_speed", 0.9, "— 임의로 정한 값");
+    private static final Patch.Val FLAME_SPREAD = Patch.of(84, "flamethrower", "flame_spread", 0.08, "— 임의로 정한 값");
+    private static final Patch.Val FLAME_MAX = Patch.of(84, "flamethrower", "flame_max", 50, "곡사 (중력 — 임의로 정한 값), 낙하 포함 50m 이동하면 사라짐");
+    private static final Patch.Val FLAME_TICKS = Patch.ofInt(84, "flamethrower", "flame_ticks", 20, "FLAME_TICKS");
+    private static final Patch.Val FLAME_PER_TICK = Patch.ofInt(84, "flamethrower", "flame_per_tick", 3, "FLAME_PER_TICK");
+    private static final Patch.Val PATCH_MS = Patch.ofInt(84, "flamethrower", "patch_ms", 6000, "PATCH_MS");
+    private static final Patch.Val PATCH_R = Patch.of(84, "flamethrower", "patch_r", 1.0, "— 임의로 정한 값");
+    private static final Patch.Val HORN_RANGE = Patch.of(84, "horn", "horn_range", 30, "HORN_RANGE");
+    private static final Patch.Val HORN_HALF = Patch.of(84, "horn", "horn_half", 1.5, "HORN_HALF");
+    private static final Patch.Val HORN_GLOW_TICKS = Patch.ofInt(84, "horn", "horn_glow_ticks", 200, "HORN_GLOW_TICKS");
+    private static final Patch.Val HORN_SPEED_DELAY = Patch.ofInt(84, "horn", "horn_speed_delay", 500, "HORN_SPEED_DELAY");
+    private static final Patch.Val HORN_SPEED_MS = Patch.ofInt(84, "horn", "horn_speed_ms", 3000, "HORN_SPEED_MS");
+    private static final Patch.Val HORN_SPEED = Patch.of(84, "horn", "horn_speed", 2.0, "HORN_SPEED");
+    private static final Patch.Val TRIKE_COOLDOWN = Patch.of(84, "sprint F trike", "trike_cooldown", 50, "속도 150% → 165%");
+    private static final Patch.Val TRIKE_SPEED = Patch.of(84, "sprint F trike", "trike_speed", 1.65, "속도 150% → 165%");
+    private static final Patch.Val TRIKE_MS = Patch.ofInt(84, "sprint F trike", "trike_ms", 8000, "8초 타면 부서짐 (거리 제한 X)");
+    private static final Patch.Val TRIKE_FALL_BREAK = Patch.of(84, "sprint F trike", "trike_fall_break", 3, "속도 150% → 165%");
+    // ===== 여기까지 =====
     private static final long HOLD_GAP_MS = 300;                 // 이 안에 우클릭 신호가 오면 누르고 있는 것 (신호 0.2초 간격)
     private static final long BAG_GUARD_MS = 250;                // 봉투를 연 직후 클릭은 무시 — 임의로 정한 값
-    private static final long JUNK_MS = 3000;
-    private static final double GLOW_BONUS = 0.5;
 
-    private static final double GUN_DMG = 1.35, GUN_RANGE = 100;
-    private static final double WHIP_DMG = 1.35, WHIP_LEN = 7, WHIP_HALF = 1.5;          // 길이 7m · 폭 3m
-    private static final double BOTTLE_DMG = 1.35, BOTTLE_SPEED = 25.0 / 20, BOTTLE_GRAVITY = 0.05, BOTTLE_R = 2;   // 중력 — 임의로 정한 값
-    private static final double FLAME_DMG = 1.35, FLAME_SPEED = 0.9, FLAME_SPREAD = 0.08;  // — 임의로 정한 값
-    private static final double FLAME_GRAVITY = 0.03, FLAME_MAX = 50;                    // 곡사 (중력 — 임의로 정한 값), 낙하 포함 50m 이동하면 사라짐
-    private static final int FLAME_TICKS = 20, FLAME_LIFE = 200, FLAME_PER_TICK = 3;
-    private static final long PATCH_MS = 6000;
-    private static final double PATCH_R = 1.0;                   // — 임의로 정한 값
-    private static final long PUDDLE_MS = 1500;                  // 병 액체 : 땅에 닿은 뒤 1.5초
-    private static final double PUDDLE_R = 1.5, DRIP_GRAVITY = 0.06;   // — 임의로 정한 값
-    private static final long REHIT_MS = 30_000;                 // 기술로 맞힌 대상을 30초 안에 또 맞히면
-    private static final long SWAP_MS = 15_000;                  // 같은 대상을 15초 안에 다른 아이템으로 맞히면 (2026-12-04 메모, UI X)
-    private static final double SWAP_MULT = 1.3;                 // 피해 +30%
+    private static final double BOTTLE_GRAVITY = 0.05;   // 중력 — 임의로 정한 값
+    private static final double FLAME_GRAVITY = 0.03;   // 곡사 (중력 — 임의로 정한 값), 낙하 포함 50m 이동하면 사라짐
+    private static final int FLAME_LIFE = 200;
+    private static final double DRIP_GRAVITY = 0.06;   // — 임의로 정한 값
     private static final int W_GUN = 1, W_WHIP = 2, W_BOTTLE = 3, W_FLAME = 4;
-    private static final double REHIT_MULT = 1.5;                // 피해 ×1.5 (30초 갱신)
-    private static final double HORN_RANGE = 30, HORN_HALF = 1.5;
-    private static final int HORN_GLOW_TICKS = 200;
-    private static final long HORN_SPEED_DELAY = 500, HORN_SPEED_MS = 3000;
-    private static final double HORN_SPEED = 2.0;
 
-    private static final double TRIKE_SPEED = 1.65, TRIKE_COOLDOWN = 50, TRIKE_FALL_BREAK = 3;   // 속도 150% → 165%
-    private static final long TRIKE_MS = 8000;                   // 8초 타면 부서짐 (거리 제한 X)
     private static final float TRIKE_TURN = 0.85f;               // 방향 따라가는 비율 (틱마다) — 임의로 정한 값
     private static final float TRIKE_SCALE = 0.6f;               // — 임의로 정한 값
 
@@ -180,7 +199,7 @@ public class Ability84_Terrifier implements Ability, Listener {
     }
 
     private static final class Flame {
-        final WaterShot water = new WaterShot(FLAME_MAX);
+        final WaterShot water = new WaterShot(FLAME_MAX.d());
         Location pos;
         Vector vel;
         int life;
@@ -294,16 +313,16 @@ public class Ability84_Terrifier implements Ability, Listener {
     }
 
     private void skillDamage(Player p, LivingEntity e, double ratio, AbilityUtil.Kind kind, int weapon, double damageMult) {
-        double r = ratio + (glowing(e) ? GLOW_BONUS : 0);
+        double r = ratio + (glowing(e) ? GLOW_BONUS.d() : 0);
         long now = System.currentTimeMillis();
         Map<UUID, Long> recent = state(p).recent;
-        recent.values().removeIf(t -> now - t > REHIT_MS);
-        if (recent.containsKey(e.getUniqueId())) r *= REHIT_MULT;
+        recent.values().removeIf(t -> now - t > REHIT_MS.l());
+        if (recent.containsKey(e.getUniqueId())) r *= REHIT_MULT.d();
         recent.put(e.getUniqueId(), now);
         Map<UUID, long[]> lw = state(p).lastWeapon;
         long[] last = lw.get(e.getUniqueId());
-        if (last != null && now - last[0] <= SWAP_MS && last[1] != weapon) r *= SWAP_MULT;   // 다른 아이템으로 15초 안 = +30%
-        lw.values().removeIf(v -> now - v[0] > SWAP_MS);
+        if (last != null && now - last[0] <= SWAP_MS.l() && last[1] != weapon) r *= SWAP_MULT.d();   // 다른 아이템으로 15초 안 = +30%
+        lw.values().removeIf(v -> now - v[0] > SWAP_MS.l());
         lw.put(e.getUniqueId(), new long[]{now, weapon});
         e.setNoDamageTicks(0);
         AbilityUtil.abilityDamage(e, atk(p) * r * damageMult, p, kind);
@@ -546,7 +565,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         s.lastRight = 0;
         s.lockUntil = System.currentTimeMillis() + BAG_GUARD_MS;     // 고른 클릭이 바로 차지로 이어지지 않게
         setOffhand(p, makeItem(k, false));
-        plugin.getAbilityManager().setCooldown(p, Cool.AB, BAG_COOLDOWN);     // 꺼내면 바로 쿨타임
+        plugin.getAbilityManager().setCooldown(p, Cool.AB, BAG_COOLDOWN.d());     // 꺼내면 바로 쿨타임
         World w = p.getWorld();
         w.playSound(at, Sound.ITEM_BUNDLE_REMOVE_ONE, 1.0f, 0.7f);
         w.spawnParticle(Particle.SMOKE, at.clone().add(0, 1.2, 0), 15, 0.3, 0.4, 0.3, 0.02);
@@ -576,7 +595,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         if (s.ready) {                                          // 풀차지 : 우클릭을 누른 채 좌클릭 = 사용. 우클릭을 떼면 취소 (다시 차지, 2026-11-30)
             if (!holding) {
                 stopCharge(p, s);
-                s.lockUntil = now + CANCEL_LOCK_MS;
+                s.lockUntil = now + CANCEL_LOCK_MS.l();
                 p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 0.6f);
                 plugin.getAbilityManager().showActionBar(p);
             }
@@ -600,7 +619,7 @@ public class Ability84_Terrifier implements Ability, Listener {
             }
         } else if (s.chargeTicks > 0) {                          // 차지 취소
             stopCharge(p, s);
-            s.lockUntil = now + CANCEL_LOCK_MS;
+            s.lockUntil = now + CANCEL_LOCK_MS.l();
             p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 0.6f);
         }
         drawHeld(p, s, k);
@@ -672,7 +691,7 @@ public class Ability84_Terrifier implements Ability, Listener {
 
     private void afterUse(Player p, State s) {
         discard(p, s);
-        s.lockUntil = System.currentTimeMillis() + USE_LOCK_MS;
+        s.lockUntil = System.currentTimeMillis() + USE_LOCK_MS.l();
         plugin.getAbilityManager().showActionBar(p);
     }
 
@@ -691,7 +710,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         j.vel = AbilityUtil.horizontalForward(p).multiply(-0.32).setY(0.42);
         j.yaw = eye.getYaw();
         j.scale = k.scale;
-        j.until = System.currentTimeMillis() + JUNK_MS;
+        j.until = System.currentTimeMillis() + JUNK_MS.l();
         j.model = models.get(k).spawn(j.pos, CubeModel.look(j.yaw, 0).mul(CubeModel.X_TO_Z), k.scale, centerPivot(k), 1.0f);
         s.junk.add(j);
         p.getWorld().playSound(eye, Sound.ENTITY_ITEM_PICKUP, 0.6f, 0.5f);
@@ -729,7 +748,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
-        double range = WaterShot.clip(w, eye.toVector(), dir, GUN_RANGE);
+        double range = WaterShot.clip(w, eye.toVector(), dir, GUN_RANGE.d());
         RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1, e -> valid(p, e));
         Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
         Vector from = eye.toVector().add(dir.clone().multiply(0.8)).add(new Vector(0, -0.2, 0));
@@ -741,7 +760,7 @@ public class Ability84_Terrifier implements Ability, Listener {
             w.spawnParticle(Particle.DUST, pt.getX(), pt.getY(), pt.getZ(), 1, 0, 0, 0, 0, dust);
         }
         if (hit != null && hit.getHitEntity() instanceof LivingEntity le) {
-            skillDamage(p, le, GUN_DMG, AbilityUtil.Kind.HITSCAN, W_GUN);
+            skillDamage(p, le, GUN_DMG.d(), AbilityUtil.Kind.HITSCAN, W_GUN);
             w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 10, 0.15, 0.15, 0.15, 0.2);
         } else if (hit != null && hit.getHitBlock() != null) {
             w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 5, 0.05, 0.05, 0.05, 0, hit.getHitBlock().getBlockData());
@@ -753,7 +772,7 @@ public class Ability84_Terrifier implements Ability, Listener {
     // ----- 채찍 -----
 
     private void whip(Player p) {
-        double len = WHIP_LEN;
+        double len = WHIP_LEN.d();
         Vector fwd = AbilityUtil.horizontalForward(p);
         Vector right = AbilityUtil.horizontalRight(p);
         Location base = p.getLocation();
@@ -766,8 +785,8 @@ public class Ability84_Terrifier implements Ability, Listener {
             // 아래 허용 : 내 발보다 1m 낮을 때마다 앞 사거리 1m 감소 (2026-11-30)
             double drop = Math.max(0, base.getY() - e.getBoundingBox().getMaxY());
             double reach = len - drop;
-            if (reach <= 0 || t < -half || t > reach + half || side > WHIP_HALF + half || up > 3) continue;
-            skillDamage(p, e, WHIP_DMG, W_WHIP);
+            if (reach <= 0 || t < -half || t > reach + half || side > WHIP_HALF.d() + half || up > 3) continue;
+            skillDamage(p, e, WHIP_DMG.d(), W_WHIP);
             w.spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() * 0.5, 0), 8, 0.2, 0.2, 0.2, 0.2);
         }
         // 이펙트 : 머리 위에서 앞 7m 바닥까지 내려치는 채찍 줄 + 폭 3m 휩쓸기 + 판정 테두리 + 바닥 먼지
@@ -780,12 +799,12 @@ public class Ability84_Terrifier implements Ability, Listener {
             w.spawnParticle(Particle.DUST, pt, 2, 0.03, 0.03, 0.03, 0, rope);
         }
         for (double t = 1; t <= len; t += 1) {
-            for (double sd = -WHIP_HALF; sd <= WHIP_HALF + 1e-6; sd += WHIP_HALF) {
+            for (double sd = -WHIP_HALF.d(); sd <= WHIP_HALF.d() + 1e-6; sd += WHIP_HALF.d()) {
                 Location pt = base.clone().add(fwd.clone().multiply(t)).add(right.clone().multiply(sd)).add(0, 0.4, 0);
                 w.spawnParticle(Particle.SWEEP_ATTACK, pt, 1, 0, 0, 0, 0);
             }
             for (int sg = -1; sg <= 1; sg += 2) {
-                Location pt = base.clone().add(fwd.clone().multiply(t)).add(right.clone().multiply(sg * WHIP_HALF)).add(0, 0.1, 0);
+                Location pt = base.clone().add(fwd.clone().multiply(t)).add(right.clone().multiply(sg * WHIP_HALF.d())).add(0, 0.1, 0);
                 w.spawnParticle(Particle.DUST, pt, 3, 0.3, 0.02, 0.05, 0, edge);
             }
             Location g = base.clone().add(fwd.clone().multiply(t)).add(0, 0.1, 0);
@@ -804,7 +823,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         Location eye = p.getEyeLocation();
         double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
         AbilityUtil.setArc(b, af);
-        b.vel = eye.getDirection().normalize().multiply(BOTTLE_SPEED / af);
+        b.vel = eye.getDirection().normalize().multiply(BOTTLE_SPEED.d() / af);
         b.water = new WaterShot(120 * (b.vel.length() + BOTTLE_GRAVITY * af * 120 / 2));
         b.pos = eye.clone().add(eye.getDirection().multiply(0.6));
         b.model = models.get(Kind.BOTTLE).spawn(b.pos, new Quaternionf(), Kind.BOTTLE.scale, centerPivot(Kind.BOTTLE), 1.0f);
@@ -853,9 +872,9 @@ public class Ability84_Terrifier implements Ability, Listener {
         World w = at.getWorld();
         Drip d = new Drip();
         d.damageMult = damageMult;
-        for (LivingEntity e : w.getNearbyLivingEntities(at, BOTTLE_R + 2)) {
-            if (!valid(p, e) || AbilityUtil.distanceToBody(at.toVector(), e) > BOTTLE_R) continue;
-            skillDamage(p, e, BOTTLE_DMG, AbilityUtil.Kind.ATTACK, W_BOTTLE, d.damageMult);
+        for (LivingEntity e : w.getNearbyLivingEntities(at, BOTTLE_R.d() + 2)) {
+            if (!valid(p, e) || AbilityUtil.distanceToBody(at.toVector(), e) > BOTTLE_R.d()) continue;
+            skillDamage(p, e, BOTTLE_DMG.d(), AbilityUtil.Kind.ATTACK, W_BOTTLE, d.damageMult);
             d.hit.add(e.getUniqueId());                          // 폭발로 맞은 대상은 웅덩이에 다시 안 맞음
         }
         d.pos = at.clone().add(0, 0.1, 0);
@@ -884,7 +903,7 @@ public class Ability84_Terrifier implements Ability, Listener {
                 RayTraceResult hit = w.rayTraceBlocks(d.pos, new Vector(0, -1, 0), d.vy + 0.15, FluidCollisionMode.ALWAYS, true);
                 if (hit != null) {
                     d.pos = hit.getHitPosition().toLocation(w).add(0, 0.05, 0);
-                    d.until = now + PUDDLE_MS;
+                    d.until = now + PUDDLE_MS.l();
                     w.playSound(d.pos, Sound.ENTITY_GENERIC_SPLASH, 0.6f, 1.4f);
                     w.spawnParticle(Particle.SPLASH, d.pos, 20, 0.6, 0.05, 0.6, 0.1);
                 } else {
@@ -899,14 +918,14 @@ public class Ability84_Terrifier implements Ability, Listener {
                 continue;
             }
             if (tick % 2 == 0) {
-                w.spawnParticle(Particle.DUST, d.pos, 6, PUDDLE_R * 0.6, 0.02, PUDDLE_R * 0.6, 0, liquid);
-                w.spawnParticle(Particle.DRIPPING_WATER, d.pos.clone().add(0, 0.2, 0), 2, PUDDLE_R * 0.5, 0.05, PUDDLE_R * 0.5, 0);
+                w.spawnParticle(Particle.DUST, d.pos, 6, PUDDLE_R.d() * 0.6, 0.02, PUDDLE_R.d() * 0.6, 0, liquid);
+                w.spawnParticle(Particle.DRIPPING_WATER, d.pos.clone().add(0, 0.2, 0), 2, PUDDLE_R.d() * 0.5, 0.05, PUDDLE_R.d() * 0.5, 0);
             }
-            for (LivingEntity e : w.getNearbyLivingEntities(d.pos, PUDDLE_R + 1.5)) {
+            for (LivingEntity e : w.getNearbyLivingEntities(d.pos, PUDDLE_R.d() + 1.5)) {
                 if (!valid(p, e) || d.hit.contains(e.getUniqueId())) continue;
-                if (AbilityUtil.distanceToBody(d.pos.toVector(), e) > PUDDLE_R) continue;
+                if (AbilityUtil.distanceToBody(d.pos.toVector(), e) > PUDDLE_R.d()) continue;
                 d.hit.add(e.getUniqueId());
-                skillDamage(p, e, BOTTLE_DMG, AbilityUtil.Kind.ATTACK, W_BOTTLE, d.damageMult);
+                skillDamage(p, e, BOTTLE_DMG.d(), AbilityUtil.Kind.ATTACK, W_BOTTLE, d.damageMult);
             }
         }
     }
@@ -916,7 +935,7 @@ public class Ability84_Terrifier implements Ability, Listener {
     private void tickSpray(Player p, State s) {
         Spray sp = s.spraying;
         if (sp == null) return;
-        if (++sp.ticks > FLAME_TICKS) {
+        if (++sp.ticks > FLAME_TICKS.i()) {
             s.spraying = null;
             afterUse(p, s);
             return;
@@ -924,12 +943,12 @@ public class Ability84_Terrifier implements Ability, Listener {
         Location eye = p.getEyeLocation();
         Vector look = eye.getDirection().normalize();
         ThreadLocalRandom r = ThreadLocalRandom.current();
-        for (int i = 0; i < FLAME_PER_TICK; i++) {
+        for (int i = 0; i < FLAME_PER_TICK.i(); i++) {
             Flame f = new Flame();
             f.pos = eye.clone().add(look.clone().multiply(0.8)).add(AbilityUtil.horizontalRight(p).multiply(-0.25)).subtract(0, 0.3, 0);
             double faf = AbilityUtil.arcSlow(p);                   // 곡사 = 공격속도 (2026-12-01)
             AbilityUtil.setArc(f, faf);
-            f.vel = look.clone().add(new Vector(r.nextGaussian(), r.nextGaussian(), r.nextGaussian()).multiply(FLAME_SPREAD)).normalize().multiply(FLAME_SPEED / faf);
+            f.vel = look.clone().add(new Vector(r.nextGaussian(), r.nextGaussian(), r.nextGaussian()).multiply(FLAME_SPREAD.d())).normalize().multiply(FLAME_SPEED.d() / faf);
             f.spray = sp;
             s.flames.add(f);
         }
@@ -944,7 +963,7 @@ public class Ability84_Terrifier implements Ability, Listener {
                 it.remove();
                 continue;
             }
-            if (f.dist >= FLAME_MAX) {                           // 낙하 포함 50m
+            if (f.dist >= FLAME_MAX.d()) {                           // 낙하 포함 50m
                 it.remove();
                 continue;
             }
@@ -959,7 +978,7 @@ public class Ability84_Terrifier implements Ability, Listener {
             boolean water = blk != null && blk.getHitBlock() != null && isWater(blk.getHitBlock());
             Vector a = f.pos.toVector();
             Vector b = blk != null ? blk.getHitPosition() : a.clone().add(move);
-            if (!f.water.advance(w, a, b) && (f.water.range() < FLAME_MAX || f.water.speed() < WaterShot.MIN_SPEED)) {
+            if (!f.water.advance(w, a, b) && (f.water.range() < FLAME_MAX.d() || f.water.speed() < WaterShot.MIN_SPEED)) {
                 it.remove();
                 continue;
             }
@@ -967,7 +986,7 @@ public class Ability84_Terrifier implements Ability, Listener {
                 if (!valid(p, e) || f.spray.hit.contains(e.getUniqueId())) continue;
                 if (AbilityUtil.distanceToSegment(a, b, e) > 0.5) continue;
                 f.spray.hit.add(e.getUniqueId());
-                skillDamage(p, e, FLAME_DMG, AbilityUtil.Kind.ATTACK, W_FLAME, f.water.damage());
+                skillDamage(p, e, FLAME_DMG.d(), AbilityUtil.Kind.ATTACK, W_FLAME, f.water.damage());
                 e.setFireTicks(Math.max(e.getFireTicks(), 40));
             }
             if (water) {
@@ -983,7 +1002,7 @@ public class Ability84_Terrifier implements Ability, Listener {
                 if (!near) {
                     Patch pt = new Patch();
                     pt.at = at;
-                    pt.until = now + PATCH_MS;
+                    pt.until = now + PATCH_MS.l();
                     pt.spray = f.spray;
                     pt.damageMult = f.water.damage();
                     s.patches.add(pt);
@@ -1013,11 +1032,11 @@ public class Ability84_Terrifier implements Ability, Listener {
             World w = pt.at.getWorld();
             if (tick % 4 == 0) w.spawnParticle(Particle.FLAME, pt.at, 2, 0.35, 0.1, 0.35, 0.005);
             if (tick % 10 == 0) w.spawnParticle(Particle.SMOKE, pt.at, 1, 0.3, 0.1, 0.3, 0.01);
-            for (LivingEntity e : w.getNearbyLivingEntities(pt.at, PATCH_R + 1.5)) {
+            for (LivingEntity e : w.getNearbyLivingEntities(pt.at, PATCH_R.d() + 1.5)) {
                 if (!valid(p, e) || pt.spray.patchHit.contains(e.getUniqueId())) continue;
-                if (AbilityUtil.distanceToBody(pt.at.toVector(), e) > PATCH_R) continue;
+                if (AbilityUtil.distanceToBody(pt.at.toVector(), e) > PATCH_R.d()) continue;
                 pt.spray.patchHit.add(e.getUniqueId());
-                skillDamage(p, e, FLAME_DMG, AbilityUtil.Kind.ATTACK, W_FLAME, pt.damageMult);
+                skillDamage(p, e, FLAME_DMG.d(), AbilityUtil.Kind.ATTACK, W_FLAME, pt.damageMult);
                 e.setFireTicks(Math.max(e.getFireTicks(), 40));
             }
         }
@@ -1029,23 +1048,23 @@ public class Ability84_Terrifier implements Ability, Listener {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
         World w = p.getWorld();
-        for (LivingEntity e : w.getNearbyLivingEntities(eye, HORN_RANGE + 2)) {
+        for (LivingEntity e : w.getNearbyLivingEntities(eye, HORN_RANGE.d() + 2)) {
             if (!valid(p, e)) continue;
             Vector c = e.getBoundingBox().getCenter().subtract(eye.toVector());
             double t = c.dot(dir);
-            if (t < 0 || t > HORN_RANGE) continue;
+            if (t < 0 || t > HORN_RANGE.d()) continue;
             double perp = c.clone().subtract(dir.clone().multiply(t)).length();
-            if (perp > HORN_HALF + e.getBoundingBox().getWidthX() / 2) continue;
-            e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, HORN_GLOW_TICKS, 0, false, false, true));
+            if (perp > HORN_HALF.d() + e.getBoundingBox().getWidthX() / 2) continue;
+            e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, HORN_GLOW_TICKS.i(), 0, false, false, true));
         }
-        for (double t = 1; t <= HORN_RANGE; t += 1.5) {
+        for (double t = 1; t <= HORN_RANGE.d(); t += 1.5) {
             Location pt = eye.clone().add(dir.clone().multiply(t));
             w.spawnParticle(Particle.NOTE, pt, 1, 0.3, 0.3, 0.3, 0);
         }
         w.playSound(eye, Sound.BLOCK_NOTE_BLOCK_DIDGERIDOO, 2.0f, 1.4f);
         w.playSound(eye, Sound.BLOCK_NOTE_BLOCK_BIT, 2.0f, 1.0f);
-        s.hornSpeedAt = now + HORN_SPEED_DELAY;
-        s.hornSpeedUntil = s.hornSpeedAt + HORN_SPEED_MS;
+        s.hornSpeedAt = now + HORN_SPEED_DELAY.l();
+        s.hornSpeedUntil = s.hornSpeedAt + HORN_SPEED_MS.l();
     }
 
     private void tickHornSpeed(Player p, State s, long now) {
@@ -1054,7 +1073,7 @@ public class Ability84_Terrifier implements Ability, Listener {
             s.hornSpeedUntil = 0;
             PlayerSpeed.clear(p, "terrifier_horn");
         } else if (now >= s.hornSpeedAt && !PlayerSpeed.has(p, "terrifier_horn")) {
-            PlayerSpeed.set(p, "terrifier_horn", HORN_SPEED, 1.0, false);
+            PlayerSpeed.set(p, "terrifier_horn", HORN_SPEED.d(), 1.0, false);
             p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.5f, 1.8f);
         }
     }
@@ -1069,7 +1088,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         Entity d = event.getDamager();
         if (d instanceof Projectile pr && pr.getShooter() instanceof Player sh) d = sh;
         if (!(d instanceof Player p) || !owns(p)) return;
-        if (event.getEntity() instanceof LivingEntity le && le != p && glowing(le)) event.setDamage(event.getDamage() * (1 + GLOW_BONUS));
+        if (event.getEntity() instanceof LivingEntity le && le != p && glowing(le)) event.setDamage(event.getDamage() * (1 + GLOW_BONUS.d()));
     }
 
     // =========================================================================
@@ -1101,7 +1120,7 @@ public class Ability84_Terrifier implements Ability, Listener {
             pig.getPersistentDataContainer().set(seatKey, PersistentDataType.BYTE, (byte) 1);
         });
         t.model = trikeModel.spawn(at, CubeModel.look(t.yaw, 0).mul(CubeModel.X_TO_Z), TRIKE_SCALE, new Vector3f(3.4f, 0, 0), 1.0f);
-        t.until = System.currentTimeMillis() + TRIKE_MS;
+        t.until = System.currentTimeMillis() + TRIKE_MS.l();
         t.peakY = at.getY();
         s.trike = t;
         t.seat.addPassenger(p);
@@ -1124,7 +1143,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         if (in.isRight()) move.add(right);
         if (in.isLeft()) move.subtract(right);
         AttributeInstance ms = p.getAttribute(Attribute.MOVEMENT_SPEED);
-        double speed = (ms == null ? 0.1 : ms.getValue()) / 0.1 * 4.317 / 20 * TRIKE_SPEED;
+        double speed = (ms == null ? 0.1 : ms.getValue()) / 0.1 * 4.317 / 20 * TRIKE_SPEED.d();
         if (move.lengthSquared() > 0) {
             move.normalize().multiply(speed);
             float want = (float) Math.toDegrees(Math.atan2(-move.getX(), move.getZ()));
@@ -1139,7 +1158,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         t.model.pose(CubeModel.look(t.yaw, 0).mul(CubeModel.X_TO_Z), TRIKE_SCALE, 1);
         // 3블록 이상 떨어져 땅에 닿으면 바로 부서짐
         if (t.seat.isOnGround()) {
-            boolean fell = t.peakY - cur.getY() >= TRIKE_FALL_BREAK;
+            boolean fell = t.peakY - cur.getY() >= TRIKE_FALL_BREAK.d();
             t.peakY = cur.getY();
             if (fell) {
                 breakTrike(p, s);
@@ -1167,7 +1186,7 @@ public class Ability84_Terrifier implements Ability, Listener {
             w.playSound(at, Sound.BLOCK_ANVIL_LAND, 0.5f, 1.6f);
             w.spawnParticle(Particle.BLOCK, at.clone().add(0, 0.5, 0), 30, 0.6, 0.4, 0.6, 0, Material.RED_CONCRETE.createBlockData());
         }
-        if (p != null) plugin.getAbilityManager().setCooldown(p, Cool.AC, TRIKE_COOLDOWN);
+        if (p != null) plugin.getAbilityManager().setCooldown(p, Cool.AC, TRIKE_COOLDOWN.d());
     }
 
     @EventHandler

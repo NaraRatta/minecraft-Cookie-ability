@@ -42,6 +42,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -75,31 +76,33 @@ import java.util.UUID;
  */
 public class Ability83_Shield implements Ability, Listener {
 
-    private static final double HEAL_RATIO = 0.05;
-    private static final long HEAL_GAP_MS = 1000;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val HEAL_RATIO = Patch.of(83, "passive", "heal_ratio", 0.05, "HEAL_RATIO");
+    private static final Patch.Val HEAL_GAP_MS = Patch.ofInt(83, "passive", "heal_gap_ms", 1000, "HEAL_GAP_MS");
+    private static final Patch.Val BUFF_COOLDOWN = Patch.of(83, "shield Q", "buff_cooldown", 30, "BUFF_COOLDOWN");
+    private static final Patch.Val BUFF_MS = Patch.ofInt(83, "shield Q", "buff_ms", 10000, "BUFF_MS");
+    private static final Patch.Val BUFF_ABSORB = Patch.of(83, "shield Q", "buff_absorb", 0.5, "BUFF_ABSORB");
+    private static final Patch.Val BUFF_SPEED = Patch.of(83, "shield Q", "buff_speed", 1.4, "BUFF_SPEED");
+    private static final Patch.Val PUSH_COOLDOWN = Patch.of(83, "shield sprint push", "push_cooldown", 10, "PUSH_COOLDOWN");
+    private static final Patch.Val PUSH_DIST = Patch.of(83, "shield sprint push", "push_dist", 9, "PUSH_DIST");
+    private static final Patch.Val PUSH_TICKS = Patch.ofInt(83, "shield sprint push", "push_ticks", 9, "0.45초 (초속 20m) — 임의로 정한 값");
+    private static final Patch.Val PUSH_DMG = Patch.of(83, "shield sprint push", "push_dmg", 1.0, "PUSH_DMG");
+    private static final Patch.Val PUSH_ROOT_MS = Patch.ofInt(83, "shield sprint push", "push_root_ms", 2000, "PUSH_ROOT_MS");
+    private static final Patch.Val THROW_COOLDOWN = Patch.of(83, "shield F throw", "throw_cooldown", 6, "— 임의로 정한 값");
+    private static final Patch.Val THROW_DMG = Patch.of(83, "shield F throw", "throw_dmg", 1.0, "THROW_DMG");
+    private static final Patch.Val THROW_SPEED = Patch.of(83, "shield F throw", "throw_speed", 30.0 / 20, "블록/틱");
+    private static final Patch.Val THROW_OUT_TICKS = Patch.ofInt(83, "shield F throw", "throw_out_ticks", 20, "1초");
+    private static final Patch.Val THROW_HIT_R = Patch.of(83, "shield F throw", "throw_hit_r", 0.9, "판정 반지름 — 임의로 정한 값");
+    // ===== 여기까지 =====
 
-    private static final long BUFF_MS = 10000;
-    private static final double BUFF_ABSORB = 0.5;
-    private static final double BUFF_SPEED = 1.4;
-    private static final double BUFF_COOLDOWN = 30;
 
-    private static final double PUSH_DIST = 9;
-    private static final int PUSH_TICKS = 9;                    // 0.45초 (초속 20m) — 임의로 정한 값
-    private static final double PUSH_DMG = 1.0;
-    private static final long PUSH_ROOT_MS = 2000;
-    private static final double PUSH_COOLDOWN = 10;
 
-    private static final double THROW_SPEED = 30.0 / 20;        // 블록/틱
-    private static final int THROW_OUT_TICKS = 20;              // 1초
     private static final int THROW_MAX_TICKS = 100;             // 돌아오는 데 최대 4초 — 임의로 정한 값
-    private static final double THROW_DMG = 1.0;
-    private static final double THROW_HIT_R = 0.9;              // 판정 반지름 — 임의로 정한 값
-    private static final double THROW_COOLDOWN = 6;             // — 임의로 정한 값
 
     private static final long INV_DROP_WINDOW_MS = 150;
 
     private static final class Thrown {
-        final WaterShot water = new WaterShot(THROW_SPEED * (THROW_MAX_TICKS + 1));
+        final WaterShot water = new WaterShot(THROW_SPEED.d() * (THROW_MAX_TICKS + 1));
         ItemDisplay disp;
         Location pos;
         Vector dir;
@@ -187,7 +190,7 @@ public class Ability83_Shield implements Ability, Listener {
             return true;
         }
         throwShield(p, s);
-        m.setCooldown(p, Cool.PS, THROW_COOLDOWN);
+        m.setCooldown(p, Cool.PS, THROW_COOLDOWN.d());
         m.showActionBar(p);
         return true;
     }
@@ -245,17 +248,17 @@ public class Ability83_Shield implements Ability, Listener {
             return;
         }
         long now = System.currentTimeMillis();
-        s.buffUntil = now + BUFF_MS;
+        s.buffUntil = now + BUFF_MS.l();
         s.nextAutoHeal = now;
-        double amount = maxHp(p) * BUFF_ABSORB;
+        double amount = maxHp(p) * BUFF_ABSORB.d();
         AttributeInstance maxAbs = p.getAttribute(Attribute.MAX_ABSORPTION);
         if (maxAbs != null) {
             maxAbs.removeModifier(absorbKey);
             maxAbs.addModifier(new AttributeModifier(absorbKey, amount, AttributeModifier.Operation.ADD_NUMBER));
         }
         p.setAbsorptionAmount(Math.max(p.getAbsorptionAmount(), amount));
-        PlayerSpeed.set(p, "shield83_buff", BUFF_SPEED, 1.0, false);
-        m.setCooldown(p, Cool.AB, BUFF_COOLDOWN);
+        PlayerSpeed.set(p, "shield83_buff", BUFF_SPEED.d(), 1.0, false);
+        m.setCooldown(p, Cool.AB, BUFF_COOLDOWN.d());
         World w = p.getWorld();
         w.playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 1.0f, 0.8f);
         w.playSound(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 0.6f, 1.6f);
@@ -357,10 +360,10 @@ public class Ability83_Shield implements Ability, Listener {
 
     private void heal(Player p, State s) {
         long now = System.currentTimeMillis();
-        if (now - s.lastHeal < HEAL_GAP_MS || p.isDead()) return;
+        if (now - s.lastHeal < HEAL_GAP_MS.l() || p.isDead()) return;
         s.lastHeal = now;
         double max = maxHp(p);
-        double amt = Math.max(1, max * HEAL_RATIO);
+        double amt = Math.max(1, max * HEAL_RATIO.d());
         p.setHealth(Math.min(max, p.getHealth() + amt));
         p.getWorld().spawnParticle(Particle.HEART, p.getLocation().add(0, 2.1, 0), 1, 0.2, 0.1, 0.2, 0);
     }
@@ -371,7 +374,7 @@ public class Ability83_Shield implements Ability, Listener {
 
     private void startPush(Player p, State s) {
         s.pushDir = AbilityUtil.horizontalForward(p);
-        s.pushTicks = PUSH_TICKS;
+        s.pushTicks = PUSH_TICKS.i();
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1.0f, 0.8f);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.7f, 0.6f);
     }
@@ -379,7 +382,7 @@ public class Ability83_Shield implements Ability, Listener {
     private void tickPush(Player p, State s) {
         if (s.pushTicks <= 0) return;
         s.pushTicks--;
-        Vector v = s.pushDir.clone().multiply(PUSH_DIST / PUSH_TICKS);
+        Vector v = s.pushDir.clone().multiply(PUSH_DIST.d() / PUSH_TICKS.i());
         p.setVelocity(new Vector(v.getX(), Math.min(p.getVelocity().getY(), 0.1), v.getZ()));
         p.setFallDistance(0);
         World w = p.getWorld();
@@ -390,8 +393,8 @@ public class Ability83_Shield implements Ability, Listener {
             if (!valid(p, e)) continue;
             if (AbilityUtil.distanceToBody(front, e) > 0.9) continue;
             hitAny = true;
-            AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * PUSH_DMG, p);
-            Root.apply(e, PUSH_ROOT_MS);
+            AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * PUSH_DMG.d(), p);
+            Root.apply(e, PUSH_ROOT_MS.l());
             w.spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() * 0.5, 0), 12, 0.3, 0.3, 0.3, 0.2);
         }
         if (hitAny) {
@@ -435,9 +438,9 @@ public class Ability83_Shield implements Ability, Listener {
         t.tick++;
         World w = t.pos.getWorld();
         Vector from = t.pos.toVector();
-        double step = THROW_SPEED * t.water.speed();
+        double step = THROW_SPEED.d() * t.water.speed();
         Vector sampleEnd = null;
-        if (!t.back && t.tick > THROW_OUT_TICKS) t.back = true;
+        if (!t.back && t.tick > THROW_OUT_TICKS.i()) t.back = true;
         if (t.back) {
             Vector home = p.getLocation().add(0, 1.0, 0).toVector().subtract(from);
             if (home.length() <= step + 0.5) {            // 받음
@@ -456,19 +459,19 @@ public class Ability83_Shield implements Ability, Listener {
         }
         Vector to = from.clone().add(t.dir.clone().multiply(step));
         if (!t.water.advance(w, from, sampleEnd != null ? sampleEnd : to)
-                && (t.water.range() < THROW_SPEED * (THROW_MAX_TICKS + 1) || t.water.speed() < WaterShot.MIN_SPEED)) {
+                && (t.water.range() < THROW_SPEED.d() * (THROW_MAX_TICKS + 1) || t.water.speed() < WaterShot.MIN_SPEED)) {
             removeThrown(s);
             return;
         }
         t.pos.add(t.dir.clone().multiply(step));
         Set<UUID> hit = t.back ? t.hitBack : t.hitOut;
         double atk = StatBridge.getAttackDamage(p);
-        for (LivingEntity e : w.getNearbyLivingEntities(t.pos, THROW_SPEED + 3)) {
+        for (LivingEntity e : w.getNearbyLivingEntities(t.pos, THROW_SPEED.d() + 3)) {
             if (!valid(p, e) || hit.contains(e.getUniqueId())) continue;
-            if (AbilityUtil.distanceToSegment(from, to, e) > THROW_HIT_R) continue;
+            if (AbilityUtil.distanceToSegment(from, to, e) > THROW_HIT_R.d()) continue;
             hit.add(e.getUniqueId());
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, atk * THROW_DMG * t.water.damage(), p, AbilityUtil.Kind.PROJECTILE, from);
+            AbilityUtil.abilityDamage(e, atk * THROW_DMG.d() * t.water.damage(), p, AbilityUtil.Kind.PROJECTILE, from);
             w.playSound(e.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1.0f, 1.0f);
             w.spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() * 0.5, 0), 8, 0.2, 0.2, 0.2, 0.2);
         }
@@ -505,7 +508,7 @@ public class Ability83_Shield implements Ability, Listener {
             if (sprint && !s.sprintPrev && shieldUp(p) && s.pushTicks <= 0) {
                 if (m.isReady(p, Cool.AC)) {
                     startPush(p, s);
-                    m.setCooldown(p, Cool.AC, PUSH_COOLDOWN);
+                    m.setCooldown(p, Cool.AC, PUSH_COOLDOWN.d());
                     m.showActionBar(p);
                 } else {
                     coolSound(p);
@@ -517,7 +520,7 @@ public class Ability83_Shield implements Ability, Listener {
             if (s.buffUntil != 0) {
                 if (now >= s.buffUntil) endBuff(p, s);
                 else if (now >= s.nextAutoHeal) {                 // 강화 중 패시브 저절로 발동
-                    s.nextAutoHeal = now + HEAL_GAP_MS;
+                    s.nextAutoHeal = now + HEAL_GAP_MS.l();
                     heal(p, s);
                 }
             }

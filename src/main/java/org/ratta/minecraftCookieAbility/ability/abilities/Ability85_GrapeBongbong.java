@@ -41,6 +41,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -75,19 +76,28 @@ import java.util.UUID;
 public class Ability85_GrapeBongbong implements Ability, Listener {
 
     // ===== 수치 =====
-    private static final int MAX_TOKENS = 6;
-    private static final long TOKEN_MS = 8000;
-    private static final int[] COUNTS = {2, 5, 10, 15, 20, 25, 30, 35, 40};
-    private static final int DEFAULT_COUNT = 2;
-    private static final double CHAIN_RADIUS = 5;
-    private static final double CENTER_HALF = 1.5, ARM_LEN = 8, ARM_HALF = 1.5;     // 가운데 3×3, 팔 폭 3m · 길이 8m
-    private static final double BLAST_DOWN = 0.5, BLAST_UP = 2.5;                    // 높이 3칸 — 임의로 정한 값
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MAX_TOKENS = Patch.ofInt(85, "right F", "max_tokens", 6, "MAX_TOKENS");
+    private static final Patch.Val TOKEN_MS = Patch.ofInt(85, "right F", "token_ms", 8000, "TOKEN_MS");
+    private static final Patch.Val DAMAGE = Patch.of(85, "right F", "damage", 0.5, "DAMAGE");
+    private static final Patch.Val CHAIN_RADIUS = Patch.of(85, "right F", "chain_radius", 5, "CHAIN_RADIUS");
+    private static final Patch.Val CENTER_HALF = Patch.of(85, "right F", "center_half", 1.5, "가운데 3×3, 팔 폭 3m · 길이 8m");
+    private static final Patch.Val ARM_LEN = Patch.of(85, "right F", "arm_len", 8, "가운데 3×3, 팔 폭 3m · 길이 8m");
+    private static final Patch.Val ARM_HALF = Patch.of(85, "right F", "arm_half", 1.5, "가운데 3×3, 팔 폭 3m · 길이 8m");
+    private static final Patch.Val BLAST_DOWN = Patch.of(85, "right F", "blast_down", 0.5, "높이 3칸 — 임의로 정한 값");
+    private static final Patch.Val BLAST_UP = Patch.of(85, "right F", "blast_up", 2.5, "높이 3칸 — 임의로 정한 값");
+    private static final Patch.Val THROW_SPEED = Patch.of(85, "right F", "throw_speed", 0.9, "THROW_SPEED");
+    private static final Patch.Val SELF_BLAST_BASE = Patch.of(85, "self knockback", "self_blast_base", 14.0, "SELF_BLAST_BASE");
+    private static final Patch.Val SELF_BLAST_PER_AP = Patch.of(85, "self knockback", "self_blast_per_ap", 1.0, "SELF_BLAST_PER_AP");
+    private static final Patch.Val SELF_STACK = Patch.of(85, "self knockback", "self_stack", 0.25, "같이 터진 폭탄 범위가 겹칠 때마다 내 넉백 +25% (2026-12-01)");
+    private static final Patch.Val SELF_FALL_SAFE_MS = Patch.ofInt(85, "self knockback", "self_fall_safe_ms", 2000, "내 폭탄 넉백 뒤 2초 동안 낙하 피해 X (2026-12-01)");
+    private static final Patch.Val COUNTS = Patch.ofIntList(85, "sit F", "counts", new int[]{2, 5, 10, 15, 20, 25, 30, 35, 40}, "COUNTS");
+    private static final Patch.Val DEFAULT_COUNT = Patch.ofInt(85, "sit F", "default_count", 2, "DEFAULT_COUNT");
+    // ===== 여기까지 =====
     private static final double FOLLOW_STEP = 0.5, FOLLOW_MAX = 2.0;                 // 바닥 따라가기 : 걸음 · 최대 오르내림
     private static final double CELL_HALF = 0.55;                                    // 판정 칸 반폭 (1m 줄 사이 틈 없게)
-    private static final double DAMAGE = 0.5;
-    private static final double SELF_BLAST_BASE = 14.0, SELF_BLAST_PER_AP = 1.0;
     // 던지기 — 임의로 정한 값
-    private static final double THROW_SPEED = 0.9, THROW_LIFT = 0.25, GRAVITY = 0.06;
+    private static final double THROW_LIFT = 0.25, GRAVITY = 0.06;
     private static final int MAX_FLIGHT_TICKS = 200;
     private static final long MENU_TIMEOUT_MS = 20000;
     // 모델
@@ -109,14 +119,12 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         Vector fwd;                 // 던질 때 바라본 수평 방향 (십자 기준)
     }
 
-    private static final double SELF_STACK = 0.25;                 // 같이 터진 폭탄 범위가 겹칠 때마다 내 넉백 +25% (2026-12-01)
-    private static final long SELF_FALL_SAFE_MS = 2000;            // 내 폭탄 넉백 뒤 2초 동안 낙하 피해 X (2026-12-01)
 
     private static final class State {
         long fallSafeUntil;
-        int tokens = MAX_TOKENS;
+        int tokens = MAX_TOKENS.i();
         long nextToken;
-        int count = DEFAULT_COUNT;
+        int count = DEFAULT_COUNT.i();
         // 카운트 메뉴
         boolean menu;
         ItemStack[] saved;
@@ -203,14 +211,14 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
     // =========================================================================
 
     private void refillTokens(State s, long now) {
-        if (s.tokens >= MAX_TOKENS) {
+        if (s.tokens >= MAX_TOKENS.i()) {
             s.nextToken = 0;
             return;
         }
-        if (s.nextToken == 0) s.nextToken = now + TOKEN_MS;
-        while (s.tokens < MAX_TOKENS && now >= s.nextToken) {
+        if (s.nextToken == 0) s.nextToken = now + TOKEN_MS.l();
+        while (s.tokens < MAX_TOKENS.i() && now >= s.nextToken) {
             s.tokens++;
-            s.nextToken = s.tokens < MAX_TOKENS ? s.nextToken + TOKEN_MS : 0;
+            s.nextToken = s.tokens < MAX_TOKENS.i() ? s.nextToken + TOKEN_MS.l() : 0;
         }
     }
 
@@ -226,7 +234,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
             return;
         }
         s.tokens--;
-        if (s.nextToken == 0) s.nextToken = now + TOKEN_MS;
+        if (s.nextToken == 0) s.nextToken = now + TOKEN_MS.l();
         Bomb b = new Bomb();
         b.owner = p.getUniqueId();
         b.world = p.getWorld();
@@ -234,7 +242,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         b.pos = eye.toVector().add(eye.getDirection().multiply(0.6)).add(new Vector(0, -0.4, 0));
         double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
         AbilityUtil.setArc(b, af);
-        b.vel = eye.getDirection().normalize().multiply(THROW_SPEED).add(new Vector(0, THROW_LIFT, 0)).multiply(1 / af);
+        b.vel = eye.getDirection().normalize().multiply(THROW_SPEED.d()).add(new Vector(0, THROW_LIFT, 0)).multiply(1 / af);
         b.water = new WaterShot(MAX_FLIGHT_TICKS * (b.vel.length() + GRAVITY * af * (MAX_FLIGHT_TICKS + 1) / 2));
         b.countMs = s.count * 1000L;
         b.fwd = AbilityUtil.horizontalForward(p);
@@ -369,7 +377,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
             Bomb g = group.get(i);
             for (Bomb o : bombs) {
                 if (group.contains(o) || !o.landed || !o.owner.equals(first.owner) || o.world != g.world) continue;
-                if (o.pos.distance(g.pos) <= CHAIN_RADIUS) group.add(o);
+                if (o.pos.distance(g.pos) <= CHAIN_RADIUS.d()) group.add(o);
             }
         }
         bombs.removeAll(group);
@@ -387,7 +395,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
             List<Vector> cells = cells(b);
             flameEffect(b, cells);
             if (owner == null) continue;
-            double r = CENTER_HALF + ARM_LEN + 2;
+            double r = CENTER_HALF.d() + ARM_LEN.d() + 2;
             for (Entity e : w.getNearbyEntities(b.pos.toLocation(w).add(0, 1, 0), r, 6, r)) {
                 if (!(e instanceof LivingEntity le) || le.isDead() || e instanceof ArmorStand) continue;
                 if (!inCells(cells, le.getBoundingBox())) continue;
@@ -400,12 +408,12 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
                 if (!AbilityUtil.canHit(owner, le)) continue;
                 if (!done.add(le.getUniqueId())) continue;            // 여러 폭탄에 겹쳐도 한 번만
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, atk * DAMAGE * b.water.damage(), owner);
+                AbilityUtil.abilityDamage(le, atk * DAMAGE.d() * b.water.damage(), owner);
             }
         }
         if (owner != null && selfHit && selfFrom != null) {
-            selfBlast(owner, selfFrom.multiply(1.0 / selfCount), 1 + SELF_STACK * (selfCount - 1));   // 겹친 폭탄 하나마다 +25%
-            state(owner).fallSafeUntil = System.currentTimeMillis() + SELF_FALL_SAFE_MS;
+            selfBlast(owner, selfFrom.multiply(1.0 / selfCount), 1 + SELF_STACK.d() * (selfCount - 1));   // 겹친 폭탄 하나마다 +25%
+            state(owner).fallSafeUntil = System.currentTimeMillis() + SELF_FALL_SAFE_MS.l();
         }
         Location at = first.pos.toLocation(w);
         w.playSound(at, Sound.ITEM_FIRECHARGE_USE, (float) Math.min(4, 1.5 + group.size() * 0.3), 0.7f);
@@ -422,7 +430,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         Vector f = b.fwd == null ? new Vector(0, 0, 1) : b.fwd.clone();
         Vector r = new Vector(-f.getZ(), 0, f.getX());
         Vector[] dirs = {f, f.clone().multiply(-1), r, r.clone().multiply(-1)};
-        double far = CENTER_HALF + ARM_LEN;
+        double far = CENTER_HALF.d() + ARM_LEN.d();
         for (Vector d : dirs) {
             Vector side = new Vector(-d.getZ(), 0, d.getX());
             for (int lane = -1; lane <= 1; lane++) {
@@ -464,7 +472,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
     /** 칸 (가로 1.1m 정사각형, 높이 바닥 −0.5 ~ +2.5) 하나라도 겹치면 맞음 */
     private static boolean inCells(List<Vector> cells, BoundingBox box) {
         for (Vector c : cells) {
-            if (box.getMaxY() < c.getY() - BLAST_DOWN || box.getMinY() > c.getY() + BLAST_UP) continue;
+            if (box.getMaxY() < c.getY() - BLAST_DOWN.d() || box.getMinY() > c.getY() + BLAST_UP.d()) continue;
             if (box.getMaxX() >= c.getX() - CELL_HALF && box.getMinX() <= c.getX() + CELL_HALF
                     && box.getMaxZ() >= c.getZ() - CELL_HALF && box.getMinZ() <= c.getZ() + CELL_HALF) return true;
         }
@@ -488,7 +496,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
 
     /** 내 폭발에 내가 있으면 : 피해 X, 14m + 마법 1당 1m 넉백 (CombatStance 와 같은 규칙) */
     private static void selfBlast(Player owner, Vector center, double mult) {
-        double dist = (SELF_BLAST_BASE + StatBridge.getMagic(owner) * SELF_BLAST_PER_AP) * mult;
+        double dist = (SELF_BLAST_BASE.d() + StatBridge.getMagic(owner) * SELF_BLAST_PER_AP.d()) * mult;
         Vector dir = owner.getLocation().add(0, owner.getHeight() / 2, 0).toVector().subtract(center);
         if (dir.lengthSquared() < 1e-4) dir = new Vector(0, 1, 0);
         dir.normalize();
@@ -507,7 +515,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
     }
 
     private ItemStack menuItem(int idx, boolean current) {
-        int sec = COUNTS[idx];
+        int sec = COUNTS.i(idx);
         ItemStack it = new ItemStack(sec < 10 ? Material.RED_DYE : Material.YELLOW_DYE, Math.min(64, sec));
         ItemMeta meta = it.getItemMeta();
         meta.customName(Component.text("카운트 " + sec + "초" + (current ? " (지금)" : ""), sec < 10 ? NamedTextColor.RED : NamedTextColor.YELLOW)
@@ -523,9 +531,9 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         s.saved = hotbar.save(p);
         s.savedHeld = p.getInventory().getHeldItemSlot();
         int cur = 0;
-        for (int i = 0; i < COUNTS.length; i++) {
-            if (COUNTS[i] == s.count) cur = i;
-            p.getInventory().setItem(i, menuItem(i, COUNTS[i] == s.count));
+        for (int i = 0; i < COUNTS.len(); i++) {
+            if (COUNTS.i(i) == s.count) cur = i;
+            p.getInventory().setItem(i, menuItem(i, COUNTS.i(i) == s.count));
         }
         p.getInventory().setHeldItemSlot(cur);
         s.menu = true;
@@ -649,9 +657,9 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         long now = System.currentTimeMillis();
         int mine = 0;
         for (Bomb b : bombs) if (b.owner.equals(player.getUniqueId())) mine++;
-        if (s.tokens >= MAX_TOKENS && mine == 0 && s.count == DEFAULT_COUNT) return null;
-        Component c = Component.text("폭탄 " + s.tokens + "/" + MAX_TOKENS, s.tokens > 0 ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.GRAY);
-        if (s.tokens < MAX_TOKENS && s.nextToken > 0) c = c.append(Component.text(" (" + Cool.format(Math.max(0, (s.nextToken - now) / 1000.0)) + "s)", NamedTextColor.GRAY));
+        if (s.tokens >= MAX_TOKENS.i() && mine == 0 && s.count == DEFAULT_COUNT.i()) return null;
+        Component c = Component.text("폭탄 " + s.tokens + "/" + MAX_TOKENS.i(), s.tokens > 0 ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.GRAY);
+        if (s.tokens < MAX_TOKENS.i() && s.nextToken > 0) c = c.append(Component.text(" (" + Cool.format(Math.max(0, (s.nextToken - now) / 1000.0)) + "s)", NamedTextColor.GRAY));
         c = c.append(sep).append(Component.text("카운트 " + s.count + "초", s.count < 10 ? NamedTextColor.RED : NamedTextColor.YELLOW));
         if (mine > 0) c = c.append(sep).append(Component.text("설치 " + mine, NamedTextColor.WHITE));
         return c;
