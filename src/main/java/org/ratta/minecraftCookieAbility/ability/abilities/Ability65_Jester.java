@@ -46,6 +46,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -78,31 +79,37 @@ import java.util.UUID;
 public class Ability65_Jester implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double BACK_BONUS = 0.30;
-    private static final double STEALTH_BONUS = 0.40;
-    private static final double EXECUTE_BONUS = 0.30;
-    private static final double EXECUTE_RATIO = 0.30;
-    private static final double BACK_DOT = -0.5;              // 뒤 판정 : 대상 정면과 나 사이 각도 120도 넘게 (뒤쪽 120도 부채꼴) — 임의로 정한 값
-    private static final long PASSIVE_HIDE_MS = 3000;
-    private static final double PASSIVE_COOLDOWN = 4.0;
-    private static final double SPEED_BONUS = 0.30;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val BACK_BONUS = Patch.of(65, "passive", "back_bonus", 0.30, "BACK_BONUS");
+    private static final Patch.Val STEALTH_BONUS = Patch.of(65, "passive", "stealth_bonus", 0.40, "STEALTH_BONUS");
+    private static final Patch.Val EXECUTE_BONUS = Patch.of(65, "passive", "execute_bonus", 0.30, "EXECUTE_BONUS");
+    private static final Patch.Val EXECUTE_RATIO = Patch.of(65, "passive", "execute_ratio", 0.30, "EXECUTE_RATIO");
+    private static final Patch.Val BACK_DOT = Patch.of(65, "passive", "back_dot", -0.5, "뒤 판정 : 대상 정면과 나 사이 각도 120도 넘게 (뒤쪽 120도 부채꼴) — 임의로 정한 값");
+    private static final Patch.Val PASSIVE_HIDE_MS = Patch.ofInt(65, "passive", "passive_hide_ms", 3000, "PASSIVE_HIDE_MS");
+    private static final Patch.Val PASSIVE_COOLDOWN = Patch.of(65, "passive", "passive_cooldown", 4.0, "PASSIVE_COOLDOWN");
+    private static final Patch.Val SPEED_BONUS = Patch.of(65, "passive", "speed_bonus", 0.30, "SPEED_BONUS");
+    private static final Patch.Val Q_COOLDOWN = Patch.of(65, "Q", "q_cooldown", 12.0, "Q_COOLDOWN");
+    private static final Patch.Val Q_HIDE_MS = Patch.ofInt(65, "Q", "q_hide_ms", 3500, "Q_HIDE_MS");
+    private static final Patch.Val Q_MIN = Patch.of(65, "Q", "q_min", 3, "순간이동 거리 — 임의로 정한 값");
+    private static final Patch.Val Q_MAX = Patch.of(65, "Q", "q_max", 16, "순간이동 거리 — 임의로 정한 값");
+    private static final Patch.Val Q_START = Patch.of(65, "Q", "q_start", 8, "순간이동 거리 — 임의로 정한 값");
+    private static final Patch.Val BOX_MAX_TOKENS = Patch.ofInt(65, "right F box", "box_max_tokens", 3, "BOX_MAX_TOKENS");
+    private static final Patch.Val BOX_TOKEN_SEC = Patch.of(65, "right F box", "box_token_sec", 35.0, "BOX_TOKEN_SEC");
+    private static final Patch.Val BOX_MIN = Patch.of(65, "right F box", "box_min", 2, "상자 설치 거리 — 임의로 정한 값");
+    private static final Patch.Val BOX_MAX = Patch.of(65, "right F box", "box_max", 12, "상자 설치 거리 — 임의로 정한 값");
+    private static final Patch.Val BOX_START = Patch.of(65, "right F box", "box_start", 5, "상자 설치 거리 — 임의로 정한 값");
+    private static final Patch.Val BOX_HIDE_TICKS = Patch.ofInt(65, "right F box", "box_hide_ticks", 40, "BOX_HIDE_TICKS");
+    private static final Patch.Val BOX_LIFE_TICKS = Patch.ofInt(65, "right F box", "box_life_ticks", 20 * 30, "BOX_LIFE_TICKS");
+    private static final Patch.Val BOX_RADIUS = Patch.of(65, "right F box", "box_radius", 2.0, "BOX_RADIUS");
+    private static final Patch.Val ROOT_MS = Patch.ofInt(65, "right F box", "root_ms", 2000, "ROOT_MS");
+    private static final Patch.Val CLONE_COOLDOWN = Patch.of(65, "sit F clone", "clone_cooldown", 60.0, "CLONE_COOLDOWN");
+    private static final Patch.Val CLONE_HIDE_MS = Patch.ofInt(65, "sit F clone", "clone_hide_ms", 1000, "CLONE_HIDE_MS");
+    private static final Patch.Val CLONE_MS = Patch.ofInt(65, "sit F clone", "clone_ms", 45_000, "CLONE_MS");
+    private static final Patch.Val SWAP_GAP_MS = Patch.ofInt(65, "sit F clone", "swap_gap_ms", 1000, "자리 바꾸기 최소 간격 — 임의로 정한 값");
+    // ===== 여기까지 =====
 
-    private static final long Q_HIDE_MS = 3500;
-    private static final double Q_COOLDOWN = 12.0;
-    private static final double Q_MIN = 3, Q_MAX = 16, Q_START = 8;           // 순간이동 거리 — 임의로 정한 값
 
-    private static final int BOX_MAX_TOKENS = 3;
-    private static final double BOX_TOKEN_SEC = 35.0;
-    private static final double BOX_MIN = 2, BOX_MAX = 12, BOX_START = 5;     // 상자 설치 거리 — 임의로 정한 값
-    private static final int BOX_HIDE_TICKS = 40;
-    private static final int BOX_LIFE_TICKS = 20 * 30;
-    private static final double BOX_RADIUS = 2.0;
-    private static final long ROOT_MS = 2000;
 
-    private static final long CLONE_HIDE_MS = 1000;
-    private static final long CLONE_MS = 45_000;
-    private static final double CLONE_COOLDOWN = 60.0;
-    private static final long SWAP_GAP_MS = 1000;             // 자리 바꾸기 최소 간격 — 임의로 정한 값
 
     private static final double AIM_STEP_PER_TICK = 0.5;
     private static final long GUI_DROP_WINDOW_MS = 100;
@@ -125,7 +132,7 @@ public class Ability65_Jester implements Ability, Listener {
         boolean rcReleased;
         BukkitRunnable aimTask;
         // 상자 토큰
-        int boxTokens = BOX_MAX_TOKENS;
+        int boxTokens = BOX_MAX_TOKENS.i();
         double boxCharge;            // 0.1초 단위 진행
         // 분신
         Mannequin clone;
@@ -277,7 +284,7 @@ public class Ability65_Jester implements Ability, Listener {
 
     private void startAim(Player p, State s, AimKind kind) {
         s.aim = kind;
-        s.aimDist = kind == AimKind.BLINK ? Q_START : BOX_START;
+        s.aimDist = kind == AimKind.BLINK ? Q_START.d() : BOX_START.d();
         s.rcReleased = false;
         UUID uuid = p.getUniqueId();
         s.aimTask = new BukkitRunnable() {
@@ -298,7 +305,7 @@ public class Ability65_Jester implements Ability, Listener {
                 Location spot = aimSpot(q, s.aimDist);
                 if (spot != null) {
                     Color c = s.aim == AimKind.BLINK ? Color.fromRGB(150, 60, 200) : Color.fromRGB(255, 200, 40);
-                    selfRing(q, spot, s.aim == AimKind.BLINK ? 0.6 : BOX_RADIUS, c);
+                    selfRing(q, spot, s.aim == AimKind.BLINK ? 0.6 : BOX_RADIUS.d(), c);
                 }
                 m.showActionBar(q);
                 HotbarWheel.restoreIfIdle(q);
@@ -309,11 +316,11 @@ public class Ability65_Jester implements Ability, Listener {
     }
 
     private static double aimMin(State s) {
-        return s.aim == AimKind.BLINK ? Q_MIN : BOX_MIN;
+        return s.aim == AimKind.BLINK ? Q_MIN.d() : BOX_MIN.d();
     }
 
     private static double aimMax(State s) {
-        return s.aim == AimKind.BLINK ? Q_MAX : BOX_MAX;
+        return s.aim == AimKind.BLINK ? Q_MAX.d() : BOX_MAX.d();
     }
 
     private void endAim(Player p, State s) {
@@ -373,7 +380,7 @@ public class Ability65_Jester implements Ability, Listener {
         w.spawnParticle(Particle.LARGE_SMOKE, to.clone().add(0, 1, 0), 12, 0.3, 0.6, 0.3, 0.02);
 
         s.qActive = true;
-        s.qUntil = System.currentTimeMillis() + Q_HIDE_MS;
+        s.qUntil = System.currentTimeMillis() + Q_HIDE_MS.l();
         // 이미 나를 노리던 몹은 놓침
         for (Entity e : p.getNearbyEntities(48, 48, 48)) {
             if (e instanceof Mob mob && mob.getTarget() == p) mob.setTarget(null);
@@ -386,7 +393,7 @@ public class Ability65_Jester implements Ability, Listener {
         if (!s.qActive) return;
         s.qActive = false;
         s.qUntil = 0;
-        plugin.getAbilityManager().setCooldown(p, Cool.AC, Q_COOLDOWN);
+        plugin.getAbilityManager().setCooldown(p, Cool.AC, Q_COOLDOWN.d());
         refreshHide(p, s);
     }
 
@@ -439,7 +446,7 @@ public class Ability65_Jester implements Ability, Listener {
         boolean want = s.hiddenApplied || p.hasPotionEffect(PotionEffectType.INVISIBILITY);
         if (want == s.speedApplied) return;
         s.speedApplied = want;
-        if (want) PlayerSpeed.set(p, "jester_speed", 1 + SPEED_BONUS, 1, false);
+        if (want) PlayerSpeed.set(p, "jester_speed", 1 + SPEED_BONUS.d(), 1, false);
         else removeSpeed(p);
     }
 
@@ -487,16 +494,16 @@ public class Ability65_Jester implements Ability, Listener {
         double bonus = 0;
         // 남은 체력 30% 미만
         AttributeInstance maxHp = target.getAttribute(Attribute.MAX_HEALTH);
-        if (maxHp != null && target.getHealth() < maxHp.getValue() * EXECUTE_RATIO) bonus += EXECUTE_BONUS;
+        if (maxHp != null && target.getHealth() < maxHp.getValue() * EXECUTE_RATIO.d()) bonus += EXECUTE_BONUS.d();
 
         if (melee) {
-            if (isHidden(s)) bonus += STEALTH_BONUS;
+            if (isHidden(s)) bonus += STEALTH_BONUS.d();
             if (isBehind(p, target)) {
-                bonus += BACK_BONUS;
+                bonus += BACK_BONUS.d();
                 AbilityManager manager = plugin.getAbilityManager();
                 if (manager.isReady(p, Cool.PS)) {
-                    manager.setCooldown(p, Cool.PS, PASSIVE_COOLDOWN);
-                    s.passiveUntil = System.currentTimeMillis() + PASSIVE_HIDE_MS;
+                    manager.setCooldown(p, Cool.PS, PASSIVE_COOLDOWN.d());
+                    s.passiveUntil = System.currentTimeMillis() + PASSIVE_HIDE_MS.l();
                     // 이번 타격이 끝난 뒤에 숨김 (같은 틱 공격 모션 해제와 겹치지 않게)
                     UUID uuid = p.getUniqueId();
                     plugin.getServer().getScheduler().runTask(plugin, () -> {
@@ -515,7 +522,7 @@ public class Ability65_Jester implements Ability, Listener {
         Vector facing = target.getLocation().getDirection().setY(0);
         Vector toMe = p.getLocation().toVector().subtract(target.getLocation().toVector()).setY(0);
         if (facing.lengthSquared() < 1e-6 || toMe.lengthSquared() < 1e-6) return false;
-        return facing.normalize().dot(toMe.normalize()) < BACK_DOT;
+        return facing.normalize().dot(toMe.normalize()) < BACK_DOT.d();
     }
 
     // =========================================================================
@@ -555,12 +562,12 @@ public class Ability65_Jester implements Ability, Listener {
         while (it.hasNext()) {
             Box b = it.next();
             b.age++;
-            if (b.body == null || !b.body.isValid() || b.age > BOX_LIFE_TICKS) {
+            if (b.body == null || !b.body.isValid() || b.age > BOX_LIFE_TICKS.i()) {
                 removeBox(b);
                 it.remove();
                 continue;
             }
-            if (b.age == BOX_HIDE_TICKS) {
+            if (b.age == BOX_HIDE_TICKS.i()) {
                 // 다른 사람에게는 안 보이게 (설치한 사람은 계속 보임)
                 Player owner = plugin.getServer().getPlayer(b.owner);
                 for (BlockDisplay d : new BlockDisplay[]{b.body, b.lid}) {
@@ -571,11 +578,11 @@ public class Ability65_Jester implements Ability, Listener {
             }
             Player owner = plugin.getServer().getPlayer(b.owner);
             List<LivingEntity> caught = new ArrayList<>();
-            for (Entity e : b.center.getWorld().getNearbyEntities(b.center, BOX_RADIUS + 1, BOX_RADIUS + 1, BOX_RADIUS + 1)) {
+            for (Entity e : b.center.getWorld().getNearbyEntities(b.center, BOX_RADIUS.d() + 1, BOX_RADIUS.d() + 1, BOX_RADIUS.d() + 1)) {
                 if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(b.owner, e)) continue;
                 State os = states.get(b.owner);
                 if (os != null && e == os.clone) continue;
-                if (AbilityUtil.distanceToBody(b.center.toVector(), le) > BOX_RADIUS) continue;
+                if (AbilityUtil.distanceToBody(b.center.toVector(), le) > BOX_RADIUS.d()) continue;
                 caught.add(le);
             }
             if (caught.isEmpty()) continue;
@@ -586,7 +593,7 @@ public class Ability65_Jester implements Ability, Listener {
                     new Particle.DustOptions(Color.fromRGB(170, 60, 220), 1.4f));
             w.playSound(b.center, Sound.ENTITY_EVOKER_PREPARE_WOLOLO, 1.0f, 1.6f);
             w.playSound(b.center, Sound.BLOCK_CHEST_OPEN, 1.0f, 1.4f);
-            for (LivingEntity le : caught) Root.apply(le, ROOT_MS);
+            for (LivingEntity le : caught) Root.apply(le, ROOT_MS.l());
             if (owner != null) owner.sendActionBar(Component.text("깜짝상자 발동! (" + caught.size() + ")", NamedTextColor.LIGHT_PURPLE));
             removeBox(b);
             it.remove();
@@ -604,8 +611,8 @@ public class Ability65_Jester implements Ability, Listener {
 
     private void startClone(Player p, State s) {
         long now = System.currentTimeMillis();
-        s.cloneHideUntil = now + CLONE_HIDE_MS;
-        s.cloneAt = now + CLONE_HIDE_MS;
+        s.cloneHideUntil = now + CLONE_HIDE_MS.l();
+        s.cloneAt = now + CLONE_HIDE_MS.l();
         refreshHide(p, s);
         p.getWorld().spawnParticle(Particle.LARGE_SMOKE, p.getLocation().add(0, 1, 0), 25, 0.4, 0.7, 0.4, 0.02);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ILLUSIONER_CAST_SPELL, 1.0f, 1.2f);
@@ -654,7 +661,7 @@ public class Ability65_Jester implements Ability, Listener {
             c.setHealth(pm.getValue());
         }
         s.clone = c;
-        s.cloneUntil = System.currentTimeMillis() + CLONE_MS;
+        s.cloneUntil = System.currentTimeMillis() + CLONE_MS.l();
         s.lastSwap = 0;
         p.getWorld().spawnParticle(Particle.LARGE_SMOKE, c.getLocation().add(0, 1, 0), 20, 0.3, 0.6, 0.3, 0.02);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1.0f, 0.9f);
@@ -663,7 +670,7 @@ public class Ability65_Jester implements Ability, Listener {
     private void swap(Player p, State s) {
         if (s.clone == null || !s.clone.isValid()) return;
         long now = System.currentTimeMillis();
-        if (now - s.lastSwap < SWAP_GAP_MS) return;
+        if (now - s.lastSwap < SWAP_GAP_MS.l()) return;
         s.lastSwap = now;
         Location me = p.getLocation();
         Location cl = s.clone.getLocation();
@@ -698,7 +705,7 @@ public class Ability65_Jester implements Ability, Listener {
             s.clone = null;
         }
         if (p != null) {
-            if (was && cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AB, CLONE_COOLDOWN);
+            if (was && cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AB, CLONE_COOLDOWN.d());
             refreshHide(p, s);
             plugin.getAbilityManager().showActionBar(p);
         }
@@ -748,7 +755,7 @@ public class Ability65_Jester implements Ability, Listener {
         refreshHide(player, s);
         updateSpeed(player, s);
 
-        if (s.boxTokens < BOX_MAX_TOKENS) {
+        if (s.boxTokens < BOX_MAX_TOKENS.i()) {
             s.boxCharge += 1;
             if (s.boxCharge >= boxTokenTicks(player)) {
                 s.boxCharge = 0;
@@ -763,7 +770,7 @@ public class Ability65_Jester implements Ability, Listener {
     /** 상자 토큰 1개 충전 시간 (0.1초 단위, 기술가속 적용) */
     private static double boxTokenTicks(Player p) {
         double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(p)));
-        return BOX_TOKEN_SEC * 10 * (1 - haste / 100.0);
+        return BOX_TOKEN_SEC.d() * 10 * (1 - haste / 100.0);
     }
 
     // =========================================================================
@@ -787,9 +794,9 @@ public class Ability65_Jester implements Ability, Listener {
         } else if (manager.get(player, Cool.AC) > 0) {
             parts.add(Component.text("속임수 " + Cool.format(manager.get(player, Cool.AC)) + "s", NamedTextColor.GRAY));
         }
-        if (s != null && s.boxTokens < BOX_MAX_TOKENS) {
+        if (s != null && s.boxTokens < BOX_MAX_TOKENS.i()) {
             double left = Math.max(0, (boxTokenTicks(player) - s.boxCharge) / 10.0);
-            parts.add(Component.text("상자 " + s.boxTokens + "/" + BOX_MAX_TOKENS + " (" + Cool.format(left) + "s)",
+            parts.add(Component.text("상자 " + s.boxTokens + "/" + BOX_MAX_TOKENS.i() + " (" + Cool.format(left) + "s)",
                     s.boxTokens > 0 ? NamedTextColor.WHITE : NamedTextColor.GRAY));
         }
         if (s != null && s.clone != null) {
@@ -821,7 +828,7 @@ public class Ability65_Jester implements Ability, Listener {
         s.cloneHideUntil = 0;
         if (s.qActive) {
             s.qActive = false;
-            if (p != null) plugin.getAbilityManager().setCooldown(p, Cool.AC, Q_COOLDOWN);
+            if (p != null) plugin.getAbilityManager().setCooldown(p, Cool.AC, Q_COOLDOWN.d());
         }
         endClone(p, s, true);
         if (p != null) {

@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -73,33 +74,35 @@ import java.util.UUID;
 public class Ability64_JudgmentNail implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double FIRST_BASE = 16.0;
-    private static final double FIRST_PER_AP = 0.1;
-    private static final double FIRST_MIN = 3.0;             // — 임의로 정한 값
-    private static final double SECOND_RANGE = 512.0;        // "무제한" — 임의로 정한 값
-    private static final int MAX_TOKENS = 2;
-    private static final long TOKEN_MS = 10_000;
-    private static final double BASE_RATIO = 0.5;            // 공격력 50%
-    private static final double PER_METER = 0.005;           // 날아간 1m 당 +0.5%
-    private static final double PER_AP = 0.005;              // 마법 1당 +0.5% (= 2당 1%)
-    private static final double RADIUS = 3.0;                // — 임의로 정한 값
-    private static final double LIFT = 0.45;                 // — 임의로 정한 값
-    private static final int FORM_TICKS = 10;                // 창 만들어지는 시간 (0.5초) — 임의로 정한 값
-    private static final double FLY_SPEED = 100.0 / 20.0;    // 초당 100m — 임의로 정한 값
-    private static final int STUCK_TICKS = 60;               // — 임의로 정한 값
-    private static final int SECOND_TIMEOUT = 20 * 10;       // — 임의로 정한 값
-    private static final double HIT_RADIUS = 0.8;            // — 임의로 정한 값
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MAX_TOKENS = Patch.ofInt(64, "sit F", "max_tokens", 2, "MAX_TOKENS");
+    private static final Patch.Val TOKEN_MS = Patch.ofInt(64, "sit F", "token_ms", 10_000, "TOKEN_MS");
+    private static final Patch.Val FIRST_BASE = Patch.of(64, "sit F", "first_base", 16.0, "FIRST_BASE");
+    private static final Patch.Val FIRST_PER_AP = Patch.of(64, "sit F", "first_per_ap", 0.1, "FIRST_PER_AP");
+    private static final Patch.Val FIRST_MIN = Patch.of(64, "sit F", "first_min", 3.0, "— 임의로 정한 값");
+    private static final Patch.Val SECOND_RANGE = Patch.of(64, "sit F", "second_range", 512.0, "\"무제한\" — 임의로 정한 값");
+    private static final Patch.Val SECOND_TIMEOUT = Patch.ofInt(64, "sit F", "second_timeout", 20 * 10, "— 임의로 정한 값");
+    private static final Patch.Val BASE_RATIO = Patch.of(64, "left fire", "base_ratio", 0.5, "공격력 50%");
+    private static final Patch.Val PER_METER = Patch.of(64, "left fire", "per_meter", 0.005, "날아간 1m 당 +0.5%");
+    private static final Patch.Val PER_AP = Patch.of(64, "left fire", "per_ap", 0.005, "마법 1당 +0.5% (= 2당 1%)");
+    private static final Patch.Val RADIUS = Patch.of(64, "left fire", "radius", 3.0, "— 임의로 정한 값");
+    private static final Patch.Val LIFT = Patch.of(64, "left fire", "lift", 0.45, "— 임의로 정한 값");
+    private static final Patch.Val FORM_TICKS = Patch.ofInt(64, "left fire", "form_ticks", 10, "창 만들어지는 시간 (0.5초) — 임의로 정한 값");
+    private static final Patch.Val FLY_SPEED = Patch.of(64, "left fire", "fly_speed", 100.0 / 20.0, "초당 100m — 임의로 정한 값");
+    private static final Patch.Val STUCK_TICKS = Patch.ofInt(64, "left fire", "stuck_ticks", 60, "— 임의로 정한 값");
+    private static final Patch.Val HIT_RADIUS = Patch.of(64, "left fire", "hit_radius", 0.8, "— 임의로 정한 값");
+    private static final Patch.Val RED_LOCK = Patch.of(64, "Q red", "red_lock", 15.0, "RED_LOCK");
+    private static final Patch.Val RED_DAMAGE_MULT = Patch.of(64, "Q red", "red_damage_mult", 1.4, "RED_DAMAGE_MULT");
+    private static final Patch.Val RED_EXTRA_FORM = Patch.ofInt(64, "Q red", "red_extra_form", 30, "선딜 +1.5초");
+    private static final Patch.Val RED_EXTRA_RADIUS = Patch.of(64, "Q red", "red_extra_radius", 4.0, "RED_EXTRA_RADIUS");
+    private static final Patch.Val RED_EXTRA_SPEED = Patch.of(64, "Q red", "red_extra_speed", 30.0 / 20.0, "RED_EXTRA_SPEED");
+    private static final Patch.Val BLINK_TICKS = Patch.ofInt(64, "sprint blink", "blink_ticks", 40, "2초");
+    private static final Patch.Val BLINK_TOKENS = Patch.ofInt(64, "sprint blink", "blink_tokens", 2, "BLINK_TOKENS");
+    private static final Patch.Val BLINK_NOFALL_MS = Patch.ofInt(64, "sprint blink", "blink_nofall_ms", 5000, "순간이동 뒤 낙하 피해 X — 임의로 정한 값");
+    // ===== 여기까지 =====
     // 강화 (Q)
-    private static final int RED_EXTRA_FORM = 30;            // 선딜 +1.5초
-    private static final double RED_EXTRA_RADIUS = 4.0;
-    private static final double RED_EXTRA_SPEED = 30.0 / 20.0;
-    private static final double RED_DAMAGE_MULT = 1.4;
-    private static final double RED_LOCK = 15.0;
     private static final int RED_BOLTS = 4;
     // 순간이동 (달리기)
-    private static final int BLINK_TICKS = 40;               // 2초
-    private static final int BLINK_TOKENS = 2;
-    private static final long BLINK_NOFALL_MS = 5000;        // 순간이동 뒤 낙하 피해 X — 임의로 정한 값
     private static final double NAIL_SCALE = 1.0;
     private static final double CIRCLE_SCALE = 1.0;
     private static final double SELF_CIRCLE_SCALE = 0.45;    // 내 발밑 마법진 크기 — 임의로 정한 값
@@ -128,7 +131,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
     private enum Phase { NONE, FIRST, SECOND, BLINK }
 
     private static final class State {
-        int tokens = MAX_TOKENS;
+        int tokens = MAX_TOKENS.i();
         long chargeMs;
         Phase phase = Phase.NONE;
         Mode mode = Mode.NORMAL;
@@ -179,12 +182,12 @@ public class Ability64_JudgmentNail implements Ability, Listener {
     }
 
     private static double firstMax(Player p) {
-        return FIRST_BASE + StatBridge.getMagic(p) * FIRST_PER_AP;
+        return FIRST_BASE.d() + StatBridge.getMagic(p) * FIRST_PER_AP.d();
     }
 
     private static long tokenMs(Player p) {
         double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(p)));
-        return (long) (TOKEN_MS * (1 - haste / 100.0));
+        return (long) (TOKEN_MS.l() * (1 - haste / 100.0));
     }
 
     // =========================================================================
@@ -248,7 +251,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
         s.self = null;
         endAim(player, s, false);                   // 창이 날아갈 때까지는 계속 묶여 있음
         circle.normal = target.clone().subtract(circle.center).normalize();
-        if (mode == Mode.RED) manager.setCooldown(player, Cool.AB, RED_LOCK);
+        if (mode == Mode.RED) manager.setCooldown(player, Cool.AB, RED_LOCK.d());
         launch(player, s, circle, self, target, mode);
         manager.showActionBar(player);
         return true;
@@ -285,7 +288,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
 
     private void changeDist(Player p, State s, double delta) {
         double before = s.dist;
-        s.dist = Math.max(FIRST_MIN, Math.min(firstMax(p), s.dist + delta));
+        s.dist = Math.max(FIRST_MIN.d(), Math.min(firstMax(p), s.dist + delta));
         if (s.dist != before) p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.6f);
     }
 
@@ -324,7 +327,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
                     if (s.dist > firstMax(q)) s.dist = firstMax(q);
                     if (t % 2 == 0) previewFirst(q, firstPoint(q, s.dist), t);
                 } else if (s.phase == Phase.SECOND && s.circle != null) {
-                    if (++secondTicks > SECOND_TIMEOUT) {
+                    if (++secondTicks > SECOND_TIMEOUT.i()) {
                         cancelAim(q, s);
                         return;
                     }
@@ -334,14 +337,14 @@ public class Ability64_JudgmentNail implements Ability, Listener {
                     }
                     Vector target = secondPoint(q);
                     Vector aimAt = target != null ? target
-                            : q.getEyeLocation().toVector().add(q.getEyeLocation().getDirection().multiply(SECOND_RANGE));
+                            : q.getEyeLocation().toVector().add(q.getEyeLocation().getDirection().multiply(SECOND_RANGE.d()));
                     turnToward(s.circle, aimAt.clone().subtract(s.circle.center), 0.3);
                     tickCircle(s.circle, 1.0);
                     if (target != null && t % 2 == 0) previewSecond(q, s.circle.center, target, t, radius(s.mode), s.mode);
                 } else if (s.phase == Phase.BLINK && s.circle != null) {
                     turnToward(s.circle, new Vector(0, -1, 0), 0.15);   // 서서히 누움
                     tickCircle(s.circle, 1.0);
-                    if (++s.blinkTicks >= BLINK_TICKS) finishBlink(q, s);
+                    if (++s.blinkTicks >= BLINK_TICKS.i()) finishBlink(q, s);
                 }
             }
         };
@@ -361,7 +364,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
         s.mode = Mode.BLUE;
         s.circle.mode = Mode.BLUE;
         if (s.self != null) s.self.mode = Mode.BLUE;
-        s.tokens = Math.max(0, s.tokens - BLINK_TOKENS);
+        s.tokens = Math.max(0, s.tokens - BLINK_TOKENS.i());
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 1.2f, 1.6f);
         p.getWorld().playSound(s.circle.center.toLocation(p.getWorld()), Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1.5f, 1.5f);
         plugin.getAbilityManager().showActionBar(p);
@@ -387,7 +390,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
         endAim(p, s, true);
         p.teleport(dest);
         p.setFallDistance(0);
-        s.noFallUntil = System.currentTimeMillis() + BLINK_NOFALL_MS;
+        s.noFallUntil = System.currentTimeMillis() + BLINK_NOFALL_MS.l();
         w.spawnParticle(Particle.END_ROD, dest.clone().add(0, 1, 0), 60, 0.5, 0.9, 0.5, 0.1);
         w.spawnParticle(Particle.DUST, dest.clone().add(0, 1, 0), 40, 0.6, 1.0, 0.6, 0, new Particle.DustOptions(Mode.BLUE.mid, 1.5f));
         w.playSound(dest, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.3f);
@@ -436,13 +439,13 @@ public class Ability64_JudgmentNail implements Ability, Listener {
 
     private static Vector secondPoint(Player p) {
         Location eye = p.getEyeLocation();
-        RayTraceResult r = p.getWorld().rayTrace(eye, eye.getDirection(), SECOND_RANGE, FluidCollisionMode.NEVER, true, 0.2,
+        RayTraceResult r = p.getWorld().rayTrace(eye, eye.getDirection(), SECOND_RANGE.d(), FluidCollisionMode.NEVER, true, 0.2,
                 e -> AbilityUtil.canHit(p, e));
         return r == null ? null : r.getHitPosition();
     }
 
     private static double radius(Mode mode) {
-        return RADIUS + (mode == Mode.RED ? RED_EXTRA_RADIUS : 0);
+        return RADIUS.d() + (mode == Mode.RED ? RED_EXTRA_RADIUS.d() : 0);
     }
 
     private static void previewFirst(Player p, Vector at, int t) {
@@ -508,12 +511,12 @@ public class Ability64_JudgmentNail implements Ability, Listener {
     @Override
     public void onTick(Player player, AbilityManager manager) {
         State s = states.get(player.getUniqueId());
-        if (s == null || s.tokens >= MAX_TOKENS) return;
+        if (s == null || s.tokens >= MAX_TOKENS.i()) return;
         s.chargeMs += 100;
         if (s.chargeMs >= tokenMs(player)) {
             s.chargeMs = 0;
             s.tokens++;
-            if (s.tokens >= MAX_TOKENS) player.playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.4f);
+            if (s.tokens >= MAX_TOKENS.i()) player.playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.4f);
         }
         manager.showActionBar(player);
     }
@@ -538,12 +541,12 @@ public class Ability64_JudgmentNail implements Ability, Listener {
                     .append(Component.text("F - 취소", NamedTextColor.GRAY));
         }
         if (s.phase == Phase.BLINK) {
-            double left = Math.max(0, (BLINK_TICKS - s.blinkTicks) / 20.0);
+            double left = Math.max(0, (BLINK_TICKS.i() - s.blinkTicks) / 20.0);
             return Component.text("순간이동 " + Cool.format(left) + "s", NamedTextColor.AQUA);
         }
         Component bar = null;
-        if (s.tokens < MAX_TOKENS) {
-            bar = Component.text("로노바!!!!! " + s.tokens + "/" + MAX_TOKENS + " (" + Cool.format(Math.max(0, tokenMs(player) - s.chargeMs) / 1000.0) + "s)",
+        if (s.tokens < MAX_TOKENS.i()) {
+            bar = Component.text("로노바!!!!! " + s.tokens + "/" + MAX_TOKENS.i() + " (" + Cool.format(Math.max(0, tokenMs(player) - s.chargeMs) / 1000.0) + "s)",
                     s.tokens > 0 ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.GRAY);
         }
         double lock = manager.get(player, Cool.AB);
@@ -583,8 +586,8 @@ public class Ability64_JudgmentNail implements Ability, Listener {
         UUID ownerId = owner.getUniqueId();
         double atk = StatBridge.getAttackDamage(owner);
         double ap = StatBridge.getMagic(owner);
-        int formTicks = FORM_TICKS + (mode == Mode.RED ? RED_EXTRA_FORM : 0);
-        double speed = FLY_SPEED + (mode == Mode.RED ? RED_EXTRA_SPEED : 0);
+        int formTicks = FORM_TICKS.i() + (mode == Mode.RED ? RED_EXTRA_FORM.i() : 0);
+        double speed = FLY_SPEED.d() + (mode == Mode.RED ? RED_EXTRA_SPEED.d() : 0);
         double radius = radius(mode);
         Vector dir = circle.normal.clone();
         Quaternionf orient = new Quaternionf().rotationTo(new Vector3f(0, 1, 0),
@@ -663,8 +666,8 @@ public class Ability64_JudgmentNail implements Ability, Listener {
                     root.teleport(tip.clone().add(dir.clone().multiply(0.7)).toLocation(w));
                     if (shortened || hit != null || block != null || travelled >= total - 1e-3) {
                         stuck = 0;
-                        double ratio = BASE_RATIO + travelled * PER_METER + ap * PER_AP;
-                        double damage = atk * ratio * (mode == Mode.RED ? RED_DAMAGE_MULT : 1) * water.damage();
+                        double ratio = BASE_RATIO.d() + travelled * PER_METER.d() + ap * PER_AP.d();
+                        double damage = atk * ratio * (mode == Mode.RED ? RED_DAMAGE_MULT.d() : 1) * water.damage();
                         impact(ownerId, w, tip, damage, radius, mode);
                         if (mode == Mode.RED) redBolts(w, tipStart, tip.clone());
                     }
@@ -673,7 +676,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
                 if (++stuck % 5 == 0) {
                     w.spawnParticle(Particle.END_ROD, tip.toLocation(w).subtract(dir.clone().multiply(2 + Math.random() * 5)), 2, 0.3, 0.3, 0.3, 0.01);
                 }
-                if (stuck >= STUCK_TICKS) {
+                if (stuck >= STUCK_TICKS.i()) {
                     shatter(w, tip.clone().subtract(dir.clone().multiply(4)), mode);
                     finish();
                 }
@@ -746,7 +749,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
         Vector d = to.clone().subtract(from);
         for (Entity e : w.getNearbyEntities(mid, r, r, r)) {
             if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(ownerId, le)) continue;
-            if (AbilityUtil.distanceToSegment(from, to, le) > HIT_RADIUS) continue;
+            if (AbilityUtil.distanceToSegment(from, to, le) > HIT_RADIUS.d()) continue;
             double along = le.getBoundingBox().getCenter().subtract(from).dot(d);
             if (along < bestAlong) {
                 best = le;
@@ -794,7 +797,7 @@ public class Ability64_JudgmentNail implements Ability, Listener {
             if (!AbilityUtil.canHit(owner, le)) continue;
             if (AbilityUtil.distanceToBody(at, le) > radius) continue;
             AbilityUtil.abilityDamage(le, damage, owner);
-            Cc.push(le, Cc.Type.LAUNCH, le.getVelocity().setY(Math.max(le.getVelocity().getY(), LIFT)));
+            Cc.push(le, Cc.Type.LAUNCH, le.getVelocity().setY(Math.max(le.getVelocity().getY(), LIFT.d())));
         }
     }
 

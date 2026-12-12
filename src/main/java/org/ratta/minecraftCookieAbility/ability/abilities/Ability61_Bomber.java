@@ -21,6 +21,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -43,28 +44,30 @@ import java.util.UUID;
 public class Ability61_Bomber implements Ability {
 
     // ===== 수치 설정 =====
-    private static final int MAX_AMMO = 5;
-    private static final long SHOT_INTERVAL_MS = 300;
-    private static final long RELOAD_MS = 8000;
-    private static final double SPEED = 14.0 / 20.0;         // 블록/틱 (초당 14m)
-    private static final double TURN_DEG_PER_TICK = 20.0 / 20.0; // 튕기기 전 : 초당 20도 아래로
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val DAMAGE_RATIO = Patch.of(61, "sit left", "damage_ratio", 0.6, "DAMAGE_RATIO");
+    private static final Patch.Val FUSE_DAMAGE_MULT = Patch.of(61, "sit left", "fuse_damage_mult", 0.9, "직격 아닐 때 10% 감소");
+    private static final Patch.Val EXPLOSION_RADIUS = Patch.of(61, "sit left", "explosion_radius", 0.8, "EXPLOSION_RADIUS");
+    private static final Patch.Val MAX_AMMO = Patch.ofInt(61, "sit left", "max_ammo", 5, "MAX_AMMO");
+    private static final Patch.Val SHOT_INTERVAL_MS = Patch.ofInt(61, "sit left", "shot_interval_ms", 300, "SHOT_INTERVAL_MS");
+    private static final Patch.Val RELOAD_MS = Patch.ofInt(61, "sit left", "reload_ms", 8000, "RELOAD_MS");
+    private static final Patch.Val SPEED = Patch.of(61, "sit left", "speed", 14.0 / 20.0, "블록/틱 (초당 14m)");
+    private static final Patch.Val TURN_DEG_PER_TICK = Patch.of(61, "sit left", "turn_deg_per_tick", 20.0 / 20.0, "튕기기 전 : 초당 20도 아래로");
+    private static final Patch.Val FUSE_TICKS = Patch.ofInt(61, "sit left", "fuse_ticks", 50, "튕긴 뒤 2.5초");
+    private static final Patch.Val SELF_KNOCK_BASE = Patch.of(61, "self knockback", "self_knock_base", 4.0, "SELF_KNOCK_BASE");
+    private static final Patch.Val SELF_KNOCK_PER_AP = Patch.of(61, "self knockback", "self_knock_per_ap", 0.1, "SELF_KNOCK_PER_AP");
+    // ===== 여기까지 =====
     private static final double GRAVITY = 0.05;              // 튕긴 뒤 중력 (블록/틱²) — 임의로 정한 값
     private static final double WALL_KEEP = 0.55;            // 벽에 튕길 때 남는 속도 — 임의로 정한 값
     private static final double GROUND_BOUNCE = 0.25;        // 땅에 닿으면 위로 튀는 정도 (수직 속도 비율) — 임의로 정한 값
     private static final double GROUND_FRICTION = 0.35;      // 땅에 닿으면 남는 수평 속도 — 임의로 정한 값
     private static final double MIN_SPEED = 0.03;            // 이보다 느려지면 그 자리에 멈춤
-    private static final int FUSE_TICKS = 50;                // 튕긴 뒤 2.5초
     private static final int MAX_LIFE_TICKS = 20 * 10;       // 안전장치: 10초 지나면 그 자리 폭발
     private static final float SIZE = 0.2f;
     private static final double HIT_RADIUS = 0.1 + 0.15;     // 엔티티 맞음 판정 (폭탄 반지름 + 여유)
-    private static final double EXPLOSION_RADIUS = 0.8;
-    private static final double DAMAGE_RATIO = 0.6;
-    private static final double FUSE_DAMAGE_MULT = 0.9;      // 직격 아닐 때 10% 감소
-    private static final double SELF_KNOCK_BASE = 4.0;
-    private static final double SELF_KNOCK_PER_AP = 0.1;
 
     private static final class State {
-        int ammo = MAX_AMMO;
+        int ammo = MAX_AMMO.i();
         long lastShot;
     }
 
@@ -88,7 +91,7 @@ public class Ability61_Bomber implements Ability {
     /** 재장전 시간 (기술가속 적용, 최대 90%) */
     private static long reloadMs(Player p) {
         double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(p)));
-        return (long) (RELOAD_MS * (1 - haste / 100.0));
+        return (long) (RELOAD_MS.l() * (1 - haste / 100.0));
     }
 
     private State state(Player p) {
@@ -105,7 +108,7 @@ public class Ability61_Bomber implements Ability {
         if (aimingAtBlock(player)) return false;   // 블록을 때린 좌클릭은 그냥 캐기
         State s = state(player);
         long now = System.currentTimeMillis();
-        if (now - s.lastShot < org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, SHOT_INTERVAL_MS)) return true;   // 공격속도 (2026-12-01)
+        if (now - s.lastShot < org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, SHOT_INTERVAL_MS.l())) return true;   // 공격속도 (2026-12-01)
         if (s.ammo <= 0) {
             manager.flashError(player, "폭탄이 없습니다");
             return true;
@@ -135,9 +138,9 @@ public class Ability61_Bomber implements Ability {
     @Override
     public void onTick(Player player, AbilityManager manager) {
         State s = states.get(player.getUniqueId());
-        if (s == null || s.ammo >= MAX_AMMO) return;
+        if (s == null || s.ammo >= MAX_AMMO.i()) return;
         if (System.currentTimeMillis() - s.lastShot >= reloadMs(player)) {
-            s.ammo = MAX_AMMO;
+            s.ammo = MAX_AMMO.i();
             player.playSound(player.getLocation(), Sound.BLOCK_DISPENSER_DISPENSE, 0.7f, 1.4f);
         }
         manager.showActionBar(player);
@@ -146,9 +149,9 @@ public class Ability61_Bomber implements Ability {
     @Override
     public Component actionBar(Player player, AbilityManager manager) {
         State s = states.get(player.getUniqueId());
-        if (s == null || s.ammo >= MAX_AMMO) return null;
+        if (s == null || s.ammo >= MAX_AMMO.i()) return null;
         double reload = Math.max(0, (s.lastShot + reloadMs(player) - System.currentTimeMillis()) / 1000.0);
-        return Component.text("폭탄 " + s.ammo + "/" + MAX_AMMO, s.ammo > 0 ? NamedTextColor.GOLD : NamedTextColor.RED)
+        return Component.text("폭탄 " + s.ammo + "/" + MAX_AMMO.i(), s.ammo > 0 ? NamedTextColor.GOLD : NamedTextColor.RED)
                 .append(Component.text("  (재장전 " + Cool.format(reload) + "s)", NamedTextColor.GRAY));
     }
 
@@ -177,7 +180,7 @@ public class Ability61_Bomber implements Ability {
         Location eye = owner.getEyeLocation();
         World world = eye.getWorld();
         Vector start = eye.toVector().add(eye.getDirection().multiply(0.6));
-        double damage = StatBridge.getAttackDamage(owner) * DAMAGE_RATIO;
+        double damage = StatBridge.getAttackDamage(owner) * DAMAGE_RATIO.d();
         double ap = StatBridge.getMagic(owner);
 
         BlockDisplay bomb = world.spawn(start.toLocation(world), BlockDisplay.class, d -> {
@@ -195,7 +198,7 @@ public class Ability61_Bomber implements Ability {
         new BukkitRunnable() {
             private final Vector pos = start.clone();
             /** 속도 벡터 (블록/틱). 튕기기 전에는 크기 고정 + 아래로 꺾임, 튕긴 뒤에는 중력 */
-            private final Vector vel = eye.getDirection().normalize().multiply(SPEED / af);
+            private final Vector vel = eye.getDirection().normalize().multiply(SPEED.d() / af);
             private final WaterShot water = new WaterShot(MAX_LIFE_TICKS * (vel.length() + GRAVITY * af * MAX_LIFE_TICKS / 2));
             private int life = 0;
             private int fuse = -1;          // -1 = 아직 안 튕김
@@ -208,8 +211,8 @@ public class Ability61_Bomber implements Ability {
                     return;
                 }
                 life++;
-                if (fuse >= 0 && ++fuse >= FUSE_TICKS || life >= MAX_LIFE_TICKS) {
-                    finish(pos, damage * FUSE_DAMAGE_MULT, null);
+                if (fuse >= 0 && ++fuse >= FUSE_TICKS.i() || life >= MAX_LIFE_TICKS) {
+                    finish(pos, damage * FUSE_DAMAGE_MULT.d(), null);
                     return;
                 }
                 if (fuse >= 0 && life % 4 == 0) world.spawnParticle(Particle.SMOKE, pos.toLocation(world), 1, 0, 0, 0, 0);
@@ -219,7 +222,7 @@ public class Ability61_Bomber implements Ability {
                         // 튕기기 전 : 방향만 아래로 1도 꺾기
                         double sp = vel.length();
                         Vector d = vel.clone().normalize();
-                        bendDown(d, Math.toRadians(TURN_DEG_PER_TICK * af));
+                        bendDown(d, Math.toRadians(TURN_DEG_PER_TICK.d() * af));
                         vel.copy(d.multiply(sp));
                     } else {
                         vel.setY(vel.getY() - GRAVITY * af);
@@ -239,7 +242,7 @@ public class Ability61_Bomber implements Ability {
                             if (water.speed() < WaterShot.MIN_SPEED) {
                                 bomb.remove();
                                 cancel();
-                            } else finish(to, damage * FUSE_DAMAGE_MULT, null);
+                            } else finish(to, damage * FUSE_DAMAGE_MULT.d(), null);
                             return;
                         }
                         LivingEntity target = entityOnPath(owner, from, to);
@@ -339,14 +342,14 @@ public class Ability61_Bomber implements Ability {
         world.playSound(loc, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.5f);
 
         if (direct != null && direct.isValid()) AbilityUtil.abilityDamage(direct, damage, owner);
-        for (LivingEntity le : world.getNearbyLivingEntities(loc, EXPLOSION_RADIUS + 2)) {
+        for (LivingEntity le : world.getNearbyLivingEntities(loc, EXPLOSION_RADIUS.d() + 2)) {
             if (le.equals(direct) || le != owner && !AbilityUtil.canHit(owner, le)) continue;
-            if (AbilityUtil.distanceToBody(at, le) > EXPLOSION_RADIUS) continue;
+            if (AbilityUtil.distanceToBody(at, le) > EXPLOSION_RADIUS.d()) continue;
             if (le.equals(owner)) {
                 // 로켓 점프 : 피해 없이 넉백
                 Vector away = owner.getBoundingBox().getCenter().subtract(at);
                 if (away.lengthSquared() < 1e-6) away = new Vector(0, 1, 0);
-                double dist = SELF_KNOCK_BASE + ap * SELF_KNOCK_PER_AP;
+                double dist = SELF_KNOCK_BASE.d() + ap * SELF_KNOCK_PER_AP.d();
                 Vector v = away.normalize().multiply(dist / 8.0);
                 v.setY(Math.max(v.getY(), 0.3));            // 최소한 살짝은 뜨게 — 임의로 정한 값
                 owner.setVelocity(v);

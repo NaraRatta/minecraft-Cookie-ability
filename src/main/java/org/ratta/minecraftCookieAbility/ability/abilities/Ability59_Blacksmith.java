@@ -64,6 +64,7 @@ import org.bukkit.potion.PotionType;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.HotbarStash;
@@ -102,15 +103,17 @@ import java.util.UUID;
 public class Ability59_Blacksmith implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final int MAX_LEVEL_COST = 10;
-    private static final int CRAFT_DELAY_TICKS = 20;
-    private static final int JUMP_WINDOW_TICKS = 4;        // 0.2초
-    private static final double JUMP_BASE = 9.0;
-    private static final double JUMP_PER_2_MAGIC = 0.5;
-    private static final double JUMP_COOLDOWN = 8.0;
-    private static final double MACE_BONUS = 1.25;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MAX_LEVEL_COST = Patch.ofInt(59, "sit F", "max_level_cost", 10, "MAX_LEVEL_COST");
+    private static final Patch.Val CRAFT_DELAY_TICKS = Patch.ofInt(59, "sit F", "craft_delay_ticks", 20, "CRAFT_DELAY_TICKS");
+    private static final Patch.Val BREW_TICKS = Patch.ofInt(59, "sit F", "brew_ticks", 400, "BREW_TICKS");
+    private static final Patch.Val JUMP_COOLDOWN = Patch.of(59, "passive jump", "jump_cooldown", 8.0, "JUMP_COOLDOWN");
+    private static final Patch.Val JUMP_BASE = Patch.of(59, "passive jump", "jump_base", 9.0, "JUMP_BASE");
+    private static final Patch.Val JUMP_PER_2_MAGIC = Patch.of(59, "passive jump", "jump_per_2_magic", 0.5, "JUMP_PER_2_MAGIC");
+    private static final Patch.Val JUMP_WINDOW_TICKS = Patch.ofInt(59, "passive jump", "jump_window_ticks", 4, "0.2초");
+    private static final Patch.Val MACE_BONUS = Patch.of(59, "passive mace", "mace_bonus", 1.25, "MACE_BONUS");
+    // ===== 여기까지 =====
     private static final double MAX_SKILL_HASTE = 90.0;
-    private static final int BREW_TICKS = 400;
 
     private enum Station { WORKBENCH, CRAFTER, FURNACE, SMOKER, BLAST, BREWING, ANVIL, SMITHING, FLETCHING, GRINDSTONE, STONECUTTER, CARTOGRAPHY, ENCHANTING }
 
@@ -792,7 +795,7 @@ public class Ability59_Blacksmith implements Ability, Listener {
             }
         } else if (can && m.brewFuel > 0) {
             m.brewFuel--;
-            m.brewTime = BREW_TICKS;
+            m.brewTime = BREW_TICKS.i();
             m.brewIngredient = ing;
         }
         if (v != null) setProps(v, Station.BREWING, m);
@@ -942,11 +945,11 @@ public class Ability59_Blacksmith implements Ability, Listener {
                 ItemStack result = r.getResult().clone();
                 giveOrDrop(p, result);
                 p.playSound(p.getLocation(), Sound.BLOCK_CRAFTER_CRAFT, 0.5f, 1.3f);
-                s.craftWait = CRAFT_DELAY_TICKS;                // 만든 뒤 1초 쉼
+                s.craftWait = CRAFT_DELAY_TICKS.i();                // 만든 뒤 1초 쉼
                 return;
             }
         }
-        s.craftWait = CRAFT_DELAY_TICKS;                        // 재료 확인도 1초마다
+        s.craftWait = CRAFT_DELAY_TICKS.i();                        // 재료 확인도 1초마다
     }
 
     // =========================================================================
@@ -968,9 +971,9 @@ public class Ability59_Blacksmith implements Ability, Listener {
         if (!(event.getView().getPlayer() instanceof Player p) || !isMine(p, event.getView())) return;
         AnvilView v = event.getView();
         v.setMaximumRepairCost(Integer.MAX_VALUE);
-        if (v.getRepairCost() > MAX_LEVEL_COST) v.setRepairCost(MAX_LEVEL_COST);
+        if (v.getRepairCost() > MAX_LEVEL_COST.i()) v.setRepairCost(MAX_LEVEL_COST.i());
         Bukkit.getScheduler().runTask(plugin, () -> {            // 다른 계산이 뒤에 다시 올려도 한 번 더 맞춤
-            if (isMine(p, v) && v.getRepairCost() > MAX_LEVEL_COST) v.setRepairCost(MAX_LEVEL_COST);
+            if (isMine(p, v) && v.getRepairCost() > MAX_LEVEL_COST.i()) v.setRepairCost(MAX_LEVEL_COST.i());
         });
     }
 
@@ -999,7 +1002,7 @@ public class Ability59_Blacksmith implements Ability, Listener {
                 continue;
             }
             Map.Entry<Enchantment, Integer> first = ench.entrySet().iterator().next();
-            offers[i] = new EnchantmentOffer(first.getKey(), first.getValue(), Math.min(MAX_LEVEL_COST, costs[i]));
+            offers[i] = new EnchantmentOffer(first.getKey(), first.getValue(), Math.min(MAX_LEVEL_COST.i(), costs[i]));
         }
     }
 
@@ -1012,7 +1015,7 @@ public class Ability59_Blacksmith implements Ability, Listener {
         if (b < 0 || b >= s.enchantRolls.size() || s.enchantRolls.get(b).isEmpty()) return;
         event.getEnchantsToAdd().clear();
         event.getEnchantsToAdd().putAll(s.enchantRolls.get(b));
-        event.setExpLevelCost(Math.min(MAX_LEVEL_COST, s.enchantCosts[b]));
+        event.setExpLevelCost(Math.min(MAX_LEVEL_COST.i(), s.enchantCosts[b]));
     }
 
     // =========================================================================
@@ -1231,17 +1234,17 @@ public class Ability59_Blacksmith implements Ability, Listener {
         boolean edge = jump && !s.jumpDown;
         s.jumpDown = jump;
         if (!edge) return;
-        if (serverTick - s.lastJumpTick > JUMP_WINDOW_TICKS) {
+        if (serverTick - s.lastJumpTick > JUMP_WINDOW_TICKS.i()) {
             s.lastJumpTick = serverTick;
             return;
         }
         s.lastJumpTick = -100;
         if (System.currentTimeMillis() < s.jumpCdUntil) return;
-        double height = JUMP_BASE + Math.floor(StatBridge.getMagic(p) / 2.0) * JUMP_PER_2_MAGIC;
+        double height = JUMP_BASE.d() + Math.floor(StatBridge.getMagic(p) / 2.0) * JUMP_PER_2_MAGIC.d();
         org.bukkit.util.Vector v = p.getVelocity();
         p.setVelocity(new org.bukkit.util.Vector(v.getX(), AbilityUtil.upwardSpeedForHeight(height), v.getZ()));
         double haste = Math.max(0, Math.min(MAX_SKILL_HASTE, StatBridge.getSkillHaste(p)));
-        s.jumpCdUntil = System.currentTimeMillis() + (long) (JUMP_COOLDOWN * (1 - haste / 100.0) * 1000);
+        s.jumpCdUntil = System.currentTimeMillis() + (long) (JUMP_COOLDOWN.d() * (1 - haste / 100.0) * 1000);
         p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 12, 0.3, 0.05, 0.3, 0.05);
         p.playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, 1f, 1.1f);
         plugin.getAbilityManager().showActionBar(p);
@@ -1258,7 +1261,7 @@ public class Ability59_Blacksmith implements Ability, Listener {
         if (!(event.getDamager() instanceof Player p) || !owns(p)) return;
         if (AbilityUtil.isDealingAbilityDamage()) return;
         if (p.getInventory().getItemInMainHand().getType() != Material.MACE) return;
-        event.setDamage(event.getDamage() * MACE_BONUS);
+        event.setDamage(event.getDamage() * MACE_BONUS.d());
     }
 
     // =========================================================================

@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -69,31 +70,33 @@ import java.util.UUID;
 public class Ability67_EmeraldChain implements Ability, Listener {
 
     // ===== 패시브 =====
-    private static final double STACK_BONUS = 1.0;           // 공격력 100%
-    private static final int STACK_MAX = 3;
-    private static final long STACK_GAP_MS = 400;
-    private static final long STACK_RESET_MS = 3000;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val STACK_BONUS = Patch.of(67, "passive", "stack_bonus", 1.0, "공격력 100%");
+    private static final Patch.Val STACK_MAX = Patch.ofInt(67, "passive", "stack_max", 3, "STACK_MAX");
+    private static final Patch.Val STACK_GAP_MS = Patch.ofInt(67, "passive", "stack_gap_ms", 400, "STACK_GAP_MS");
+    private static final Patch.Val STACK_RESET_MS = Patch.ofInt(67, "passive", "stack_reset_ms", 3000, "STACK_RESET_MS");
+    private static final Patch.Val COOLDOWN = Patch.of(67, "right F · sit F", "cooldown", 7.0, "COOLDOWN");
+    private static final Patch.Val RANGE_BASE = Patch.of(67, "right F · sit F", "range_base", 12.0, "RANGE_BASE");
+    private static final Patch.Val RANGE_PER_2AP = Patch.of(67, "right F · sit F", "range_per_2ap", 0.5, "RANGE_PER_2AP");
+    private static final Patch.Val SPEED_BASE = Patch.of(67, "right F · sit F", "speed_base", 12.0, "m/s");
+    private static final Patch.Val SPEED_PER_8AP = Patch.of(67, "right F · sit F", "speed_per_8ap", 1.0, "SPEED_PER_8AP");
+    private static final Patch.Val HIT_DAMAGE = Patch.of(67, "right F · sit F", "hit_damage", 0.10, "HIT_DAMAGE");
+    private static final Patch.Val RETRACT_SPEED = Patch.of(67, "right F · sit F", "retract_speed", 24.0, "돌아오는 속도 m/s — 임의로 정한 값");
+    private static final Patch.Val HIT_RADIUS = Patch.of(67, "right F · sit F", "hit_radius", 0.5, "사슬 끝 판정 반지름 — 임의로 정한 값");
+    private static final Patch.Val TETHER_TICKS = Patch.ofInt(67, "right F hook", "tether_ticks", 20 * 8, "TETHER_TICKS");
+    private static final Patch.Val TETHER_PULLS = Patch.ofInt(67, "right F hook", "tether_pulls", 3, "TETHER_PULLS");
+    private static final Patch.Val TETHER_SLOW = Patch.of(67, "right F hook", "tether_slow", 0.5, "이동 속도 -50%");
+    private static final Patch.Val TETHER_BREAK = Patch.of(67, "right F hook", "tether_break", 40.0, "이만큼 멀어지면 끊어짐 — 임의로 정한 값");
+    private static final Patch.Val HIT_PULL_STOP = Patch.of(67, "right F hook", "hit_pull_stop", 2.5, "맞혔을 때 끌어오기 : 나에게서 이만큼 앞까지 — 임의로 정한 값");
+    private static final Patch.Val PULL_STOP = Patch.of(67, "right F hook", "pull_stop", 1.5, "우클릭 당기기 : 나에게서 이만큼 앞까지 — 임의로 정한 값");
+    private static final Patch.Val PULL_LIFT = Patch.of(67, "right F hook", "pull_lift", 0.35, "PULL_LIFT");
+    private static final Patch.Val HANG_MAX_TICKS = Patch.ofInt(67, "sit F chain", "hang_max_ticks", 20 * 8, "HANG_MAX_TICKS");
+    private static final Patch.Val PULL_MAX = Patch.of(67, "sit F chain", "pull_max", 1.1, "끌어당기는 최대 속도 (블록/틱) — 임의로 정한 값");
+    private static final Patch.Val LAUNCH_BASE = Patch.of(67, "sit F chain", "launch_base", 7.0, "LAUNCH_BASE");
+    private static final Patch.Val LAUNCH_PER_AP = Patch.of(67, "sit F chain", "launch_per_ap", 0.1, "LAUNCH_PER_AP");
+    // ===== 여기까지 =====
 
     // ===== 그랩 =====
-    private static final double RANGE_BASE = 12.0;
-    private static final double RANGE_PER_2AP = 0.5;
-    private static final double SPEED_BASE = 12.0;           // m/s
-    private static final double SPEED_PER_8AP = 1.0;
-    private static final double HIT_DAMAGE = 0.10;
-    private static final double COOLDOWN = 7.0;
-    private static final double RETRACT_SPEED = 24.0;        // 돌아오는 속도 m/s — 임의로 정한 값
-    private static final double HIT_RADIUS = 0.5;            // 사슬 끝 판정 반지름 — 임의로 정한 값
-    private static final int HANG_MAX_TICKS = 20 * 8;
-    private static final double PULL_MAX = 1.1;              // 끌어당기는 최대 속도 (블록/틱) — 임의로 정한 값
-    private static final double LAUNCH_BASE = 7.0;
-    private static final double LAUNCH_PER_AP = 0.1;
-    private static final int TETHER_TICKS = 20 * 8;
-    private static final int TETHER_PULLS = 3;
-    private static final double TETHER_SLOW = 0.5;           // 이동 속도 -50%
-    private static final double TETHER_BREAK = 40.0;         // 이만큼 멀어지면 끊어짐 — 임의로 정한 값
-    private static final double HIT_PULL_STOP = 2.5;         // 맞혔을 때 끌어오기 : 나에게서 이만큼 앞까지 — 임의로 정한 값
-    private static final double PULL_STOP = 1.5;             // 우클릭 당기기 : 나에게서 이만큼 앞까지 — 임의로 정한 값
-    private static final double PULL_LIFT = 0.35;
 
     // ===== 모델 =====
     private static final float CHAIN_SCALE = 1.0f;
@@ -229,7 +232,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
                 manager.flashError(player, "그랩 모델을 불러오지 못했습니다");
                 return true;
             }
-            manager.setCooldown(player, Cool.AB, COOLDOWN);
+            manager.setCooldown(player, Cool.AB, COOLDOWN.d());
             s.hook = launch(player, true);
             return true;
         }
@@ -255,7 +258,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
         State s = states.get(player.getUniqueId());
         if (s == null || s.chain == null || s.chain.phase != Phase.ANCHORED) return false;
         finish(player, s, s.chain);
-        double dist = LAUNCH_BASE + StatBridge.getMagic(player) * LAUNCH_PER_AP;
+        double dist = LAUNCH_BASE.d() + StatBridge.getMagic(player) * LAUNCH_PER_AP.d();
         Vector look = player.getEyeLocation().getDirection().normalize();
         player.setVelocity(look.multiply(dist / 8.0).add(new Vector(0, 0.15, 0)));
         player.setFallDistance(0);
@@ -272,7 +275,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
         if (!manager.isFreshRightClick(player)) return true;   // 꾹 누르는 동안 반복 X
         Grapple g = s.hook;
         if (g.target == null || !g.target.isValid()) return true;
-        knockToward(g.target, player.getLocation().toVector(), PULL_STOP, PULL_LIFT);
+        knockToward(g.target, player.getLocation().toVector(), PULL_STOP.d(), PULL_LIFT.d());
         g.pullsLeft--;
         player.getWorld().playSound(player.getLocation(), Sound.BLOCK_CHAIN_BREAK, 1.2f, 0.7f);
         player.getWorld().playSound(g.target.getLocation(), Sound.ENTITY_FISHING_BOBBER_RETRIEVE, 1.2f, 0.8f);
@@ -309,9 +312,9 @@ public class Ability67_EmeraldChain implements Ability, Listener {
         g.tip = hand(p);
         g.dir = p.getEyeLocation().getDirection().normalize();
         double ap = StatBridge.getMagic(p);
-        g.range = RANGE_BASE + Math.floor(ap / 2) * RANGE_PER_2AP;
+        g.range = RANGE_BASE.d() + Math.floor(ap / 2) * RANGE_PER_2AP.d();
         g.water = new WaterShot(g.range);
-        g.step = (SPEED_BASE + Math.floor(ap / 8) * SPEED_PER_8AP) / 20.0;
+        g.step = (SPEED_BASE.d() + Math.floor(ap / 8) * SPEED_PER_8AP.d()) / 20.0;
 
         Location at = g.tip.toLocation(g.world);
         g.chainRoot = spawnRoot(at);
@@ -377,7 +380,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
                 Location mid = g.tip.clone().midpoint(next).toLocation(g.world);
                 for (Entity e : g.world.getNearbyEntities(mid, step / 2 + 2, step / 2 + 2, step / 2 + 2)) {
                     if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, e)) continue;
-                    if (AbilityUtil.distanceToSegment(g.tip, next, le) > HIT_RADIUS) continue;
+                    if (AbilityUtil.distanceToSegment(g.tip, next, le) > HIT_RADIUS.d()) continue;
                     double d = le.getLocation().toVector().distanceSquared(g.tip);
                     if (d < best) {
                         best = d;
@@ -410,7 +413,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
                 Vector back = hand.clone().subtract(g.tip);
                 double d = back.length();
                 if (g.returnWater == null) g.returnWater = new WaterShot(g.range + d);
-                double step = RETRACT_SPEED / 20.0 * g.water.speed() * g.returnWater.speed();
+                double step = RETRACT_SPEED.d() / 20.0 * g.water.speed() * g.returnWater.speed();
                 if (d <= step + 0.3) {
                     finish(p, s, g);
                     return;
@@ -427,7 +430,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
             }
             case ANCHORED -> {
                 g.hangTicks++;
-                if (g.hangTicks > HANG_MAX_TICKS) {
+                if (g.hangTicks > HANG_MAX_TICKS.i()) {
                     finish(p, s, g);
                     return;
                 }
@@ -443,8 +446,8 @@ public class Ability67_EmeraldChain implements Ability, Listener {
         g.phase = Phase.TETHER;
         g.target = target;
         g.tetherTicks = 0;
-        g.pullsLeft = TETHER_PULLS;
-        knockToward(target, p.getLocation().toVector(), HIT_PULL_STOP, PULL_LIFT);
+        g.pullsLeft = TETHER_PULLS.i();
+        knockToward(target, p.getLocation().toVector(), HIT_PULL_STOP.d(), PULL_LIFT.d());
         g.prevTarget = target.getLocation().toVector();
         slow(target, true);
         g.tip = target.getLocation().toVector().add(new Vector(0, target.getHeight() / 2, 0));
@@ -456,8 +459,8 @@ public class Ability67_EmeraldChain implements Ability, Listener {
     private boolean tickTether(Player p, State s, Grapple g) {
         LivingEntity t = g.target;
         g.tetherTicks++;
-        if (t == null || !t.isValid() || t.isDead() || t.getWorld() != g.world || g.tetherTicks > TETHER_TICKS
-                || t.getLocation().distance(p.getLocation()) > TETHER_BREAK) {
+        if (t == null || !t.isValid() || t.isDead() || t.getWorld() != g.world || g.tetherTicks > TETHER_TICKS.i()
+                || t.getLocation().distance(p.getLocation()) > TETHER_BREAK.d()) {
             finish(p, s, g);
             return false;
         }
@@ -486,14 +489,14 @@ public class Ability67_EmeraldChain implements Ability, Listener {
     /** 연결된 대상 이동 속도 -50% (플레이어는 공용 PlayerSpeed 로 시야 변화 X, 나머지는 속성) */
     private void slow(LivingEntity e, boolean on) {
         if (e instanceof Player pl) {
-            if (on) PlayerSpeed.set(pl, "emerald_slow", 1 - TETHER_SLOW, 1, false);
+            if (on) PlayerSpeed.set(pl, "emerald_slow", 1 - TETHER_SLOW.d(), 1, false);
             else PlayerSpeed.clear(pl, "emerald_slow");
             return;
         }
         AttributeInstance move = e.getAttribute(Attribute.MOVEMENT_SPEED);
         if (move == null) return;
         move.removeModifier(slowKey);
-        if (on) move.addModifier(new AttributeModifier(slowKey, -TETHER_SLOW, AttributeModifier.Operation.ADD_SCALAR));
+        if (on) move.addModifier(new AttributeModifier(slowKey, -TETHER_SLOW.d(), AttributeModifier.Operation.ADD_SCALAR));
     }
 
     /** 박힌 곳으로 계속 끌어당겨 매달림 */
@@ -509,7 +512,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
         double d = diff.length();
         Vector v;
         if (d > 0.8) {
-            v = diff.normalize().multiply(Math.min(PULL_MAX, 0.3 + d * 0.12));
+            v = diff.normalize().multiply(Math.min(PULL_MAX.d(), 0.3 + d * 0.12));
         } else {
             v = diff.multiply(0.25);
             v.setY(v.getY() + 0.08);                       // 중력 상쇄 (매달린 채 멈춤)
@@ -520,9 +523,9 @@ public class Ability67_EmeraldChain implements Ability, Listener {
 
     private void hitEntity(Player p, State s, LivingEntity target, double damageMult) {
         double atk = StatBridge.getAttackDamage(p);
-        double damage = atk * HIT_DAMAGE;
+        double damage = atk * HIT_DAMAGE.d();
         // 패시브 카운트 1 (0.4초 제한 무시), 세 번째면 추가 피해
-        if (addStack(s, System.currentTimeMillis(), true)) damage += atk * STACK_BONUS;
+        if (addStack(s, System.currentTimeMillis(), true)) damage += atk * STACK_BONUS.d();
         AbilityUtil.abilityDamage(target, damage * damageMult, p);
         hitFx(target);
     }
@@ -583,7 +586,7 @@ public class Ability67_EmeraldChain implements Ability, Listener {
         if (s.hook == g) s.hook = null;
         if (s.chain == g) {
             s.chain = null;
-            if (p != null) plugin.getAbilityManager().setCooldown(p, Cool.AC, COOLDOWN);   // 사슬은 끝난 뒤 쿨타임
+            if (p != null) plugin.getAbilityManager().setCooldown(p, Cool.AC, COOLDOWN.d());   // 사슬은 끝난 뒤 쿨타임
         }
         if (p != null) plugin.getAbilityManager().showActionBar(p);
     }
@@ -609,12 +612,12 @@ public class Ability67_EmeraldChain implements Ability, Listener {
 
     /** 카운트 +1. 세 번째면 true 를 돌려주고 0 으로 */
     private static boolean addStack(State s, long now, boolean ignoreGap) {
-        if (now - s.lastDamage > STACK_RESET_MS) s.stacks = 0;
+        if (now - s.lastDamage > STACK_RESET_MS.l()) s.stacks = 0;
         s.lastDamage = now;
-        if (!ignoreGap && now - s.lastCount < STACK_GAP_MS) return false;
+        if (!ignoreGap && now - s.lastCount < STACK_GAP_MS.l()) return false;
         s.lastCount = now;
         s.stacks++;
-        if (s.stacks >= STACK_MAX) {
+        if (s.stacks >= STACK_MAX.i()) {
             s.stacks = 0;
             return true;
         }
@@ -629,12 +632,12 @@ public class Ability67_EmeraldChain implements Ability, Listener {
         long now = System.currentTimeMillis();
         if (AbilityUtil.isDealingAbilityDamage() || event.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK) {
             // 다른 피해도 "피해를 줌" 으로는 셈 (3초 초기화 막기)
-            if (now - s.lastDamage > STACK_RESET_MS) s.stacks = 0;
+            if (now - s.lastDamage > STACK_RESET_MS.l()) s.stacks = 0;
             s.lastDamage = now;
             return;
         }
         if (addStack(s, now, false)) {
-            event.setDamage(event.getDamage() + StatBridge.getAttackDamage(p) * STACK_BONUS);
+            event.setDamage(event.getDamage() + StatBridge.getAttackDamage(p) * STACK_BONUS.d());
             target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, target.getHeight() * 0.6, 0), 15, 0.3, 0.3, 0.3, 0.3);
             target.getWorld().playSound(target.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.5f, 1.6f);
         }
@@ -665,14 +668,14 @@ public class Ability67_EmeraldChain implements Ability, Listener {
         Component sep = Component.text("  |  ", NamedTextColor.DARK_GRAY);
         Component bar = null;
         if (s != null && s.chain != null && s.chain.phase == Phase.ANCHORED) {
-            double left = Math.max(0, (HANG_MAX_TICKS - s.chain.hangTicks) / 20.0);
+            double left = Math.max(0, (HANG_MAX_TICKS.i() - s.chain.hangTicks) / 20.0);
             bar = Component.text("매달림 " + Cool.format(left) + "s · 좌클릭 날아가기 · F 놓기", NamedTextColor.GREEN);
         }
         double ab = manager.get(player, Cool.AB), ac = manager.get(player, Cool.AC);
         List<Component> parts = new ArrayList<>();
         if (bar != null) parts.add(bar);
         if (s != null && s.hook != null && s.hook.phase == Phase.TETHER) {
-            double left = Math.max(0, (TETHER_TICKS - s.hook.tetherTicks) / 20.0);
+            double left = Math.max(0, (TETHER_TICKS.i() - s.hook.tetherTicks) / 20.0);
             parts.add(Component.text("연결 " + Cool.format(left) + "s · 우클릭 당기기 " + s.hook.pullsLeft + "번", NamedTextColor.GREEN));
         }
         if (ab > 0) parts.add(Component.text("갈고리 " + Cool.format(ab) + "s", NamedTextColor.GRAY));

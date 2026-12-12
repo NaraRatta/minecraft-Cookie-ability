@@ -24,6 +24,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -46,18 +47,20 @@ import java.util.UUID;
 public class Ability60_Wither implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double DURATION_BASE = 10.0;        // 지속시간 (초)
-    private static final double DURATION_PER_AP = 0.1;       // 마법 1당 +0.1초
-    private static final double HEIGHT_BASE = 7.0;           // 지면에서 최대 높이 (m)
-    private static final double HEIGHT_PER_AP = 0.1;         // 마법 1당 +0.1m
-    private static final double SPEED_MULT = 0.8;            // 비행 속도 80% (-20%)
-    private static final long SHOT_INTERVAL_MS = 1500;       // 발사 간격 1.5초
-    private static final double SKULL_SPEED = 0.5;           // 투사체 속도 (블록/틱 = 초당 10m) — 임의로 정한 값
-    private static final double SKULL_RANGE = 40.0;          // 최대 비행 거리 — 임의로 정한 값
-    private static final double SKULL_HIT_RADIUS = 0.6;      // 엔티티 맞음 판정 — 임의로 정한 값
-    private static final double EXPLOSION_RADIUS = 1.5;      // 폭발 반지름
-    private static final double DAMAGE_RATIO = 0.5;          // 공격력 50%
-    private static final double COOLDOWN = 30.0;             // 끝난 뒤 쿨타임 (cool_ab) — 임의로 정한 값
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(60, "sit F", "cooldown", 30.0, "끝난 뒤 쿨타임 (cool_ab) — 임의로 정한 값");
+    private static final Patch.Val DURATION_BASE = Patch.of(60, "sit F", "duration_base", 10.0, "지속시간 (초)");
+    private static final Patch.Val DURATION_PER_AP = Patch.of(60, "sit F", "duration_per_ap", 0.1, "마법 1당 +0.1초");
+    private static final Patch.Val HEIGHT_BASE = Patch.of(60, "sit F", "height_base", 7.0, "지면에서 최대 높이 (m)");
+    private static final Patch.Val HEIGHT_PER_AP = Patch.of(60, "sit F", "height_per_ap", 0.1, "마법 1당 +0.1m");
+    private static final Patch.Val SPEED_MULT = Patch.of(60, "sit F", "speed_mult", 0.8, "비행 속도 80% (-20%)");
+    private static final Patch.Val DAMAGE_RATIO = Patch.of(60, "left skull", "damage_ratio", 0.5, "공격력 50%");
+    private static final Patch.Val EXPLOSION_RADIUS = Patch.of(60, "left skull", "explosion_radius", 1.5, "폭발 반지름");
+    private static final Patch.Val SHOT_INTERVAL_MS = Patch.ofInt(60, "left skull", "shot_interval_ms", 1500, "발사 간격 1.5초");
+    private static final Patch.Val SKULL_SPEED = Patch.of(60, "left skull", "skull_speed", 0.5, "투사체 속도 (블록/틱 = 초당 10m) — 임의로 정한 값");
+    private static final Patch.Val SKULL_RANGE = Patch.of(60, "left skull", "skull_range", 40.0, "최대 비행 거리 — 임의로 정한 값");
+    private static final Patch.Val SKULL_HIT_RADIUS = Patch.of(60, "left skull", "skull_hit_radius", 0.6, "엔티티 맞음 판정 — 임의로 정한 값");
+    // ===== 여기까지 =====
     private static final double HEAD_SIDE = 0.5;             // 옆 머리 좌우 간격 (머리 폭 0.5 → 내 머리와 딱 붙음)
     private static final double HEAD_UP = 1.57;              // 옆 머리 높이 (발 기준, 내 머리 가운데 높이)
     private static final float HEAD_SCALE = 1.0f;            // 옆 머리 크기 (내 머리와 같은 크기)
@@ -113,7 +116,7 @@ public class Ability60_Wither implements Ability, Listener {
         State s = states.get(player.getUniqueId());
         if (s == null) return false;
         long now = System.currentTimeMillis();
-        if (now - s.lastShot >= org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, SHOT_INTERVAL_MS)) {   // 공격속도 (2026-12-01)
+        if (now - s.lastShot >= org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, SHOT_INTERVAL_MS.l())) {   // 공격속도 (2026-12-01)
             s.lastShot = now;
             shoot(player);
         }
@@ -126,7 +129,7 @@ public class Ability60_Wither implements Ability, Listener {
         if (s != null) {
             long now = System.currentTimeMillis();
             double left = Math.max(0, (s.until - now) / 1000.0);
-            double shot = Math.max(0, (s.lastShot + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, SHOT_INTERVAL_MS) - now) / 1000.0);
+            double shot = Math.max(0, (s.lastShot + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, SHOT_INTERVAL_MS.l()) - now) / 1000.0);
             Component bar = Component.text("위더 " + Cool.format(left) + "s", NamedTextColor.DARK_GRAY);
             bar = bar.append(Component.text("  |  ", NamedTextColor.GRAY));
             bar = shot > 0
@@ -147,15 +150,15 @@ public class Ability60_Wither implements Ability, Listener {
         UUID uuid = player.getUniqueId();
         double ap = StatBridge.getMagic(player);
         State s = new State();
-        s.until = System.currentTimeMillis() + (long) ((DURATION_BASE + ap * DURATION_PER_AP) * 1000);
-        s.maxHeight = HEIGHT_BASE + ap * HEIGHT_PER_AP;
+        s.until = System.currentTimeMillis() + (long) ((DURATION_BASE.d() + ap * DURATION_PER_AP.d()) * 1000);
+        s.maxHeight = HEIGHT_BASE.d() + ap * HEIGHT_PER_AP.d();
         s.lastShot = 0;
         s.oldFlySpeed = player.getFlySpeed();
         if (!player.getAllowFlight()) {
             player.setAllowFlight(true);
             s.grantedFlight = true;
         }
-        player.setFlySpeed(Math.max(0f, Math.min(1f, (float) (s.oldFlySpeed * SPEED_MULT))));
+        player.setFlySpeed(Math.max(0f, Math.min(1f, (float) (s.oldFlySpeed * SPEED_MULT.d()))));
         player.setVelocity(player.getVelocity().setY(0.4)); // 땅에서 살짝 떠오르며 시작
         player.setFlying(true);
 
@@ -193,7 +196,7 @@ public class Ability60_Wither implements Ability, Listener {
         if (s == null) return;
         cleanup(player, s);
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_WITHER_AMBIENT, 0.5f, 1.6f);
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        manager.setCooldown(player, Cool.AB, COOLDOWN.d());
     }
 
     /** 비행·속도 원래대로, 머리 제거 (player 가 null 이면 엔티티만 제거) */
@@ -307,7 +310,7 @@ public class Ability60_Wither implements Ability, Listener {
         Location eye = owner.getEyeLocation();
         World world = eye.getWorld();
         Vector dir = eye.getDirection().normalize();
-        double damage = StatBridge.getAttackDamage(owner) * DAMAGE_RATIO;
+        double damage = StatBridge.getAttackDamage(owner) * DAMAGE_RATIO.d();
 
         Location startLoc = eye.clone().add(dir.clone().multiply(0.8));
         faceForward(startLoc, eye.getYaw(), eye.getPitch());
@@ -321,7 +324,7 @@ public class Ability60_Wither implements Ability, Listener {
 
         new BukkitRunnable() {
             private final Vector pos = startLoc.toVector();
-            private final WaterShot water = new WaterShot(SKULL_RANGE);
+            private final WaterShot water = new WaterShot(SKULL_RANGE.d());
             private double travelled = 0;
 
             @Override
@@ -331,13 +334,13 @@ public class Ability60_Wither implements Ability, Listener {
                     return;
                 }
                 // 이번 틱 이동 구간에 블록이 있으면 그 자리에서 폭발
-                double step = SKULL_SPEED * water.speed();
+                double step = SKULL_SPEED.d() * water.speed();
                 RayTraceResult blockHit = world.rayTraceBlocks(pos.toLocation(world), dir, step,
                         org.bukkit.FluidCollisionMode.NEVER, true);
                 Vector next = pos.clone().add(dir.clone().multiply(step));
                 Vector end = blockHit != null ? blockHit.getHitPosition() : next;
 
-                if (!water.advance(world, pos, end) && (water.range() < SKULL_RANGE || water.speed() < WaterShot.MIN_SPEED)) {
+                if (!water.advance(world, pos, end) && (water.range() < SKULL_RANGE.d() || water.speed() < WaterShot.MIN_SPEED)) {
                     if (water.speed() >= WaterShot.MIN_SPEED) explode(owner, end, damage * water.damage());
                     skull.remove();
                     cancel();
@@ -349,7 +352,7 @@ public class Ability60_Wither implements Ability, Listener {
                         step + 1.5, step + 1.5, step + 1.5)) {
                     if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(owner, e)) continue;
                     if (le.isDead()) continue;
-                    if (AbilityUtil.distanceToSegment(pos, end, le) <= SKULL_HIT_RADIUS) {
+                    if (AbilityUtil.distanceToSegment(pos, end, le) <= SKULL_HIT_RADIUS.d()) {
                         explode(owner, pos.clone(), damage * water.damage());
                         skull.remove();
                         cancel();
@@ -369,7 +372,7 @@ public class Ability60_Wither implements Ability, Listener {
                 faceForward(loc, startLoc.getYaw() - 180f, -startLoc.getPitch());
                 skull.teleport(loc);
                 world.spawnParticle(Particle.SMOKE, loc, 2, 0.05, 0.05, 0.05, 0.0);
-                if (travelled >= SKULL_RANGE) {
+                if (travelled >= SKULL_RANGE.d()) {
                     explode(owner, pos.clone(), damage * water.damage());
                     skull.remove();
                     cancel();
@@ -384,9 +387,9 @@ public class Ability60_Wither implements Ability, Listener {
         world.spawnParticle(Particle.EXPLOSION, loc, 1);
         world.spawnParticle(Particle.SMOKE, loc, 25, 0.6, 0.6, 0.6, 0.03);
         world.playSound(loc, Sound.ENTITY_GENERIC_EXPLODE, 0.8f, 1.3f);
-        for (LivingEntity le : world.getNearbyLivingEntities(loc, EXPLOSION_RADIUS + 2)) {
+        for (LivingEntity le : world.getNearbyLivingEntities(loc, EXPLOSION_RADIUS.d() + 2)) {
             if (!AbilityUtil.canHit(owner, le)) continue;
-            if (AbilityUtil.distanceToBody(at, le) <= EXPLOSION_RADIUS) {
+            if (AbilityUtil.distanceToBody(at, le) <= EXPLOSION_RADIUS.d()) {
                 AbilityUtil.abilityDamage(le, damage, owner);
             }
         }

@@ -43,6 +43,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -82,43 +83,45 @@ import java.util.UUID;
 public class Ability66_RockPillar implements Ability, Listener {
 
     // ===== 기둥 =====
-    private static final double PILLAR_COOLDOWN = 8.0;
-    private static final int LIFE_TICKS = 20 * 35;
-    private static final int PULSE_INTERVAL = 40;            // 2초
-    private static final double DAMAGE_RATIO = 0.70;
-    private static final double FRONT = 2.5;                 // 내 앞 거리 — 임의로 정한 값
-    private static final double PULSE_RANGE = 5.0;           // 네모 충격파 거리 — 임의로 정한 값
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val PILLAR_COOLDOWN = Patch.of(66, "sit F pillar", "pillar_cooldown", 8.0, "PILLAR_COOLDOWN");
+    private static final Patch.Val LIFE_TICKS = Patch.ofInt(66, "sit F pillar", "life_ticks", 20 * 35, "LIFE_TICKS");
+    private static final Patch.Val MAX_PILLARS = Patch.ofInt(66, "sit F pillar", "max_pillars", 3, "동시에 있을 수 있는 기둥 (넘으면 오래된 것부터) — 임의로 정한 값");
+    private static final Patch.Val FRONT = Patch.of(66, "sit F pillar", "front", 2.5, "내 앞 거리 — 임의로 정한 값");
+    private static final Patch.Val PULSE_INTERVAL = Patch.ofInt(66, "sit F pillar", "pulse_interval", 40, "2초");
+    private static final Patch.Val DAMAGE_RATIO = Patch.of(66, "sit F pillar", "damage_ratio", 0.70, "DAMAGE_RATIO");
+    private static final Patch.Val PULSE_RANGE = Patch.of(66, "sit F pillar", "pulse_range", 5.0, "네모 충격파 거리 — 임의로 정한 값");
+    private static final Patch.Val PULSE_HEIGHT = Patch.of(66, "sit F pillar", "pulse_height", 3.0, "바닥에서 이 높이까지 맞음 — 임의로 정한 값");
+    private static final Patch.Val CLIMB_UP = Patch.of(66, "sit F pillar", "climb_up", 0.15, "오르는 속도 (블록/틱, 초당 3m) — 임의로 정한 값");
+    private static final Patch.Val SHIELD_COOLDOWN = Patch.of(66, "shield", "shield_cooldown", 35.0, "SHIELD_COOLDOWN");
+    private static final Patch.Val SHIELD_RATIO = Patch.of(66, "shield", "shield_ratio", 5.0, "최대 체력 500%");
+    private static final Patch.Val SHIELD_TICKS = Patch.ofInt(66, "shield", "shield_ticks", 20 * 15, "SHIELD_TICKS");
+    private static final Patch.Val METEOR_COOLDOWN = Patch.of(66, "right F meteor", "meteor_cooldown", 15.0, "임의로 정한 값 (기획에 없음)");
+    private static final Patch.Val METEOR_DAMAGE = Patch.of(66, "right F meteor", "meteor_damage", 3.0, "METEOR_DAMAGE");
+    private static final Patch.Val METEOR_RANGE_BASE = Patch.of(66, "right F meteor", "meteor_range_base", 25.0, "METEOR_RANGE_BASE");
+    private static final Patch.Val METEOR_RANGE_PER_2AP = Patch.of(66, "right F meteor", "meteor_range_per_2ap", 0.5, "METEOR_RANGE_PER_2AP");
+    private static final Patch.Val METEOR_RADIUS_BASE = Patch.of(66, "right F meteor", "meteor_radius_base", 8.0, "METEOR_RADIUS_BASE");
+    private static final Patch.Val METEOR_RADIUS_PER_10AP = Patch.of(66, "right F meteor", "meteor_radius_per_10ap", 0.5, "METEOR_RADIUS_PER_10AP");
+    private static final Patch.Val METEOR_ROOT_MS = Patch.ofInt(66, "right F meteor", "meteor_root_ms", 6000, "METEOR_ROOT_MS");
+    private static final Patch.Val FALL_TICKS = Patch.ofInt(66, "right F meteor", "fall_ticks", 16, "떨어지는 시간 0.8초 — 임의로 정한 값");
+    // ===== 여기까지 =====
     private static final int PULSE_TICKS = 10;               // 퍼지는 시간 0.5초 — 임의로 정한 값
     private static final double PULSE_START = 1.0;
-    private static final double PULSE_HEIGHT = 3.0;          // 바닥에서 이 높이까지 맞음 — 임의로 정한 값
     private static final int RISE_TICKS = 10;                // 솟아오르는 시간 — 임의로 정한 값
-    private static final int MAX_PILLARS = 3;                // 동시에 있을 수 있는 기둥 (넘으면 오래된 것부터) — 임의로 정한 값
     private static final double MODEL_HEIGHT = 104.0 / 16.0;
     private static final int COLLIDE_HEIGHT = 7;
-    private static final double CLIMB_UP = 0.15;             // 오르는 속도 (블록/틱, 초당 3m) — 임의로 정한 값
     private static final double CLIMB_DOWN = -0.15;          // 미끄러져 내려가는 최대 속도 — 임의로 정한 값
     private static final double CLIMB_REACH = 0.2;           // 기둥에서 이만큼 떨어져 있어도 붙은 것으로 — 임의로 정한 값
 
     // ===== 쉴드 =====
-    private static final double SHIELD_RATIO = 5.0;          // 최대 체력 500%
-    private static final int SHIELD_TICKS = 20 * 15;
-    private static final double SHIELD_COOLDOWN = 35.0;
     private static final float SHIELD_SCALE = 2.0f;          // 모델 크기 배율 (원본 폭 1.4 · 높이 2 → 2.8 · 4)
     private static final boolean SHIELD_VISIBLE_TO_OWNER = true;    // false = 본인에게는 숨김 (1인칭에서 화면을 가리면 false 로)
 
     // ===== 운석 =====
-    private static final double METEOR_RANGE_BASE = 25.0;
-    private static final double METEOR_RANGE_PER_2AP = 0.5;
-    private static final double METEOR_RADIUS_BASE = 8.0;
-    private static final double METEOR_RADIUS_PER_10AP = 0.5;
-    private static final double METEOR_DAMAGE = 3.0;
-    private static final long METEOR_ROOT_MS = 6000;
-    private static final double METEOR_COOLDOWN = 15.0;      // 임의로 정한 값 (기획에 없음)
     private static final double AIM_MIN = 3.0;
     private static final double AIM_STEP_PER_TICK = 0.5;
     private static final double SKY_HEIGHT = 25.0;           // 소용돌이 높이 — 임의로 정한 값
     private static final int OPEN_TICKS = 6;                 // 하늘이 열리는 시간 = 운석 등장까지 0.3초
-    private static final int FALL_TICKS = 16;                // 떨어지는 시간 0.8초 — 임의로 정한 값
     private static final int VORTEX_LINGER = 30;             // 떨어진 뒤 소용돌이가 남아 있는 시간 — 임의로 정한 값
     private static final int VORTEX_CLOSE = 10;
     private static final float METEOR_SCALE = 1.0f;          // 운석 지름 약 8m
@@ -284,11 +287,11 @@ public class Ability66_RockPillar implements Ability, Listener {
             manager.flashError(player, "암주를 세울 공간이 없습니다");
             return true;
         }
-        manager.setCooldown(player, Cool.AB, PILLAR_COOLDOWN);
+        manager.setCooldown(player, Cool.AB, PILLAR_COOLDOWN.d());
         buildPillar(player, base);
         // 쉴드 : 쿨타임이 돌고 있지 않을 때만
         if (manager.isReady(player, Cool.PS) && !shieldModel.isEmpty()) {
-            manager.setCooldown(player, Cool.PS, SHIELD_COOLDOWN);
+            manager.setCooldown(player, Cool.PS, SHIELD_COOLDOWN.d());
             startShield(player, s);
         }
         manager.showActionBar(player);
@@ -305,7 +308,7 @@ public class Ability66_RockPillar implements Ability, Listener {
             return true;
         }
         endAim(player, s);
-        manager.setCooldown(player, Cool.AC, METEOR_COOLDOWN);
+        manager.setCooldown(player, Cool.AC, METEOR_COOLDOWN.d());
         castMeteor(player, spot);
         manager.showActionBar(player);
         return true;
@@ -321,12 +324,12 @@ public class Ability66_RockPillar implements Ability, Listener {
     // 기둥
     // =========================================================================
 
-    /** 내 앞 FRONT m, 가장 가까운 블록 모서리 (2 × 2 칸 가운데) 의 바닥. 없으면 null */
+    /** 내 앞 FRONT.d() m, 가장 가까운 블록 모서리 (2 × 2 칸 가운데) 의 바닥. 없으면 null */
     private static Location pillarSpot(Player p) {
         Vector fwd = AbilityUtil.horizontalForward(p);
         Location feet = p.getLocation();
-        double x = Math.round(feet.getX() + fwd.getX() * FRONT);
-        double z = Math.round(feet.getZ() + fwd.getZ() * FRONT);
+        double x = Math.round(feet.getX() + fwd.getX() * FRONT.d());
+        double z = Math.round(feet.getZ() + fwd.getZ() * FRONT.d());
         Location from = new Location(p.getWorld(), x, feet.getY() + 2.0, z);
         if (!from.getBlock().isPassable()) from.setY(feet.getY() + 0.5);
         Location ground = AbilityUtil.groundBelow(from, 8.0);
@@ -362,7 +365,7 @@ public class Ability66_RockPillar implements Ability, Listener {
 
     private void buildPillar(Player p, Location base) {
         List<Pillar> mine = pillars.computeIfAbsent(p.getUniqueId(), k -> new ArrayList<>());
-        while (mine.size() >= MAX_PILLARS) removePillar(mine.remove(0), true);
+        while (mine.size() >= MAX_PILLARS.i()) removePillar(mine.remove(0), true);
 
         Pillar pl = new Pillar();
         pl.owner = p.getUniqueId();
@@ -430,7 +433,7 @@ public class Ability66_RockPillar implements Ability, Listener {
     private void tickPillar(Pillar pl) {
         pl.age++;
         Player owner = plugin.getServer().getPlayer(pl.owner);
-        if (owner == null || plugin.getAbilityManager().getAbility(owner) != this || pl.age > LIFE_TICKS) {
+        if (owner == null || plugin.getAbilityManager().getAbility(owner) != this || pl.age > LIFE_TICKS.i()) {
             List<Pillar> mine = pillars.get(pl.owner);
             if (mine != null) mine.remove(pl);
             removePillar(pl, true);
@@ -442,7 +445,7 @@ public class Ability66_RockPillar implements Ability, Listener {
             removePillar(pl, true);
             return;
         }
-        if (pl.age > RISE_TICKS && (pl.age - RISE_TICKS) % PULSE_INTERVAL == 0) {
+        if (pl.age > RISE_TICKS && (pl.age - RISE_TICKS) % PULSE_INTERVAL.i() == 0) {
             pl.pulseTick = 0;
             pl.pulseHit.clear();
             pl.world.playSound(pl.base, Sound.BLOCK_RESPAWN_ANCHOR_DEPLETE, 1.0f, 1.4f);
@@ -470,7 +473,7 @@ public class Ability66_RockPillar implements Ability, Listener {
             Input in = p.getCurrentInput();
             Vector v = p.getVelocity();
             if (in.isForward() || in.isJump()) {
-                v.setY(CLIMB_UP);
+                v.setY(CLIMB_UP.d());
             } else if (p.isSneaking()) {
                 v.setY(0);
             } else if (!p.isOnGround()) {
@@ -507,12 +510,12 @@ public class Ability66_RockPillar implements Ability, Listener {
             }
         }
 
-        double damage = StatBridge.getAttackDamage(owner) * DAMAGE_RATIO;
-        for (Entity e : pl.world.getNearbyEntities(new Location(pl.world, cx, cy + PULSE_HEIGHT / 2, cz), cur + 1, PULSE_HEIGHT / 2 + 1, cur + 1)) {
+        double damage = StatBridge.getAttackDamage(owner) * DAMAGE_RATIO.d();
+        for (Entity e : pl.world.getNearbyEntities(new Location(pl.world, cx, cy + PULSE_HEIGHT.d() / 2, cz), cur + 1, PULSE_HEIGHT.d() / 2 + 1, cur + 1)) {
             if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(owner, e)) continue;
             if (pl.pulseHit.contains(e.getUniqueId())) continue;
             BoundingBox box = le.getBoundingBox();
-            if (box.getMaxY() < cy - 0.5 || box.getMinY() > cy + PULSE_HEIGHT) continue;
+            if (box.getMaxY() < cy - 0.5 || box.getMinY() > cy + PULSE_HEIGHT.d()) continue;
             double dx = Math.max(0, Math.max(box.getMinX() - cx, cx - box.getMaxX()));
             double dz = Math.max(0, Math.max(box.getMinZ() - cz, cz - box.getMaxZ()));
             double near = Math.max(dx, dz);
@@ -524,7 +527,7 @@ public class Ability66_RockPillar implements Ability, Listener {
     }
 
     private static double half(int tick) {
-        return PULSE_START + (PULSE_RANGE - PULSE_START) * (tick + 1) / (double) (PULSE_TICKS + 1);
+        return PULSE_START + (PULSE_RANGE.d() - PULSE_START) * (tick + 1) / (double) (PULSE_TICKS + 1);
     }
 
     private void removePillar(Pillar pl, boolean effect) {
@@ -552,7 +555,7 @@ public class Ability66_RockPillar implements Ability, Listener {
         endShield(p, s, false);
         Shield sh = new Shield();
         AttributeInstance maxHp = p.getAttribute(Attribute.MAX_HEALTH);
-        sh.max = (maxHp != null ? maxHp.getValue() : 20.0) * SHIELD_RATIO;
+        sh.max = (maxHp != null ? maxHp.getValue() : 20.0) * SHIELD_RATIO.d();
         sh.pool = sh.max;
         World w = p.getWorld();
         Location at = p.getLocation();
@@ -582,7 +585,7 @@ public class Ability66_RockPillar implements Ability, Listener {
                     return;
                 }
                 sh.ticks++;
-                if (sh.ticks > SHIELD_TICKS) {
+                if (sh.ticks > SHIELD_TICKS.i()) {
                     endShield(q, s, true);
                     return;
                 }
@@ -662,11 +665,11 @@ public class Ability66_RockPillar implements Ability, Listener {
     // =========================================================================
 
     private static double aimMax(Player p) {
-        return METEOR_RANGE_BASE + Math.floor(StatBridge.getMagic(p) / 2) * METEOR_RANGE_PER_2AP;
+        return METEOR_RANGE_BASE.d() + Math.floor(StatBridge.getMagic(p) / 2) * METEOR_RANGE_PER_2AP.d();
     }
 
     private static double meteorRadius(Player p) {
-        return METEOR_RADIUS_BASE + Math.floor(StatBridge.getMagic(p) / 10) * METEOR_RADIUS_PER_10AP;
+        return METEOR_RADIUS_BASE.d() + Math.floor(StatBridge.getMagic(p) / 10) * METEOR_RADIUS_PER_10AP.d();
     }
 
     private void startAim(Player p, State s) {
@@ -742,7 +745,7 @@ public class Ability66_RockPillar implements Ability, Listener {
         World w = target.getWorld();
         UUID owner = p.getUniqueId();
         double radius = meteorRadius(p);
-        double damage = StatBridge.getAttackDamage(p) * METEOR_DAMAGE;
+        double damage = StatBridge.getAttackDamage(p) * METEOR_DAMAGE.d();
         Location sky = target.clone().add(0, SKY_HEIGHT, 0);
         sky.setYaw(0);
         sky.setPitch(0);
@@ -763,7 +766,7 @@ public class Ability66_RockPillar implements Ability, Listener {
 
         Location start = sky.clone().add(0, -1.5, 0);
         Location end = target.clone().add(0, METEOR_CENTER_UP * METEOR_SCALE, 0);
-        int impactTick = OPEN_TICKS + 2 + FALL_TICKS;
+        int impactTick = OPEN_TICKS + 2 + FALL_TICKS.i();
 
         BukkitRunnable task = new BukkitRunnable() {
             int t;
@@ -789,7 +792,7 @@ public class Ability66_RockPillar implements Ability, Listener {
                     w.playSound(start, Sound.ENTITY_WITHER_SHOOT, 2.0f, 0.5f);
                 }
                 if (t > OPEN_TICKS + 2 && t <= impactTick && !meteorRoot.isEmpty()) {
-                    double k = (t - (OPEN_TICKS + 2)) / (double) FALL_TICKS;
+                    double k = (t - (OPEN_TICKS + 2)) / (double) FALL_TICKS.i();
                     double e = k * k;                                   // 가속
                     Location at = start.clone().add(end.clone().subtract(start).toVector().multiply(e));
                     meteorRoot.get(0).teleport(at);
@@ -847,7 +850,7 @@ public class Ability66_RockPillar implements Ability, Listener {
             if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(ownerId, e)) continue;
             if (AbilityUtil.distanceToBody(target.toVector(), le) > radius) continue;
             if (owner != null) AbilityUtil.abilityDamage(le, damage, owner);
-            if (!le.isDead()) Root.apply(le, METEOR_ROOT_MS, Particle.FLAME, false);
+            if (!le.isDead()) Root.apply(le, METEOR_ROOT_MS.l(), Particle.FLAME, false);
         }
     }
 
@@ -910,7 +913,7 @@ public class Ability66_RockPillar implements Ability, Listener {
         if (ac > 0) parts.add(Component.text("운석 " + Cool.format(ac) + "s", NamedTextColor.GRAY));
         if (s != null && s.shield != null) {
             Shield sh = s.shield;
-            parts.add(Component.text("쉴드 " + (int) Math.ceil(sh.pool) + " (" + Cool.format(Math.max(0, SHIELD_TICKS - sh.ticks) / 20.0) + "s)",
+            parts.add(Component.text("쉴드 " + (int) Math.ceil(sh.pool) + " (" + Cool.format(Math.max(0, SHIELD_TICKS.i() - sh.ticks) / 20.0) + "s)",
                     NamedTextColor.GOLD));
         } else if (ps > 0) {
             parts.add(Component.text("쉴드 " + Cool.format(ps) + "s", NamedTextColor.DARK_GRAY));

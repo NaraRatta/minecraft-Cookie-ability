@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -89,35 +90,39 @@ import java.util.UUID;
 public class Ability62_Fungus implements Ability, Listener {
 
     // ===== 수치 설정 : 렌즈 =====
-    private static final int MAX_TOKENS = 2;
-    private static final long TOKEN_MS = 30_000;
-    private static final long LENS_MS = 20_000;            // 10초 × 2
-    private static final int[] DISTANCES = {3, 5, 10, 15, 20, 25, 30, 35, 40};
-    private static final double HALF_W = 1.5;          // 좌우 반폭 (3m)
-    private static final double HALF_H = 1.0;          // 앞뒤(위아래) 반폭 (2m)
-    private static final double ATTACK_HEIGHT = 3.0;   // 면에서 3m 까지 피해
-    private static final int ATTACK_DELAY_TICKS = 20;  // 밝아진 뒤 1초
-    private static final long DOUBLE_CLICK_MS = 300;
-    private static final double CRAWL_PER_TICK = 12.0 / 20.0;   // 초당 12m (처음 3m 의 4배)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MAX_TOKENS = Patch.ofInt(62, "sit F lens", "max_tokens", 2, "MAX_TOKENS");
+    private static final Patch.Val TOKEN_MS = Patch.ofInt(62, "sit F lens", "token_ms", 30_000, "TOKEN_MS");
+    private static final Patch.Val LENS_MS = Patch.ofInt(62, "sit F lens", "lens_ms", 20_000, "10초 × 2");
+    private static final Patch.Val DISTANCES = Patch.ofIntList(62, "sit F lens", "distances", new int[]{3, 5, 10, 15, 20, 25, 30, 35, 40}, "DISTANCES");
+    private static final Patch.Val HALF_W = Patch.of(62, "sit F lens", "half_w", 1.5, "좌우 반폭 (3m)");
+    private static final Patch.Val HALF_H = Patch.of(62, "sit F lens", "half_h", 1.0, "앞뒤(위아래) 반폭 (2m)");
+    private static final Patch.Val ATTACK_HEIGHT = Patch.of(62, "sit F lens", "attack_height", 3.0, "면에서 3m 까지 피해");
+    private static final Patch.Val ATTACK_DELAY_TICKS = Patch.ofInt(62, "sit F lens", "attack_delay_ticks", 20, "밝아진 뒤 1초");
+    private static final Patch.Val ATTACK_SPEED_MULT = Patch.of(62, "sit F lens", "attack_speed_mult", 0.5, "ATTACK_SPEED_MULT");
+    private static final Patch.Val DOUBLE_CLICK_MS = Patch.ofInt(62, "sit F lens", "double_click_ms", 300, "DOUBLE_CLICK_MS");
+    private static final Patch.Val CRAWL_PER_TICK = Patch.of(62, "sit F lens", "crawl_per_tick", 12.0 / 20.0, "초당 12m (처음 3m 의 4배)");
+    private static final Patch.Val CRAWL_TICKS = Patch.ofInt(62, "sit F lens", "crawl_ticks", 20, "CRAWL_TICKS");
+    private static final Patch.Val TP_COOLDOWN = Patch.of(62, "lens right teleport", "tp_cooldown", 20.0, "TP_COOLDOWN");
+    private static final Patch.Val TP_WINDOW_MS = Patch.ofInt(62, "lens right teleport", "tp_window_ms", 10_000, "TP_WINDOW_MS");
+    private static final Patch.Val TP_EXTRA_PER_AP = Patch.of(62, "lens right teleport", "tp_extra_per_ap", 1.0 / 30.0, "TP_EXTRA_PER_AP");
+    private static final Patch.Val WALL_COOLDOWN = Patch.of(62, "right F wall", "wall_cooldown", 25.0, "WALL_COOLDOWN");
+    private static final Patch.Val WALL_MS = Patch.ofInt(62, "right F wall", "wall_ms", 14_000, "6초 + 8초");
+    private static final Patch.Val WALL_HALF_LEN = Patch.of(62, "right F wall", "wall_half_len", 8.0, "WALL_HALF_LEN");
+    private static final Patch.Val WALL_HEIGHT = Patch.of(62, "right F wall", "wall_height", 6.0, "WALL_HEIGHT");
+    private static final Patch.Val WALL_MIN = Patch.of(62, "right F wall", "wall_min", 3, "임의로 정한 값");
+    private static final Patch.Val WALL_MAX = Patch.of(62, "right F wall", "wall_max", 20, "임의로 정한 값");
+    private static final Patch.Val WALL_START = Patch.of(62, "right F wall", "wall_start", 8, "임의로 정한 값");
+    private static final Patch.Val WALL_SLOW_TICKS = Patch.ofInt(62, "right F wall", "wall_slow_ticks", 40, "WALL_SLOW_TICKS");
+    private static final Patch.Val WALL_GLOW_RADIUS = Patch.of(62, "right F wall", "wall_glow_radius", 8.0, "벽에서 8m 안 발광");
+    private static final Patch.Val WALL_LENS_PASS_DIST = Patch.of(62, "right F wall", "wall_lens_pass_dist", 6.0, "가상 벽에서 이 거리 안 블록은 렌즈 레이 통과 (아래 제외)");
+    // ===== 여기까지 =====
     private static final double CRAWL_SUBSTEP = 0.15;
     private static final Particle.DustOptions AIM_DUST = new Particle.DustOptions(Color.fromRGB(0x8A3CD8), 0.8f);
     private static final Particle.DustOptions LIT_DUST = new Particle.DustOptions(Color.fromRGB(0xD9A6FF), 1.1f);
-    private static final int CRAWL_TICKS = 20;
-    private static final double ATTACK_SPEED_MULT = 0.5;
-    private static final long TP_WINDOW_MS = 10_000;
-    private static final double TP_COOLDOWN = 20.0;
-    private static final double TP_EXTRA_PER_AP = 1.0 / 30.0;
 
     // ===== 수치 설정 : 가상 벽 =====
-    private static final double WALL_HALF_LEN = 8.0;
-    private static final double WALL_HEIGHT = 6.0;
     private static final double WALL_HALF_THICK = 0.25;
-    private static final long WALL_MS = 14_000;            // 6초 + 8초
-    private static final double WALL_COOLDOWN = 25.0;
-    private static final double WALL_MIN = 3, WALL_MAX = 20, WALL_START = 8;   // 임의로 정한 값
-    private static final int WALL_SLOW_TICKS = 40;
-    private static final double WALL_GLOW_RADIUS = 8.0;                         // 벽에서 8m 안 발광
-    private static final double WALL_LENS_PASS_DIST = 6.0;     // 가상 벽에서 이 거리 안 블록은 렌즈 레이 통과 (아래 제외)
     private static final int WALL_GLOW_REFRESH = 15;           // 벽 근처 발광 갱신 길이 (틱)
 
     private enum Attack { NONE, PENDING, CRAWL }
@@ -126,7 +131,7 @@ public class Ability62_Fungus implements Ability, Listener {
     private record Area(Vector c, Vector n, Vector u, Vector v) {}
 
     private static final class State {
-        int tokens = MAX_TOKENS;
+        int tokens = MAX_TOKENS.i();
         long chargeMs;
         // 렌즈
         boolean lens;
@@ -156,7 +161,7 @@ public class Ability62_Fungus implements Ability, Listener {
         int tpLeft;
         // 벽 설치
         boolean placing;
-        double wallDist = WALL_START;
+        double wallDist = WALL_START.d();
         BlockDisplay preview;
         BukkitRunnable placeTask;
     }
@@ -203,7 +208,7 @@ public class Ability62_Fungus implements Ability, Listener {
     /** 렌즈 토큰 1개 충전 시간 (기술가속 적용, 최대 90%) */
     private static long tokenMs(Player p) {
         double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(p)));
-        return (long) (TOKEN_MS * (1 - haste / 100.0));
+        return (long) (TOKEN_MS.l() * (1 - haste / 100.0));
     }
 
     private State state(Player p) {
@@ -255,7 +260,7 @@ public class Ability62_Fungus implements Ability, Listener {
         }
         if (!s.lens) return false;
         long now = System.currentTimeMillis();
-        if (s.attack == Attack.PENDING && now - s.lastClick <= DOUBLE_CLICK_MS && s.attackTick < ATTACK_DELAY_TICKS) {
+        if (s.attack == Attack.PENDING && now - s.lastClick <= DOUBLE_CLICK_MS.l() && s.attackTick < ATTACK_DELAY_TICKS.i()) {
             // 두 번째 클릭 → 면을 따라 "앞으로" 전진 (바닥·천장 = 내가 보는 수평 방향, 벽 = 위로)
             s.attack = Attack.CRAWL;
             s.attackTick = 0;
@@ -308,7 +313,7 @@ public class Ability62_Fungus implements Ability, Listener {
         State s = states.get(player.getUniqueId());
         if (s == null) return;
         long now = System.currentTimeMillis();
-        if (!s.lens && s.tokens < MAX_TOKENS) {
+        if (!s.lens && s.tokens < MAX_TOKENS.i()) {
             s.chargeMs += 100;
             if (s.chargeMs >= tokenMs(player)) {
                 s.chargeMs = 0;
@@ -319,9 +324,9 @@ public class Ability62_Fungus implements Ability, Listener {
         if (s.tpUntil > 0 && now >= s.tpUntil) {
             s.tpUntil = 0;
             s.tpLeft = 0;
-            manager.setCooldown(player, Cool.AC, TP_COOLDOWN);
+            manager.setCooldown(player, Cool.AC, TP_COOLDOWN.d());
         }
-        if (s.lens || s.tokens < MAX_TOKENS || s.tpUntil > 0 || s.placing) manager.showActionBar(player);
+        if (s.lens || s.tokens < MAX_TOKENS.i() || s.tpUntil > 0 || s.placing) manager.showActionBar(player);
     }
 
     @Override
@@ -333,8 +338,8 @@ public class Ability62_Fungus implements Ability, Listener {
         List<Component> parts = new ArrayList<>();
         if (s.lens) {
             parts.add(Component.text("렌즈 지속시간 : " + Cool.format(Math.max(0, (s.lensUntil - now) / 1000.0)) + "s", NamedTextColor.LIGHT_PURPLE));
-        } else if (s.tokens < MAX_TOKENS) {
-            parts.add(Component.text("렌즈 : " + s.tokens + "/" + MAX_TOKENS + " (" + Cool.format(Math.max(0, tokenMs(player) - s.chargeMs) / 1000.0) + "s)",
+        } else if (s.tokens < MAX_TOKENS.i()) {
+            parts.add(Component.text("렌즈 : " + s.tokens + "/" + MAX_TOKENS.i() + " (" + Cool.format(Math.max(0, tokenMs(player) - s.chargeMs) / 1000.0) + "s)",
                     s.tokens > 0 ? NamedTextColor.WHITE : NamedTextColor.GRAY));
         }
         if (s.tpUntil > now) {
@@ -375,12 +380,12 @@ public class Ability62_Fungus implements Ability, Listener {
         s.dmg = StatBridge.getAttackDamage(p) + (sharp > 0 ? 0.5 * sharp + 0.5 : 0);
         s.fire = weapon == null ? 0 : weapon.getEnchantmentLevel(Enchantment.FIRE_ASPECT);
         s.knock = weapon == null ? 0 : weapon.getEnchantmentLevel(Enchantment.KNOCKBACK);
-        double atkSpeed = AbilityUtil.weaponAttackSpeed(p) * ATTACK_SPEED_MULT;   // 공통 기준 (2026-12-01)
+        double atkSpeed = AbilityUtil.weaponAttackSpeed(p) * ATTACK_SPEED_MULT.d();   // 공통 기준 (2026-12-01)
         s.intervalTicks = (int) Math.ceil(20.0 / atkSpeed);
 
         s.tokens--;
         s.lens = true;
-        s.lensUntil = System.currentTimeMillis() + LENS_MS;
+        s.lensUntil = System.currentTimeMillis() + LENS_MS.l();
         s.attack = Attack.NONE;
         s.pinned = false;
         s.lastAttackAt = 0;
@@ -454,21 +459,21 @@ public class Ability62_Fungus implements Ability, Listener {
         // 조준 구역 갱신 (공격 중에도 슬롯·이동에 따라 바뀜)
         if (!s.pinned && s.attack != Attack.CRAWL) {
             int slot = p.getInventory().getHeldItemSlot();
-            s.area = aim(p, DISTANCES[Math.max(0, Math.min(8, slot))]);
+            s.area = aim(p, DISTANCES.i(Math.max(0, Math.min(8, slot))));
         }
 
         if (s.attack == Attack.PENDING) {
             // 딜레이 1초 동안은 화면은 고정이지만 이동은 가능 → 공격 범위도 내 위치를 따라감
             if (s.area != null) s.attackArea = s.area;
             drawArea(p.getWorld(), s.attackArea, LIT_DUST, null, 3);
-            if (++s.attackTick >= ATTACK_DELAY_TICKS) fireAttack(p, s, s.attackArea);
+            if (++s.attackTick >= ATTACK_DELAY_TICKS.i()) fireAttack(p, s, s.attackArea);
         } else if (s.attack == Attack.CRAWL) {
-            for (double moved = 0; moved < CRAWL_PER_TICK - 1e-6; moved += CRAWL_SUBSTEP) {
+            for (double moved = 0; moved < CRAWL_PER_TICK.d() - 1e-6; moved += CRAWL_SUBSTEP) {
                 s.attackArea = crawl(p.getWorld(), s.attackArea, s);
             }
             drawArea(p.getWorld(), s.attackArea, LIT_DUST, null, 3);
             p.getWorld().spawnParticle(Particle.END_ROD, s.attackArea.c().toLocation(p.getWorld()), 2, 0.4, 0.05, 0.4, 0);
-            if (++s.attackTick >= CRAWL_TICKS) {
+            if (++s.attackTick >= CRAWL_TICKS.i()) {
                 s.area = s.attackArea;
                 s.pinned = true;
                 s.pinLoc = p.getLocation();
@@ -487,16 +492,16 @@ public class Ability62_Fungus implements Ability, Listener {
         if (a == null) return;
         Vector c = a.c().clone().add(a.n().clone().multiply(0.05));
         double gap = 0.25;
-        for (double x = -HALF_W; x <= HALF_W + 1e-6; x += gap) {
-            dot(w, viewer, c, a, x, -HALF_H, dust);
-            dot(w, viewer, c, a, x, HALF_H, dust);
+        for (double x = -HALF_W.d(); x <= HALF_W.d() + 1e-6; x += gap) {
+            dot(w, viewer, c, a, x, -HALF_H.d(), dust);
+            dot(w, viewer, c, a, x, HALF_H.d(), dust);
         }
-        for (double y = -HALF_H + gap; y <= HALF_H - gap + 1e-6; y += gap) {
-            dot(w, viewer, c, a, -HALF_W, y, dust);
-            dot(w, viewer, c, a, HALF_W, y, dust);
+        for (double y = -HALF_H.d() + gap; y <= HALF_H.d() - gap + 1e-6; y += gap) {
+            dot(w, viewer, c, a, -HALF_W.d(), y, dust);
+            dot(w, viewer, c, a, HALF_W.d(), y, dust);
         }
         for (int i = 0; i < fill * 4; i++) {
-            dot(w, viewer, c, a, (Math.random() * 2 - 1) * HALF_W, (Math.random() * 2 - 1) * HALF_H, dust);
+            dot(w, viewer, c, a, (Math.random() * 2 - 1) * HALF_W.d(), (Math.random() * 2 - 1) * HALF_H.d(), dust);
         }
     }
 
@@ -583,8 +588,8 @@ public class Ability62_Fungus implements Ability, Listener {
     private static double[] rayWall(Wall wall, Vector start, Vector dir, double max) {
         Vector up = new Vector(0, 1, 0);
         Vector[] axes = {wall.along, up, wall.across};
-        double[] lo = {-WALL_HALF_LEN, 0, -WALL_HALF_THICK};
-        double[] hi = {WALL_HALF_LEN, WALL_HEIGHT, WALL_HALF_THICK};
+        double[] lo = {-WALL_HALF_LEN.d(), 0, -WALL_HALF_THICK};
+        double[] hi = {WALL_HALF_LEN.d(), WALL_HEIGHT.d(), WALL_HALF_THICK};
         Vector rel = start.clone().subtract(wall.center);
         double tMin = 0, tMax = max;
         int hitAxis = -1;
@@ -624,10 +629,10 @@ public class Ability62_Fungus implements Ability, Listener {
             if (!wall.world.equals(b.getWorld())) continue;
             if (b.getY() < Math.floor(wall.center.getY())) continue;     // 아래 (땅속) 는 그대로 막힘
             Vector rel = bc.clone().subtract(wall.center);
-            double along = Math.max(0, Math.abs(rel.dot(wall.along)) - WALL_HALF_LEN);
+            double along = Math.max(0, Math.abs(rel.dot(wall.along)) - WALL_HALF_LEN.d());
             double across = Math.max(0, Math.abs(rel.dot(wall.across)) - WALL_HALF_THICK);
-            double above = Math.max(0, bc.getY() - (wall.center.getY() + WALL_HEIGHT));
-            if (Math.sqrt(along * along + across * across + above * above) <= WALL_LENS_PASS_DIST + 0.5) return true;
+            double above = Math.max(0, bc.getY() - (wall.center.getY() + WALL_HEIGHT.d()));
+            if (Math.sqrt(along * along + across * across + above * above) <= WALL_LENS_PASS_DIST.d() + 0.5) return true;
         }
         return false;
     }
@@ -703,20 +708,20 @@ public class Ability62_Fungus implements Ability, Listener {
 
         // 이펙트 : 면에서 3m 까지 포자 기둥
         Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(0xB07CE0), 1.2f);
-        for (double h = 0; h <= ATTACK_HEIGHT; h += 0.4) {
+        for (double h = 0; h <= ATTACK_HEIGHT.d(); h += 0.4) {
             for (int i = 0; i < 6; i++) {
-                double x = (Math.random() * 2 - 1) * HALF_W, y = (Math.random() * 2 - 1) * HALF_H;
+                double x = (Math.random() * 2 - 1) * HALF_W.d(), y = (Math.random() * 2 - 1) * HALF_H.d();
                 Vector pt = a.c().clone().add(a.u().clone().multiply(x)).add(a.v().clone().multiply(y)).add(a.n().clone().multiply(h));
                 w.spawnParticle(Particle.DUST, pt.toLocation(w), 1, 0, 0, 0, 0, dust);
             }
         }
-        Vector top = a.c().clone().add(a.n().clone().multiply(ATTACK_HEIGHT));
-        w.spawnParticle(Particle.SPORE_BLOSSOM_AIR, top.toLocation(w), 40, HALF_W * 0.7, 0.2, HALF_W * 0.7, 0);
+        Vector top = a.c().clone().add(a.n().clone().multiply(ATTACK_HEIGHT.d()));
+        w.spawnParticle(Particle.SPORE_BLOSSOM_AIR, top.toLocation(w), 40, HALF_W.d() * 0.7, 0.2, HALF_W.d() * 0.7, 0);
         w.spawnParticle(Particle.END_ROD, a.c().toLocation(w), 20, 1.0, 0.3, 1.0, 0.02);
         w.playSound(a.c().toLocation(w), Sound.BLOCK_NOTE_BLOCK_BELL, 1.0f, 2.0f);
         w.playSound(a.c().toLocation(w), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, 1.2f);
 
-        Location center = a.c().clone().add(a.n().clone().multiply(ATTACK_HEIGHT / 2)).toLocation(w);
+        Location center = a.c().clone().add(a.n().clone().multiply(ATTACK_HEIGHT.d() / 2)).toLocation(w);
         for (LivingEntity le : w.getNearbyLivingEntities(center, 5)) {
             if (!AbilityUtil.canHit(p, le)) continue;
             if (!inBox(le, a)) continue;
@@ -739,7 +744,7 @@ public class Ability62_Fungus implements Ability, Listener {
         double extU = rx + Math.abs(a.u().getY()) * ry;
         double extV = rx + Math.abs(a.v().getY()) * ry;
         double extN = rx + Math.abs(a.n().getY()) * ry;
-        return pu <= HALF_W + extU && pv <= HALF_H + extV && pn >= -extN && pn <= ATTACK_HEIGHT + extN;
+        return pu <= HALF_W.d() + extU && pv <= HALF_H.d() + extV && pn >= -extN && pn <= ATTACK_HEIGHT.d() + extN;
     }
 
     // =========================================================================
@@ -785,8 +790,8 @@ public class Ability62_Fungus implements Ability, Listener {
             }
         }
         if (s.tpUntil <= now) {
-            s.tpUntil = now + TP_WINDOW_MS;
-            s.tpLeft = 1 + (int) Math.floor(StatBridge.getMagic(p) * TP_EXTRA_PER_AP);
+            s.tpUntil = now + TP_WINDOW_MS.l();
+            s.tpLeft = 1 + (int) Math.floor(StatBridge.getMagic(p) * TP_EXTRA_PER_AP.d());
         } else {
             s.tpLeft--;
         }
@@ -804,7 +809,7 @@ public class Ability62_Fungus implements Ability, Listener {
 
     private void startPlacing(Player p, State s) {
         s.placing = true;
-        s.wallDist = WALL_START;
+        s.wallDist = WALL_START.d();
         s.preview = p.getWorld().spawn(p.getLocation(), BlockDisplay.class, d -> {
             d.setBlock(Material.PURPLE_STAINED_GLASS.createBlockData());
             d.setPersistent(false);
@@ -849,7 +854,7 @@ public class Ability62_Fungus implements Ability, Listener {
 
     private void changeWallDist(Player p, State s, double delta) {
         double before = s.wallDist;
-        s.wallDist = Math.max(WALL_MIN, Math.min(WALL_MAX, s.wallDist + delta));
+        s.wallDist = Math.max(WALL_MIN.d(), Math.min(WALL_MAX.d(), s.wallDist + delta));
         if (s.wallDist != before) p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.6f);
     }
 
@@ -865,7 +870,7 @@ public class Ability62_Fungus implements Ability, Listener {
         if (d == null || !d.isValid()) return;
         float theta = (float) Math.atan2(-right.getZ(), right.getX());
         Quaternionf q = new Quaternionf().rotateY(theta);
-        Vector3f size = new Vector3f((float) (WALL_HALF_LEN * 2), (float) WALL_HEIGHT, (float) (WALL_HALF_THICK * 2));
+        Vector3f size = new Vector3f((float) (WALL_HALF_LEN.d() * 2), (float) WALL_HEIGHT.d(), (float) (WALL_HALF_THICK * 2));
         Vector3f trans = q.transform(new Vector3f(-size.x / 2, 0, -size.z / 2));
         d.setTransformation(new Transformation(trans, q, size, new Quaternionf()));
         // 💡 base 는 내 발 위치에서 나와서 내 yaw 가 들어 있음 → 엔티티 회전까지 겹쳐 두 배로 돌았음. 회전은 변환으로만
@@ -890,7 +895,7 @@ public class Ability62_Fungus implements Ability, Listener {
         wall.center = base.toVector();
         wall.along = right.clone().normalize();
         wall.across = new Vector(-wall.along.getZ(), 0, wall.along.getX());
-        wall.until = System.currentTimeMillis() + WALL_MS;
+        wall.until = System.currentTimeMillis() + WALL_MS.l();
         Location spawnAt = base.clone();
         spawnAt.setYaw(0);
         spawnAt.setPitch(0);
@@ -901,7 +906,7 @@ public class Ability62_Fungus implements Ability, Listener {
         });
         placeWallDisplay(wall.display, base, right);
         walls.add(wall);
-        manager().setCooldown(p, Cool.AB, WALL_COOLDOWN);
+        manager().setCooldown(p, Cool.AB, WALL_COOLDOWN.d());
 
         World w = p.getWorld();
         w.playSound(base, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1.0f, 0.8f);
@@ -920,15 +925,15 @@ public class Ability62_Fungus implements Ability, Listener {
                 continue;
             }
             World w = wall.display.getWorld();
-            Location mid = wall.center.toLocation(w).add(0, WALL_HEIGHT / 2, 0);
-            double reach = WALL_HALF_LEN + WALL_GLOW_RADIUS + 2;
-            for (LivingEntity le : w.getNearbyLivingEntities(mid, reach, WALL_HEIGHT / 2 + WALL_GLOW_RADIUS + 2, reach)) {
+            Location mid = wall.center.toLocation(w).add(0, WALL_HEIGHT.d() / 2, 0);
+            double reach = WALL_HALF_LEN.d() + WALL_GLOW_RADIUS.d() + 2;
+            for (LivingEntity le : w.getNearbyLivingEntities(mid, reach, WALL_HEIGHT.d() / 2 + WALL_GLOW_RADIUS.d() + 2, reach)) {
                 if (!AbilityUtil.canHit(wall.owner, le)) continue;
                 if (touchesWall(le, wall)) {
-                    le.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, WALL_SLOW_TICKS, 2, false, true, true));
+                    le.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, WALL_SLOW_TICKS.i(), 2, false, true, true));
                 }
                 // 벽에서 8m 안 = 발광 (벽이 있는 동안 계속 갱신)
-                if (distanceToWall(le, wall) <= WALL_GLOW_RADIUS) {
+                if (distanceToWall(le, wall) <= WALL_GLOW_RADIUS.d()) {
                     le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, WALL_GLOW_REFRESH, 0, false, false, true));
                 }
             }
@@ -938,10 +943,10 @@ public class Ability62_Fungus implements Ability, Listener {
     /** 엔티티 몸 가운데와 가상 벽 상자 사이 거리 */
     private static double distanceToWall(LivingEntity le, Wall wall) {
         Vector rel = le.getBoundingBox().getCenter().subtract(wall.center);
-        double along = Math.max(0, Math.abs(rel.dot(wall.along)) - WALL_HALF_LEN);
+        double along = Math.max(0, Math.abs(rel.dot(wall.along)) - WALL_HALF_LEN.d());
         double across = Math.max(0, Math.abs(rel.dot(wall.across)) - WALL_HALF_THICK);
         double y = rel.getY();
-        double vert = y < 0 ? -y : Math.max(0, y - WALL_HEIGHT);
+        double vert = y < 0 ? -y : Math.max(0, y - WALL_HEIGHT.d());
         return Math.sqrt(along * along + across * across + vert * vert);
     }
 
@@ -950,8 +955,8 @@ public class Ability62_Fungus implements Ability, Listener {
         Vector rel = box.getCenter().subtract(wall.center);
         double r = box.getWidthX() / 2;
         double along = Math.abs(rel.dot(wall.along)), across = Math.abs(rel.dot(wall.across));
-        return along <= WALL_HALF_LEN + r && across <= WALL_HALF_THICK + r
-                && box.getMaxY() >= wall.center.getY() && box.getMinY() <= wall.center.getY() + WALL_HEIGHT;
+        return along <= WALL_HALF_LEN.d() + r && across <= WALL_HALF_THICK + r
+                && box.getMaxY() >= wall.center.getY() && box.getMinY() <= wall.center.getY() + WALL_HEIGHT.d();
     }
 
     // =========================================================================
@@ -961,9 +966,9 @@ public class Ability62_Fungus implements Ability, Listener {
     private void setButtons(Player p, State s) {
         PlayerInventory inv = p.getInventory();
         for (int i = 0; i < 9; i++) {
-            ItemStack it = new ItemStack(Material.CRIMSON_FUNGUS, DISTANCES[i]);
+            ItemStack it = new ItemStack(Material.CRIMSON_FUNGUS, DISTANCES.i(i));
             ItemMeta meta = it.getItemMeta();
-            meta.customName(Component.text("렌즈 거리 " + DISTANCES[i] + "m", NamedTextColor.LIGHT_PURPLE).decoration(TextDecoration.ITALIC, false));
+            meta.customName(Component.text("렌즈 거리 " + DISTANCES.i(i) + "m", NamedTextColor.LIGHT_PURPLE).decoration(TextDecoration.ITALIC, false));
             meta.getPersistentDataContainer().set(buttonKey, PersistentDataType.STRING, "d" + i);
             it.setItemMeta(meta);
             inv.setItem(i, it);

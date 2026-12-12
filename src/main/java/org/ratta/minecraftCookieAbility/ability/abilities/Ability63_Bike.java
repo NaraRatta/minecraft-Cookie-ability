@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -75,45 +76,47 @@ public class Ability63_Bike implements Ability, Listener {
 
     // ===== 수치 설정 =====
     private static final double SCALE = 1.0;                 // 모델 크기 (16px = 1블록)
-    private static final double MAX_SPEED = 40.0;            // m/s
-    private static final double ACCEL = 5.0;                 // m/s² (0 → 40 : 8초) — 임의로 정한 값
-    private static final double COAST_DECEL = 40.0 / 6.0;    // 자연 감속 (40 → 0 : 6초) — 임의로 정한 값
-    private static final double BRAKE = 40.0 / 1.5;          // 브레이크 (40 → 0 : 1.5초) — 임의로 정한 값
-    private static final double REVERSE_MAX = 3.0;
-    private static final double REVERSE_ACCEL = 3.0;         // 0 → -3 : 1초 — 임의로 정한 값
-    private static final double GRIP_SLOW = 12.0;            // 움직이는 방향이 따라가는 속도 (틱당 도, 느릴 때) — 임의로 정한 값
-    private static final double GRIP_FAST = 3.0;             // (최고 속도일 때) — 임의로 정한 값
-    private static final double CURVE_LOSS = 0.05;           // 움직이는 방향이 1도 꺾일 때마다 잃는 속도 (m/s) — 임의로 정한 값
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(63, "sit F ride", "cooldown", 5.0, "COOLDOWN");
+    private static final Patch.Val MOUNT_WINDOW_MS = Patch.ofInt(63, "sit F ride", "mount_window_ms", 5000, "앉기+F 뒤 이 시간 안에 앉기를 떼야 탑승 — 임의로 정한 값");
+    private static final Patch.Val DAMAGE_LIMIT_RATIO = Patch.of(63, "sit F ride", "damage_limit_ratio", 0.25, "DAMAGE_LIMIT_RATIO");
+    private static final Patch.Val MAX_SPEED = Patch.of(63, "sit F ride", "max_speed", 40.0, "m/s");
+    private static final Patch.Val ACCEL = Patch.of(63, "sit F ride", "accel", 5.0, "m/s² (0 → 40 : 8초) — 임의로 정한 값");
+    private static final Patch.Val COAST_DECEL = Patch.of(63, "sit F ride", "coast_decel", 40.0 / 6.0, "자연 감속 (40 → 0 : 6초) — 임의로 정한 값");
+    private static final Patch.Val BRAKE = Patch.of(63, "sit F ride", "brake", 40.0 / 1.5, "브레이크 (40 → 0 : 1.5초) — 임의로 정한 값");
+    private static final Patch.Val REVERSE_MAX = Patch.of(63, "sit F ride", "reverse_max", 3.0, "REVERSE_MAX");
+    private static final Patch.Val REVERSE_ACCEL = Patch.of(63, "sit F ride", "reverse_accel", 3.0, "0 → -3 : 1초 — 임의로 정한 값");
+    private static final Patch.Val GRIP_SLOW = Patch.of(63, "sit F ride", "grip_slow", 12.0, "움직이는 방향이 따라가는 속도 (틱당 도, 느릴 때) — 임의로 정한 값");
+    private static final Patch.Val GRIP_FAST = Patch.of(63, "sit F ride", "grip_fast", 3.0, "(최고 속도일 때) — 임의로 정한 값");
+    private static final Patch.Val CURVE_LOSS = Patch.of(63, "sit F ride", "curve_loss", 0.05, "움직이는 방향이 1도 꺾일 때마다 잃는 속도 (m/s) — 임의로 정한 값");
+    private static final Patch.Val LEAN_SLOWDOWN = Patch.of(63, "sit F ride", "lean_slowdown", 25.0, "차이 180도일 때 추가 감속 (m/s²), 45도에서 0 — 임의로 정한 값");
+    private static final Patch.Val STEP_BASE = Patch.of(63, "sit F ride", "step_base", 1.5, "올라갈 수 있는 높이");
+    private static final Patch.Val STEP_PER_AP = Patch.of(63, "sit F ride", "step_per_ap", 1.0 / 20.0, "마법 20당 1칸");
+    private static final Patch.Val FUEL_PER_SEC = Patch.of(63, "fuel", "fuel_per_sec", 1.0, "FUEL_PER_SEC");
+    private static final Patch.Val FUEL_FREE_SPEED = Patch.of(63, "fuel", "fuel_free_speed", 5.0, "초당 5m 이하에서는 연료 소모 X");
+    private static final Patch.Val FUEL_WATER_MULT = Patch.of(63, "fuel", "fuel_water_mult", 1.5, "FUEL_WATER_MULT");
+    private static final Patch.Val FUEL_LAVA_MULT = Patch.of(63, "fuel", "fuel_lava_mult", 0.6, "\"0.4 감소\" → 0.6 배");
+    private static final Patch.Val FUEL_REGEN_PER_SEC = Patch.of(63, "fuel", "fuel_regen_per_sec", 0.25, "FUEL_REGEN_PER_SEC");
+    private static final Patch.Val LAVA_REFUEL = Patch.of(63, "fuel", "lava_refuel", 25.0, "탄 채 용암 양동이 + F");
+    private static final Patch.Val JUMP_HEIGHT = Patch.of(63, "jump", "jump_height", 6.0, "JUMP_HEIGHT");
+    private static final Patch.Val JUMP_INTERVAL_MS = Patch.ofInt(63, "jump", "jump_interval_ms", 2000, "JUMP_INTERVAL_MS");
+    private static final Patch.Val LAUNCH_DAMAGE = Patch.of(63, "left launch", "launch_damage", 2.5, "LAUNCH_DAMAGE");
+    private static final Patch.Val LAUNCH_FUEL = Patch.of(63, "left launch", "launch_fuel", 30.0, "LAUNCH_FUEL");
+    private static final Patch.Val LAUNCH_MIN_SPEED = Patch.of(63, "left launch", "launch_min_speed", 4.0, "LAUNCH_MIN_SPEED");
+    private static final Patch.Val LAUNCH_HALF_WIDTH = Patch.of(63, "left launch", "launch_half_width", 1.5, "3 × 3 판정");
+    private static final Patch.Val LAUNCH_HEIGHT = Patch.of(63, "left launch", "launch_height", 3.0, "LAUNCH_HEIGHT");
+    private static final Patch.Val LAUNCH_MAX_TICKS = Patch.ofInt(63, "left launch", "launch_max_ticks", 20 * 6, "달려가는 최대 시간 — 임의로 정한 값");
+    // ===== 여기까지 =====
     private static final double LEAN_START = 45.0;           // 움직이는 방향과 바이크 방향 차이가 이보다 크면 기울어짐
     private static final double LEAN_MAX = 35.0;             // 최대 기울기 (도) — 임의로 정한 값
     private static final double LEAN_RATE = 3.0;             // 틱당 기울기 변화 (도) — 임의로 정한 값
-    private static final double LEAN_SLOWDOWN = 25.0;        // 차이 180도일 때 추가 감속 (m/s²), 45도에서 0 — 임의로 정한 값
-    private static final double STEP_BASE = 1.5;             // 올라갈 수 있는 높이
-    private static final double STEP_PER_AP = 1.0 / 20.0;    // 마법 20당 1칸
-    private static final double FUEL_PER_SEC = 1.0;
-    private static final double FUEL_FREE_SPEED = 5.0;       // 초당 5m 이하에서는 연료 소모 X
-    private static final double FUEL_WATER_MULT = 1.5;
-    private static final double FUEL_LAVA_MULT = 0.6;        // "0.4 감소" → 0.6 배
-    private static final double FUEL_REGEN_PER_SEC = 0.25;
-    private static final double LAVA_REFUEL = 25.0;          // 탄 채 용암 양동이 + F
-    private static final double JUMP_HEIGHT = 6.0;
     private static final double JUMP_PITCH = 25.0;           // 점프 때 앞이 들리는 각도 — 임의로 정한 값
     private static final double PITCH_UP_RATE = 3.0;         // 틱당 (들릴 때) — 임의로 정한 값
     private static final double PITCH_DOWN_RATE = 5.0;       // 틱당 (땅에 닿은 뒤 돌아올 때) — 임의로 정한 값
-    private static final long JUMP_INTERVAL_MS = 2000;
-    private static final double LAUNCH_MIN_SPEED = 4.0;
-    private static final double LAUNCH_FUEL = 30.0;
-    private static final double LAUNCH_DAMAGE = 2.5;
-    private static final double LAUNCH_HALF_WIDTH = 1.5;     // 3 × 3 판정
-    private static final double LAUNCH_HEIGHT = 3.0;
     // 타고 달리며 부딪히기 (2026-12-01) : 10m/s 이상, 공격력 50% → 최대 속도 40m/s 에서 150% (속도 비례), 넉백 = 속도의 50%, 같은 대상 1초에 한 번
     private static final double RAM_SPEED = 10, RAM_MIN = 0.5, RAM_MAX = 1.5, RAM_KNOCK = 0.5;   // 시작 속도 — 임의로 정한 값
     private static final long RAM_GAP_MS = 1000;
-    private static final int LAUNCH_MAX_TICKS = 20 * 6;      // 달려가는 최대 시간 — 임의로 정한 값
-    private static final double DAMAGE_LIMIT_RATIO = 0.25;
-    private static final double COOLDOWN = 5.0;
     private static final double CAMERA_EXTRA = 3.0;          // 탑승 중 F5 카메라 거리 +3
-    private static final long MOUNT_WINDOW_MS = 5000;        // 앉기+F 뒤 이 시간 안에 앉기를 떼야 탑승 — 임의로 정한 값
     private static final double GRAVITY = 0.08;              // 블록/틱²
     private static final double CLIMB_MIN = 0.25;            // 턱 오를 때 틱당 최소 상승 (블록) — 임의로 정한 값
     private static final double GROUND_SNAP = 0.35;          // 이 정도 낮은 바닥은 떨어지지 않고 바로 붙음 (흙 길 등) — 임의로 정한 값
@@ -158,7 +161,7 @@ public class Ability63_Bike implements Ability, Listener {
         double speed;        // m/s (- = 후진)
         double vy;
         Surface surface = Surface.GROUND;
-        double stepHeight = STEP_BASE;
+        double stepHeight = STEP_BASE.d();
         boolean prevBack;
         boolean reverseArmed;
         long lastJump;
@@ -253,7 +256,7 @@ public class Ability63_Bike implements Ability, Listener {
                     return true;
                 }
                 inv.setItemInMainHand(new org.bukkit.inventory.ItemStack(Material.BUCKET));
-                s.fuel = Math.min(100, s.fuel + LAVA_REFUEL);
+                s.fuel = Math.min(100, s.fuel + LAVA_REFUEL.d());
                 player.playSound(player.getLocation(), Sound.ITEM_BUCKET_EMPTY_LAVA, 1.0f, 1.0f);
                 manager.showActionBar(player);
             }
@@ -279,16 +282,16 @@ public class Ability63_Bike implements Ability, Listener {
         State s = states.get(player.getUniqueId());
         if (s == null || s.ride == null) return false;
         Ride r = s.ride;
-        if (r.speed < LAUNCH_MIN_SPEED) {
-            manager.flashError(player, "초당 " + (int) LAUNCH_MIN_SPEED + "m 이상 달릴 때만 쓸 수 있습니다");
+        if (r.speed < LAUNCH_MIN_SPEED.d()) {
+            manager.flashError(player, "초당 " + (int) LAUNCH_MIN_SPEED.d() + "m 이상 달릴 때만 쓸 수 있습니다");
             return true;
         }
-        if (s.fuel < LAUNCH_FUEL) {
-            manager.flashError(player, "연료가 " + (int) LAUNCH_FUEL + "% 이상 있어야 합니다");
+        if (s.fuel < LAUNCH_FUEL.d()) {
+            manager.flashError(player, "연료가 " + (int) LAUNCH_FUEL.d() + "% 이상 있어야 합니다");
             return true;
         }
-        s.fuel -= LAUNCH_FUEL;
-        r.launchDamage = StatBridge.getAttackDamage(player) * LAUNCH_DAMAGE;
+        s.fuel -= LAUNCH_FUEL.d();
+        r.launchDamage = StatBridge.getAttackDamage(player) * LAUNCH_DAMAGE.d();
         r.launched = true;
         r.lean = 0;
         // 나만 내림 (바이크는 계속 감)
@@ -308,7 +311,7 @@ public class Ability63_Bike implements Ability, Listener {
         Player p = event.getPlayer();
         State s = states.get(p.getUniqueId());
         if (s == null || s.ride != null || s.mountArmedAt == 0) return;
-        boolean ok = System.currentTimeMillis() - s.mountArmedAt <= MOUNT_WINDOW_MS;
+        boolean ok = System.currentTimeMillis() - s.mountArmedAt <= MOUNT_WINDOW_MS.l();
         s.mountArmedAt = 0;
         if (ok && plugin.getAbilityManager().getAbility(p) == this) mount(p, s);
     }
@@ -328,7 +331,7 @@ public class Ability63_Bike implements Ability, Listener {
         if (s.ride == null && s.fuel < 100) {
             // 기술가속 : 같은 양을 채우는 시간이 줄어듦 (20% → 회복 속도 1/0.8 배), 최대 90%
             double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(player)));
-            s.fuel = Math.min(100, s.fuel + FUEL_REGEN_PER_SEC / 10.0 / (1 - haste / 100.0));
+            s.fuel = Math.min(100, s.fuel + FUEL_REGEN_PER_SEC.d() / 10.0 / (1 - haste / 100.0));
         }
         if (s.ride != null || s.fuel < 100) manager.showActionBar(player);
     }
@@ -366,7 +369,7 @@ public class Ability63_Bike implements Ability, Listener {
         r.pos = at.toVector();
         r.yaw = at.getYaw();
         r.moveYaw = r.yaw;
-        r.stepHeight = STEP_BASE + Math.floor(StatBridge.getMagic(p) * STEP_PER_AP);
+        r.stepHeight = STEP_BASE.d() + Math.floor(StatBridge.getMagic(p) * STEP_PER_AP.d());
 
         Location rootAt = at.clone();
         rootAt.setYaw(0);
@@ -450,7 +453,7 @@ public class Ability63_Bike implements Ability, Listener {
         p.setFallDistance(0);
         if (sound) p.getWorld().playSound(p.getLocation(), Sound.BLOCK_PISTON_CONTRACT, 0.6f, 1.2f);
         if (reason != null) plugin.getAbilityManager().flashError(p, reason);
-        plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
+        plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN.d());
     }
 
     private void destroy(Ride r, boolean effect) {
@@ -504,17 +507,17 @@ public class Ability63_Bike implements Ability, Listener {
 
         // ----- 속도 -----
         if (fwd && !back) {
-            if (r.speed < 0) r.speed = Math.min(0, r.speed + BRAKE * dt);
-            else if (s.fuel > 0) r.speed = Math.min(MAX_SPEED, r.speed + ACCEL * dt);
-            else r.speed = Math.max(0, r.speed - COAST_DECEL * dt);
+            if (r.speed < 0) r.speed = Math.min(0, r.speed + BRAKE.d() * dt);
+            else if (s.fuel > 0) r.speed = Math.min(MAX_SPEED.d(), r.speed + ACCEL.d() * dt);
+            else r.speed = Math.max(0, r.speed - COAST_DECEL.d() * dt);
             r.reverseArmed = false;
         } else if (back) {
             if (r.speed > 0) {
-                r.speed = Math.max(0, r.speed - BRAKE * dt);
+                r.speed = Math.max(0, r.speed - BRAKE.d() * dt);
                 r.reverseArmed = false;
             } else {
                 if (!r.prevBack && r.speed == 0) r.reverseArmed = true;   // 멈춘 뒤 S 를 다시 누름
-                if (r.reverseArmed) r.speed = Math.max(-REVERSE_MAX, r.speed - REVERSE_ACCEL * dt);
+                if (r.reverseArmed) r.speed = Math.max(-REVERSE_MAX.d(), r.speed - REVERSE_ACCEL.d() * dt);
             }
         } else {
             coast(r, dt);
@@ -526,12 +529,12 @@ public class Ability63_Bike implements Ability, Listener {
         if (Math.abs(r.speed) < 0.5 || r.speed < 0) {
             r.moveYaw = r.yaw;
         } else {
-            double k = Math.min(1, Math.abs(r.speed) / MAX_SPEED);
-            double grip = GRIP_SLOW + (GRIP_FAST - GRIP_SLOW) * k;
+            double k = Math.min(1, Math.abs(r.speed) / MAX_SPEED.d());
+            double grip = GRIP_SLOW.d() + (GRIP_FAST.d() - GRIP_SLOW.d()) * k;
             double diff = wrap(r.yaw - r.moveYaw);
             double turn = Math.max(-grip, Math.min(grip, diff));
             r.moveYaw = wrap(r.moveYaw + turn);
-            r.speed = Math.max(0, r.speed - Math.abs(turn) * CURVE_LOSS);          // 꺾일 때 감속
+            r.speed = Math.max(0, r.speed - Math.abs(turn) * CURVE_LOSS.d());          // 꺾일 때 감속
         }
 
         // ----- 45도 넘게 미끄러지는 중 : 기울어짐 + 추가 감속 -----
@@ -540,7 +543,7 @@ public class Ability63_Bike implements Ability, Listener {
         if (Math.abs(slip) > LEAN_START && r.speed > 0.5) {
             double over = (Math.abs(slip) - LEAN_START) / (180.0 - LEAN_START);
             leanTarget = Math.signum(slip) * LEAN_MAX * Math.min(1, 0.4 + over);
-            r.speed = Math.max(0, r.speed - LEAN_SLOWDOWN * over * dt);
+            r.speed = Math.max(0, r.speed - LEAN_SLOWDOWN.d() * over * dt);
         }
         if (r.jumping || r.pitch > 0.01) leanTarget = 0;   // 점프 모션 중에는 커브 기울기 X (감속은 그대로)
         if (r.lean < leanTarget) r.lean = Math.min(leanTarget, r.lean + LEAN_RATE);
@@ -548,9 +551,9 @@ public class Ability63_Bike implements Ability, Listener {
 
         // ----- 점프 (땅에서만, 2초마다) -----
         long now = System.currentTimeMillis();
-        if (in.isJump() && r.surface != Surface.AIR && r.vy == 0 && now - r.lastJump >= JUMP_INTERVAL_MS) {
+        if (in.isJump() && r.surface != Surface.AIR && r.vy == 0 && now - r.lastJump >= JUMP_INTERVAL_MS.l()) {
             r.lastJump = now;
-            r.vy = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
+            r.vy = Math.sqrt(2 * GRAVITY * JUMP_HEIGHT.d());
             r.surface = Surface.AIR;
             r.jumping = true;
             r.world.playSound(r.pos.toLocation(r.world), Sound.ENTITY_BLAZE_SHOOT, 0.6f, 1.6f);
@@ -567,11 +570,11 @@ public class Ability63_Bike implements Ability, Listener {
         else if (r.pitch > pitchTarget) r.pitch = Math.max(pitchTarget, r.pitch - PITCH_DOWN_RATE);
 
         // ----- 연료 (빠를수록 많이, 물 ×1.5, 용암 ×0.6) -----
-        if (r.speed > FUEL_FREE_SPEED) {
-            double mult = 1 + Math.min(1, r.speed / MAX_SPEED);
-            if (r.surface == Surface.WATER) mult *= FUEL_WATER_MULT;
-            else if (r.surface == Surface.LAVA) mult *= FUEL_LAVA_MULT;
-            s.fuel = Math.max(0, s.fuel - FUEL_PER_SEC * mult * dt);
+        if (r.speed > FUEL_FREE_SPEED.d()) {
+            double mult = 1 + Math.min(1, r.speed / MAX_SPEED.d());
+            if (r.surface == Surface.WATER) mult *= FUEL_WATER_MULT.d();
+            else if (r.surface == Surface.LAVA) mult *= FUEL_LAVA_MULT.d();
+            s.fuel = Math.max(0, s.fuel - FUEL_PER_SEC.d() * mult * dt);
         }
 
         render(r);
@@ -581,7 +584,7 @@ public class Ability63_Bike implements Ability, Listener {
     /** 좌클릭으로 보낸 빈 바이크 : 그대로 앞으로 달리며 닿는 엔티티에 피해. false 면 끝 */
     private boolean tickLaunched(Ride r) {
         if (!r.root.isValid()) return false;
-        if (++r.launchTicks > LAUNCH_MAX_TICKS) return false;
+        if (++r.launchTicks > LAUNCH_MAX_TICKS.i()) return false;
         coast(r, 1.0 / 20.0);
         if (r.lean > 0) r.lean = Math.max(0, r.lean - LEAN_RATE);
         else if (r.lean < 0) r.lean = Math.min(0, r.lean + LEAN_RATE);
@@ -599,17 +602,17 @@ public class Ability63_Bike implements Ability, Listener {
     }
 
     private static void coast(Ride r, double dt) {
-        if (r.speed > 0) r.speed = Math.max(0, r.speed - COAST_DECEL * dt);
-        else if (r.speed < 0) r.speed = Math.min(0, r.speed + COAST_DECEL * dt);
+        if (r.speed > 0) r.speed = Math.max(0, r.speed - COAST_DECEL.d() * dt);
+        else if (r.speed < 0) r.speed = Math.min(0, r.speed + COAST_DECEL.d() * dt);
     }
 
     private void hitAlongBike(Ride r) {
         Player owner = Bukkit.getPlayer(r.owner);
         Vector h = heading(r.yaw);
         Vector right = new Vector(-h.getZ(), 0, h.getX());
-        Location mid = r.pos.toLocation(r.world).add(0, LAUNCH_HEIGHT / 2, 0);
+        Location mid = r.pos.toLocation(r.world).add(0, LAUNCH_HEIGHT.d() / 2, 0);
         double reach = Math.max(NOSE, TAIL) * SCALE + 2;
-        for (LivingEntity le : r.world.getNearbyLivingEntities(mid, reach, LAUNCH_HEIGHT, reach)) {
+        for (LivingEntity le : r.world.getNearbyLivingEntities(mid, reach, LAUNCH_HEIGHT.d(), reach)) {
             if (!AbilityUtil.canHit(r.owner, le)) continue;
             if (r.hit.contains(le.getUniqueId())) continue;
             BoundingBox box = le.getBoundingBox();
@@ -617,8 +620,8 @@ public class Ability63_Bike implements Ability, Listener {
             double along = rel.dot(h), side = Math.abs(rel.dot(right));
             double half = box.getWidthX() / 2;
             if (along < -TAIL * SCALE - half || along > NOSE * SCALE + half) continue;
-            if (side > LAUNCH_HALF_WIDTH + half) continue;
-            if (box.getMaxY() < r.pos.getY() || box.getMinY() > r.pos.getY() + LAUNCH_HEIGHT) continue;
+            if (side > LAUNCH_HALF_WIDTH.d() + half) continue;
+            if (box.getMaxY() < r.pos.getY() || box.getMinY() > r.pos.getY() + LAUNCH_HEIGHT.d()) continue;
             r.hit.add(le.getUniqueId());
             if (owner != null) AbilityUtil.abilityDamage(le, r.launchDamage, owner);
             else le.damage(r.launchDamage);
@@ -631,12 +634,12 @@ public class Ability63_Bike implements Ability, Listener {
         long now = System.currentTimeMillis();
         Vector h = heading(r.yaw);
         Vector right = new Vector(-h.getZ(), 0, h.getX());
-        Location mid = r.pos.toLocation(r.world).add(0, LAUNCH_HEIGHT / 2, 0);
+        Location mid = r.pos.toLocation(r.world).add(0, LAUNCH_HEIGHT.d() / 2, 0);
         double reach = Math.max(NOSE, TAIL) * SCALE + 2;
         double sp = Math.abs(r.speed);
-        double k = Math.max(0, Math.min(1, (sp - RAM_SPEED) / (MAX_SPEED - RAM_SPEED)));
+        double k = Math.max(0, Math.min(1, (sp - RAM_SPEED) / (MAX_SPEED.d() - RAM_SPEED)));
         double dmg = StatBridge.getAttackDamage(p) * (RAM_MIN + (RAM_MAX - RAM_MIN) * k);
-        for (LivingEntity le : r.world.getNearbyLivingEntities(mid, reach, LAUNCH_HEIGHT, reach)) {
+        for (LivingEntity le : r.world.getNearbyLivingEntities(mid, reach, LAUNCH_HEIGHT.d(), reach)) {
             if (!AbilityUtil.canHit(p, le) || le.getVehicle() == r.seat) continue;
             Long last = r.rammed.get(le.getUniqueId());
             if (last != null && now - last < RAM_GAP_MS) continue;
@@ -875,7 +878,7 @@ public class Ability63_Bike implements Ability, Listener {
         Ride r = s.ride;
         r.damageTaken += event.getFinalDamage();
         var maxHp = p.getAttribute(Attribute.MAX_HEALTH);
-        double limit = (maxHp == null ? 20 : maxHp.getValue()) * DAMAGE_LIMIT_RATIO;
+        double limit = (maxHp == null ? 20 : maxHp.getValue()) * DAMAGE_LIMIT_RATIO.d();
         if (r.damageTaken >= limit) {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (s.ride == r) dismount(p, s, "바이크가 부서졌습니다");
