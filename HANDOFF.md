@@ -404,11 +404,14 @@
 
 ### 게임 확인 대기 목록
 - 2026-12-12 비움 — 사용자 : "잘 되는 거 같은데 안 지웠던 것". 이후 새 작업만 여기 적기
-- [ ] /rk-patch (2026-12-12, (162)) — `/rk-patch 24` 목록 (묶음별 · 노란색 = 바꾼 값 · 마우스 올리면 설명 · 누르면 명령어 채움), `/rk-patch 24 cooldown 5` → 다음 탑승 끝에 쿨타임 5초, `reset`, `reload`, 서버 껐다 켜도 patch.yml 유지. 처음 쓰는 Paper API (명령어 자동완성 suggests · 클릭 · 마우스 올림) → 빌드 오류 가능성
+- [ ] /rk-patch (2026-12-12, (162) · (163)) — 아무 번호나 `/rk-patch 번호` 목록, 목록 값 예 `/rk-patch 14 shots 0.35, 0.7, 0.92, 1.25, 1.6`. `/rk-patch 24` 목록 (묶음별 · 노란색 = 바꾼 값 · 마우스 올리면 설명 · 누르면 명령어 채움), `/rk-patch 24 cooldown 5` → 다음 탑승 끝에 쿨타임 5초, `reset`, `reload`, 서버 껐다 켜도 patch.yml 유지. 처음 쓰는 Paper API (명령어 자동완성 suggests · 클릭 · 마우스 올림) → 빌드 오류 가능성
 
 ### Patch 변환 진행 (능력 수치 → /rk-patch)
-- 됨 : 24
-- 남음 : 나머지 전부. 10개 정도씩, 큰 능력 (57 · 58 · 79 · 80) 은 따로. 기술이 많은 능력은 실제 입력 흐름을 보고 묶음 이름 정하기
+- 됨 : 1~102 전부 (2026-12-12, (163)). 묶음 · 넣은 상수 = `tools/patch_specs/번호.txt`
+- 안 넣은 것 (임의로 정함) : 모델 각도 · 크기, 파티클, 카메라, 애니메이션 틱, 물리 (중력 · 마찰 등), 바닐라 공식 (날카로움 · 공격 충전), UI 칸 번호, 배열 크기로 쓰는 개수 (57 WORKERS 등)
+- 공용 도우미 (Grapple · Hitscan · CombatStance 샷건 등) 의 수치는 아직 X
+- 새 능력 / 새 수치 : spec 파일 쓰고 `tools/pc.sh 번호` → `tools/jcheck.sh` (4-1 가이드 참고)
+- 나중에 (사용자) : 능력 설명 (ability-descriptions.yml) · 능력 책이 patch 값을 따라가게
 
 ### 예정 · 아이디어 (아직 구현 X)
 - 커스텀 인벤토리 한 칸 99개 (2026-12-08, 사용자 "99개면 충분, 아직 기억만") : 아이템 `max_stack_size` 컴포넌트 99 + `Inventory#setMaxStackSize(99)` 둘 다 필요. 꺼낼 때 일반 아이템 (64) 으로 되돌릴지 정할 것. 어느 인벤토리에 쓸지 미정 (57 재료 창고 등). 99 넘게는 가상 수량 방식 (수량을 따로 저장 · 클릭 처리 직접) — 필요 없다고 함
@@ -433,6 +436,13 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-12 (163) — 작성: Claude — /rk-patch 전체 능력 변환 (1~102)
+- 대상: 능력 1~102 전부 (Ability57 은 본 파일만, Builder 도우미 클래스는 수치 없음), `Patch.java` (목록 값 ofList · ofIntList, `d(n)` · `i(n)` · `len()`), `PatchCommand` (목록 값은 쉼표 · 띄어쓰기로 같은 개수), `Tokens.java` (최대 · 충전을 매번 읽음 — Val · 공급자 받는 생성자), `tools/patch_convert.py` · `tools/pc.sh` · `tools/jcheck.sh` · `tools/derived_to_method.py` · `tools/patch_specs/*.txt`
+- 요청: 모든 능력의 수치를 /rk-patch 로 (아무것도 안 바꿔도 기본값이 보이게)
+- 변경: 상수 → `Patch.Val` (총 약 2000개). 다른 상수로 계산하던 상수는 메서드로 (53 pelletRange · 73 revRange · 78 pistolRange · 79 odinRange · 80 spreadPowerSpread · spreadDmg · 87 dragSpeed · 92 dartGravity) → 바꾼 값으로 매번 계산. 13 카드 피해에 `CARD_RATIO = 1.0` (공격력 × 100%, 원래 계수 없이 공격력 그대로였음)
+- 임의로 정한 값: 묶음 이름 (영어, 입력 방식 + 기술 이름, 예 `sit F beam` · `1 odin` · `right F nail`), 넣지 않은 값 (위 6번 "안 넣은 것"), 99 SWORD_SWING_MS 는 CAKE_PREP_MS 가 써서 그대로
+- 확인 필요: 빌드 (클라우드에서 Paper 없이 문법 · 우리 클래스끼리 타입만 확인함), 바꾼 값이 다음 사용부터 들어가는지 몇 개 능력에서
 
 ### 2026-12-12 (162) — 작성: Claude — /rk-patch (수치 외부 저장) 틀 + 24 취킨
 - 대상: 새 `ability/Patch.java` · `PatchCommand.java`, `MinecraftCookieAbility` (Patch.init · 명령어 등록), 24 취킨, `tools/patch_convert.py` · `tools/patch_specs/24.txt`
