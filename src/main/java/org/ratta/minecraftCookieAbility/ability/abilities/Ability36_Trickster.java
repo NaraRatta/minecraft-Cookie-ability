@@ -27,6 +27,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -59,32 +60,34 @@ import java.util.UUID;
 public class Ability36_Trickster implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double MIN_CHARGE = 1.0;
-    private static final double MAX_CHARGE = 5.0;
-    private static final double MIN_SPEED = 1.0;            // 1초 차징 속도 (블록/틱)
-    private static final double MAX_SPEED = 3.5;            // 5초 차징 속도
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MIN_CHARGE = Patch.of(36, "right charge · left throw", "min_charge", 1.0, "MIN_CHARGE");
+    private static final Patch.Val MAX_CHARGE = Patch.of(36, "right charge · left throw", "max_charge", 5.0, "MAX_CHARGE");
+    private static final Patch.Val MIN_SPEED = Patch.of(36, "right charge · left throw", "min_speed", 1.0, "1초 차징 속도 (블록/틱)");
+    private static final Patch.Val MAX_SPEED = Patch.of(36, "right charge · left throw", "max_speed", 3.5, "5초 차징 속도");
+    private static final Patch.Val MAX_TRAVEL = Patch.of(36, "right charge · left throw", "max_travel", 150.0, "MAX_TRAVEL");
+    private static final Patch.Val STUCK_MS = Patch.ofInt(36, "right charge · left throw", "stuck_ms", 6000, "꽂혀 있는 최대 시간");
+    private static final Patch.Val STICK_RATIO = Patch.of(36, "wall blast", "stick_ratio", 0.5, "꽂힐 때 공격력 50%");
+    private static final Patch.Val RECALL_RATIO = Patch.of(36, "wall blast", "recall_ratio", 1.3, "회수할 때 공격력 130%");
+    private static final Patch.Val BLAST_REACH = Patch.of(36, "wall blast", "blast_reach", 3.0, "블록에서 3m 안");
+    private static final Patch.Val BLAST_HALF_WIDTH = Patch.ofInt(36, "wall blast", "blast_half_width", 20, "가로 ±20m (40m)");
+    private static final Patch.Val BLAST_HALF_HEIGHT = Patch.ofInt(36, "wall blast", "blast_half_height", 3, "위아래 3m");
+    private static final Patch.Val COOLDOWN = Patch.of(36, "right recall", "cooldown", 6.0, "COOLDOWN");
+    private static final Patch.Val STUCK_RECALL_LOCK_MS = Patch.ofInt(36, "right recall", "stuck_recall_lock_ms", 1000, "꽂힌 뒤 1초 동안은 회수 불가");
+    private static final Patch.Val RETURN_SPEED = Patch.of(36, "right recall", "return_speed", 1.8, "RETURN_SPEED");
+    private static final Patch.Val PULL_SPEED = Patch.of(36, "F pull", "pull_speed", 1.2, "PULL_SPEED");
+    private static final Patch.Val PULL_MAX_MS = Patch.ofInt(36, "F pull", "pull_max_ms", 3500, "PULL_MAX_MS");
+    private static final Patch.Val PULL_STUCK_MS = Patch.ofInt(36, "F pull", "pull_stuck_ms", 1000, "PULL_STUCK_MS");
+    // ===== 여기까지 =====
     private static final double GRAVITY = 0.03;
-    private static final double MAX_TRAVEL = 150.0;
-    private static final long STUCK_MS = 6000;              // 꽂혀 있는 최대 시간
-    private static final int BLAST_HALF_WIDTH = 20;         // 가로 ±20m (40m)
-    private static final int BLAST_HALF_HEIGHT = 3;         // 위아래 3m
     private static final int BLAST_MAX_BLOCKS = 2500;
-    private static final double BLAST_REACH = 3.0;          // 블록에서 3m 안
-    private static final double STICK_RATIO = 0.5;          // 꽂힐 때 공격력 50%
-    private static final double RECALL_RATIO = 1.3;         // 회수할 때 공격력 130%
-    private static final long STUCK_RECALL_LOCK_MS = 1000;  // 꽂힌 뒤 1초 동안은 회수 불가
-    private static final double RETURN_SPEED = 1.8;
-    private static final double PULL_SPEED = 1.2;
-    private static final long PULL_MAX_MS = 3500;
-    private static final long PULL_STUCK_MS = 1000;
     private static final long RECALL_LOCK_MS = 300;
-    private static final double COOLDOWN = 6.0;
     private static final float SPIN_PER_TICK = 0.7f;
 
     private enum Phase { FLYING, STUCK, RETURNING }
 
     private static final class Pick {
-        final WaterShot water = new WaterShot(MAX_TRAVEL);
+        final WaterShot water = new WaterShot(MAX_TRAVEL.d());
         WaterShot returnWater;
         ItemDisplay display;
         ItemStack look;
@@ -141,7 +144,7 @@ public class Ability36_Trickster implements Ability, Listener {
     }
 
     private static double charge(State s) {
-        return Math.min(MAX_CHARGE, (System.currentTimeMillis() - s.chargeStart) / 1000.0);
+        return Math.min(MAX_CHARGE.d(), (System.currentTimeMillis() - s.chargeStart) / 1000.0);
     }
 
     // =========================================================================
@@ -186,9 +189,9 @@ public class Ability36_Trickster implements Ability, Listener {
         if (s.pick != null) {
             if (manager.isFreshRightClick(player) && s.pick.phase != Phase.RETURNING
                     && System.currentTimeMillis() - s.pick.thrownAt > RECALL_LOCK_MS
-                    && (s.pick.phase != Phase.STUCK || System.currentTimeMillis() - s.pick.stuckAt >= STUCK_RECALL_LOCK_MS)) {
+                    && (s.pick.phase != Phase.STUCK || System.currentTimeMillis() - s.pick.stuckAt >= STUCK_RECALL_LOCK_MS.l())) {
                 if (s.pick.phase == Phase.STUCK && s.pick.stuckBlock != null && s.pick.stuckFace != BlockFace.UP) {
-                    blast(player, s.pick.stuckBlock, s.pick.pos, RECALL_RATIO * s.pick.water.damage()); // 회수 시 한 번 더 폭발
+                    blast(player, s.pick.stuckBlock, s.pick.pos, RECALL_RATIO.d() * s.pick.water.damage()); // 회수 시 한 번 더 폭발
                 }
                 startReturn(s.pick);
             }
@@ -213,7 +216,7 @@ public class Ability36_Trickster implements Ability, Listener {
             return false;
         }
         double c = charge(s);
-        if (c < MIN_CHARGE) return true;
+        if (c < MIN_CHARGE.d()) return true;
         throwPick(player, s, c);
         s.chargeStart = 0;
         return true;
@@ -252,7 +255,7 @@ public class Ability36_Trickster implements Ability, Listener {
         if (s.chargeStart > 0) {
             boolean still = s.pick == null && isPickaxe(AbilityUtil.mainHand(player)) && manager.isHoldingRightClick(player);
             if (!still) s.chargeStart = 0;
-            else if (!s.dinged && charge(s) >= MAX_CHARGE) {
+            else if (!s.dinged && charge(s) >= MAX_CHARGE.d()) {
                 s.dinged = true;
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1.0f, 2.0f);
             }
@@ -266,8 +269,8 @@ public class Ability36_Trickster implements Ability, Listener {
 
     private void throwPick(Player player, State s, double charge) {
         Location eye = player.getEyeLocation();
-        double ratio = (charge - MIN_CHARGE) / (MAX_CHARGE - MIN_CHARGE);
-        double speed = MIN_SPEED + (MAX_SPEED - MIN_SPEED) * ratio;
+        double ratio = (charge - MIN_CHARGE.d()) / (MAX_CHARGE.d() - MIN_CHARGE.d());
+        double speed = MIN_SPEED.d() + (MAX_SPEED.d() - MIN_SPEED.d()) * ratio;
         Pick k = new Pick();
         k.world = eye.getWorld();
         k.pos = eye.toVector();
@@ -308,13 +311,13 @@ public class Ability36_Trickster implements Ability, Listener {
                 if (dist < 1.2 || !player.getWorld().equals(k.world)) {
                     discard(s, k);
                     player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 1.0f, 1.2f);
-                    plugin.getAbilityManager().setCooldown(player, Cool.AB, COOLDOWN);
+                    plugin.getAbilityManager().setCooldown(player, Cool.AB, COOLDOWN.d());
                     return;
                 }
-                Vector next = k.pos.clone().add(to.normalize().multiply(Math.min(RETURN_SPEED * k.water.speed() * k.returnWater.speed(), dist)));
+                Vector next = k.pos.clone().add(to.normalize().multiply(Math.min(RETURN_SPEED.d() * k.water.speed() * k.returnWater.speed(), dist)));
                 if (!k.returnWater.advance(k.world, k.pos, next) || k.water.speed() * k.returnWater.speed() < WaterShot.MIN_SPEED) {
                     discard(s, k);
-                    plugin.getAbilityManager().setCooldown(player, Cool.AB, COOLDOWN);
+                    plugin.getAbilityManager().setCooldown(player, Cool.AB, COOLDOWN.d());
                     return;
                 }
                 k.pos = next;
@@ -322,7 +325,7 @@ public class Ability36_Trickster implements Ability, Listener {
             }
             case STUCK -> {
                 render(k, false);
-                if (now - k.stuckAt > STUCK_MS && !k.pulling) startReturn(k); // 6초 지나면 자동 회수
+                if (now - k.stuckAt > STUCK_MS.l() && !k.pulling) startReturn(k); // 6초 지나면 자동 회수
             }
             case FLYING -> {
                 Vector move = k.vel.clone().multiply(k.water.speed());
@@ -333,10 +336,10 @@ public class Ability36_Trickster implements Ability, Listener {
                 if (!k.water.advance(k.world, k.pos, next)) {
                     if (k.water.speed() < WaterShot.MIN_SPEED) {
                         discard(s, k);
-                        plugin.getAbilityManager().setCooldown(player, Cool.AB, COOLDOWN);
+                        plugin.getAbilityManager().setCooldown(player, Cool.AB, COOLDOWN.d());
                         return;
                     }
-                    if (k.water.range() < MAX_TRAVEL) {
+                    if (k.water.range() < MAX_TRAVEL.d()) {
                         k.pos = next;
                         k.phase = Phase.STUCK;
                         k.stuckAt = now;
@@ -353,14 +356,14 @@ public class Ability36_Trickster implements Ability, Listener {
                     k.stuckFace = hit.getHitBlockFace();
                     k.world.playSound(k.pos.toLocation(k.world), Sound.ITEM_TRIDENT_HIT_GROUND, 1.0f, 0.8f);
                     render(k, false);
-                    if (k.stuckFace != BlockFace.UP) blast(player, k.stuckBlock, k.pos, STICK_RATIO * k.water.damage()); // 땅에 꽂히면 안 터짐
+                    if (k.stuckFace != BlockFace.UP) blast(player, k.stuckBlock, k.pos, STICK_RATIO.d() * k.water.damage()); // 땅에 꽂히면 안 터짐
                     return;
                 }
                 k.pos = next;
                 k.travelled += len;
                 k.vel.multiply(0.99).setY(k.vel.getY() - GRAVITY * AbilityUtil.arcOf(k));
                 k.world.spawnParticle(Particle.CRIT, k.pos.toLocation(k.world), 1, 0, 0, 0, 0);
-                if (k.travelled >= MAX_TRAVEL || k.pos.getY() < k.world.getMinHeight()) {
+                if (k.travelled >= MAX_TRAVEL.d() || k.pos.getY() < k.world.getMinHeight()) {
                     k.phase = Phase.STUCK; // 멀리 가면 그 자리에 멈춤
                     k.stuckAt = now;
                 }
@@ -372,18 +375,18 @@ public class Ability36_Trickster implements Ability, Listener {
     /** F: 곡괭이 쪽으로 끌려감 */
     private void tickPull(Player p, State s, Pick k, long now) {
         Vector to = k.pos.clone().subtract(p.getLocation().add(0, 0.9, 0).toVector());
-        if (to.length() <= 1.5 || now - k.pullStart > PULL_MAX_MS || !p.getWorld().equals(k.world)) {
+        if (to.length() <= 1.5 || now - k.pullStart > PULL_MAX_MS.l() || !p.getWorld().equals(k.world)) {
             stopPull(p, k);
             return;
         }
         if (p.getLocation().distanceSquared(k.pullLast) > 0.04) {
             k.pullLast = p.getLocation();
             k.pullStillSince = now;
-        } else if (now - k.pullStillSince > PULL_STUCK_MS) {   // 1초 동안 막혀 있음
+        } else if (now - k.pullStillSince > PULL_STUCK_MS.l()) {   // 1초 동안 막혀 있음
             stopPull(p, k);
             return;
         }
-        p.setVelocity(to.normalize().multiply(PULL_SPEED));
+        p.setVelocity(to.normalize().multiply(PULL_SPEED.d()));
         p.setFallDistance(0);
     }
 
@@ -396,7 +399,7 @@ public class Ability36_Trickster implements Ability, Listener {
 
     private void startReturn(Pick k) {
         k.phase = Phase.RETURNING;
-        k.returnWater = new WaterShot(2 * MAX_TRAVEL);
+        k.returnWater = new WaterShot(2 * MAX_TRAVEL.d());
         k.pulling = false;
         k.world.playSound(k.pos.toLocation(k.world), Sound.ITEM_TRIDENT_RETURN, 1.0f, 1.0f);
     }
@@ -447,8 +450,8 @@ public class Ability36_Trickster implements Ability, Listener {
                     for (int dz = -1; dz <= 1; dz++) {
                         if (dx == 0 && dy == 0 && dz == 0) continue;
                         Block n = b.getRelative(dx, dy, dz);
-                        if (Math.abs(n.getX() - start.getX()) > BLAST_HALF_WIDTH || Math.abs(n.getZ() - start.getZ()) > BLAST_HALF_WIDTH
-                                || Math.abs(n.getY() - start.getY()) > BLAST_HALF_HEIGHT) continue;
+                        if (Math.abs(n.getX() - start.getX()) > BLAST_HALF_WIDTH.i() || Math.abs(n.getZ() - start.getZ()) > BLAST_HALF_WIDTH.i()
+                                || Math.abs(n.getY() - start.getY()) > BLAST_HALF_HEIGHT.i()) continue;
                         if (visited.add(key(n))) {
                             depth.put(n, d + 1);
                             queue.add(n);
@@ -491,16 +494,16 @@ public class Ability36_Trickster implements Ability, Listener {
         Set<Long> keys = new HashSet<>();
         for (Block b : surface) keys.add(key(b));
         double damage = StatBridge.getAttackDamage(owner) * ratio;
-        int r = (int) Math.ceil(BLAST_REACH);
-        for (LivingEntity e : world.getNearbyLivingEntities(start.getLocation(), BLAST_HALF_WIDTH + r, BLAST_HALF_HEIGHT + r + 2,
-                BLAST_HALF_WIDTH + r)) {
+        int r = (int) Math.ceil(BLAST_REACH.d());
+        for (LivingEntity e : world.getNearbyLivingEntities(start.getLocation(), BLAST_HALF_WIDTH.i() + r, BLAST_HALF_HEIGHT.i() + r + 2,
+                BLAST_HALF_WIDTH.i() + r)) {
             if (!AbilityUtil.canHit(owner, e)) continue;
             Location l = e.getLocation();
             boolean near = false;
             for (int dx = -r; dx <= r && !near; dx++) {
                 for (int dy = -r; dy <= r + 1 && !near; dy++) {
                     for (int dz = -r; dz <= r && !near; dz++) {
-                        if (dx * dx + dy * dy + dz * dz > (BLAST_REACH + 1) * (BLAST_REACH + 1)) continue;
+                        if (dx * dx + dy * dy + dz * dz > (BLAST_REACH.d() + 1) * (BLAST_REACH.d() + 1)) continue;
                         if (keys.contains(key(l.getBlockX() + dx, l.getBlockY() + dy, l.getBlockZ() + dz))) near = true;
                     }
                 }
@@ -543,9 +546,9 @@ public class Ability36_Trickster implements Ability, Listener {
         }
         if (s != null && s.chargeStart > 0) {
             double c = charge(s);
-            if (c >= MAX_CHARGE) return Component.text("차징 완료! 좌클릭으로 던지기", NamedTextColor.GOLD);
-            return Component.text("차징 : " + Cool.format(c) + " / " + Cool.format(MAX_CHARGE) + "s",
-                    c >= MIN_CHARGE ? NamedTextColor.YELLOW : NamedTextColor.GRAY);
+            if (c >= MAX_CHARGE.d()) return Component.text("차징 완료! 좌클릭으로 던지기", NamedTextColor.GOLD);
+            return Component.text("차징 : " + Cool.format(c) + " / " + Cool.format(MAX_CHARGE.d()) + "s",
+                    c >= MIN_CHARGE.d() ? NamedTextColor.YELLOW : NamedTextColor.GRAY);
         }
         double ab = manager.get(player, Cool.AB);
         if (ab <= 0) return null;

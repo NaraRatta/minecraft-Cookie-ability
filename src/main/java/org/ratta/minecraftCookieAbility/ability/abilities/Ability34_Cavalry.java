@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -57,21 +58,24 @@ import java.util.UUID;
 public class Ability34_Cavalry implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double HORSE_HP_BASE = 5.0;
-    private static final double HORSE_HP_PER_10AP = 4.0;
-    private static final double DURATION_BASE = 8.0;
-    private static final int DURATION_PER_AP = 5;           // 마법 5당 +1초
-    private static final double SPEED_MULT = 1.95;          // 내 이동속도의 1.95배 (1.5배에서 30% 증가)
-    private static final double HORSE_JUMP = 0.7;           // 말 점프력 (약 2.5칸 ≈ 내 점프의 2배)
-    private static final double SWEEP_ANGLE = 150.0;
-    private static final double SWEEP_RANGE = 5.0;
-    private static final double SWEEP_RATIO = 1.2;          // 공격력 120%
-    private static final long SWEEP_BASE_MS = 2000;         // 2초에 한 번 (공격속도 1.6 기준)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(34, "sit F", "cooldown", 23.0, "COOLDOWN");
+    private static final Patch.Val HORSE_HP_BASE = Patch.of(34, "sit F", "horse_hp_base", 5.0, "HORSE_HP_BASE");
+    private static final Patch.Val HORSE_HP_PER_10AP = Patch.of(34, "sit F", "horse_hp_per_10ap", 4.0, "HORSE_HP_PER_10AP");
+    private static final Patch.Val DURATION_BASE = Patch.of(34, "sit F", "duration_base", 8.0, "DURATION_BASE");
+    private static final Patch.Val DURATION_PER_AP = Patch.ofInt(34, "sit F", "duration_per_ap", 5, "마법 5당 +1초");
+    private static final Patch.Val SPEED_MULT = Patch.of(34, "sit F", "speed_mult", 1.95, "내 이동속도의 1.95배 (1.5배에서 30% 증가)");
+    private static final Patch.Val HORSE_JUMP = Patch.of(34, "sit F", "horse_jump", 0.7, "말 점프력 (약 2.5칸 ≈ 내 점프의 2배)");
+    private static final Patch.Val PENDING_MS = Patch.ofInt(34, "sit F", "pending_ms", 3000, "PENDING_MS");
+    private static final Patch.Val SWEEP_RATIO = Patch.of(34, "riding left", "sweep_ratio", 1.2, "공격력 120%");
+    private static final Patch.Val SWEEP_ANGLE = Patch.of(34, "riding left", "sweep_angle", 150.0, "SWEEP_ANGLE");
+    private static final Patch.Val SWEEP_RANGE = Patch.of(34, "riding left", "sweep_range", 5.0, "SWEEP_RANGE");
+    private static final Patch.Val SWEEP_BASE_MS = Patch.ofInt(34, "riding left", "sweep_base_ms", 2000, "2초에 한 번 (공격속도 1.6 기준)");
+    private static final Patch.Val CHARGE_RATIO = Patch.of(34, "riding F", "charge_ratio", 0.8, "기병 충돌 피해 = 공격력 80%");
+    private static final Patch.Val CHARGE_TICKS = Patch.ofInt(34, "riding F", "charge_ticks", 160, "기병 돌격 8초");
+    private static final Patch.Val CHARGE_SPEED_MULT = Patch.of(34, "riding F", "charge_speed_mult", 1.87, "내 이동속도의 187% (170%에서 10% 증가)");
+    // ===== 여기까지 =====
     private static final double SWEEP_BASE_SPEED = 1.6;
-    private static final int CHARGE_TICKS = 160;            // 기병 돌격 8초
-    private static final double CHARGE_SPEED_MULT = 1.87;   // 내 이동속도의 187% (170%에서 10% 증가)
-    private static final double CHARGE_RATIO = 0.8;         // 기병 충돌 피해 = 공격력 80%
-    private static final double COOLDOWN = 23.0;
 
     private static final class Ride {
         Horse horse;
@@ -126,12 +130,11 @@ public class Ability34_Cavalry implements Ability, Listener {
             return true;
         }
         // 앉기를 풀 때 탐 (앉은 채로 타면 바로 내리게 되므로)
-        pendingMount.put(player.getUniqueId(), System.currentTimeMillis() + PENDING_MS);
+        pendingMount.put(player.getUniqueId(), System.currentTimeMillis() + PENDING_MS.l());
         player.playSound(player.getLocation(), Sound.ENTITY_HORSE_BREATHE, 1.0f, 1.0f);
         return true;
     }
 
-    private static final long PENDING_MS = 3000;
     /** 앉기+F 를 누르고 앉기를 풀기를 기다리는 중 */
     private final Map<UUID, Long> pendingMount = new HashMap<>();
 
@@ -153,7 +156,7 @@ public class Ability34_Cavalry implements Ability, Listener {
         if (ride == null) return false;
         ItemStack hand = AbilityUtil.mainHand(player);
         if (!AbilityUtil.isSword(hand) && !isSpear(hand)) return false;
-        long interval = AbilityUtil.attackInterval(player, SWEEP_BASE_MS);   // 공통 기준 (2026-12-01) : 검 2초, 빨라지는 쪽 2배까지
+        long interval = AbilityUtil.attackInterval(player, SWEEP_BASE_MS.l());   // 공통 기준 (2026-12-01) : 검 2초, 빨라지는 쪽 2배까지
         long now = System.currentTimeMillis();
         if (now - ride.lastSweep >= interval) {
             ride.lastSweep = now;
@@ -170,11 +173,11 @@ public class Ability34_Cavalry implements Ability, Listener {
         UUID uuid = player.getUniqueId();
         double ap = StatBridge.getMagic(player);
         AttributeInstance mySpeed = player.getAttribute(Attribute.MOVEMENT_SPEED);
-        double speed = (mySpeed == null ? 0.1 : mySpeed.getValue()) * SPEED_MULT;
-        double hp = HORSE_HP_BASE + Math.floor(ap / 10) * HORSE_HP_PER_10AP;
+        double speed = (mySpeed == null ? 0.1 : mySpeed.getValue()) * SPEED_MULT.d();
+        double hp = HORSE_HP_BASE.d() + Math.floor(ap / 10) * HORSE_HP_PER_10AP.d();
 
         Ride ride = new Ride();
-        ride.until = System.currentTimeMillis() + (long) ((DURATION_BASE + Math.floor(ap / DURATION_PER_AP)) * 1000);
+        ride.until = System.currentTimeMillis() + (long) ((DURATION_BASE.d() + Math.floor(ap / DURATION_PER_AP.i())) * 1000);
         ride.horse = player.getWorld().spawn(player.getLocation(), Horse.class, h -> {
             AbilityUtil.own(h, player);
             h.setPersistent(false);
@@ -185,7 +188,7 @@ public class Ability34_Cavalry implements Ability, Listener {
             setBase(h, Attribute.MAX_HEALTH, hp);
             h.setHealth(hp);
             setBase(h, Attribute.MOVEMENT_SPEED, speed);
-            setBase(h, Attribute.JUMP_STRENGTH, HORSE_JUMP);
+            setBase(h, Attribute.JUMP_STRENGTH, HORSE_JUMP.d());
         });
         summoned.add(ride.horse.getUniqueId());
         ride.horse.addPassenger(player);
@@ -244,7 +247,7 @@ public class Ability34_Cavalry implements Ability, Listener {
         Player p = plugin.getServer().getPlayer(uuid);
         if (p != null) {
             p.setFallDistance(0);
-            if (cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
+            if (cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN.d());
         }
     }
 
@@ -256,14 +259,14 @@ public class Ability34_Cavalry implements Ability, Listener {
         World world = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector forward = AbilityUtil.horizontalForward(p);
-        double half = Math.toRadians(SWEEP_ANGLE / 2);
-        double damage = StatBridge.getAttackDamage(p) * SWEEP_RATIO;
+        double half = Math.toRadians(SWEEP_ANGLE.d() / 2);
+        double damage = StatBridge.getAttackDamage(p) * SWEEP_RATIO.d();
 
-        for (Entity e : world.getNearbyEntities(eye, SWEEP_RANGE + 1, 3, SWEEP_RANGE + 1)) {
+        for (Entity e : world.getNearbyEntities(eye, SWEEP_RANGE.d() + 1, 3, SWEEP_RANGE.d() + 1)) {
             if (e == p || e == p.getVehicle() || summoned.contains(e.getUniqueId())) continue;
             Vector rel = e.getLocation().toVector().subtract(p.getLocation().toVector()).setY(0);
             double dist = rel.length();
-            if (dist > SWEEP_RANGE + 0.5 || (dist > 0.5 && forward.angle(rel) > half)) continue;
+            if (dist > SWEEP_RANGE.d() + 0.5 || (dist > 0.5 && forward.angle(rel) > half)) continue;
 
             if (e instanceof Projectile proj && proj.getShooter() != p) {       // 날아오는 투사체 파괴
                 world.spawnParticle(Particle.CRIT, proj.getLocation(), 6, 0.1, 0.1, 0.1, 0.1);
@@ -299,7 +302,7 @@ public class Ability34_Cavalry implements Ability, Listener {
                     // a < 0 = 왼쪽
                     double cos = Math.cos(-a), sin = Math.sin(-a);
                     double dx = f.getX() * cos - f.getZ() * sin, dz = f.getX() * sin + f.getZ() * cos;
-                    for (double r = 1.5; r <= SWEEP_RANGE; r += 1.2) {
+                    for (double r = 1.5; r <= SWEEP_RANGE.d(); r += 1.2) {
                         q.getWorld().spawnParticle(Particle.SWEEP_ATTACK, c.getX() + dx * r, c.getY(), c.getZ() + dz * r, 1, 0, 0, 0, 0);
                     }
                 }
@@ -370,16 +373,16 @@ public class Ability34_Cavalry implements Ability, Listener {
             @Override
             public void run() {
                 Player q = plugin.getServer().getPlayer(uuid);
-                if (q == null || t++ >= CHARGE_TICKS) { // 내 말과 상관없이 따로 유지
+                if (q == null || t++ >= CHARGE_TICKS.i()) { // 내 말과 상관없이 따로 유지
                     removeCavalry(ride);
                     cancel();
                     return;
                 }
                 AttributeInstance ms = q.getAttribute(Attribute.MOVEMENT_SPEED);
-                double perTick = (ms == null ? 0.1 : ms.getValue()) * 43.17 / 20 * CHARGE_SPEED_MULT; // 블록/틱
+                double perTick = (ms == null ? 0.1 : ms.getValue()) * 43.17 / 20 * CHARGE_SPEED_MULT.d(); // 블록/틱
                 Vector dir = AbilityUtil.horizontalForward(q);
                 float yaw = q.getLocation().getYaw();
-                double damage = StatBridge.getAttackDamage(q) * CHARGE_RATIO;
+                double damage = StatBridge.getAttackDamage(q) * CHARGE_RATIO.d();
                 for (Horse h : horses) {
                     if (!h.isValid()) continue;
                     Vector v = dir.clone().multiply(perTick);

@@ -15,6 +15,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -36,15 +37,17 @@ import java.util.UUID;
 public class Ability37_Railgun implements Ability {
 
     // ===== 수치 설정 =====
-    private static final double BASE_RANGE = 10.0;
-    private static final int RANGE_PER_AP = 10;             // 마법 10당 +1m
-    private static final int AIM_TICKS = 40;                // 조준 2초
-    private static final double ATTACK_RATIO = 0.2;         // 공격력 20%
-    private static final double AP_RATIO = 0.5;             // 마법 50%
-    private static final double BEAM_WIDTH = 0.7;
-    private static final double COOLDOWN = 3.0;
-    private static final long MARK_MS = 5000;
-    private static final double TELEPORT_COOLDOWN = 40.0;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(37, "right F", "cooldown", 3.0, "COOLDOWN");
+    private static final Patch.Val ATTACK_RATIO = Patch.of(37, "right F", "attack_ratio", 0.2, "공격력 20%");
+    private static final Patch.Val AP_RATIO = Patch.of(37, "right F", "ap_ratio", 0.5, "마법 50%");
+    private static final Patch.Val BASE_RANGE = Patch.of(37, "right F", "base_range", 10.0, "BASE_RANGE");
+    private static final Patch.Val RANGE_PER_AP = Patch.ofInt(37, "right F", "range_per_ap", 10, "마법 10당 +1m");
+    private static final Patch.Val AIM_TICKS = Patch.ofInt(37, "right F", "aim_ticks", 40, "조준 2초");
+    private static final Patch.Val BEAM_WIDTH = Patch.of(37, "right F", "beam_width", 0.7, "BEAM_WIDTH");
+    private static final Patch.Val MARK_MS = Patch.ofInt(37, "right F", "mark_ms", 5000, "MARK_MS");
+    private static final Patch.Val TELEPORT_COOLDOWN = Patch.of(37, "sit F", "teleport_cooldown", 40.0, "TELEPORT_COOLDOWN");
+    // ===== 여기까지 =====
     private static final Particle.DustOptions AIM = new Particle.DustOptions(Color.fromRGB(0xFFFFFF), 0.5f);
     private static final Particle.DustOptions BEAM = new Particle.DustOptions(Color.fromRGB(0x7FE8FF), 1.6f);
     private static final Particle.DustOptions BEAM_CORE = new Particle.DustOptions(Color.fromRGB(0xE8FCFF), 0.9f);
@@ -82,13 +85,13 @@ public class Ability37_Railgun implements Ability {
         }
         if (!AbilityUtil.isAttackCombo(manager, player) || !AbilityUtil.isSword(AbilityUtil.mainHand(player))) return false;
         if (aiming.containsKey(uuid) || !manager.isReady(player, Cool.AB)) return true;
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        manager.setCooldown(player, Cool.AB, COOLDOWN.d());
         aim(player);
         return true;
     }
 
     private double range(Player p) {
-        return BASE_RANGE + Math.floor(StatBridge.getMagic(p) / RANGE_PER_AP);
+        return BASE_RANGE.d() + Math.floor(StatBridge.getMagic(p) / RANGE_PER_AP.i());
     }
 
     /** 시선 방향 끝점 (지형에 막히면 거기까지) */
@@ -121,8 +124,8 @@ public class Ability37_Railgun implements Ability {
                     return;
                 }
                 Vector from = p.getEyeLocation().toVector().add(p.getEyeLocation().getDirection().multiply(0.6));
-                Vector to = endPoint(p, ++t >= AIM_TICKS);
-                if (t < AIM_TICKS) {
+                Vector to = endPoint(p, ++t >= AIM_TICKS.i());
+                if (t < AIM_TICKS.i()) {
                     line(p.getWorld(), from, to, 0.35, AIM, null);   // 흰색 예고선
                     if (t % 10 == 0) p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, 1.2f + t * 0.02f);
                     return;
@@ -141,11 +144,11 @@ public class Ability37_Railgun implements Ability {
         world.playSound(p.getLocation(), Sound.ENTITY_WARDEN_SONIC_BOOM, 0.6f, 2.0f);
         world.playSound(p.getLocation(), Sound.BLOCK_BEACON_DEACTIVATE, 1.0f, 2.0f);
 
-        double damage = StatBridge.getAttackDamage(p) * ATTACK_RATIO + StatBridge.getMagic(p) * AP_RATIO;
+        double damage = StatBridge.getAttackDamage(p) * ATTACK_RATIO.d() + StatBridge.getMagic(p) * AP_RATIO.d();
         Vector mid = from.clone().add(to).multiply(0.5);
         for (LivingEntity e : world.getNearbyLivingEntities(mid.toLocation(world), from.distance(to) / 2 + 2)) {
             if (!AbilityUtil.canHit(p, e)) continue;
-            if (AbilityUtil.distanceToSegment(from, to, e) > BEAM_WIDTH) continue;
+            if (AbilityUtil.distanceToSegment(from, to, e) > BEAM_WIDTH.d()) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, p);
         }
@@ -153,7 +156,7 @@ public class Ability37_Railgun implements Ability {
         // 끝 지점 표식 (5초)
         Mark m = new Mark();
         m.at = to.toLocation(world);
-        m.until = System.currentTimeMillis() + MARK_MS;
+        m.until = System.currentTimeMillis() + MARK_MS.l();
         marks.put(p.getUniqueId(), m);
         UUID uuid = p.getUniqueId();
         new BukkitRunnable() {
@@ -219,7 +222,7 @@ public class Ability37_Railgun implements Ability {
             return;
         }
         if (!manager.isReady(p, Cool.AC)) return;
-        manager.setCooldown(p, Cool.AC, TELEPORT_COOLDOWN);
+        manager.setCooldown(p, Cool.AC, TELEPORT_COOLDOWN.d());
         marks.remove(p.getUniqueId());
         // 표식 자리에서 몸이 들어가는 곳
         Location dest = m.at.clone();

@@ -18,6 +18,7 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.scheduler.BukkitTask;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -36,11 +37,13 @@ import java.util.UUID;
 public class Ability40_DivineFlame implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double BASE_HEARTS = 3;            // 기본 3칸
-    private static final int HEART_PER_AP = 30;             // 마법 30당 +1칸
-    private static final int DURATION_TICKS = 300;          // 15초
-    private static final double COOLDOWN = 20.0;            // cool_ab
-    private static final double MELEE_BONUS = 0.4;          // 근접 피해 +40%
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(40, "sit F", "cooldown", 20.0, "cool_ab");
+    private static final Patch.Val BASE_HEARTS = Patch.of(40, "sit F", "base_hearts", 3, "기본 3칸");
+    private static final Patch.Val HEART_PER_AP = Patch.ofInt(40, "sit F", "heart_per_ap", 30, "마법 30당 +1칸");
+    private static final Patch.Val DURATION_TICKS = Patch.ofInt(40, "sit F", "duration_ticks", 300, "15초");
+    private static final Patch.Val MELEE_BONUS = Patch.of(40, "passive", "melee_bonus", 0.4, "근접 피해 +40%");
+    // ===== 여기까지 =====
 
     private static final class Shield {
         double amount;
@@ -80,10 +83,10 @@ public class Ability40_DivineFlame implements Ability, Listener {
     public boolean onSwapHand(Player player, AbilityManager manager) {
         if (!AbilityUtil.isUtilCombo(player)) return false;
         if (!manager.isReady(player, Cool.AB)) return true;
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        manager.setCooldown(player, Cool.AB, COOLDOWN.d());
 
         removeShield(player);   // 지속 중이면 남은 것 정리 후 새로
-        double hearts = BASE_HEARTS + Math.floor(StatBridge.getMagic(player) / HEART_PER_AP);
+        double hearts = BASE_HEARTS.d() + Math.floor(StatBridge.getMagic(player) / HEART_PER_AP.i());
         double amount = hearts * 2;
         AttributeInstance maxAbs = player.getAttribute(Attribute.MAX_ABSORPTION);
         if (maxAbs != null) {
@@ -94,13 +97,13 @@ public class Ability40_DivineFlame implements Ability, Listener {
 
         Shield s = new Shield();
         s.amount = amount;
-        s.until = System.currentTimeMillis() + DURATION_TICKS * 50L;
+        s.until = System.currentTimeMillis() + DURATION_TICKS.i() * 50L;
         UUID uuid = player.getUniqueId();
         s.expire = plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             Player p = plugin.getServer().getPlayer(uuid);
             if (p != null) removeShield(p);
             else shields.remove(uuid);
-        }, DURATION_TICKS);
+        }, DURATION_TICKS.i());
         shields.put(uuid, s);
 
         player.getWorld().spawnParticle(Particle.FLAME, player.getLocation().add(0, 1, 0), 40, 0.4, 0.7, 0.4, 0.05);
@@ -132,7 +135,7 @@ public class Ability40_DivineFlame implements Ability, Listener {
         if (cause != EntityDamageEvent.DamageCause.ENTITY_ATTACK && cause != EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK) return;
         if (AbilityUtil.isDealingAbilityDamage()) return;   // 기술 피해 제외
         if (!owns(p) || p.getAbsorptionAmount() <= 0) return;
-        event.setDamage(event.getDamage() * (1 + MELEE_BONUS));
+        event.setDamage(event.getDamage() * (1 + MELEE_BONUS.d()));
         p.getWorld().spawnParticle(Particle.FLAME, event.getEntity().getLocation().add(0, 1, 0), 6, 0.2, 0.3, 0.2, 0.02);
     }
 

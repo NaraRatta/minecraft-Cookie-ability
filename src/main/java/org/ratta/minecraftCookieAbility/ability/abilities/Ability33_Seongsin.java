@@ -23,6 +23,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -50,20 +51,32 @@ import java.util.UUID;
 public class Ability33_Seongsin implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double MARK_RANGE = 8.0;
-    private static final long MARK_MS = 4000;
-    private static final long DASH_UNLOCK_MS = 750;
-    private static final double COOLDOWN = 18.0;
-    private static final double DASH_SPEED = 1.4;           // 이동 속도 (블록/틱)
-    private static final long BUFF_MS = 6000;
-    private static final double BUFF_BONUS = 0.3;           // 피해 +30%
-    private static final double CHAIN_SECOND = 0.7;         // 두 번째 대상 70%
-    private static final double CHAIN_THIRD = 0.4;          // 세 번째 대상 40%
-    private static final double CHAIN_RANGE = 5.0;
-    private static final long EXTEND_MS = 1000;             // 피해 시 +1초
-    private static final long EXTEND_MAX_MS = 4000;         // 최대 +4초
-    private static final double BURST_RATIO = 1.5;          // 폭발 = 공격력 150%
-    private static final double BURST_RADIUS = 3.0;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(33, "right F", "cooldown", 18.0, "COOLDOWN");
+    private static final Patch.Val MARK_RANGE = Patch.of(33, "right F", "mark_range", 8.0, "MARK_RANGE");
+    private static final Patch.Val MARK_MS = Patch.ofInt(33, "right F", "mark_ms", 4000, "MARK_MS");
+    private static final Patch.Val DASH_UNLOCK_MS = Patch.ofInt(33, "F move", "dash_unlock_ms", 750, "DASH_UNLOCK_MS");
+    private static final Patch.Val DASH_SPEED = Patch.of(33, "F move", "dash_speed", 1.4, "이동 속도 (블록/틱)");
+    private static final Patch.Val BUFF_MS = Patch.ofInt(33, "F move", "buff_ms", 6000, "BUFF_MS");
+    private static final Patch.Val BUFF_BONUS = Patch.of(33, "F move", "buff_bonus", 0.3, "피해 +30%");
+    private static final Patch.Val CHAIN_SECOND = Patch.of(33, "F move", "chain_second", 0.7, "두 번째 대상 70%");
+    private static final Patch.Val CHAIN_THIRD = Patch.of(33, "F move", "chain_third", 0.4, "세 번째 대상 40%");
+    private static final Patch.Val CHAIN_RANGE = Patch.of(33, "F move", "chain_range", 5.0, "CHAIN_RANGE");
+    private static final Patch.Val EXTEND_MS = Patch.ofInt(33, "F move", "extend_ms", 1000, "피해 시 +1초");
+    private static final Patch.Val EXTEND_MAX_MS = Patch.ofInt(33, "F move", "extend_max_ms", 4000, "최대 +4초");
+    private static final Patch.Val BURST_RATIO = Patch.of(33, "right burst", "burst_ratio", 1.5, "폭발 = 공격력 150%");
+    private static final Patch.Val BURST_RADIUS = Patch.of(33, "right burst", "burst_radius", 3.0, "BURST_RADIUS");
+    private static final Patch.Val SWORD_GAP_MS = Patch.ofInt(33, "buff left combo", "sword_gap_ms", 625, "검 공격 간격 (공격 속도 1.6) 기준 → 공격 속도에 맞춰 줄고 늚");
+    private static final Patch.Val HIT_RATIO = Patch.ofList(33, "buff left combo", "hit_ratio", new double[]{1.0, 1.1, 1.35, 2.2, 2.35}, "HIT_RATIO");
+    private static final Patch.Val HIT_REACH = Patch.ofList(33, "buff left combo", "hit_reach", new double[]{1.17, 1.10, 1.10, 1.15, 1.30}, "사정거리 × (1 + n%)");
+    private static final Patch.Val CAST_TICKS = Patch.ofIntList(33, "buff left combo", "cast_ticks", new int[]{3, 4, 4, 4, 6}, "시전 0.15 · 0.2 · 0.2 · 0.2 (4타 — 임의로 정한 값) · 0.3초");
+    private static final Patch.Val EXTRA_DELAY_MS = Patch.ofIntList(33, "buff left combo", "extra_delay_ms", new long[]{0, 0, 0, 300, 650}, "4타 후딜 +0.3초, 5타 +0.65초 (고정, 공격 속도 영향 X)");
+    private static final Patch.Val COMBO_RESET_MS = Patch.ofInt(33, "buff left combo", "combo_reset_ms", 1500, "다음 타를 이만큼 안 치면 1타부터 — 임의로 정한 값");
+    private static final Patch.Val HEAVY_RATIO = Patch.of(33, "buff right heavy", "heavy_ratio", 2.0, "강공격 200%, 사정거리 +15%");
+    private static final Patch.Val HEAVY_REACH = Patch.of(33, "buff right heavy", "heavy_reach", 1.15, "강공격 200%, 사정거리 +15%");
+    private static final Patch.Val HEAVY_DELAY_TICKS = Patch.ofInt(33, "buff right heavy", "heavy_delay_ticks", 2, "0.1초 뒤");
+    private static final Patch.Val HEAVY_GAP_MS = Patch.ofInt(33, "buff right heavy", "heavy_gap_ms", 2000, "2초에 한 번");
+    // ===== 여기까지 =====
     private static final Particle.DustOptions STAR = new Particle.DustOptions(Color.fromRGB(0xB9A6FF), 1.2f);
     private static final Particle.DustOptions EMBLEM = new Particle.DustOptions(Color.fromRGB(0xE6E9F2), 0.55f);
     private static final double EMBLEM_HEIGHT = 1.4;        // 문양 높이 (블록)
@@ -135,13 +148,13 @@ public class Ability33_Seongsin implements Ability, Listener {
         UUID uuid = player.getUniqueId();
         Mark mark = marks.get(uuid);
         if (mark != null) {
-            if (System.currentTimeMillis() - mark.createdAt >= DASH_UNLOCK_MS) dash(player, mark);
+            if (System.currentTimeMillis() - mark.createdAt >= DASH_UNLOCK_MS.l()) dash(player, mark);
             return true;
         }
         if (!AbilityUtil.isAttackCombo(manager, player) || !AbilityUtil.isSword(AbilityUtil.mainHand(player))) return false;
         if (!manager.isReady(player, Cool.AB)) return true;
         placeMark(player);
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        manager.setCooldown(player, Cool.AB, COOLDOWN.d());
         return true;
     }
 
@@ -165,8 +178,8 @@ public class Ability33_Seongsin implements Ability, Listener {
     private void placeMark(Player p) {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection();
-        RayTraceResult hit = p.getWorld().rayTraceBlocks(eye, dir, MARK_RANGE, FluidCollisionMode.NEVER, true);
-        Vector at = hit != null ? hit.getHitPosition().subtract(dir.clone().multiply(0.5)) : eye.toVector().add(dir.multiply(MARK_RANGE));
+        RayTraceResult hit = p.getWorld().rayTraceBlocks(eye, dir, MARK_RANGE.d(), FluidCollisionMode.NEVER, true);
+        Vector at = hit != null ? hit.getHitPosition().subtract(dir.clone().multiply(0.5)) : eye.toVector().add(dir.multiply(MARK_RANGE.d()));
         Mark m = new Mark();
         m.at = at.toLocation(p.getWorld());
         m.createdAt = System.currentTimeMillis();
@@ -179,7 +192,7 @@ public class Ability33_Seongsin implements Ability, Listener {
 
             @Override
             public void run() {
-                if (System.currentTimeMillis() - m.createdAt > MARK_MS || marks.get(uuid) != m) {
+                if (System.currentTimeMillis() - m.createdAt > MARK_MS.l() || marks.get(uuid) != m) {
                     if (marks.get(uuid) == m) marks.remove(uuid);
                     cancel();
                     return;
@@ -234,9 +247,9 @@ public class Ability33_Seongsin implements Ability, Listener {
     private void explode(Player p, Mark m) {
         removeMark(p.getUniqueId());
         World w = m.at.getWorld();
-        double damage = StatBridge.getAttackDamage(p) * BURST_RATIO;
-        for (LivingEntity e : w.getNearbyLivingEntities(m.at, BURST_RADIUS)) {
-            if (!AbilityUtil.canHit(p, e) || AbilityUtil.distanceToBody(m.at.toVector(), e) > BURST_RADIUS) continue;
+        double damage = StatBridge.getAttackDamage(p) * BURST_RATIO.d();
+        for (LivingEntity e : w.getNearbyLivingEntities(m.at, BURST_RADIUS.d())) {
+            if (!AbilityUtil.canHit(p, e) || AbilityUtil.distanceToBody(m.at.toVector(), e) > BURST_RADIUS.d()) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, p);
         }
@@ -264,7 +277,7 @@ public class Ability33_Seongsin implements Ability, Listener {
                     return;
                 }
                 Vector to = target.toVector().subtract(q.getLocation().add(0, 0.9, 0).toVector());
-                boolean arrived = to.length() <= DASH_SPEED;
+                boolean arrived = to.length() <= DASH_SPEED.d();
                 // 2026-11-28 : F 를 눌러도 이동 안 하던 버그 — 처음 몇 틱은 서버 위치가 핑만큼 늦게 바뀌어
                 //   "2틱 안 움직임 = 막힘" 에 바로 걸려 취소됨 → 5틱 지난 뒤부터, 3틱 연속일 때만 막힘으로
                 t++;
@@ -278,7 +291,7 @@ public class Ability33_Seongsin implements Ability, Listener {
                     startBuff(q);
                     return;
                 }
-                q.setVelocity(to.normalize().multiply(DASH_SPEED));
+                q.setVelocity(to.normalize().multiply(DASH_SPEED.d()));
                 q.setFallDistance(0);
                 q.getWorld().spawnParticle(Particle.DUST, q.getLocation().add(0, 1, 0), 3, 0.2, 0.3, 0.2, 0, STAR);
             }
@@ -291,7 +304,7 @@ public class Ability33_Seongsin implements Ability, Listener {
 
     private void startBuff(Player p) {
         Buff b = new Buff();
-        b.until = System.currentTimeMillis() + BUFF_MS;
+        b.until = System.currentTimeMillis() + BUFF_MS.l();
         buffs.put(p.getUniqueId(), b);
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 0.8f, 1.6f);
         plugin.getAbilityManager().showActionBar(p);
@@ -309,15 +322,15 @@ public class Ability33_Seongsin implements Ability, Listener {
         if (damager instanceof Projectile proj && proj.getShooter() instanceof Entity s) damager = s;
         if (!(damager instanceof Player p) || !buffed(p) || !(event.getEntity() instanceof LivingEntity first) || first == p) return;
 
-        event.setDamage(event.getDamage() * (1 + BUFF_BONUS));
+        event.setDamage(event.getDamage() * (1 + BUFF_BONUS.d()));
         double base = event.getDamage();
 
         // 지속시간 +1초 (1초에 한 번, 최대 +4초)
         Buff b = buffs.get(p.getUniqueId());
         long now = System.currentTimeMillis();
-        if (b.extended < EXTEND_MAX_MS && now - b.lastExtend >= 1000) {
-            b.until += EXTEND_MS;
-            b.extended += EXTEND_MS;
+        if (b.extended < EXTEND_MAX_MS.l() && now - b.lastExtend >= 1000) {
+            b.until += EXTEND_MS.l();
+            b.extended += EXTEND_MS.l();
             b.lastExtend = now;
         }
 
@@ -325,7 +338,7 @@ public class Ability33_Seongsin implements Ability, Listener {
         Set<UUID> done = new HashSet<>();
         done.add(first.getUniqueId());
         LivingEntity from = first;
-        double[] ratios = {CHAIN_SECOND, CHAIN_THIRD};
+        double[] ratios = {CHAIN_SECOND.d(), CHAIN_THIRD.d()};
         for (double ratio : ratios) {
             LivingEntity next = nearestEnemy(from, done);
             if (next == null) break;
@@ -345,7 +358,7 @@ public class Ability33_Seongsin implements Ability, Listener {
     private static LivingEntity nearestEnemy(LivingEntity from, Set<UUID> exclude) {
         LivingEntity best = null;
         double bestD = Double.MAX_VALUE;
-        for (LivingEntity e : from.getWorld().getNearbyLivingEntities(from.getLocation(), CHAIN_RANGE)) {
+        for (LivingEntity e : from.getWorld().getNearbyLivingEntities(from.getLocation(), CHAIN_RANGE.d())) {
             if (!(e instanceof Enemy) || e.isDead() || exclude.contains(e.getUniqueId())) continue;
             double d = e.getLocation().distanceSquared(from.getLocation());
             if (d < bestD) {
@@ -372,20 +385,11 @@ public class Ability33_Seongsin implements Ability, Listener {
     // 성신 연격 (2026-12-07 사용자) : 표식으로 이동한 뒤 (버프 동안) 평타가 5연타로 바뀜, 우클릭 = 강공격
     // =========================================================================
 
-    private static final long SWORD_GAP_MS = 625;                         // 검 공격 간격 (공격 속도 1.6) 기준 → 공격 속도에 맞춰 줄고 늚
-    private static final int[] CAST_TICKS = {3, 4, 4, 4, 6};              // 시전 0.15 · 0.2 · 0.2 · 0.2 (4타 — 임의로 정한 값) · 0.3초
-    private static final double[] HIT_RATIO = {1.0, 1.1, 1.35, 2.2, 2.35};
-    private static final double[] HIT_REACH = {1.17, 1.10, 1.10, 1.15, 1.30};   // 사정거리 × (1 + n%)
-    private static final long[] EXTRA_DELAY_MS = {0, 0, 0, 300, 650};      // 4타 후딜 +0.3초, 5타 +0.65초 (고정, 공격 속도 영향 X)
     private static final double SPIN_FROM = 135;                           // 2 · 3타 : 오른쪽 뒤 (앞 = 0, 오른쪽 = +90) 에서
     private static final double[] SPIN_DEG = {0, 300, 400};                //   시계 방향으로 300 · 400도
     private static final double THRUST_WIDTH = 0.6;                        // 1타 찌르기 판정 폭 (반) — 임의로 정한 값
     private static final double HEIGHT_BAND = 1.8;                         // 회전 · X 베기 위아래 판정 (발 기준 ±) — 임의로 정한 값
     private static final double DASH_PAD = 0.8;                            // 5타 돌진 판정 여유 — 임의로 정한 값
-    private static final long COMBO_RESET_MS = 1500;                       // 다음 타를 이만큼 안 치면 1타부터 — 임의로 정한 값
-    private static final double HEAVY_RATIO = 2.0, HEAVY_REACH = 1.15;     // 강공격 200%, 사정거리 +15%
-    private static final int HEAVY_DELAY_TICKS = 2;                        // 0.1초 뒤
-    private static final long HEAVY_GAP_MS = 2000;                         // 2초에 한 번
     private static final double HEAVY_TILT = 0.9;                          // X 자 기울기 (블록) — 임의로 정한 값
     private static final Particle.DustOptions BLADE = new Particle.DustOptions(Color.fromRGB(0xF2EEFF), 0.9f);
 
@@ -418,9 +422,9 @@ public class Ability33_Seongsin implements Ability, Listener {
         if (now > c.resetAt) c.step = 0;
         int s = c.step;
         c.step = (s + 1) % 5;
-        long cast = CAST_TICKS[s] * 50L;
-        c.ready = now + Math.max(cast, AbilityUtil.attackInterval(player, SWORD_GAP_MS)) + EXTRA_DELAY_MS[s];
-        c.resetAt = c.ready + COMBO_RESET_MS;
+        long cast = CAST_TICKS.i(s) * 50L;
+        c.ready = now + Math.max(cast, AbilityUtil.attackInterval(player, SWORD_GAP_MS.l())) + EXTRA_DELAY_MS.l(s);
+        c.resetAt = c.ready + COMBO_RESET_MS.l();
         swing(player, c, s);
         manager.showActionBar(player);
         return true;
@@ -436,9 +440,9 @@ public class Ability33_Seongsin implements Ability, Listener {
             return true;
         }
         c.step = 0;
-        c.heavyReady = now + HEAVY_GAP_MS;
-        c.ready = now + Math.max(HEAVY_DELAY_TICKS * 50L, AbilityUtil.attackInterval(p, SWORD_GAP_MS));
-        c.resetAt = c.ready + COMBO_RESET_MS;
+        c.heavyReady = now + HEAVY_GAP_MS.l();
+        c.ready = now + Math.max(HEAVY_DELAY_TICKS.i() * 50L, AbilityUtil.attackInterval(p, SWORD_GAP_MS.l()));
+        c.resetAt = c.ready + COMBO_RESET_MS.l();
         c.busy = true;
         double atk = StatBridge.getAttackDamage(p);
         ItemStack weapon = AbilityUtil.mainHand(p).clone();
@@ -449,7 +453,7 @@ public class Ability33_Seongsin implements Ability, Listener {
             public void run() {
                 c.busy = false;
                 if (!p.isOnline() || p.isDead()) return;
-                double radius = reach(p) * HEAVY_REACH;
+                double radius = reach(p) * HEAVY_REACH.d();
                 Location base = p.getLocation();
                 World w = p.getWorld();
                 for (int k = 0; k <= 36; k++) {
@@ -470,11 +474,11 @@ public class Ability33_Seongsin implements Ability, Listener {
                     if (AbilityUtil.distanceToBody(base.toVector().add(new Vector(0, 1, 0)), e) > radius) continue;
                     double ang = angleOf(base, e, f, r);
                     if (Math.abs(ang) > 90) continue;
-                    hurt(p, e, atk * HEAVY_RATIO, weapon);
+                    hurt(p, e, atk * HEAVY_RATIO.d(), weapon);
                 }
             }
         };
-        c.task.runTaskLater(plugin, HEAVY_DELAY_TICKS);
+        c.task.runTaskLater(plugin, HEAVY_DELAY_TICKS.i());
         manager.showActionBar(p);
         return true;
     }
@@ -483,9 +487,9 @@ public class Ability33_Seongsin implements Ability, Listener {
         c.busy = true;
         double atk = StatBridge.getAttackDamage(p);
         ItemStack weapon = AbilityUtil.mainHand(p).clone();
-        double radius = reach(p) * HIT_REACH[s];
-        double ratio = HIT_RATIO[s];
-        int total = CAST_TICKS[s];
+        double radius = reach(p) * HIT_REACH.d(s);
+        double ratio = HIT_RATIO.d(s);
+        int total = CAST_TICKS.i(s);
         Vector f = AbilityUtil.horizontalForward(p), r = AbilityUtil.horizontalRight(p);
         Vector look = p.getEyeLocation().getDirection().normalize();
         Set<UUID> hit = new HashSet<>();
@@ -669,7 +673,7 @@ public class Ability33_Seongsin implements Ability, Listener {
         Mark m = marks.get(player.getUniqueId());
         Buff b = buffs.get(player.getUniqueId());
         StringBuilder text = new StringBuilder();
-        if (m != null) text.append("표식 ").append(Cool.format(Math.max(0, (MARK_MS - (now - m.createdAt)) / 1000.0)))
+        if (m != null) text.append("표식 ").append(Cool.format(Math.max(0, (MARK_MS.l() - (now - m.createdAt)) / 1000.0)))
                 .append("s  F: 이동  우클릭: 폭발");
         else if (b != null && b.until > now) {
             text.append("성신 ").append(Cool.format((b.until - now) / 1000.0)).append("s");

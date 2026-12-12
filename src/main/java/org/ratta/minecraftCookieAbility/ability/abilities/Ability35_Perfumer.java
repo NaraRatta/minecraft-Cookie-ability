@@ -17,6 +17,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -42,14 +43,16 @@ import java.util.UUID;
 public class Ability35_Perfumer implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double DURATION_BASE = 5.0;
-    private static final double DURATION_PER_10AP = 0.3;
-    private static final double COOLDOWN = 20.0;
-    private static final long HISTORY_MS = 5000;            // 패시브: 5초 전까지 기록
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(35, "sit F", "cooldown", 20.0, "COOLDOWN");
+    private static final Patch.Val DURATION_BASE = Patch.of(35, "sit F", "duration_base", 5.0, "DURATION_BASE");
+    private static final Patch.Val DURATION_PER_10AP = Patch.of(35, "sit F", "duration_per_10ap", 0.3, "DURATION_PER_10AP");
+    private static final Patch.Val SHIELD_RATIO = Patch.of(35, "right rewind", "shield_ratio", 0.5, "되돌아간 뒤 흡수 = 최대 체력 50%");
+    private static final Patch.Val SHIELD_TICKS = Patch.ofInt(35, "right rewind", "shield_ticks", 100, "5초");
+    private static final Patch.Val REWIND_COOLDOWN = Patch.of(35, "passive", "rewind_cooldown", 300.0, "패시브 되감기 쿨타임 (5분)");
+    private static final Patch.Val HISTORY_MS = Patch.ofInt(35, "passive", "history_ms", 5000, "패시브: 5초 전까지 기록");
+    // ===== 여기까지 =====
     private static final long RECORD_INTERVAL_MS = 500;     // 0.5초마다
-    private static final double SHIELD_RATIO = 0.5;         // 되돌아간 뒤 흡수 = 최대 체력 50%
-    private static final int SHIELD_TICKS = 100;            // 5초
-    private static final double REWIND_COOLDOWN = 300.0;    // 패시브 되감기 쿨타임 (5분)
 
     private record Snapshot(Location loc, double health, int food, float saturation, long time) {}
 
@@ -115,9 +118,9 @@ public class Ability35_Perfumer implements Ability, Listener {
         m.effects = new ArrayList<>(player.getActivePotionEffects());
         m.clone = AbilityUtil.spawnClone(player);
         m.until = System.currentTimeMillis()
-                + (long) ((DURATION_BASE + Math.floor(StatBridge.getMagic(player) / 10) * DURATION_PER_10AP) * 1000);
+                + (long) ((DURATION_BASE.d() + Math.floor(StatBridge.getMagic(player) / 10) * DURATION_PER_10AP.d()) * 1000);
         marks.put(player.getUniqueId(), m);
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        manager.setCooldown(player, Cool.AB, COOLDOWN.d());
         player.getWorld().playSound(player.getLocation(), Sound.BLOCK_BREWING_STAND_BREW, 1.0f, 1.4f);
         player.getWorld().spawnParticle(Particle.WITCH, player.getLocation().add(0, 1, 0), 20, 0.4, 0.6, 0.4, 0.02);
         return true;
@@ -144,7 +147,7 @@ public class Ability35_Perfumer implements Ability, Listener {
     /** 5초 동안 최대 체력 50% 흡수 보호막 */
     private void giveShield(Player player) {
         AttributeInstance max = player.getAttribute(Attribute.MAX_HEALTH);
-        double amount = (max == null ? 20 : max.getValue()) * SHIELD_RATIO;
+        double amount = (max == null ? 20 : max.getValue()) * SHIELD_RATIO.d();
         AttributeInstance maxAbs = player.getAttribute(Attribute.MAX_ABSORPTION);
         org.bukkit.NamespacedKey key = new org.bukkit.NamespacedKey(plugin, "ability35_shield");
         if (maxAbs != null) {
@@ -160,7 +163,7 @@ public class Ability35_Perfumer implements Ability, Listener {
             p.setAbsorptionAmount(Math.max(0, p.getAbsorptionAmount() - amount));
             AttributeInstance a = p.getAttribute(Attribute.MAX_ABSORPTION);
             if (a != null) a.removeModifier(key);
-        }, SHIELD_TICKS);
+        }, SHIELD_TICKS.i());
     }
 
     // =========================================================================
@@ -179,7 +182,7 @@ public class Ability35_Perfumer implements Ability, Listener {
 
         Deque<Snapshot> h = history.computeIfAbsent(uuid, id -> new ArrayDeque<>());
         if (!player.isDead() && (h.isEmpty() || now - h.peekLast().time >= RECORD_INTERVAL_MS)) h.addLast(snapshot(player));
-        while (!h.isEmpty() && now - h.peekFirst().time > HISTORY_MS) h.removeFirst();
+        while (!h.isEmpty() && now - h.peekFirst().time > HISTORY_MS.l()) h.removeFirst();
 
         Mark m = marks.get(uuid);
         if (m != null) {
@@ -205,7 +208,7 @@ public class Ability35_Perfumer implements Ability, Listener {
 
         event.setCancelled(true);
         event.setReviveHealth(Math.max(1, oldest.health));
-        manager.setCooldown(p, Cool.PS, REWIND_COOLDOWN);
+        manager.setCooldown(p, Cool.PS, REWIND_COOLDOWN.d());
         h.clear();
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (!p.isOnline()) return;

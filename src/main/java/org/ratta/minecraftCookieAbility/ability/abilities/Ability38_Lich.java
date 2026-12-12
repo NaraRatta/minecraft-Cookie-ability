@@ -32,6 +32,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
@@ -60,33 +61,35 @@ import java.util.UUID;
 public class Ability38_Lich implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double SPELL_COOLDOWN = 40.0;      // 주문마다 쿨타임
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val SPELL_COOLDOWN = Patch.of(38, "right F", "spell_cooldown", 40.0, "주문마다 쿨타임");
+    private static final Patch.Val FLY_HEIGHT = Patch.of(38, "1 fly", "fly_height", 3.0, "FLY_HEIGHT");
+    private static final Patch.Val FLY_BASE = Patch.of(38, "1 fly", "fly_base", 5.0, "FLY_BASE");
+    private static final Patch.Val FLY_PER_10AP = Patch.of(38, "1 fly", "fly_per_10ap", 0.1, "FLY_PER_10AP");
+    private static final Patch.Val FLY_START_SPEED = Patch.of(38, "1 fly", "fly_start_speed", 0.25, "수평 속도 (블록/틱) — 점점 빨라짐");
+    private static final Patch.Val FLY_MAX_SPEED = Patch.of(38, "1 fly", "fly_max_speed", 0.9, "FLY_MAX_SPEED");
+    private static final Patch.Val FLY_ACCEL = Patch.of(38, "1 fly", "fly_accel", 0.03, "FLY_ACCEL");
+    private static final Patch.Val SKULL_BASE_DAMAGE = Patch.of(38, "2 skull", "skull_base_damage", 3.0, "SKULL_BASE_DAMAGE");
+    private static final Patch.Val SKULL_AP_RATIO = Patch.of(38, "2 skull", "skull_ap_ratio", 0.5, "SKULL_AP_RATIO");
+    private static final Patch.Val SKULL_RANGE = Patch.of(38, "2 skull", "skull_range", 15.0, "SKULL_RANGE");
+    private static final Patch.Val SKULL_SPEED = Patch.of(38, "2 skull", "skull_speed", 1.0, "SKULL_SPEED");
+    private static final Patch.Val SKULL_SPREAD_DEG = Patch.of(38, "2 skull", "skull_spread_deg", 18.0, "부채꼴 간격");
+    private static final Patch.Val ORB_RADIUS = Patch.of(38, "3 glow", "orb_radius", 2.5, "ORB_RADIUS");
+    private static final Patch.Val ORB_RANGE = Patch.of(38, "3 glow", "orb_range", 30.0, "ORB_RANGE");
+    private static final Patch.Val ORB_SPEED = Patch.of(38, "3 glow", "orb_speed", 0.8, "ORB_SPEED");
+    private static final Patch.Val GLOW_TICKS = Patch.ofInt(38, "3 glow", "glow_ticks", 100, "발광 5초");
+    private static final Patch.Val BLIND_TICKS = Patch.ofInt(38, "3 glow", "blind_ticks", 50, "실명 2.5초");
+    private static final Patch.Val HAND_BASE = Patch.of(38, "4 hand", "hand_base", 2.0, "HAND_BASE");
+    private static final Patch.Val HAND_PER_10AP = Patch.of(38, "4 hand", "hand_per_10ap", 0.1, "HAND_PER_10AP");
+    private static final Patch.Val REACH_BASE = Patch.of(38, "4 hand", "reach_base", 5.0, "REACH_BASE");
+    private static final Patch.Val REACH_PER_AP = Patch.ofInt(38, "4 hand", "reach_per_ap", 15, "REACH_PER_AP");
+    private static final Patch.Val SLAM_RADIUS = Patch.of(38, "4 hand", "slam_radius", 2.0, "SLAM_RADIUS");
+    // ===== 여기까지 =====
     private static final long SWITCH_SHOW_MS = 1000;        // 전환 후 액션바 표시 시간
     // 비행
-    private static final double FLY_HEIGHT = 3.0;
-    private static final double FLY_BASE = 5.0;
-    private static final double FLY_PER_10AP = 0.1;
-    private static final double FLY_START_SPEED = 0.25;     // 수평 속도 (블록/틱) — 점점 빨라짐
-    private static final double FLY_MAX_SPEED = 0.9;
-    private static final double FLY_ACCEL = 0.03;
     // 해골
-    private static final double SKULL_RANGE = 15.0;
-    private static final double SKULL_SPEED = 1.0;
-    private static final double SKULL_SPREAD_DEG = 18.0;    // 부채꼴 간격
-    private static final double SKULL_BASE_DAMAGE = 3.0;
-    private static final double SKULL_AP_RATIO = 0.5;
     // 발광
-    private static final double ORB_RADIUS = 2.5;
-    private static final double ORB_RANGE = 30.0;
-    private static final double ORB_SPEED = 0.8;
-    private static final int GLOW_TICKS = 100;              // 발광 5초
-    private static final int BLIND_TICKS = 50;              // 실명 2.5초
     // 마법사의 손
-    private static final double HAND_BASE = 2.0;
-    private static final double HAND_PER_10AP = 0.1;
-    private static final double REACH_BASE = 5.0;
-    private static final int REACH_PER_AP = 15;
-    private static final double SLAM_RADIUS = 2.0;
     private static final float MODEL_FIX_DEG = -135f;       // 검 그림 보정 (20번과 같음)
 
     private enum Spell {
@@ -158,7 +161,7 @@ public class Ability38_Lich implements Ability, Listener {
             return true;
         }
         double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(player)));
-        s.readyAt.put(s.selected, System.currentTimeMillis() + (long) (SPELL_COOLDOWN * (1 - haste / 100.0) * 1000));
+        s.readyAt.put(s.selected, System.currentTimeMillis() + (long) (SPELL_COOLDOWN.d() * (1 - haste / 100.0) * 1000));
         switch (s.selected) {
             case FLIGHT -> startFlight(player, s);
             case SKULL -> skulls(player);
@@ -183,8 +186,8 @@ public class Ability38_Lich implements Ability, Listener {
     // =========================================================================
 
     private void startFlight(Player p, State s) {
-        s.flyUntil = System.currentTimeMillis() + (long) ((FLY_BASE + Math.floor(StatBridge.getMagic(p) / 10) * FLY_PER_10AP) * 1000);
-        s.flySpeed = FLY_START_SPEED;
+        s.flyUntil = System.currentTimeMillis() + (long) ((FLY_BASE.d() + Math.floor(StatBridge.getMagic(p) / 10) * FLY_PER_10AP.d()) * 1000);
+        s.flySpeed = FLY_START_SPEED.d();
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 1.0f, 0.8f);
         UUID uuid = p.getUniqueId();
         s.flyTask = new BukkitRunnable() {
@@ -198,9 +201,9 @@ public class Ability38_Lich implements Ability, Listener {
                 }
                 double h = heightAboveGround(q);
                 Vector look = AbilityUtil.horizontalForward(q);
-                s.flySpeed = Math.min(FLY_MAX_SPEED, s.flySpeed + FLY_ACCEL);
+                s.flySpeed = Math.min(FLY_MAX_SPEED.d(), s.flySpeed + FLY_ACCEL.d());
                 Vector v = look.multiply(s.flySpeed);
-                if (h > FLY_HEIGHT + 0.3) {
+                if (h > FLY_HEIGHT.d() + 0.3) {
                     // 3m 보다 높음 → 비행을 끄고 떨어짐
                     if (q.isFlying()) q.setFlying(false);
                     if (s.flightGranted) q.setAllowFlight(false);
@@ -211,7 +214,7 @@ public class Ability38_Lich implements Ability, Listener {
                         s.flightGranted = true;
                     }
                     if (!q.isFlying()) q.setFlying(true);
-                    v.setY((FLY_HEIGHT - h) * 0.35); // 낮으면 위로, 3m 근처면 유지
+                    v.setY((FLY_HEIGHT.d() - h) * 0.35); // 낮으면 위로, 3m 근처면 유지
                 }
                 q.setVelocity(v);
                 q.setFallDistance(0);
@@ -256,10 +259,10 @@ public class Ability38_Lich implements Ability, Listener {
     private void skulls(Player p) {
         World world = p.getWorld();
         Vector look = p.getEyeLocation().getDirection();
-        double damage = SKULL_BASE_DAMAGE + StatBridge.getMagic(p) * SKULL_AP_RATIO;
+        double damage = SKULL_BASE_DAMAGE.d() + StatBridge.getMagic(p) * SKULL_AP_RATIO.d();
         world.playSound(p.getLocation(), Sound.ENTITY_WITHER_SHOOT, 0.8f, 1.4f);
         for (int i = -1; i <= 1; i++) {
-            Vector dir = look.clone().rotateAroundY(Math.toRadians(SKULL_SPREAD_DEG * i)).normalize();
+            Vector dir = look.clone().rotateAroundY(Math.toRadians(SKULL_SPREAD_DEG.d() * i)).normalize();
             Location start = p.getEyeLocation().add(dir.clone().multiply(0.8));
             ItemDisplay skull = world.spawn(start, ItemDisplay.class, d -> {
                 d.setItemStack(new ItemStack(Material.SKELETON_SKULL));
@@ -269,21 +272,21 @@ public class Ability38_Lich implements Ability, Listener {
             UUID ownerId = p.getUniqueId();
             new BukkitRunnable() {
                 private final Vector pos = start.toVector();
-                private final WaterShot water = new WaterShot(SKULL_RANGE);
+                private final WaterShot water = new WaterShot(SKULL_RANGE.d());
                 private double travelled = 0;
 
                 @Override
                 public void run() {
                     Player owner = plugin.getServer().getPlayer(ownerId);
-                    if (owner == null || !skull.isValid() || travelled > SKULL_RANGE) {
+                    if (owner == null || !skull.isValid() || travelled > SKULL_RANGE.d()) {
                         finish();
                         return;
                     }
-                    double step = SKULL_SPEED * water.speed();
+                    double step = SKULL_SPEED.d() * water.speed();
                     RayTraceResult hit = world.rayTrace(pos.toLocation(world), dir, step, FluidCollisionMode.NEVER, true, 0.4,
                             e -> AbilityUtil.canHit(owner, e));
                     Vector next = hit != null ? hit.getHitPosition() : pos.clone().add(dir.clone().multiply(step));
-                    if (!water.advance(world, pos, next) && (water.range() < SKULL_RANGE || water.speed() < WaterShot.MIN_SPEED)) {
+                    if (!water.advance(world, pos, next) && (water.range() < SKULL_RANGE.d() || water.speed() < WaterShot.MIN_SPEED)) {
                         finish();
                         return;
                     }
@@ -320,29 +323,29 @@ public class Ability38_Lich implements Ability, Listener {
     private void glowOrb(Player p) {
         World world = p.getWorld();
         Vector dir = p.getEyeLocation().getDirection();
-        Vector start = p.getEyeLocation().toVector().add(dir.clone().multiply(ORB_RADIUS));
+        Vector start = p.getEyeLocation().toVector().add(dir.clone().multiply(ORB_RADIUS.d()));
         UUID ownerId = p.getUniqueId();
         Set<UUID> hit = new HashSet<>();
         Particle.DustOptions light = new Particle.DustOptions(Color.fromRGB(0xFFF6A8), 1.6f);
         world.playSound(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 1.0f, 1.6f);
         new BukkitRunnable() {
             private final Vector pos = start.clone();
-            private final WaterShot water = new WaterShot(ORB_RANGE);
+            private final WaterShot water = new WaterShot(ORB_RANGE.d());
             private double travelled = 0;
             private int t = 0;
 
             @Override
             public void run() {
                 Player owner = plugin.getServer().getPlayer(ownerId);
-                if (owner == null || travelled > ORB_RANGE) {
+                if (owner == null || travelled > ORB_RANGE.d()) {
                     cancel();
                     return;
                 }
-                double step = ORB_SPEED * water.speed();
+                double step = ORB_SPEED.d() * water.speed();
                 RayTraceResult wall = world.rayTraceBlocks(pos.toLocation(world), dir, step, FluidCollisionMode.NEVER, true);
                 Vector next = pos.clone().add(dir.clone().multiply(step));
                 if (!water.advance(world, pos, wall != null ? wall.getHitPosition() : next)
-                        && (water.range() < ORB_RANGE || water.speed() < WaterShot.MIN_SPEED)) {
+                        && (water.range() < ORB_RANGE.d() || water.speed() < WaterShot.MIN_SPEED)) {
                     cancel();
                     return;
                 }
@@ -352,18 +355,18 @@ public class Ability38_Lich implements Ability, Listener {
                 // 큰 구체 (표면 점 + 안쪽 빛)
                 for (int i = 0; i < 26; i++) {
                     double u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u);
-                    world.spawnParticle(Particle.DUST, pos.getX() + r * Math.cos(a) * ORB_RADIUS, pos.getY() + u * ORB_RADIUS,
-                            pos.getZ() + r * Math.sin(a) * ORB_RADIUS, 1, 0, 0, 0, 0, light);
+                    world.spawnParticle(Particle.DUST, pos.getX() + r * Math.cos(a) * ORB_RADIUS.d(), pos.getY() + u * ORB_RADIUS.d(),
+                            pos.getZ() + r * Math.sin(a) * ORB_RADIUS.d(), 1, 0, 0, 0, 0, light);
                 }
-                world.spawnParticle(Particle.END_ROD, pos.toLocation(world), 4, ORB_RADIUS * 0.4, ORB_RADIUS * 0.4, ORB_RADIUS * 0.4, 0.01);
-                for (LivingEntity e : world.getNearbyLivingEntities(pos.toLocation(world), ORB_RADIUS + 1)) {
+                world.spawnParticle(Particle.END_ROD, pos.toLocation(world), 4, ORB_RADIUS.d() * 0.4, ORB_RADIUS.d() * 0.4, ORB_RADIUS.d() * 0.4, 0.01);
+                for (LivingEntity e : world.getNearbyLivingEntities(pos.toLocation(world), ORB_RADIUS.d() + 1)) {
                     if (!AbilityUtil.canHit(owner, e) || !hit.add(e.getUniqueId())) continue;
-                    if (AbilityUtil.distanceToBody(pos, e) > ORB_RADIUS) {
+                    if (AbilityUtil.distanceToBody(pos, e) > ORB_RADIUS.d()) {
                         hit.remove(e.getUniqueId());
                         continue;
                     }
-                    e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, GLOW_TICKS, 0));
-                    e.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, BLIND_TICKS, 0));
+                    e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, GLOW_TICKS.i(), 0));
+                    e.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, BLIND_TICKS.i(), 0));
                 }
                 if (wall != null) {
                     world.spawnParticle(Particle.END_ROD, wall.getHitPosition().toLocation(world), 20, 0.3, 0.3, 0.3, 0.1);
@@ -379,8 +382,8 @@ public class Ability38_Lich implements Ability, Listener {
 
     private void mageHand(Player p) {
         double ap = StatBridge.getMagic(p);
-        double bonus = REACH_BASE + Math.floor(ap / REACH_PER_AP);
-        long ticks = Math.round((HAND_BASE + Math.floor(ap / 10) * HAND_PER_10AP) * 20);
+        double bonus = REACH_BASE.d() + Math.floor(ap / REACH_PER_AP.i());
+        long ticks = Math.round((HAND_BASE.d() + Math.floor(ap / 10) * HAND_PER_10AP.d()) * 20);
         addReach(p, Attribute.BLOCK_INTERACTION_RANGE, bonus);
         addReach(p, Attribute.ENTITY_INTERACTION_RANGE, bonus);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ILLUSIONER_PREPARE_MIRROR, 1.0f, 1.4f);
@@ -457,9 +460,9 @@ public class Ability38_Lich implements Ability, Listener {
                     return;
                 }
                 cancel();
-                for (LivingEntity e : world.getNearbyLivingEntities(ground, SLAM_RADIUS + 1, 2.5, SLAM_RADIUS + 1)) {
+                for (LivingEntity e : world.getNearbyLivingEntities(ground, SLAM_RADIUS.d() + 1, 2.5, SLAM_RADIUS.d() + 1)) {
                     if (!AbilityUtil.canHit(owner, e)) continue;
-                    if (AbilityUtil.distanceToBody(ground.toVector().add(new Vector(0, 0.5, 0)), e) > SLAM_RADIUS) continue;
+                    if (AbilityUtil.distanceToBody(ground.toVector().add(new Vector(0, 0.5, 0)), e) > SLAM_RADIUS.d()) continue;
                     e.setNoDamageTicks(0);
                     AbilityUtil.abilityDamage(e, swordDamage(owner, sword, e), owner);
                     int fire = sword.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.FIRE_ASPECT);

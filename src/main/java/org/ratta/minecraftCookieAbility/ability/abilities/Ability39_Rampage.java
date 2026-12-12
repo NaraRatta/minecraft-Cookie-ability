@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -70,50 +71,52 @@ import java.util.UUID;
 public class Ability39_Rampage implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final int WINDUP_TICKS = 15;             // 선딜 0.75초 (방향 바꾸기 가능)
-    private static final int DASH_TICKS = 18;               // 기본 돌진 0.9초
-    private static final double DASH_SPEED = 1.6;           // 블록/틱 (기본 거리 = 0.9초 × 1.6 = 28.8m)
-    private static final int DASH_PER_AP = 5;               // 마법 5당 돌진 거리 +1m
-    private static final double DASH_HALF_WIDTH = 2.5;      // 좌우 2m + 몸 → 폭 총 5m
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(39, "Q rampage", "cooldown", 80.0, "살육 (cool_ac)");
+    private static final Patch.Val WINDUP_TICKS = Patch.ofInt(39, "Q rampage", "windup_ticks", 15, "선딜 0.75초 (방향 바꾸기 가능)");
+    private static final Patch.Val DASH_TICKS = Patch.ofInt(39, "Q rampage", "dash_ticks", 18, "기본 돌진 0.9초");
+    private static final Patch.Val DASH_SPEED = Patch.of(39, "Q rampage", "dash_speed", 1.6, "블록/틱 (기본 거리 = 0.9초 × 1.6 = 28.8m)");
+    private static final Patch.Val DASH_PER_AP = Patch.ofInt(39, "Q rampage", "dash_per_ap", 5, "마법 5당 돌진 거리 +1m");
+    private static final Patch.Val DASH_HALF_WIDTH = Patch.of(39, "Q rampage", "dash_half_width", 2.5, "좌우 2m + 몸 → 폭 총 5m");
+    private static final Patch.Val SWING_COOLDOWN = Patch.of(39, "right F axe", "swing_cooldown", 13.0, "cool_ab");
+    private static final Patch.Val SWING_RATIO = Patch.of(39, "right F axe", "swing_ratio", 1.3, "SWING_RATIO");
+    private static final Patch.Val SWING_RANGE = Patch.of(39, "right F axe", "swing_range", 4.0, "SWING_RANGE");
+    private static final Patch.Val SWING_REDUCE_PER_HIT = Patch.of(39, "right F axe", "swing_reduce_per_hit", 2.0, "SWING_REDUCE_PER_HIT");
+    private static final Patch.Val SWING_HOLD_TICKS = Patch.ofInt(39, "right F axe", "swing_hold_ticks", 14, "뒤에서 0.7초");
+    private static final Patch.Val THROW_COOLDOWN = Patch.of(39, "right F sword", "throw_cooldown", 10.0, "cool_ps");
+    private static final Patch.Val THROW_RATIO = Patch.of(39, "right F sword", "throw_ratio", 0.6, "THROW_RATIO");
+    private static final Patch.Val RETURN_RATIO = Patch.of(39, "right F sword", "return_ratio", 0.1, "RETURN_RATIO");
+    private static final Patch.Val THROW_SPEED = Patch.of(39, "right F sword", "throw_speed", 1.3, "기본 속도 (블록/틱)");
+    private static final Patch.Val THROW_SPEED_PER_10AP = Patch.of(39, "right F sword", "throw_speed_per_10ap", 0.05, "마법 10당 속도 +0.05");
+    private static final Patch.Val THROW_MAX_SPEED = Patch.of(39, "right F sword", "throw_max_speed", 3.0, "속도 상한");
+    private static final Patch.Val THROW_MAX_TRAVEL = Patch.of(39, "right F sword", "throw_max_travel", 15.0, "기본 사거리 (m)");
+    private static final Patch.Val THROW_RANGE_PER_AP = Patch.ofInt(39, "right F sword", "throw_range_per_ap", 10, "마법 10당 사거리 +1m");
+    private static final Patch.Val THROW_LIFE_MS = Patch.ofInt(39, "right F sword", "throw_life_ms", 4000, "THROW_LIFE_MS");
+    private static final Patch.Val PULL_DISTANCE = Patch.of(39, "right F sword", "pull_distance", 6.0, "꽂힌 적을 회수할 때 끌어오는 거리");
+    private static final Patch.Val WITHER_TICKS = Patch.ofInt(39, "passive", "wither_ticks", 100, "5초");
+    private static final Patch.Val WITHER_BASE_DAMAGE = Patch.of(39, "passive", "wither_base_damage", 2.0, "0.5초마다 기본 피해");
+    private static final Patch.Val WITHER_BONUS_PER_AP = Patch.ofInt(39, "passive", "wither_bonus_per_ap", 20, "마법 20당 피해 +1");
+    private static final Patch.Val WITHER_BONUS_INTERVAL = Patch.ofInt(39, "passive", "wither_bonus_interval", 10, "패시브 피해 간격 0.5초 (틱)");
+    // ===== 여기까지 =====
     private static final double DASH_UP = 2.0 + 1.8;        // 몸 위로 2m
     private static final int TRAIL_TICKS = 20;              // 지나간 길 전기 이펙트 유지 시간
-    private static final double COOLDOWN = 80.0;            // 살육 (cool_ac)
     // 휘두르기
-    private static final int SWING_HOLD_TICKS = 14;         // 뒤에서 0.7초
     private static final int SWING_TICKS = 7;               // 270도 휘두르는 시간 0.35초
-    private static final double SWING_RANGE = 4.0;
-    private static final double SWING_RATIO = 1.3;
-    private static final double SWING_COOLDOWN = 13.0;      // cool_ab
-    private static final double SWING_REDUCE_PER_HIT = 2.0;
     private static final float SWING_RADIUS = 2.6f;         // 몸 중심 → 도끼 날 중심
     private static final float SWING_SCALE = 1.8f;
     private static final double SWING_HEIGHT = 1.3;         // 발 기준 회전 중심 높이 (어깨쯤)
     private static final double SWING_DEGREES = 270.0;
     // 검 던지기
-    private static final double THROW_SPEED = 1.3;           // 기본 속도 (블록/틱)
-    private static final double THROW_SPEED_PER_10AP = 0.05; // 마법 10당 속도 +0.05
-    private static final double THROW_MAX_SPEED = 3.0;       // 속도 상한
     private static final double THROW_GRAVITY = 0.05;
     private static final double THROW_DRAG = 0.99;
-    private static final double THROW_MAX_TRAVEL = 15.0;     // 기본 사거리 (m)
-    private static final int THROW_RANGE_PER_AP = 10;        // 마법 10당 사거리 +1m
-    private static final long THROW_LIFE_MS = 4000;
-    private static final double THROW_RATIO = 0.6;
-    private static final double RETURN_RATIO = 0.1;
     private static final double RETURN_SPEED = 1.6;
     private static final double RETURN_HIT_RADIUS = 0.8;
-    private static final double THROW_COOLDOWN = 10.0;      // cool_ps
-    private static final double PULL_DISTANCE = 6.0;       // 꽂힌 적을 회수할 때 끌어오는 거리
     private static final double PULL_LIFT = 0.45;          // 끌어오기 전 살짝 띄우는 힘
     private static final long PULL_DELAY_TICKS = 3;         // 띄운 뒤 끌어오기까지 0.15초
     private static final long RECALL_LOCK_MS = 300;         // 던진 직후 우클릭 회수가 안 되는 시간
     private static final float SWORD_SCALE = 0.4f;          // 60% 작게
     private static final float SWORD_SPIN = 0.7f;           // 라디안/틱
     // 위더
-    private static final int WITHER_TICKS = 100;            // 5초
-    private static final int WITHER_BONUS_PER_AP = 20;      // 마법 20당 피해 +1
-    private static final long WITHER_BONUS_INTERVAL = 10;   // 패시브 피해 간격 0.5초 (틱)
-    private static final double WITHER_BASE_DAMAGE = 2.0;   // 0.5초마다 기본 피해
     private static final long GUI_DROP_WINDOW_MS = 100;
     // 회전 도끼
     private static final float SPIN_DEG_PER_TICK = 50f;
@@ -147,8 +150,8 @@ public class Ability39_Rampage implements Ability, Listener {
         Vector dashDir;
         float angle;
         double eyeOffset = 1.6;
-        int dashTicks = DASH_TICKS;
-        double dashSpeed = DASH_SPEED;
+        int dashTicks = DASH_TICKS.i();
+        double dashSpeed = DASH_SPEED.d();
         Vector arm = ARM_WINDUP.clone();
         double armLen = ARM_LEN_WINDUP;
         final List<Vector> path = new ArrayList<>();
@@ -190,7 +193,7 @@ public class Ability39_Rampage implements Ability, Listener {
     public Ability39_Rampage(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        plugin.getServer().getScheduler().runTaskTimer(plugin, this::witherBonusTick, WITHER_BONUS_INTERVAL, WITHER_BONUS_INTERVAL);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::witherBonusTick, WITHER_BONUS_INTERVAL.l(), WITHER_BONUS_INTERVAL.l());
     }
 
     @Override
@@ -240,7 +243,7 @@ public class Ability39_Rampage implements Ability, Listener {
         event.setCancelled(true);
         AbilityManager manager = plugin.getAbilityManager();
         if (swinging.contains(p.getUniqueId()) || !manager.isReady(p, Cool.AC)) return;
-        manager.setCooldown(p, Cool.AC, COOLDOWN);
+        manager.setCooldown(p, Cool.AC, COOLDOWN.d());
         start(p, item.clone());
     }
 
@@ -303,10 +306,10 @@ public class Ability39_Rampage implements Ability, Listener {
         // 내 몸 숨기기
         r.prevInvis = p.getPotionEffect(PotionEffectType.INVISIBILITY);
         // 돌진 거리 = 기본 + 마법 5당 1m → 속도는 그대로 두고 시간을 늘림
-        double distance = DASH_TICKS * DASH_SPEED + Math.floor(StatBridge.getMagic(p) / DASH_PER_AP);
-        r.dashTicks = (int) Math.ceil(distance / DASH_SPEED);
+        double distance = DASH_TICKS.i() * DASH_SPEED.d() + Math.floor(StatBridge.getMagic(p) / DASH_PER_AP.i());
+        r.dashTicks = (int) Math.ceil(distance / DASH_SPEED.d());
         r.dashSpeed = distance / r.dashTicks;
-        p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, WINDUP_TICKS + r.dashTicks + 20, 0, false, false, false));
+        p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, WINDUP_TICKS.i() + r.dashTicks + 20, 0, false, false, false));
         hideEquipment(p);
 
         r.task = new BukkitRunnable() {
@@ -325,18 +328,18 @@ public class Ability39_Rampage implements Ability, Listener {
                 r.angle += SPIN_DEG_PER_TICK;
                 updateSpin(r, true);
 
-                if (t <= WINDUP_TICKS) {
+                if (t <= WINDUP_TICKS.i()) {
                     // 선딜: 바라보는 방향으로 몸을 돌림
                     float yaw = q.getLocation().getYaw();
                     r.body.setRotation(yaw, 0);
                     r.body.setBodyYaw(yaw);
-                    if (t == WINDUP_TICKS) {
+                    if (t == WINDUP_TICKS.i()) {
                         double rad = Math.toRadians(yaw);
                         r.dashDir = new Vector(-Math.sin(rad), 0, Math.cos(rad));
                     }
                 } else {
                     // 돌진: 회전 중심이 몸 앞쪽(위로 기울어짐)으로 옮겨감
-                    double k = Math.min(1.0, (t - WINDUP_TICKS) / (double) ARM_BLEND_TICKS);
+                    double k = Math.min(1.0, (t - WINDUP_TICKS.i()) / (double) ARM_BLEND_TICKS);
                     r.arm = ARM_WINDUP.clone().multiply(1 - k).add(ARM_DASH.clone().multiply(k)).normalize();
                     r.armLen = ARM_LEN_WINDUP + (ARM_LEN_DASH - ARM_LEN_WINDUP) * k;
                     // 방향 고정, 위아래는 중력·지형 그대로
@@ -351,7 +354,7 @@ public class Ability39_Rampage implements Ability, Listener {
 
                 updateCamera(q, r);
                 if (t % 5 == 0) hideEquipment(q);
-                if (t >= WINDUP_TICKS + r.dashTicks) {
+                if (t >= WINDUP_TICKS.i() + r.dashTicks) {
                     finish(uuid);
                     afterTrail(r, t);
                 }
@@ -413,10 +416,10 @@ public class Ability39_Rampage implements Ability, Listener {
     /** 돌진 경로 폭 5m · 위 2m 안의 적에게 위더 (한 번씩) */
     private void dashWither(Player owner, Run r) {
         Location at = r.body.getLocation();
-        for (LivingEntity e : at.getWorld().getNearbyLivingEntities(at, DASH_HALF_WIDTH + 1, DASH_UP + 1, DASH_HALF_WIDTH + 1)) {
+        for (LivingEntity e : at.getWorld().getNearbyLivingEntities(at, DASH_HALF_WIDTH.d() + 1, DASH_UP + 1, DASH_HALF_WIDTH.d() + 1)) {
             if (!isTarget(owner, e) || e == r.body || r.withered.contains(e.getUniqueId())) continue;
             double dx = e.getLocation().getX() - at.getX(), dz = e.getLocation().getZ() - at.getZ();
-            if (Math.sqrt(dx * dx + dz * dz) > DASH_HALF_WIDTH + e.getWidth() / 2) continue;
+            if (Math.sqrt(dx * dx + dz * dz) > DASH_HALF_WIDTH.d() + e.getWidth() / 2) continue;
             double dy = e.getLocation().getY() - at.getY();
             if (dy > DASH_UP || dy + e.getHeight() < -0.5) continue;
             r.withered.add(e.getUniqueId());
@@ -435,13 +438,13 @@ public class Ability39_Rampage implements Ability, Listener {
         UUID uuid = player.getUniqueId();
         if (AbilityUtil.isAxe(hand)) {
             if (runs.containsKey(uuid) || swinging.contains(uuid) || !manager.isReady(player, Cool.AB)) return true;
-            manager.setCooldown(player, Cool.AB, SWING_COOLDOWN);
+            manager.setCooldown(player, Cool.AB, SWING_COOLDOWN.d());
             swing(player, hand.clone());
             return true;
         }
         if (AbilityUtil.isSword(hand)) {
             if (runs.containsKey(uuid) || swords.containsKey(uuid) || !manager.isReady(player, Cool.PS)) return true;
-            manager.setCooldown(player, Cool.PS, THROW_COOLDOWN);
+            manager.setCooldown(player, Cool.PS, THROW_COOLDOWN.d());
             throwSword(player, hand.clone());
             return true;
         }
@@ -481,11 +484,11 @@ public class Ability39_Rampage implements Ability, Listener {
                     return;
                 }
                 t++;
-                if (t <= SWING_HOLD_TICKS) {
+                if (t <= SWING_HOLD_TICKS.i()) {
                     placeSwing(q, head, stick, 0, true);                  // 뒤에서 대기
                     return;
                 }
-                int k = t - SWING_HOLD_TICKS;
+                int k = t - SWING_HOLD_TICKS.i();
                 if (k <= SWING_TICKS) {
                     placeSwing(q, head, stick, SWING_DEGREES * k / SWING_TICKS, true); // 오른쪽으로 270도
                     if (k == SWING_TICKS) swingHit(q);
@@ -525,13 +528,13 @@ public class Ability39_Rampage implements Ability, Listener {
     }
 
     private void swingHit(Player p) {
-        double damage = StatBridge.getAttackDamage(p) * SWING_RATIO;
+        double damage = StatBridge.getAttackDamage(p) * SWING_RATIO.d();
         Location c = p.getLocation();
         int hits = 0;
-        for (LivingEntity e : p.getWorld().getNearbyLivingEntities(c, SWING_RANGE + 1, 2.5, SWING_RANGE + 1)) {
+        for (LivingEntity e : p.getWorld().getNearbyLivingEntities(c, SWING_RANGE.d() + 1, 2.5, SWING_RANGE.d() + 1)) {
             if (!isTarget(p, e)) continue;
             double dx = e.getLocation().getX() - c.getX(), dz = e.getLocation().getZ() - c.getZ();
-            if (Math.sqrt(dx * dx + dz * dz) > SWING_RANGE + e.getWidth() / 2) continue;
+            if (Math.sqrt(dx * dx + dz * dz) > SWING_RANGE.d() + e.getWidth() / 2) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, p);
             applyWither(p, e);
@@ -540,7 +543,7 @@ public class Ability39_Rampage implements Ability, Listener {
         p.getWorld().spawnParticle(Particle.SWEEP_ATTACK, c.clone().add(0, SWING_HEIGHT, 0), 6, 2, 0.2, 2, 0);
         if (hits > 0) {
             AbilityManager m = plugin.getAbilityManager();
-            m.set(p, Cool.AB, Math.max(0, m.get(p, Cool.AB) - SWING_REDUCE_PER_HIT * hits));
+            m.set(p, Cool.AB, Math.max(0, m.get(p, Cool.AB) - SWING_REDUCE_PER_HIT.d() * hits));
         }
     }
 
@@ -562,11 +565,11 @@ public class Ability39_Rampage implements Ability, Listener {
         t.world = eye.getWorld();
         t.pos = eye.toVector();
         double ap = StatBridge.getMagic(p);
-        double speed = Math.min(THROW_MAX_SPEED, THROW_SPEED + Math.floor(ap / 10) * THROW_SPEED_PER_10AP);
+        double speed = Math.min(THROW_MAX_SPEED.d(), THROW_SPEED.d() + Math.floor(ap / 10) * THROW_SPEED_PER_10AP.d());
         double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
         AbilityUtil.setArc(t, af);
         t.vel = eye.getDirection().multiply(speed / af);
-        t.maxTravel = THROW_MAX_TRAVEL + Math.floor(ap / THROW_RANGE_PER_AP);
+        t.maxTravel = THROW_MAX_TRAVEL.d() + Math.floor(ap / THROW_RANGE_PER_AP.i());
         t.water = new WaterShot(t.maxTravel);
         t.yaw = p.getLocation().getYaw() - 90f;
         t.thrownAt = System.currentTimeMillis();
@@ -616,7 +619,7 @@ public class Ability39_Rampage implements Ability, Listener {
             return;
         }
 
-        if (now - t.thrownAt >= THROW_LIFE_MS) {   // 최대 4초
+        if (now - t.thrownAt >= THROW_LIFE_MS.l()) {   // 최대 4초
             startReturn(owner, t);
             return;
         }
@@ -656,7 +659,7 @@ public class Ability39_Rampage implements Ability, Listener {
             Vector at = next;
             if (hit.getHitEntity() instanceof LivingEntity victim) {
                 victim.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(victim, StatBridge.getAttackDamage(owner) * THROW_RATIO * t.water.damage(), owner, AbilityUtil.Kind.PROJECTILE, t.pos.clone());
+                AbilityUtil.abilityDamage(victim, StatBridge.getAttackDamage(owner) * THROW_RATIO.d() * t.water.damage(), owner, AbilityUtil.Kind.PROJECTILE, t.pos.clone());
                 applyWither(owner, victim, t.water.damage());
                 t.stuckEntity = victim;
                 t.stuckOffset = at.clone().subtract(victim.getLocation().toVector());
@@ -692,13 +695,13 @@ public class Ability39_Rampage implements Ability, Listener {
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {      // 2) 내 쪽으로
             if (!victim.isValid() || victim.isDead() || !owner.isOnline() || !victim.getWorld().equals(owner.getWorld())) return;
             Vector toMe = owner.getLocation().toVector().subtract(victim.getLocation().toVector());
-            double dist = Math.min(PULL_DISTANCE, Math.max(0, toMe.clone().setY(0).length() - 1.5)); // 내 앞을 지나치지 않게
+            double dist = Math.min(PULL_DISTANCE.d(), Math.max(0, toMe.clone().setY(0).length() - 1.5)); // 내 앞을 지나치지 않게
             Cc.push(victim, Cc.Type.PULL, AbilityUtil.knockback(toMe, dist, 0.25));
         }, PULL_DELAY_TICKS);
     }
 
     private void returnHits(Player owner, Thrown t, Vector from, Vector to) {
-        double damage = StatBridge.getAttackDamage(owner) * RETURN_RATIO;
+        double damage = StatBridge.getAttackDamage(owner) * RETURN_RATIO.d();
         Vector mid = from.clone().add(to).multiply(0.5);
         for (LivingEntity e : t.world.getNearbyLivingEntities(mid.toLocation(t.world), from.distance(to) / 2 + RETURN_HIT_RADIUS + 1)) {
             if (!isTarget(owner, e)) continue;
@@ -742,8 +745,8 @@ public class Ability39_Rampage implements Ability, Listener {
     }
 
     private void applyWither(Player owner, LivingEntity e, double damageMult) {
-        e.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, WITHER_TICKS, 0));
-        withers.put(e.getUniqueId(), new WitherMark(owner.getUniqueId(), System.currentTimeMillis() + WITHER_TICKS * 50L, damageMult));
+        e.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, WITHER_TICKS.i(), 0));
+        withers.put(e.getUniqueId(), new WitherMark(owner.getUniqueId(), System.currentTimeMillis() + WITHER_TICKS.i() * 50L, damageMult));
     }
 
     /**
@@ -765,7 +768,7 @@ public class Ability39_Rampage implements Ability, Listener {
             }
             Player owner = plugin.getServer().getPlayer(m.owner());
             if (owner == null || owner.isDead() || !owns(owner)) continue;
-            double damage = WITHER_BASE_DAMAGE + Math.floor(StatBridge.getMagic(owner) / WITHER_BONUS_PER_AP);
+            double damage = WITHER_BASE_DAMAGE.d() + Math.floor(StatBridge.getMagic(owner) / WITHER_BONUS_PER_AP.i());
             double before = victim.getHealth() + victim.getAbsorptionAmount();
             Vector vel = victim.getVelocity();
             victim.setNoDamageTicks(0);
