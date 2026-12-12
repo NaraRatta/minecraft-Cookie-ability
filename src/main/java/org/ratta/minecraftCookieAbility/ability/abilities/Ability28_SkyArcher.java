@@ -26,6 +26,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -47,17 +48,19 @@ import java.util.UUID;
 public class Ability28_SkyArcher implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double LEAP_HEIGHT = 7.0;          // 도약 높이
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(28, "sit F", "cooldown", 14.0, "쿨타임 (cool_ab)");
+    private static final Patch.Val LEAP_HEIGHT = Patch.of(28, "sit F", "leap_height", 7.0, "도약 높이");
+    private static final Patch.Val DURATION_MS = Patch.ofInt(28, "sit F", "duration_ms", 15_000, "공중 고정 최대 시간");
+    private static final Patch.Val MAX_ARROWS = Patch.ofInt(28, "left arrow", "max_arrows", 5, "최대 화살 수");
+    private static final Patch.Val ARROW_DAMAGE_RATIO = Patch.of(28, "left arrow", "arrow_damage_ratio", 1.1, "화살 피해 = 공격력 110%");
+    private static final Patch.Val ARROW_SPEED = Patch.of(28, "left arrow", "arrow_speed", 3.5, "화살 속도");
+    private static final Patch.Val SHOT_LOCK_MS = Patch.ofInt(28, "left arrow", "shot_lock_ms", 1000, "쏜 뒤 다시 쏠 수 없는 시간");
+    private static final Patch.Val ARROW_DELAY_TICKS = Patch.ofInt(28, "left arrow", "arrow_delay_ticks", 20, "화살이 생기고 날아가기까지 1초");
+    private static final Patch.Val DASH_DISTANCE = Patch.of(28, "right", "dash_distance", 8.0, "우클릭 넉백 거리");
+    // ===== 여기까지 =====
     private static final int LEAP_TICKS = 14;               // 도약 후 고정까지 걸리는 틱 (대략 꼭대기)
-    private static final long DURATION_MS = 15_000;         // 공중 고정 최대 시간
-    private static final int MAX_ARROWS = 5;                // 최대 화살 수
-    private static final long SHOT_LOCK_MS = 1000;          // 쏜 뒤 다시 쏠 수 없는 시간
-    private static final int ARROW_DELAY_TICKS = 20;        // 화살이 생기고 날아가기까지 1초
-    private static final double ARROW_SPEED = 3.5;          // 화살 속도
-    private static final double ARROW_DAMAGE_RATIO = 1.1;   // 화살 피해 = 공격력 110%
     private static final int ARROW_LIFETIME = 5 * 20;       // 화살은 5초 뒤 제거
-    private static final double DASH_DISTANCE = 8.0;        // 우클릭 넉백 거리
-    private static final double COOLDOWN = 14.0;            // 쿨타임 (cool_ab)
 
     private static final class Hover {
         Location anchor;
@@ -107,7 +110,7 @@ public class Ability28_SkyArcher implements Ability, Listener {
         Hover h = hovers.get(player.getUniqueId());
         if (h == null) return false;
         long now = System.currentTimeMillis();
-        if (h.shots >= MAX_ARROWS || now - h.lastShot < org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, SHOT_LOCK_MS)) return true;   // 공격속도 (2026-12-01)
+        if (h.shots >= MAX_ARROWS.i() || now - h.lastShot < org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, SHOT_LOCK_MS.l())) return true;   // 공격속도 (2026-12-01)
         h.shots++;
         h.lastShot = now;
         prepareArrow(player, h);
@@ -121,8 +124,8 @@ public class Ability28_SkyArcher implements Ability, Listener {
         if (!manager.isFreshRightClick(player)) return true;
         Vector look = player.getEyeLocation().getDirection();
         end(player.getUniqueId(), true, false);
-        double lift = Math.max(0.2, Math.min(1.5, look.getY() * DASH_DISTANCE / 8 + 0.2));
-        player.setVelocity(AbilityUtil.knockback(look, DASH_DISTANCE, lift));
+        double lift = Math.max(0.2, Math.min(1.5, look.getY() * DASH_DISTANCE.d() / 8 + 0.2));
+        player.setVelocity(AbilityUtil.knockback(look, DASH_DISTANCE.d(), lift));
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_BREEZE_WIND_BURST, 1.0f, 1.0f);
         player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation(), 15, 0.3, 0.3, 0.3, 0.05);
         return true;
@@ -135,10 +138,10 @@ public class Ability28_SkyArcher implements Ability, Listener {
     private void start(Player player) {
         UUID uuid = player.getUniqueId();
         Hover h = new Hover();
-        h.until = System.currentTimeMillis() + DURATION_MS;
+        h.until = System.currentTimeMillis() + DURATION_MS.l();
         hovers.put(uuid, h);
         Vector v = player.getVelocity();
-        v.setY(AbilityUtil.upwardSpeedForHeight(LEAP_HEIGHT));
+        v.setY(AbilityUtil.upwardSpeedForHeight(LEAP_HEIGHT.d()));
         player.setVelocity(v);
         player.setGlowing(true);
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_BREEZE_JUMP, 1.0f, 0.8f);
@@ -169,8 +172,8 @@ public class Ability28_SkyArcher implements Ability, Listener {
                         p.getWorld().spawnParticle(Particle.END_ROD, p.getLocation(), 1, 0.3, 0.05, 0.3, 0.01);
                     }
                 }
-                boolean doneShooting = h.shots >= MAX_ARROWS
-                        && System.currentTimeMillis() - h.lastShot > ARROW_DELAY_TICKS * 50L + 500;
+                boolean doneShooting = h.shots >= MAX_ARROWS.i()
+                        && System.currentTimeMillis() - h.lastShot > ARROW_DELAY_TICKS.i() * 50L + 500;
                 if (System.currentTimeMillis() >= h.until || doneShooting) {
                     end(uuid, true, true);
                     return;
@@ -209,7 +212,7 @@ public class Ability28_SkyArcher implements Ability, Listener {
         }
         p.setFallDistance(0);
         if (slowFall) p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 60, 0, false, true));
-        if (cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
+        if (cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN.d());
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -226,7 +229,7 @@ public class Ability28_SkyArcher implements Ability, Listener {
         UUID uuid = owner.getUniqueId();
         World world = owner.getWorld();
         // 내 주위(머리 위쪽 반원)에 화살 생성
-        double a = Math.PI * (0.2 + 0.6 * (h.shots - 1) / (double) (MAX_ARROWS - 1));
+        double a = Math.PI * (0.2 + 0.6 * (h.shots - 1) / (double) (MAX_ARROWS.i() - 1));
         Vector right = AbilityUtil.horizontalRight(owner);
         Vector offset = right.clone().multiply(Math.cos(a) * 1.4).add(new Vector(0, 0.6 + Math.sin(a) * 0.9, 0));
         Location at = owner.getEyeLocation().add(offset);
@@ -256,7 +259,7 @@ public class Ability28_SkyArcher implements Ability, Listener {
                 pos.setDirection(p.getEyeLocation().getDirection());
                 display.teleport(pos);
                 if (t % 3 == 0) p.getWorld().spawnParticle(Particle.CRIT, pos, 1, 0.05, 0.05, 0.05, 0);
-                if (++t < ARROW_DELAY_TICKS) return;
+                if (++t < ARROW_DELAY_TICKS.i()) return;
                 cancel();
                 display.remove();
                 launch(p, pos);
@@ -266,14 +269,14 @@ public class Ability28_SkyArcher implements Ability, Listener {
 
     private void launch(Player owner, Location from) {
         Vector dir = owner.getEyeLocation().getDirection();
-        Arrow arrow = owner.getWorld().spawnArrow(from, dir, (float) ARROW_SPEED, 0f);
+        Arrow arrow = owner.getWorld().spawnArrow(from, dir, (float) ARROW_SPEED.d(), 0f);
         arrow.setShooter(owner);
         arrow.setGravity(false);           // 일직선 (거리별 피해 감소 없음)
         arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
         arrow.setPersistent(false);
         arrow.setCritical(true);
         arrow.getPersistentDataContainer().set(arrowKey, PersistentDataType.DOUBLE,
-                StatBridge.getBowAttack(owner) * ARROW_DAMAGE_RATIO);
+                StatBridge.getBowAttack(owner) * ARROW_DAMAGE_RATIO.d());
         owner.getWorld().playSound(from, Sound.ENTITY_ARROW_SHOOT, 1.0f, 1.2f);
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             arrow.remove();
@@ -301,7 +304,7 @@ public class Ability28_SkyArcher implements Ability, Listener {
         Hover h = hovers.get(player.getUniqueId());
         if (h != null) {
             double left = Math.max(0, (h.until - System.currentTimeMillis()) / 1000.0);
-            return Component.text("공중 포격 " + Cool.format(left) + "s  화살 " + (MAX_ARROWS - h.shots) + "/" + MAX_ARROWS
+            return Component.text("공중 포격 " + Cool.format(left) + "s  화살 " + (MAX_ARROWS.i() - h.shots) + "/" + MAX_ARROWS.i()
                     + "  좌클릭: 사격  우클릭: 이탈", NamedTextColor.AQUA);
         }
         double ab = manager.get(player, Cool.AB);

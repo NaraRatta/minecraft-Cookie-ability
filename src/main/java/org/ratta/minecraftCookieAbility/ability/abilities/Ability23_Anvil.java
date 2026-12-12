@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -44,20 +45,22 @@ import java.util.UUID;
 public class Ability23_Anvil implements Ability {
 
     // ===== 수치 설정 =====
-    private static final double BASE_DISTANCE = 8.0;        // 기본 거리 (임의로 정한 값)
-    private static final double MAX_DISTANCE = 40.0;        // 최대 거리 (임의로 정한 값)
-    private static final double ATTACK_RATIO = 0.8;         // 공격력 80%
-    private static final double DAMAGE_PER_METER = 2.0;     // 떨어진 높이 1m당 +2
-    private static final double RADIUS = 1.5;               // 착지 범위
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(23, "right F", "cooldown", 9.0, "모루 토큰 1개 충전 시간 (cool_ab)");
+    private static final Patch.Val TOKENS = Patch.ofInt(23, "right F", "tokens", 3, "모루 토큰 3개 (2026-12-04 메모)");
+    private static final Patch.Val BASE_DISTANCE = Patch.of(23, "right F", "base_distance", 8.0, "기본 거리 (임의로 정한 값)");
+    private static final Patch.Val MAX_DISTANCE = Patch.of(23, "right F", "max_distance", 40.0, "최대 거리 (임의로 정한 값)");
+    private static final Patch.Val ATTACK_RATIO = Patch.of(23, "right F", "attack_ratio", 0.8, "공격력 80%");
+    private static final Patch.Val DAMAGE_PER_METER = Patch.of(23, "right F", "damage_per_meter", 2.0, "떨어진 높이 1m당 +2");
+    private static final Patch.Val RADIUS = Patch.of(23, "right F", "radius", 1.5, "착지 범위");
+    private static final Patch.Val CANNON_COOLDOWN = Patch.of(23, "sit F", "cannon_cooldown", 180.0, "TNT 대포 쿨타임 (cool_ac)");
+    private static final Patch.Val CANNON_BASE = Patch.of(23, "sit F", "cannon_base", 10.0, "TNT 대포 거리");
+    private static final Patch.Val CANNON_PER_AP = Patch.of(23, "sit F", "cannon_per_ap", 1.0, "마법 1당 +1m");
+    private static final Patch.Val CANNON_RADIUS = Patch.of(23, "sit F", "cannon_radius", 1.5, "함께 날아가는 엔티티 범위");
+    // ===== 여기까지 =====
     private static final double ARC_EXTRA = 2.0;            // 목표 지점보다 이만큼 + 거리×0.25 높이까지 올라감
     private static final double FALL_GRAVITY = 0.08;        // 떨어지는 가속 (블록/틱²)
-    private static final double COOLDOWN = 9.0;             // 모루 토큰 1개 충전 시간 (cool_ab)
-    private static final int TOKENS = 3;                    // 모루 토큰 3개 (2026-12-04 메모)
     private final Tokens tokens = new Tokens(TOKENS, COOLDOWN, Cool.AB);
-    private static final double CANNON_BASE = 10.0;         // TNT 대포 거리
-    private static final double CANNON_PER_AP = 1.0;        // 마법 1당 +1m
-    private static final double CANNON_RADIUS = 1.5;        // 함께 날아가는 엔티티 범위
-    private static final double CANNON_COOLDOWN = 180.0;    // TNT 대포 쿨타임 (cool_ac)
 
     private final MinecraftCookieAbility plugin;
 
@@ -92,7 +95,7 @@ public class Ability23_Anvil implements Ability {
     // =========================================================================
 
     private void throwAnvil(Player owner) {
-        double distance = Math.min(MAX_DISTANCE, BASE_DISTANCE + StatBridge.getPureAttack(owner));
+        double distance = Math.min(MAX_DISTANCE.d(), BASE_DISTANCE.d() + StatBridge.getPureAttack(owner));
         World world = owner.getWorld();
         Location start = owner.getEyeLocation();
         Vector forward = AbilityUtil.horizontalForward(owner);
@@ -167,11 +170,11 @@ public class Ability23_Anvil implements Ability {
 
     private void land(Player owner, Location at, double fallHeight, double damageMult) {
         World world = at.getWorld();
-        double damage = (StatBridge.getAttackDamage(owner) * ATTACK_RATIO + Math.max(0, fallHeight) * DAMAGE_PER_METER) * damageMult;
+        double damage = (StatBridge.getAttackDamage(owner) * ATTACK_RATIO.d() + Math.max(0, fallHeight) * DAMAGE_PER_METER.d()) * damageMult;
         if (owner.isOnline()) {
-            for (LivingEntity e : world.getNearbyLivingEntities(at.clone().add(0, 1, 0), RADIUS + 1, 1.5, RADIUS + 1)) {
+            for (LivingEntity e : world.getNearbyLivingEntities(at.clone().add(0, 1, 0), RADIUS.d() + 1, 1.5, RADIUS.d() + 1)) {
                 if (!AbilityUtil.canHit(owner, e)) continue;
-                if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.5, 0)), e) > RADIUS) continue;
+                if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.5, 0)), e) > RADIUS.d()) continue;
                 AbilityUtil.abilityDamage(e, damage, owner);
             }
         }
@@ -191,9 +194,9 @@ public class Ability23_Anvil implements Ability {
             manager.flashError(player, "땅에 서 있을 때만 사용할 수 있습니다");
             return;
         }
-        manager.setCooldown(player, Cool.AC, CANNON_COOLDOWN);
+        manager.setCooldown(player, Cool.AC, CANNON_COOLDOWN.d());
 
-        double distance = CANNON_BASE + StatBridge.getMagic(player) * CANNON_PER_AP;
+        double distance = CANNON_BASE.d() + StatBridge.getMagic(player) * CANNON_PER_AP.d();
         Vector look = player.getEyeLocation().getDirection();
         double lift = Math.max(0.35, Math.min(2.0, look.getY() * distance / 8.0 + 0.35));
         Vector velocity = AbilityUtil.knockback(look, distance, lift);
@@ -205,9 +208,9 @@ public class Ability23_Anvil implements Ability {
         world.playSound(at, Sound.ENTITY_TNT_PRIMED, 1.0f, 1.2f);
         world.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f);
 
-        for (LivingEntity e : world.getNearbyLivingEntities(at, CANNON_RADIUS + 1)) {
+        for (LivingEntity e : world.getNearbyLivingEntities(at, CANNON_RADIUS.d() + 1)) {
             if (!AbilityUtil.canHit(player, e)) continue;
-            if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 1, 0)), e) > CANNON_RADIUS) continue;
+            if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 1, 0)), e) > CANNON_RADIUS.d()) continue;
             Cc.push(e, Cc.Type.KNOCKBACK, velocity);
         }
         player.setVelocity(velocity);

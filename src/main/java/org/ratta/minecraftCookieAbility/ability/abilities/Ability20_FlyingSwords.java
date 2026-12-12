@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -60,24 +61,26 @@ import java.util.UUID;
 public class Ability20_FlyingSwords implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final long DURATION_MS = 20_000;        // 검을 띄워 두는 최대 시간
-    private static final double BASE_RANGE = 20.0;         // 최대 거리
-    private static final double RANGE_PER_2AP = 1.0;       // 마법 2당 +1m
-    private static final double SWORD_RATIO = 0.7;         // 검 피해 = (검 공격력 + 내 공격력 + 인챈트) × 70% (2026-12-04 메모)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(20, "sit F", "cooldown", 18.0, "쿨타임 (cool_ab)");
+    private static final Patch.Val DURATION_MS = Patch.ofInt(20, "sit F", "duration_ms", 20_000, "검을 띄워 두는 최대 시간");
+    private static final Patch.Val SWORD_RATIO = Patch.of(20, "left throw", "sword_ratio", 0.7, "검 피해 = (검 공격력 + 내 공격력 + 인챈트) × 70% (2026-12-04 메모)");
+    private static final Patch.Val BASE_RANGE = Patch.of(20, "left throw", "base_range", 20.0, "최대 거리");
+    private static final Patch.Val RANGE_PER_2AP = Patch.of(20, "left throw", "range_per_2ap", 1.0, "마법 2당 +1m");
+    private static final Patch.Val HIT_RADIUS = Patch.of(20, "left throw", "hit_radius", 0.6, "검 피해 판정 굵기");
+    private static final Patch.Val FIRE_INTERVAL_MS = Patch.ofInt(20, "left throw", "fire_interval_ms", 150, "클릭 연타 시 최소 발사 간격");
+    private static final Patch.Val MAX_FALL_TICKS = Patch.ofInt(20, "left throw", "max_fall_ticks", 60, "3초 넘게 떨어지면 파괴");
+    private static final Patch.Val RIDE_UNLOCK_MS = Patch.ofInt(20, "sit F ride", "ride_unlock_ms", 2000, "시작 후 이 시간이 지나야 검 타기 가능");
+    private static final Patch.Val RIDE_BASE = Patch.of(20, "sit F ride", "ride_base", 7.0, "검 타기 지속시간");
+    private static final Patch.Val RIDE_PER_AP = Patch.ofInt(20, "sit F ride", "ride_per_ap", 20, "마법 20당 +1초");
+    private static final Patch.Val RIDE_SPEED = Patch.of(20, "sit F ride", "ride_speed", 0.75, "검 타고 날아가는 속도 (블록/틱)");
+    private static final Patch.Val RIDE_AFTER_THROW_MS = Patch.ofInt(20, "sit F ride", "ride_after_throw_ms", 1000, "검을 던진 뒤 이 시간 동안은 검 타기 불가");
+    // ===== 여기까지 =====
     private static final double FLY_SPEED = 2.0;           // 날아가는 속도 (블록/틱)
     private static final double RETURN_SPEED = FLY_SPEED * 2; // 돌아오는 속도 (날아가는 속도의 2배)
     private static final float MODEL_FIX_DEG = -135f;      // 검 그림의 칼끝이 "앞(진행 방향)"을 향하도록 맞추는 보정 각도
     private static final double ORBIT_RADIUS = 1.7;        // 내 주위를 도는 반지름 (검 사이 간격)
-    private static final long FIRE_INTERVAL_MS = 150;      // 클릭 연타 시 최소 발사 간격
     private static final double FALL_GRAVITY = 0.08;       // 최대 거리 이후 떨어지는 가속
-    private static final int MAX_FALL_TICKS = 60;          // 3초 넘게 떨어지면 파괴
-    private static final double HIT_RADIUS = 0.6;          // 검 피해 판정 굵기
-    private static final double COOLDOWN = 18.0;           // 쿨타임 (cool_ab)
-    private static final long RIDE_UNLOCK_MS = 2000;       // 시작 후 이 시간이 지나야 검 타기 가능
-    private static final double RIDE_BASE = 7.0;           // 검 타기 지속시간
-    private static final int RIDE_PER_AP = 20;             // 마법 20당 +1초
-    private static final double RIDE_SPEED = 0.75;         // 검 타고 날아가는 속도 (블록/틱)
-    private static final long RIDE_AFTER_THROW_MS = 1000;  // 검을 던진 뒤 이 시간 동안은 검 타기 불가
     private static final Particle.DustOptions PATH = new Particle.DustOptions(org.bukkit.Color.fromRGB(0xBFEFFF), 0.6f);
 
     private enum SwordState { ORBIT, FLYING, FALLING, PLANTED, RETURNING, RIDING, GONE }
@@ -141,11 +144,11 @@ public class Ability20_FlyingSwords implements Ability, Listener {
             return true;
         }
         if (v.ride != null) return true;
-        if (System.currentTimeMillis() - v.startedAt < RIDE_UNLOCK_MS) {
+        if (System.currentTimeMillis() - v.startedAt < RIDE_UNLOCK_MS.l()) {
             manager.flashError(player, "2초 뒤에 탈 수 있습니다");
             return true;
         }
-        if (System.currentTimeMillis() - v.lastFire < RIDE_AFTER_THROW_MS) {
+        if (System.currentTimeMillis() - v.lastFire < RIDE_AFTER_THROW_MS.l()) {
             manager.flashError(player, "검을 던진 직후에는 탈 수 없습니다");
             return true;
         }
@@ -193,7 +196,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
 
         Volley v = new Volley();
         v.startedAt = System.currentTimeMillis();
-        v.until = v.startedAt + DURATION_MS;
+        v.until = v.startedAt + DURATION_MS.l();
         World world = player.getWorld();
         for (ItemStack item : found) {
             Sword s = new Sword();
@@ -248,12 +251,12 @@ public class Ability20_FlyingSwords implements Ability, Listener {
 
     private void tryFire(Player player, Volley v) {
         long now = System.currentTimeMillis();
-        if (now - v.lastFire < org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, FIRE_INTERVAL_MS)) return;   // 공격속도 (2026-12-01)
+        if (now - v.lastFire < org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, FIRE_INTERVAL_MS.l())) return;   // 공격속도 (2026-12-01)
         for (Sword s : v.swords) {
             if (s.state != SwordState.ORBIT) continue;
             v.lastFire = now;
             s.state = SwordState.FLYING;
-            s.launchRange = BASE_RANGE + Math.floor(StatBridge.getMagic(player) / 2) * RANGE_PER_2AP;
+            s.launchRange = BASE_RANGE.d() + Math.floor(StatBridge.getMagic(player) / 2) * RANGE_PER_2AP.d();
             s.water = new WaterShot(s.launchRange);
             s.used = true;
             s.pos = player.getEyeLocation().toVector();
@@ -288,7 +291,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
     private void tickVolley(Player owner, Volley v) {
         v.tick++;
         World world = owner.getWorld();
-        double range = BASE_RANGE + Math.floor(StatBridge.getMagic(owner) / 2) * RANGE_PER_2AP;
+        double range = BASE_RANGE.d() + Math.floor(StatBridge.getMagic(owner) / 2) * RANGE_PER_2AP.d();
 
         int orbitCount = 0;
         for (Sword s : v.swords) if (s.state == SwordState.ORBIT) orbitCount++;
@@ -353,11 +356,11 @@ public class Ability20_FlyingSwords implements Ability, Listener {
         if (s.state == SwordState.FLYING && s.travelled >= range) {
             s.state = SwordState.FALLING;
             s.waterMult *= s.water.damage();
-            s.water = new WaterShot(MAX_FALL_TICKS * (FLY_SPEED + FALL_GRAVITY * MAX_FALL_TICKS / 2));
+            s.water = new WaterShot(MAX_FALL_TICKS.i() * (FLY_SPEED + FALL_GRAVITY * MAX_FALL_TICKS.i() / 2));
         }
         if (s.state == SwordState.FALLING) {
             s.vel.multiply(0.98).add(new Vector(0, -FALL_GRAVITY, 0));
-            if (++s.fallTicks > MAX_FALL_TICKS) {
+            if (++s.fallTicks > MAX_FALL_TICKS.i()) {
                 world.spawnParticle(Particle.SMOKE, s.pos.toLocation(world), 10, 0.1, 0.1, 0.1, 0.02);
                 s.display.remove();
                 s.state = SwordState.GONE;
@@ -378,7 +381,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
         if (!active && s.water.range() < s.launchRange) {
             s.state = SwordState.FALLING;
             s.waterMult *= s.water.damage();
-            s.water = new WaterShot(MAX_FALL_TICKS * (FLY_SPEED + FALL_GRAVITY * MAX_FALL_TICKS / 2));
+            s.water = new WaterShot(MAX_FALL_TICKS.i() * (FLY_SPEED + FALL_GRAVITY * MAX_FALL_TICKS.i() / 2));
             s.pos = next;
             return;
         }
@@ -398,13 +401,13 @@ public class Ability20_FlyingSwords implements Ability, Listener {
     private void damageAlong(Player owner, Sword s, Vector from, Vector to) {
         World world = owner.getWorld();
         Vector mid = from.clone().add(to).multiply(0.5);
-        double reach = from.distance(to) / 2 + HIT_RADIUS + 1;
+        double reach = from.distance(to) / 2 + HIT_RADIUS.d() + 1;
         for (LivingEntity e : world.getNearbyLivingEntities(mid.toLocation(world), reach)) {
             if (!AbilityUtil.canHit(owner, e)) continue;
-            if (AbilityUtil.distanceToSegment(from, to, e) > HIT_RADIUS) continue;
+            if (AbilityUtil.distanceToSegment(from, to, e) > HIT_RADIUS.d()) continue;
             if (!s.hit.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0); // 무적시간 무시 → 여러 검이 연달아 맞아도 전부 들어감
-            AbilityUtil.abilityDamage(e, swordDamage(owner, s.item, e) * SWORD_RATIO * s.water.damage() * s.waterMult, owner, AbilityUtil.Kind.PROJECTILE, from);
+            AbilityUtil.abilityDamage(e, swordDamage(owner, s.item, e) * SWORD_RATIO.d() * s.water.damage() * s.waterMult, owner, AbilityUtil.Kind.PROJECTILE, from);
             applyEnchantEffects(s.item, e, to.clone().subtract(from));
             world.spawnParticle(Particle.SWEEP_ATTACK, e.getLocation().add(0, 1, 0), 1);
         }
@@ -520,7 +523,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
         best.state = SwordState.RIDING;
         best.display.setTransformation(swordTransform(true));
         v.ride = best;
-        double seconds = RIDE_BASE + Math.floor(StatBridge.getMagic(player) / RIDE_PER_AP);
+        double seconds = RIDE_BASE.d() + Math.floor(StatBridge.getMagic(player) / RIDE_PER_AP.i());
         v.rideUntil = System.currentTimeMillis() + (long) (seconds * 1000);
 
         v.oldFlySpeed = player.getFlySpeed();
@@ -540,7 +543,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
         }
         if (!p.isFlying()) p.setFlying(true);
         Vector look = p.getEyeLocation().getDirection();
-        Vector velocity = p.getCurrentInput().isForward() ? look.clone().multiply(RIDE_SPEED) : new Vector();
+        Vector velocity = p.getCurrentInput().isForward() ? look.clone().multiply(RIDE_SPEED.d()) : new Vector();
         p.setVelocity(velocity);
         p.setFallDistance(0);
 
@@ -584,7 +587,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
             p.setFallDistance(0);
             p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 60, 0, false, true));
         }
-        if (cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
+        if (cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN.d());
     }
 
     // =========================================================================
@@ -605,7 +608,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
                 total++;
                 if (s.state == SwordState.ORBIT) ready++;
             }
-            String ride = now - v.startedAt >= RIDE_UNLOCK_MS ? "  앉기+F: 검 타기" : "";
+            String ride = now - v.startedAt >= RIDE_UNLOCK_MS.l() ? "  앉기+F: 검 타기" : "";
             return Component.text("투기검 " + Cool.format(left) + "s  남은 검 " + ready
                     + "  좌클릭: 던지기  우클릭: 회수" + ride, NamedTextColor.AQUA);
         }

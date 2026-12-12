@@ -30,6 +30,7 @@ import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -60,20 +61,22 @@ import java.util.UUID;
 public class Ability22_SpiritBlink implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double CHARGE_PER_TENTH = 0.6;     // 0.1초당 +0.6m (20% 빠르게)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(22, "right F", "cooldown", 8.0, "쿨타임 (cool_ab)");
+    private static final Patch.Val CHARGE_PER_TENTH = Patch.of(22, "right F", "charge_per_tenth", 0.6, "0.1초당 +0.6m (20% 빠르게)");
+    private static final Patch.Val MAX_CHARGE = Patch.of(22, "right F", "max_charge", 40.0, "최대 40m (고정)");
+    private static final Patch.Val MAX_HOLD_MS = Patch.ofInt(22, "right F", "max_hold_ms", 2000, "최대 차징을 2초 유지하면 취소");
+    private static final Patch.Val FORWARD_SEARCH = Patch.of(22, "right F", "forward_search", 16.0, "지형 안이면 앞으로 더 찾아보는 거리");
+    private static final Patch.Val EMPOWER_MS = Patch.ofInt(22, "right F", "empower_ms", 3000, "점멸 뒤 3초 동안 다음 피해 1번 +100% (2026-12-04 메모)");
+    private static final Patch.Val EMPOWER_MULT = Patch.of(22, "right F", "empower_mult", 2.0, "EMPOWER_MULT");
+    private static final Patch.Val WALK_SPEED = Patch.of(22, "passive", "walk_speed", 0.061, "걷기 속도 (기본 0.2 = 초당 약 4.3m → 약 1.3m, 즉 -3m/s)");
+    private static final Patch.Val FLY_SPEED = Patch.of(22, "passive", "fly_speed", 0.0725, "비행 속도 (기본 0.1 = 초당 약 10.9m → 약 7.9m, 즉 -3m/s)");
+    private static final Patch.Val MAX_HOVER = Patch.of(22, "passive", "max_hover", 3.0, "지면으로부터 최대 높이");
+    // ===== 여기까지 =====
     private static final float MARKER_SCALE = 1.4f;         // 도착 표시 막대 크기 (세우면 약 2블록 높이) — 임의로 정한 값
-    private static final double MAX_CHARGE = 40.0;          // 최대 40m (고정)
-    private static final long MAX_HOLD_MS = 2000;           // 최대 차징을 2초 유지하면 취소
-    private static final double FORWARD_SEARCH = 16.0;      // 지형 안이면 앞으로 더 찾아보는 거리
     private static final double TRAVEL_SPEED = 2.5;         // 관전 모드 이동 속도 (블록/틱)
-    private static final double COOLDOWN = 8.0;             // 쿨타임 (cool_ab)
-    private static final float WALK_SPEED = 0.061f;         // 걷기 속도 (기본 0.2 = 초당 약 4.3m → 약 1.3m, 즉 -3m/s)
-    private static final float FLY_SPEED = 0.0725f;         // 비행 속도 (기본 0.1 = 초당 약 10.9m → 약 7.9m, 즉 -3m/s)
     private static final float DEFAULT_WALK = 0.2f;         // 능력을 잃으면 되돌릴 기본값
     private static final float DEFAULT_FLY = 0.1f;
-    private static final double MAX_HOVER = 3.0;            // 지면으로부터 최대 높이
-    private static final long EMPOWER_MS = 3000;            // 점멸 뒤 3초 동안 다음 피해 1번 +100% (2026-12-04 메모)
-    private static final double EMPOWER_MULT = 2.0;
     private final Map<UUID, Long> empowered = new HashMap<>();
 
     private static final class Charge {
@@ -164,10 +167,10 @@ public class Ability22_SpiritBlink implements Ability, Listener {
             return;
         }
         long now = System.currentTimeMillis();
-        if (charge.distance < MAX_CHARGE) {
-            charge.distance = Math.min(MAX_CHARGE, charge.distance + CHARGE_PER_TENTH);
-            if (charge.distance >= MAX_CHARGE) charge.maxSince = now;
-        } else if (now - charge.maxSince >= MAX_HOLD_MS) {
+        if (charge.distance < MAX_CHARGE.d()) {
+            charge.distance = Math.min(MAX_CHARGE.d(), charge.distance + CHARGE_PER_TENTH.d());
+            if (charge.distance >= MAX_CHARGE.d()) charge.maxSince = now;
+        } else if (now - charge.maxSince >= MAX_HOLD_MS.l()) {
             charges.remove(uuid);
             removeMarker(uuid);
             manager.flash(player, Component.text("점멸 취소", NamedTextColor.GRAY), 1.0);
@@ -194,15 +197,15 @@ public class Ability22_SpiritBlink implements Ability, Listener {
         //  - 달리기를 눌러도 빨라지지 않도록 달리는 동안은 그만큼 속도를 나눠 줌 (비행 중 달리기 = 2배, 걷기 = 1.3배)
         slowed.add(uuid);
         boolean sprinting = player.isSprinting();
-        float walk = sprinting ? (float) (WALK_SPEED / 1.3) : WALK_SPEED;
-        float fly = sprinting ? FLY_SPEED / 2f : FLY_SPEED;
+        float walk = sprinting ? (float) ((float) WALK_SPEED.d() / 1.3) : (float) WALK_SPEED.d();
+        float fly = sprinting ? (float) FLY_SPEED.d() / 2f : (float) FLY_SPEED.d();
         if (Math.abs(player.getWalkSpeed() - walk) > 1e-4) player.setWalkSpeed(walk);
         if (Math.abs(player.getFlySpeed() - fly) > 1e-4) player.setFlySpeed(fly);
 
         // 패시브 2: 항상 비행, 단 지면에서 3m 를 넘으면 비행 권한을 잠깐 회수 → 내려오면 다시 비행
         if (player.getGameMode() == GameMode.SPECTATOR) return;
         double height = heightAboveGround(player);
-        if (height > MAX_HOVER) {
+        if (height > MAX_HOVER.d()) {
             if (player.getAllowFlight() && !tooHigh.contains(uuid)) {
                 tooHigh.add(uuid);
                 player.setFlying(false);
@@ -287,7 +290,7 @@ public class Ability22_SpiritBlink implements Ability, Listener {
             manager.flashError(player, "이동할 수 있는 곳이 없습니다");
             return;
         }
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        manager.setCooldown(player, Cool.AB, COOLDOWN.d());
         travel(player, dest);
     }
 
@@ -307,7 +310,7 @@ public class Ability22_SpiritBlink implements Ability, Listener {
         if (fits.test(target)) return toLoc(world, target, eye);
 
         // 지형 안: 앞으로 계속 나아가며 찾기
-        for (double d = distance; d <= distance + FORWARD_SEARCH; d += 0.25) {
+        for (double d = distance; d <= distance + FORWARD_SEARCH.d(); d += 0.25) {
             Vector f = feetAt.apply(d);
             if (fits.test(f)) return toLoc(world, f, eye);
         }
@@ -366,7 +369,7 @@ public class Ability22_SpiritBlink implements Ability, Listener {
         p.setGameMode(original != null ? original : GameMode.SURVIVAL);
         p.setFallDistance(0);
         p.getWorld().playSound(at, Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 0.7f);
-        empowered.put(p.getUniqueId(), System.currentTimeMillis() + EMPOWER_MS);
+        empowered.put(p.getUniqueId(), System.currentTimeMillis() + EMPOWER_MS.l());
         p.getWorld().spawnParticle(Particle.REVERSE_PORTAL, at.clone().add(0, 1, 0), 30, 0.3, 0.6, 0.3, 0.05);
     }
 
@@ -380,7 +383,7 @@ public class Ability22_SpiritBlink implements Ability, Listener {
         if (until == null) return;
         empowered.remove(p.getUniqueId());
         if (until < System.currentTimeMillis() || !owns(p)) return;
-        event.setDamage(event.getDamage() * EMPOWER_MULT);
+        event.setDamage(event.getDamage() * EMPOWER_MULT.d());
         p.getWorld().spawnParticle(Particle.REVERSE_PORTAL, event.getEntity().getLocation().add(0, 1, 0), 20, 0.3, 0.5, 0.3, 0.05);
     }
 
@@ -404,7 +407,7 @@ public class Ability22_SpiritBlink implements Ability, Listener {
             return Component.text("다음 공격 +100% " + Cool.format(left) + "s", NamedTextColor.LIGHT_PURPLE);
         }
         if (charge != null) {
-            String extra = charge.distance >= MAX_CHARGE ? "  (최대! 유지하면 취소)" : "";
+            String extra = charge.distance >= MAX_CHARGE.d() ? "  (최대! 유지하면 취소)" : "";
             return Component.text("점멸 거리 " + String.format("%.1f", charge.distance) + "m" + extra, NamedTextColor.LIGHT_PURPLE);
         }
         double ab = manager.get(player, Cool.AB);

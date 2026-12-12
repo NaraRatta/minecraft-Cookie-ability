@@ -27,6 +27,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -53,19 +54,21 @@ import java.util.UUID;
 public class Ability19_Sniper implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double SHOT_RANGE = 60.0;          // 저격 사거리
-    private static final double SHOT_RATIO = 0.7;           // 공격력 70%
-    private static final double COOLDOWN = 5.0;             // 저격 쿨타임 (cool_ab)
-    private static final double RETREAT_DISTANCE = 8.0;     // 뒤로 물러나는 거리 (대략)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(19, "left bow", "cooldown", 5.0, "저격 쿨타임 (cool_ab)");
+    private static final Patch.Val SHOT_RATIO = Patch.of(19, "left bow", "shot_ratio", 0.7, "공격력 70%");
+    private static final Patch.Val SHOT_RANGE = Patch.of(19, "left bow", "shot_range", 60.0, "저격 사거리");
+    private static final Patch.Val RETREAT_COOLDOWN = Patch.of(19, "sit F", "retreat_cooldown", 12.0, "뒤뜰대기 쿨타임 (cool_ac)");
+    private static final Patch.Val RETREAT_DISTANCE = Patch.of(19, "sit F", "retreat_distance", 8.0, "뒤로 물러나는 거리 (대략)");
+    private static final Patch.Val RAIN_RATIO = Patch.of(19, "sit F", "rain_ratio", 0.5, "공격력 50%");
+    private static final Patch.Val RAIN_TICKS = Patch.ofInt(19, "sit F", "rain_ticks", 14, "화살비를 내리는 시간 (물러나는 동안)");
+    private static final Patch.Val ARROWS_PER_TICK = Patch.ofInt(19, "sit F", "arrows_per_tick", 3, "틱당 화살 수");
+    private static final Patch.Val RAIN_HALF_WIDTH = Patch.of(19, "sit F", "rain_half_width", 2.0, "길 양옆 2m");
+    private static final Patch.Val SLOW_TICKS = Patch.ofInt(19, "sit F", "slow_ticks", 3 * 20, "구속 II 3초");
+    private static final Patch.Val ARROW_LIFETIME = Patch.ofInt(19, "sit F", "arrow_lifetime", 4 * 20, "화살 4초 뒤 제거");
+    // ===== 여기까지 =====
     private static final double RETREAT_LIFT = 0.35;        // 물러날 때 살짝 뜨는 정도
-    private static final int RAIN_TICKS = 14;               // 화살비를 내리는 시간 (물러나는 동안)
-    private static final int ARROWS_PER_TICK = 3;           // 틱당 화살 수
-    private static final double RAIN_HALF_WIDTH = 2.0;      // 길 양옆 2m
     private static final double RAIN_HEIGHT = 7.0;          // 화살이 떨어지기 시작하는 높이
-    private static final double RAIN_RATIO = 0.5;           // 공격력 50%
-    private static final int SLOW_TICKS = 3 * 20;           // 구속 II 3초
-    private static final int ARROW_LIFETIME = 4 * 20;       // 화살 4초 뒤 제거
-    private static final double RETREAT_COOLDOWN = 12.0;    // 뒤뜰대기 쿨타임 (cool_ac)
 
     private final MinecraftCookieAbility plugin;
     private final NamespacedKey rainKey;   // 값 = 화살비 번호
@@ -98,12 +101,12 @@ public class Ability19_Sniper implements Ability, Listener {
         Material hand = AbilityUtil.mainHand(player).getType();
         if (hand != Material.BOW && hand != Material.CROSSBOW) return false;
         if (!manager.isReady(player, Cool.AB)) return true;
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        manager.setCooldown(player, Cool.AB, COOLDOWN.d());
 
         Location eye = player.getEyeLocation();
         Vector dir = eye.getDirection();
         World world = player.getWorld();
-        double range = WaterShot.clip(world, eye.toVector(), dir, SHOT_RANGE);
+        double range = WaterShot.clip(world, eye.toVector(), dir, SHOT_RANGE.d());
         RayTraceResult hit = world.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.2,
                 e -> AbilityUtil.canHit(player, e));
         Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
@@ -120,7 +123,7 @@ public class Ability19_Sniper implements Ability, Listener {
         world.playSound(eye, Sound.ITEM_CROSSBOW_SHOOT, 1.0f, 1.4f);
 
         if (hit != null && hit.getHitEntity() instanceof LivingEntity target) {
-            AbilityUtil.abilityDamage(target, StatBridge.getBowAttack(player) * SHOT_RATIO, player, AbilityUtil.Kind.HITSCAN);
+            AbilityUtil.abilityDamage(target, StatBridge.getBowAttack(player) * SHOT_RATIO.d(), player, AbilityUtil.Kind.HITSCAN);
             player.playSound(player.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.8f, 1.0f);
         }
         return true;
@@ -134,10 +137,10 @@ public class Ability19_Sniper implements Ability, Listener {
     public boolean onSwapHand(Player player, AbilityManager manager) {
         if (!AbilityUtil.isUtilCombo(player)) return false;
         if (!manager.isReady(player, Cool.AC)) return true;
-        manager.setCooldown(player, Cool.AC, RETREAT_COOLDOWN);
+        manager.setCooldown(player, Cool.AC, RETREAT_COOLDOWN.d());
 
         Vector back = AbilityUtil.horizontalForward(player).multiply(-1);
-        player.setVelocity(AbilityUtil.knockback(back, RETREAT_DISTANCE, RETREAT_LIFT));
+        player.setVelocity(AbilityUtil.knockback(back, RETREAT_DISTANCE.d(), RETREAT_LIFT));
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ARROW_SHOOT, 1.0f, 0.5f);
 
         int volley = nextVolley++;
@@ -151,14 +154,14 @@ public class Ability19_Sniper implements Ability, Listener {
             @Override
             public void run() {
                 Player p = plugin.getServer().getPlayer(uuid);
-                if (p == null || t++ >= RAIN_TICKS) {
+                if (p == null || t++ >= RAIN_TICKS.i()) {
                     cancel();
-                    plugin.getServer().getScheduler().runTaskLater(plugin, () -> volleyHits.remove(volley), ARROW_LIFETIME + 20L);
+                    plugin.getServer().getScheduler().runTaskLater(plugin, () -> volleyHits.remove(volley), ARROW_LIFETIME.i() + 20L);
                     return;
                 }
                 Location at = p.getLocation();
-                for (int i = 0; i < ARROWS_PER_TICK; i++) {
-                    double offset = (Math.random() * 2 - 1) * RAIN_HALF_WIDTH;
+                for (int i = 0; i < ARROWS_PER_TICK.i(); i++) {
+                    double offset = (Math.random() * 2 - 1) * RAIN_HALF_WIDTH.d();
                     Location from = at.clone().add(side.clone().multiply(offset)).add(
                             (Math.random() - 0.5) * 0.8, RAIN_HEIGHT, (Math.random() - 0.5) * 0.8);
                     Arrow arrow = p.getWorld().spawnArrow(from, new Vector(0, -1, 0), 1.6f, 4f);
@@ -168,7 +171,7 @@ public class Ability19_Sniper implements Ability, Listener {
                     arrow.setPersistent(false);
                     plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
                         arrow.remove();
-                    }, ARROW_LIFETIME);
+                    }, ARROW_LIFETIME.i());
                 }
             }
         }.runTaskTimer(plugin, 1L, 1L);
@@ -189,9 +192,9 @@ public class Ability19_Sniper implements Ability, Listener {
             arrow.remove();
             return;
         }
-        event.setDamage(StatBridge.getBowAttack(owner) * RAIN_RATIO);
+        event.setDamage(StatBridge.getBowAttack(owner) * RAIN_RATIO.d());
         AbilityUtil.wear(owner, null);
-        living.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, SLOW_TICKS, 1));
+        living.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, SLOW_TICKS.i(), 1));
     }
 
     // =========================================================================

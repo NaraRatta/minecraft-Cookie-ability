@@ -23,6 +23,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
@@ -48,20 +49,22 @@ import java.util.UUID;
 public class Ability26_Dash implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final long COMBO_MS = 700;               // 방향키·점프 후 달리기 키까지 허용 시간
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(26, "sprint dash", "cooldown", 16.0, "각 대시 쿨타임");
+    private static final Patch.Val REFUND = Patch.of(26, "sprint dash", "refund", 1.0, "하나를 쓰면 나머지 -1초");
+    private static final Patch.Val DASH_DISTANCE = Patch.of(26, "sprint dash", "dash_distance", 5.0, "대시 거리 (칸)");
+    private static final Patch.Val JUMP_HEIGHT = Patch.of(26, "sprint dash", "jump_height", 6.0, "점프 높이");
+    private static final Patch.Val DIST_PER_AP = Patch.ofInt(26, "sprint dash", "dist_per_ap", 15, "마법 15당 +1m");
+    private static final Patch.Val P_RATIO = Patch.of(26, "sprint dash", "p_ratio", 0.5, "P 사용 시 거리 50%");
+    private static final Patch.Val COMBO_MS = Patch.ofInt(26, "sprint dash", "combo_ms", 700, "방향키·점프 후 달리기 키까지 허용 시간");
+    private static final Patch.Val MAX_SKILL_HASTE = Patch.of(26, "sprint dash", "max_skill_haste", 90.0, "MAX_SKILL_HASTE");
+    private static final Patch.Val BONUS_WINDOW_MS = Patch.ofInt(26, "passive", "bonus_window_ms", 2000, "대시 후 추가 피해 시간");
+    private static final Patch.Val BONUS_RATIO = Patch.of(26, "passive", "bonus_ratio", 0.5, "공격력 50%");
+    // ===== 여기까지 =====
     private static final long SPRINT_SETTLE_MS = 300;       // 달리기 시작 후 이 시간이 지나야 W 대시 인정
-    private static final double DASH_DISTANCE = 5.0;        // 대시 거리 (칸)
-    private static final double JUMP_HEIGHT = 6.0;          // 점프 높이
-    private static final int DIST_PER_AP = 15;              // 마법 15당 +1m
-    private static final double P_RATIO = 0.5;              // P 사용 시 거리 50%
     private static final int DASH_TICKS = 6;                // 대시에 걸리는 틱
     private static final double DASH_LIFT = 0.25;           // 처음에 살짝(약 0.5칸) 띄우기
     private static final double STEP_BONUS = 0.5;           // 대시 중 오르는 높이 0.6 → 1.1칸
-    private static final double COOLDOWN = 16.0;            // 각 대시 쿨타임
-    private static final double REFUND = 1.0;               // 하나를 쓰면 나머지 -1초
-    private static final long BONUS_WINDOW_MS = 2000;       // 대시 후 추가 피해 시간
-    private static final double BONUS_RATIO = 0.5;          // 공격력 50%
-    private static final double MAX_SKILL_HASTE = 90.0;
     private static final long HIDE_AFTER_MS = 1000;         // 전부 사용 가능해진 뒤 이 시간이 지나면 액션바 숨김
 
     private enum Key { W, A, S, D, J, P }
@@ -143,14 +146,14 @@ public class Ability26_Dash implements Ability, Listener {
 
     private Key pickKey(Player p, State s, Input in, long now) {
         boolean noMove = !in.isForward() && !in.isBackward() && !in.isLeft() && !in.isRight();
-        if (noMove && in.isJump() && now - s.jumpAt <= COMBO_MS) return Key.J;
+        if (noMove && in.isJump() && now - s.jumpAt <= COMBO_MS.l()) return Key.J;
 
         // A·S·D 중 0.7초 안에 가장 최근에 누른 키
         Key best = null;
         long bestAt = 0;
-        if (now - s.leftAt <= COMBO_MS && s.leftAt > bestAt) { best = Key.A; bestAt = s.leftAt; }
-        if (now - s.backAt <= COMBO_MS && s.backAt > bestAt) { best = Key.S; bestAt = s.backAt; }
-        if (now - s.rightAt <= COMBO_MS && s.rightAt > bestAt) { best = Key.D; bestAt = s.rightAt; }
+        if (now - s.leftAt <= COMBO_MS.l() && s.leftAt > bestAt) { best = Key.A; bestAt = s.leftAt; }
+        if (now - s.backAt <= COMBO_MS.l() && s.backAt > bestAt) { best = Key.S; bestAt = s.backAt; }
+        if (now - s.rightAt <= COMBO_MS.l() && s.rightAt > bestAt) { best = Key.D; bestAt = s.rightAt; }
         if (best != null) return best;
 
         // 이미 달리는 중에 달리기 키를 한 번 더
@@ -172,26 +175,26 @@ public class Ability26_Dash implements Ability, Listener {
             ratio = 1.0;
         } else if (ready(s, Key.P)) {
             used = Key.P;
-            ratio = P_RATIO;
+            ratio = P_RATIO.d();
         } else {
             return;
         }
 
         long now = System.currentTimeMillis();
-        double haste = Math.max(0, Math.min(MAX_SKILL_HASTE, StatBridge.getSkillHaste(p)));
-        long cd = (long) (COOLDOWN * (1 - haste / 100.0) * 1000);
+        double haste = Math.max(0, Math.min(MAX_SKILL_HASTE.d(), StatBridge.getSkillHaste(p)));
+        long cd = (long) (COOLDOWN.d() * (1 - haste / 100.0) * 1000);
         s.readyAt.put(used, now + cd);
         s.cooldownMs.put(used, cd);
         for (Key other : Key.values()) {
             if (other == used) continue;
             Long at = s.readyAt.get(other);
-            if (at != null && at > now) s.readyAt.put(other, at - (long) (REFUND * 1000));
+            if (at != null && at > now) s.readyAt.put(other, at - (long) (REFUND.d() * 1000));
         }
-        s.bonusUntil = now + BONUS_WINDOW_MS;
+        s.bonusUntil = now + BONUS_WINDOW_MS.l();
 
-        double extra = Math.floor(StatBridge.getMagic(p) / DIST_PER_AP);
+        double extra = Math.floor(StatBridge.getMagic(p) / DIST_PER_AP.i());
         if (key == Key.J) {
-            double height = (JUMP_HEIGHT + extra) * ratio;
+            double height = (JUMP_HEIGHT.d() + extra) * ratio;
             Vector v = p.getVelocity();
             v.setY(AbilityUtil.upwardSpeedForHeight(height));
             p.setVelocity(v);
@@ -209,7 +212,7 @@ public class Ability26_Dash implements Ability, Listener {
             case S -> forward.clone().multiply(-1);
             default -> forward.clone();
         };
-        dash(p, dir, (DASH_DISTANCE + extra) * ratio);
+        dash(p, dir, (DASH_DISTANCE.d() + extra) * ratio);
     }
 
     private void dash(Player p, Vector dir, double distance) {
@@ -266,7 +269,7 @@ public class Ability26_Dash implements Ability, Listener {
         State s = states.get(p.getUniqueId());
         if (s == null || s.bonusUntil < System.currentTimeMillis() || !owns(p)) return;
         s.bonusUntil = 0; // 한 번만
-        event.setDamage(event.getDamage() + StatBridge.getAttackDamage(p) * BONUS_RATIO);
+        event.setDamage(event.getDamage() + StatBridge.getAttackDamage(p) * BONUS_RATIO.d());
         p.getWorld().spawnParticle(Particle.CRIT, event.getEntity().getLocation().add(0, 1, 0), 10, 0.3, 0.3, 0.3, 0.2);
     }
 
@@ -306,7 +309,7 @@ public class Ability26_Dash implements Ability, Listener {
         long now = System.currentTimeMillis();
         long at = s.readyAt.getOrDefault(k, 0L);
         if (at <= now) return NamedTextColor.GREEN;
-        double total = Math.max(1, s.cooldownMs.getOrDefault(k, (long) (COOLDOWN * 1000)));
+        double total = Math.max(1, s.cooldownMs.getOrDefault(k, (long) (COOLDOWN.d() * 1000)));
         double left = (at - now) / total;
         if (left > 0.75) return NamedTextColor.GRAY;
         if (left > 0.5) return NamedTextColor.RED;

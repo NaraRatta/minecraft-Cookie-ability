@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -56,27 +57,29 @@ public class Ability27_GiantSword implements Ability, Listener {
 
     // ===== 수치 설정 =====
     private static final float SWORD_SCALE = 4f;            // 큰 검 크기 (기본 검의 4배)
-    private static final double HOVER_HEIGHT = 10.0;        // 큰 검 중심이 바닥에서 떠 있는 높이
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(27, "right F", "cooldown", 4.0, "쿨타임 (cool_ab)");
+    private static final Patch.Val HOVER_HEIGHT = Patch.of(27, "right F", "hover_height", 10.0, "큰 검 중심이 바닥에서 떠 있는 높이");
+    private static final Patch.Val FOLLOW_SPEED = Patch.of(27, "right F", "follow_speed", 3.0 / 20, "기준 속도 (초당 3m)");
+    private static final Patch.Val FOLLOW_MULT_START = Patch.of(27, "right F", "follow_mult_start", 1.5, "처음엔 기준의 1.5배");
+    private static final Patch.Val FOLLOW_MULT_PER_SEC = Patch.of(27, "right F", "follow_mult_per_sec", 0.7, "1초마다 +0.7배");
+    private static final Patch.Val FOLLOW_MULT_MAX = Patch.of(27, "right F", "follow_mult_max", 5.0, "최대 5배");
+    private static final Patch.Val AUTO_DROP_MS = Patch.ofInt(27, "right F", "auto_drop_ms", 10_000, "이 시간 동안 안 떨어뜨리면 자동으로 떨어짐");
+    private static final Patch.Val DAMAGE_RATIO = Patch.of(27, "left drop", "damage_ratio", 1.0, "피해 100%");
+    private static final Patch.Val PATH_RADIUS = Patch.of(27, "left drop", "path_radius", 1.5, "내려가는 길 피해 범위 (수평)");
+    private static final Patch.Val IMPACT_RADIUS = Patch.of(27, "left drop", "impact_radius", 2.5, "꽂힐 때 피해 범위");
+    private static final Patch.Val SPIN_TICKS = Patch.ofInt(27, "left drop", "spin_ticks", 11, "한 바퀴 도는 시간 (0.55초)");
+    private static final Patch.Val PAUSE_TICKS = Patch.ofInt(27, "left drop", "pause_ticks", 3, "돌고 나서 떨어지기 전 멈춤 (0.15초)");
+    private static final Patch.Val MAX_HOVER = Patch.of(27, "passive", "max_hover", 2.0, "지면에서 날 수 있는 최대 높이");
+    private static final Patch.Val WALK_SPEED = Patch.of(27, "passive", "walk_speed", 0.061, "22번과 같은 느린 걷기 속도");
+    private static final Patch.Val FLY_SPEED = Patch.of(27, "passive", "fly_speed", 0.0725, "22번과 같은 느린 비행 속도");
+    // ===== 여기까지 =====
     private static final double TIP_OFFSET = 1.9;           // 검 중심에서 칼끝까지 거리 (4배 크기 기준, 대략)
-    private static final double FOLLOW_SPEED = 3.0 / 20;    // 기준 속도 (초당 3m)
-    private static final double FOLLOW_MULT_START = 1.5;    // 처음엔 기준의 1.5배
-    private static final double FOLLOW_MULT_PER_SEC = 0.7;  // 1초마다 +0.7배
-    private static final double FOLLOW_MULT_MAX = 5.0;      // 최대 5배
     private static final double AIM_RANGE = 40.0;           // 조준점 찾는 최대 거리
-    private static final int SPIN_TICKS = 11;               // 한 바퀴 도는 시간 (0.55초)
-    private static final int PAUSE_TICKS = 3;               // 돌고 나서 떨어지기 전 멈춤 (0.15초)
     private static final double DROP_START_SPEED = 3.2;     // 내리꽂히는 처음 속도 (블록/틱) — 예전의 8배
     private static final double DROP_ACCEL = 1.2;           // 내리꽂히는 가속 — 예전의 8배
-    private static final double PATH_RADIUS = 1.5;          // 내려가는 길 피해 범위 (수평)
-    private static final double IMPACT_RADIUS = 2.5;        // 꽂힐 때 피해 범위
-    private static final double DAMAGE_RATIO = 1.0;         // 피해 100%
-    private static final long AUTO_DROP_MS = 10_000;        // 이 시간 동안 안 떨어뜨리면 자동으로 떨어짐
-    private static final double COOLDOWN = 4.0;             // 쿨타임 (cool_ab)
     private static final float MODEL_FIX_DEG = -135f;       // 검 그림의 칼끝을 "앞"으로 맞추는 보정 (20번과 같음)
     // 패시브
-    private static final double MAX_HOVER = 2.0;            // 지면에서 날 수 있는 최대 높이
-    private static final float WALK_SPEED = 0.061f;         // 22번과 같은 느린 걷기 속도
-    private static final float FLY_SPEED = 0.0725f;         // 22번과 같은 느린 비행 속도
     private static final float DEFAULT_WALK = 0.2f;
     private static final float DEFAULT_FLY = 0.1f;
 
@@ -213,9 +216,9 @@ public class Ability27_GiantSword implements Ability, Listener {
 
     /** 검 중심 높이: 바닥 + 10m, 단 위에 천장이 있으면 그 아래로 */
     private static double hoverY(World world, double x, double z, double ground) {
-        double want = ground + HOVER_HEIGHT;
+        double want = ground + HOVER_HEIGHT.d();
         RayTraceResult ceiling = world.rayTraceBlocks(new Location(world, x, ground + 0.3, z), new Vector(0, 1, 0),
-                HOVER_HEIGHT + TIP_OFFSET + 0.5, FluidCollisionMode.NEVER, true);
+                HOVER_HEIGHT.d() + TIP_OFFSET + 0.5, FluidCollisionMode.NEVER, true);
         if (ceiling != null) want = Math.min(want, ceiling.getHitPosition().getY() - TIP_OFFSET - 0.3);
         return Math.max(ground + TIP_OFFSET + 0.3, want);
     }
@@ -229,15 +232,15 @@ public class Ability27_GiantSword implements Ability, Listener {
         b.phaseTicks++;
         switch (b.phase) {
             case FOLLOW -> {
-                if (System.currentTimeMillis() - b.createdAt >= AUTO_DROP_MS) {
+                if (System.currentTimeMillis() - b.createdAt >= AUTO_DROP_MS.l()) {
                     startSpin(b);
                     return;
                 }
                 Location aim = aimPoint(owner);
                 b.refY = aim.getY();
                 Vector to = new Vector(aim.getX() - b.pos.getX(), 0, aim.getZ() - b.pos.getZ());
-                double mult = Math.min(FOLLOW_MULT_MAX, FOLLOW_MULT_START + FOLLOW_MULT_PER_SEC * b.phaseTicks / 20.0);
-                double speed = FOLLOW_SPEED * mult;
+                double mult = Math.min(FOLLOW_MULT_MAX.d(), FOLLOW_MULT_START.d() + FOLLOW_MULT_PER_SEC.d() * b.phaseTicks / 20.0);
+                double speed = FOLLOW_SPEED.d() * mult;
                 if (to.length() > speed) to.normalize().multiply(speed);
                 b.pos.add(to);
                 double wantY = hoverY(world, b.pos.getX(), b.pos.getZ(), groundUnder(b, world));
@@ -249,20 +252,20 @@ public class Ability27_GiantSword implements Ability, Listener {
                     // 떨어질 자리 표시
                     Location ground = b.pos.toLocation(world);
                     ground.setY(groundUnder(b, world));
-                    AbilityUtil.ring(ground, IMPACT_RADIUS, new Particle.DustOptions(org.bukkit.Color.fromRGB(0xD0E8FF), 0.8f), 18);
+                    AbilityUtil.ring(ground, IMPACT_RADIUS.d(), new Particle.DustOptions(org.bukkit.Color.fromRGB(0xD0E8FF), 0.8f), 18);
                 }
             }
             case SPIN -> {
-                b.yaw += 360f / SPIN_TICKS;
+                b.yaw += 360f / SPIN_TICKS.i();
                 place(b, world, 90);
                 world.spawnParticle(Particle.SWEEP_ATTACK, b.pos.toLocation(world), 1, 0.5, 0.5, 0.5, 0);
-                if (b.phaseTicks >= SPIN_TICKS) {
+                if (b.phaseTicks >= SPIN_TICKS.i()) {
                     b.phase = Phase.PAUSE;
                     b.phaseTicks = 0;
                 }
             }
             case PAUSE -> {
-                if (b.phaseTicks >= PAUSE_TICKS) {
+                if (b.phaseTicks >= PAUSE_TICKS.i()) {
                     b.phase = Phase.DROP;
                     b.phaseTicks = 0;
                     b.dropSpeed = DROP_START_SPEED;
@@ -309,10 +312,10 @@ public class Ability27_GiantSword implements Ability, Listener {
         Location c = b.pos.toLocation(world);
         Location mid = c.clone();
         mid.setY((top + bottom) / 2);
-        for (LivingEntity e : world.getNearbyLivingEntities(mid, PATH_RADIUS + 1, (top - bottom) / 2 + 2, PATH_RADIUS + 1)) {
+        for (LivingEntity e : world.getNearbyLivingEntities(mid, PATH_RADIUS.d() + 1, (top - bottom) / 2 + 2, PATH_RADIUS.d() + 1)) {
             if (!AbilityUtil.canHit(owner, e)) continue;
             double dx = e.getLocation().getX() - c.getX(), dz = e.getLocation().getZ() - c.getZ();
-            if (Math.sqrt(dx * dx + dz * dz) > PATH_RADIUS + e.getWidth() / 2) continue;
+            if (Math.sqrt(dx * dx + dz * dz) > PATH_RADIUS.d() + e.getWidth() / 2) continue;
             double y = e.getLocation().getY();
             if (y > top || y + e.getHeight() < bottom) continue;
             hit(owner, b, e, new Vector(0, -1, 0));
@@ -322,9 +325,9 @@ public class Ability27_GiantSword implements Ability, Listener {
     private void impact(Player owner, Blade b, double groundY) {
         World world = owner.getWorld();
         Location at = new Location(world, b.pos.getX(), groundY, b.pos.getZ());
-        for (LivingEntity e : world.getNearbyLivingEntities(at.clone().add(0, 1, 0), IMPACT_RADIUS + 1, 2, IMPACT_RADIUS + 1)) {
+        for (LivingEntity e : world.getNearbyLivingEntities(at.clone().add(0, 1, 0), IMPACT_RADIUS.d() + 1, 2, IMPACT_RADIUS.d() + 1)) {
             if (!AbilityUtil.canHit(owner, e)) continue;
-            if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.3, 0)), e) > IMPACT_RADIUS) continue;
+            if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.3, 0)), e) > IMPACT_RADIUS.d()) continue;
             Vector out = e.getLocation().toVector().subtract(at.toVector()).setY(0);
             hit(owner, b, e, out.lengthSquared() < 1e-6 ? new Vector(1, 0, 0) : out);
         }
@@ -344,7 +347,7 @@ public class Ability27_GiantSword implements Ability, Listener {
         world.spawnParticle(Particle.BLOCK, at.clone().add(0, 0.3, 0), 120, 1.4, 0.3, 1.4, 0.4, debris);   // 튀는 파편
         world.spawnParticle(Particle.BLOCK, at.clone().add(0, 1.0, 0), 40, 0.6, 0.8, 0.6, 0.6, debris);
         world.spawnParticle(Particle.FALLING_DUST, at.clone().add(0, 1.5, 0), 25, 1.5, 0.8, 1.5, 0, debris);
-        AbilityUtil.ring(at, IMPACT_RADIUS, new Particle.DustOptions(org.bukkit.Color.fromRGB(0xFFFFFF), 1.2f), 28);
+        AbilityUtil.ring(at, IMPACT_RADIUS.d(), new Particle.DustOptions(org.bukkit.Color.fromRGB(0xFFFFFF), 1.2f), 28);
 
         // 꽂힌 검은 잠깐 남았다가 사라짐
         UUID uuid = owner.getUniqueId();
@@ -357,13 +360,13 @@ public class Ability27_GiantSword implements Ability, Listener {
                 display.remove();
             }
         }, 20L);
-        plugin.getAbilityManager().setCooldown(owner, Cool.AB, COOLDOWN);
+        plugin.getAbilityManager().setCooldown(owner, Cool.AB, COOLDOWN.d());
     }
 
     private void hit(Player owner, Blade b, LivingEntity e, Vector push) {
         if (!b.hit.add(e.getUniqueId())) return;
         e.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(e, swordDamage(owner, b.item, e) * DAMAGE_RATIO * b.water.damage(), owner);
+        AbilityUtil.abilityDamage(e, swordDamage(owner, b.item, e) * DAMAGE_RATIO.d() * b.water.damage(), owner);
         int fire = b.item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.FIRE_ASPECT);
         if (fire > 0) e.setFireTicks(Math.max(e.getFireTicks(), 80 * fire));
         int kb = b.item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.KNOCKBACK);
@@ -398,7 +401,7 @@ public class Ability27_GiantSword implements Ability, Listener {
         if (b.task != null) b.task.cancel();
         if (b.display != null) b.display.remove();
         Player p = plugin.getServer().getPlayer(uuid);
-        if (p != null && cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
+        if (p != null && cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN.d());
     }
 
     // =========================================================================
@@ -418,13 +421,13 @@ public class Ability27_GiantSword implements Ability, Listener {
 
         slowed.add(uuid);
         boolean sprinting = player.isSprinting();
-        float walk = sprinting ? (float) (WALK_SPEED / 1.3) : WALK_SPEED;
-        float fly = sprinting ? FLY_SPEED / 2f : FLY_SPEED;
+        float walk = sprinting ? (float) ((float) WALK_SPEED.d() / 1.3) : (float) WALK_SPEED.d();
+        float fly = sprinting ? (float) FLY_SPEED.d() / 2f : (float) FLY_SPEED.d();
         if (Math.abs(player.getWalkSpeed() - walk) > 1e-4) player.setWalkSpeed(walk);
         if (Math.abs(player.getFlySpeed() - fly) > 1e-4) player.setFlySpeed(fly);
 
         double height = heightAboveGround(player);
-        if (height > MAX_HOVER) {
+        if (height > MAX_HOVER.d()) {
             if (player.getAllowFlight() && !tooHigh.contains(uuid)) {
                 tooHigh.add(uuid);
                 player.setFlying(false);
@@ -465,7 +468,7 @@ public class Ability27_GiantSword implements Ability, Listener {
         Blade b = blades.get(player.getUniqueId());
         if (b != null) {
             if (b.phase == Phase.FOLLOW) {
-                double left = Math.max(0, (AUTO_DROP_MS - (System.currentTimeMillis() - b.createdAt)) / 1000.0);
+                double left = Math.max(0, (AUTO_DROP_MS.l() - (System.currentTimeMillis() - b.createdAt)) / 1000.0);
                 return Component.text("대검 " + Cool.format(left) + "s  좌클릭: 내리꽂기", NamedTextColor.AQUA);
             }
             return Component.text("대검 낙하!", NamedTextColor.WHITE);

@@ -17,6 +17,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -37,13 +38,15 @@ import java.util.UUID;
 public class Ability29_Berserker implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double MAX_BONUS = 1.0;            // 체력이 바닥일 때 추가 피해 +100%
-    private static final long RAGE_MS = 8000;               // 액티브 지속시간
-    private static final double SPEED_BASE = 0.10;          // 이동속도 +10% (2026-12-04 메모 : 5 → 10%)
-    private static final int SPEED_PER_AP = 15;             // 마법 15당 +1%
-    private static final double LIFESTEAL = 0.5;            // 준 피해의 50% 회복
-    private static final double COOLDOWN = 20.0;            // 쿨타임 (cool_ab)
-    private static final double LUNGE_SPEED = 2.0;          // 광폭화 중 우클릭 넉백 세기 (블록/틱, 평지 약 10m) — 임의로 정한 값
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MAX_BONUS = Patch.of(29, "passive", "max_bonus", 1.0, "체력이 바닥일 때 추가 피해 +100%");
+    private static final Patch.Val COOLDOWN = Patch.of(29, "sit F", "cooldown", 20.0, "쿨타임 (cool_ab)");
+    private static final Patch.Val RAGE_MS = Patch.ofInt(29, "sit F", "rage_ms", 8000, "액티브 지속시간");
+    private static final Patch.Val SPEED_BASE = Patch.of(29, "sit F", "speed_base", 0.10, "이동속도 +10% (2026-12-04 메모 : 5 → 10%)");
+    private static final Patch.Val SPEED_PER_AP = Patch.ofInt(29, "sit F", "speed_per_ap", 15, "마법 15당 +1%");
+    private static final Patch.Val LIFESTEAL = Patch.of(29, "sit F", "lifesteal", 0.5, "준 피해의 50% 회복");
+    private static final Patch.Val LUNGE_SPEED = Patch.of(29, "right", "lunge_speed", 2.0, "광폭화 중 우클릭 넉백 세기 (블록/틱, 평지 약 10m) — 임의로 정한 값");
+    // ===== 여기까지 =====
     private final java.util.Set<UUID> lunged = new java.util.HashSet<>();
 
     private final MinecraftCookieAbility plugin;
@@ -79,12 +82,12 @@ public class Ability29_Berserker implements Ability, Listener {
     public boolean onSwapHand(Player player, AbilityManager manager) {
         if (!AbilityUtil.isUtilCombo(player)) return false;
         if (rageUntil.containsKey(player.getUniqueId()) || !manager.isReady(player, Cool.AB)) return true;
-        rageUntil.put(player.getUniqueId(), System.currentTimeMillis() + RAGE_MS);
+        rageUntil.put(player.getUniqueId(), System.currentTimeMillis() + RAGE_MS.l());
         lunged.remove(player.getUniqueId());
         AttributeInstance speed = player.getAttribute(Attribute.MOVEMENT_SPEED);
         if (speed != null) {
             removeSpeed(speed);
-            double bonus = SPEED_BASE + Math.floor(StatBridge.getMagic(player) / SPEED_PER_AP) / 100.0;
+            double bonus = SPEED_BASE.d() + Math.floor(StatBridge.getMagic(player) / SPEED_PER_AP.i()) / 100.0;
             speed.addModifier(new AttributeModifier(speedKey, bonus, AttributeModifier.Operation.ADD_SCALAR));
         }
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 1.0f, 1.2f);
@@ -100,7 +103,7 @@ public class Ability29_Berserker implements Ability, Listener {
         if (!manager.isFreshRightClick(player)) return false;
         lunged.add(player.getUniqueId());
         org.bukkit.util.Vector dir = player.getEyeLocation().getDirection();
-        player.setVelocity(dir.multiply(LUNGE_SPEED).add(new org.bukkit.util.Vector(0, player.isOnGround() ? 0.25 : 0, 0)));
+        player.setVelocity(dir.multiply(LUNGE_SPEED.d()).add(new org.bukkit.util.Vector(0, player.isOnGround() ? 0.25 : 0, 0)));
         player.setFallDistance(0);
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_RAVAGER_ATTACK, 1.0f, 1.0f);
         player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation().add(0, 0.5, 0), 12, 0.3, 0.2, 0.3, 0.05);
@@ -118,7 +121,7 @@ public class Ability29_Berserker implements Ability, Listener {
         if (until == null) return;
         if (until <= System.currentTimeMillis()) {
             endRage(player);
-            manager.setCooldown(player, Cool.AB, COOLDOWN);
+            manager.setCooldown(player, Cool.AB, COOLDOWN.d());
             return;
         }
         if (Math.random() < 0.4) {
@@ -149,7 +152,7 @@ public class Ability29_Berserker implements Ability, Listener {
         AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
         double maxHp = max == null ? 20 : max.getValue();
         double missing = Math.max(0, Math.min(1, 1 - p.getHealth() / maxHp));
-        event.setDamage(event.getDamage() * (1 + MAX_BONUS * missing));
+        event.setDamage(event.getDamage() * (1 + MAX_BONUS.d() * missing));
     }
 
     /** 액티브: 실제로 들어간 피해의 50% 회복 */
@@ -158,7 +161,7 @@ public class Ability29_Berserker implements Ability, Listener {
         Entity damager = event.getDamager();
         if (damager instanceof Projectile proj && proj.getShooter() instanceof Entity shooter) damager = shooter;
         if (!(damager instanceof Player p) || event.getEntity() == p || !raging(p)) return;
-        double heal = event.getFinalDamage() * LIFESTEAL;
+        double heal = event.getFinalDamage() * LIFESTEAL.d();
         if (heal > 0) p.heal(heal);
     }
 

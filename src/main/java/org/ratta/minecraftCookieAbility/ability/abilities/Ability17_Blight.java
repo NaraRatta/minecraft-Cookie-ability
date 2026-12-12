@@ -23,6 +23,7 @@ import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -50,19 +51,21 @@ import java.util.UUID;
 public class Ability17_Blight implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double SPEED = 0.75;               // 돌진 시작 속도 (블록/틱)
-    private static final double END_SPEED_RATIO = 0.35;     // 끝날 때는 시작 속도의 35% 까지 서서히 느려짐
-    private static final double TURN_PER_TICK = 3.0;        // 틱당 최대 선회 (도) → 초당 60도
-    private static final double BASE_DURATION = 4.0;        // 한 번 돌진 최대 시간
-    private static final double DURATION_PER_AP = 0.1;      // 마법 1당 +0.1초
-    private static final long REDASH_WINDOW_MS = 2500;      // 벽 충돌 후 재돌진 가능 시간
-    private static final int MAX_TOKENS = 5;                // 토큰 (돌진 한 번 = 1개)
-    private static final double TOKEN_RECHARGE = 4.0;       // 1개당 충전 (cool_ab)
-    private static final double SLASH_RATIO = 3.0;          // 좌클릭 광역 = 공격력 300% (2026-12-07 사용자 : 400 → 300%)
-    private static final double SLASH_REACH_MULT = 2.0;     // 길이 = 평타 사거리 × 2
-    private static final double SLASH_HALF_WIDTH = 0.7;     // 폭 1.4m (2026-12-04 메모)
-    private static final double HEAL_RATIO = 0.9;           // 받은 피해 90% 회복
-    private static final int END_DEBUFF_TICKS = 40;         // 끝난 뒤 구속 II · 실명 2초
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MAX_TOKENS = Patch.ofInt(17, "right F", "max_tokens", 5, "토큰 (돌진 한 번 = 1개)");
+    private static final Patch.Val TOKEN_RECHARGE = Patch.of(17, "right F", "token_recharge", 4.0, "1개당 충전 (cool_ab)");
+    private static final Patch.Val SPEED = Patch.of(17, "right F", "speed", 0.75, "돌진 시작 속도 (블록/틱)");
+    private static final Patch.Val END_SPEED_RATIO = Patch.of(17, "right F", "end_speed_ratio", 0.35, "끝날 때는 시작 속도의 35% 까지 서서히 느려짐");
+    private static final Patch.Val TURN_PER_TICK = Patch.of(17, "right F", "turn_per_tick", 3.0, "틱당 최대 선회 (도) → 초당 60도");
+    private static final Patch.Val BASE_DURATION = Patch.of(17, "right F", "base_duration", 4.0, "한 번 돌진 최대 시간");
+    private static final Patch.Val DURATION_PER_AP = Patch.of(17, "right F", "duration_per_ap", 0.1, "마법 1당 +0.1초");
+    private static final Patch.Val REDASH_WINDOW_MS = Patch.ofInt(17, "right F", "redash_window_ms", 2500, "벽 충돌 후 재돌진 가능 시간");
+    private static final Patch.Val HEAL_RATIO = Patch.of(17, "right F", "heal_ratio", 0.9, "받은 피해 90% 회복");
+    private static final Patch.Val END_DEBUFF_TICKS = Patch.ofInt(17, "right F", "end_debuff_ticks", 40, "끝난 뒤 구속 II · 실명 2초");
+    private static final Patch.Val SLASH_RATIO = Patch.of(17, "left slash", "slash_ratio", 3.0, "좌클릭 광역 = 공격력 300% (2026-12-07 사용자 : 400 → 300%)");
+    private static final Patch.Val SLASH_REACH_MULT = Patch.of(17, "left slash", "slash_reach_mult", 2.0, "길이 = 평타 사거리 × 2");
+    private static final Patch.Val SLASH_HALF_WIDTH = Patch.of(17, "left slash", "slash_half_width", 0.7, "폭 1.4m (2026-12-04 메모)");
+    // ===== 여기까지 =====
 
     private enum Phase { DASH, WAIT }
 
@@ -109,7 +112,7 @@ public class Ability17_Blight implements Ability, Listener {
             return true;
         }
         if (!AbilityUtil.isAttackCombo(manager, player)) return false;
-        if (tokens(player) < MAX_TOKENS) {
+        if (tokens(player) < MAX_TOKENS.i()) {
             manager.flashError(player, "토큰이 모두 차야 사용할 수 있습니다");
             return true;
         }
@@ -126,12 +129,12 @@ public class Ability17_Blight implements Ability, Listener {
     }
 
     private int tokens(Player player) {
-        return tokens.getOrDefault(player.getUniqueId(), MAX_TOKENS);
+        return tokens.getOrDefault(player.getUniqueId(), MAX_TOKENS.i());
     }
 
     private void useToken(Player player, AbilityManager manager) {
         int t = tokens(player);
-        if (t >= MAX_TOKENS) manager.setCooldown(player, Cool.AB, TOKEN_RECHARGE);   // 가득 차 있었으면 지금부터 충전
+        if (t >= MAX_TOKENS.i()) manager.setCooldown(player, Cool.AB, TOKEN_RECHARGE.d());   // 가득 차 있었으면 지금부터 충전
         tokens.put(player.getUniqueId(), t - 1);
     }
 
@@ -148,14 +151,14 @@ public class Ability17_Blight implements Ability, Listener {
 
     private void slash(Player player) {
         AttributeInstance reachAttr = player.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
-        double length = (reachAttr == null ? 3.0 : reachAttr.getValue()) * SLASH_REACH_MULT;
+        double length = (reachAttr == null ? 3.0 : reachAttr.getValue()) * SLASH_REACH_MULT.d();
         Location at = player.getEyeLocation();
         Vector dir = at.getDirection().normalize();
         Vector a = at.toVector(), b = a.clone().add(dir.clone().multiply(length));
         World w = player.getWorld();
-        double damage = StatBridge.getAttackDamage(player) * SLASH_RATIO;
+        double damage = StatBridge.getAttackDamage(player) * SLASH_RATIO.d();
         for (LivingEntity e : w.getNearbyLivingEntities(at.clone().add(dir.clone().multiply(length / 2)), length / 2 + 2)) {
-            if (!AbilityUtil.canHit(player, e) || AbilityUtil.distanceToSegment(a, b, e) > SLASH_HALF_WIDTH) continue;
+            if (!AbilityUtil.canHit(player, e) || AbilityUtil.distanceToSegment(a, b, e) > SLASH_HALF_WIDTH.d()) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, damage, player);
         }
@@ -193,15 +196,15 @@ public class Ability17_Blight implements Ability, Listener {
     public void onTick(Player player, AbilityManager manager) {
         // 토큰 충전 : 1개당 4초, 5개 다 차면 효과음 (UI 는 actionBar 가 null 이 되어 사라짐)
         int t = tokens(player);
-        if (t < MAX_TOKENS && manager.isReady(player, Cool.AB)) {
+        if (t < MAX_TOKENS.i() && manager.isReady(player, Cool.AB)) {
             t++;
             tokens.put(player.getUniqueId(), t);
-            if (t < MAX_TOKENS) manager.setCooldown(player, Cool.AB, TOKEN_RECHARGE);
+            if (t < MAX_TOKENS.i()) manager.setCooldown(player, Cool.AB, TOKEN_RECHARGE.d());
             else player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 1.6f);
         }
         Rush rush = rushes.get(player.getUniqueId());
         if (rush == null) {
-            if (t < MAX_TOKENS) manager.showActionBar(player);
+            if (t < MAX_TOKENS.i()) manager.showActionBar(player);
             return;
         }
         long now = System.currentTimeMillis();
@@ -213,21 +216,21 @@ public class Ability17_Blight implements Ability, Listener {
         walkOnWater(player);
 
         if (rush.phase == Phase.WAIT) {
-            if (now - rush.phaseStart > REDASH_WINDOW_MS || tokens(player) <= 0) end(player, rush, manager);
+            if (now - rush.phaseStart > REDASH_WINDOW_MS.l() || tokens(player) <= 0) end(player, rush, manager);
             return;
         }
 
-        double duration = BASE_DURATION + StatBridge.getMagic(player) * DURATION_PER_AP;
+        double duration = BASE_DURATION.d() + StatBridge.getMagic(player) * DURATION_PER_AP.d();
         double progress = (now - rush.phaseStart) / (duration * 1000);
         if (progress > 1) {
             end(player, rush, manager);
             return;
         }
-        double speed = SPEED * (1 - (1 - END_SPEED_RATIO) * progress); // 갈수록 느려짐
+        double speed = SPEED.d() * (1 - (1 - END_SPEED_RATIO.d()) * progress); // 갈수록 느려짐
 
         // 시선 쪽으로 최대 6도(2틱) 꺾기
         Vector want = AbilityUtil.horizontalForward(player);
-        rush.dir = turnToward(rush.dir, want, Math.toRadians(TURN_PER_TICK * 2));
+        rush.dir = turnToward(rush.dir, want, Math.toRadians(TURN_PER_TICK.d() * 2));
 
         // 벽 충돌
         if (hitsWall(player, rush.dir, speed)) {
@@ -292,9 +295,9 @@ public class Ability17_Blight implements Ability, Listener {
 
     private void end(Player player, Rush rush, AbilityManager manager) {
         rushes.remove(player.getUniqueId());
-        afterUntil.put(player.getUniqueId(), System.currentTimeMillis() + END_DEBUFF_TICKS * 50L);
-        player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, END_DEBUFF_TICKS, 1));
-        player.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, END_DEBUFF_TICKS, 0));
+        afterUntil.put(player.getUniqueId(), System.currentTimeMillis() + END_DEBUFF_TICKS.i() * 50L);
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, END_DEBUFF_TICKS.i(), 1));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, END_DEBUFF_TICKS.i(), 0));
         manager.showActionBar(player);
     }
 
@@ -309,7 +312,7 @@ public class Ability17_Blight implements Ability, Listener {
         Long after = afterUntil.get(player.getUniqueId());
         boolean inAfter = after != null && System.currentTimeMillis() < after;
         if (!rushes.containsKey(player.getUniqueId()) && !inAfter) return;
-        double heal = event.getFinalDamage() * HEAL_RATIO;
+        double heal = event.getFinalDamage() * HEAL_RATIO.d();
         if (heal <= 0) return;
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (player.isOnline() && !player.isDead()) player.heal(heal);
@@ -325,19 +328,19 @@ public class Ability17_Blight implements Ability, Listener {
         if (rush != null) {
             String attack = rush.dashIndex == 0 ? "" : "  |  좌클릭: 베기";
             if (rush.phase == Phase.WAIT) {
-                double leftMs = Math.max(0, REDASH_WINDOW_MS - (System.currentTimeMillis() - rush.phaseStart));
-                int filled = (int) Math.ceil(leftMs / REDASH_WINDOW_MS * 10);
+                double leftMs = Math.max(0, REDASH_WINDOW_MS.l() - (System.currentTimeMillis() - rush.phaseStart));
+                int filled = (int) Math.ceil(leftMs / REDASH_WINDOW_MS.l() * 10);
                 return Component.text()
                         .append(Component.text("F 재돌진 ", NamedTextColor.YELLOW))
                         .append(Component.text("▮".repeat(filled), NamedTextColor.GREEN))
                         .append(Component.text("▮".repeat(10 - filled), NamedTextColor.DARK_GRAY))
-                        .append(Component.text(" " + Cool.format(leftMs / 1000.0) + "s  토큰 " + t + "/" + MAX_TOKENS + attack, NamedTextColor.GRAY))
+                        .append(Component.text(" " + Cool.format(leftMs / 1000.0) + "s  토큰 " + t + "/" + MAX_TOKENS.i() + attack, NamedTextColor.GRAY))
                         .build();
             }
-            return Component.text("돌진 중  토큰 " + t + "/" + MAX_TOKENS + attack, NamedTextColor.GREEN);
+            return Component.text("돌진 중  토큰 " + t + "/" + MAX_TOKENS.i() + attack, NamedTextColor.GREEN);
         }
-        if (t >= MAX_TOKENS) return null;
-        return Component.text("치명적인 질주 " + t + "/" + MAX_TOKENS + "  (다음 " + Cool.format(manager.get(player, Cool.AB)) + "s)",
+        if (t >= MAX_TOKENS.i()) return null;
+        return Component.text("치명적인 질주 " + t + "/" + MAX_TOKENS.i() + "  (다음 " + Cool.format(manager.get(player, Cool.AB)) + "s)",
                 NamedTextColor.GRAY);
     }
 

@@ -25,6 +25,7 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -52,17 +53,19 @@ import java.util.UUID;
 public class Ability18_SpiritWorld implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final long HOLD_MS = 500;                // 우클릭을 이만큼 누르고 있으면 시작 (선딜)
-    private static final double BASE_DURATION = 5.0;        // 최대 지속
-    private static final double DURATION_PER_2AP = 0.1;     // 마법 2당 +0.1초
-    private static final double SPEED_BONUS = 0.3;          // 이동속도 +30%
-    private static final double STEP_BONUS = 2.4;           // 오르내림 높이 0.6 → 3칸
-    private static final double FULL_COOLDOWN = 20.0;       // 최대 지속을 다 썼을 때 쿨타임
-    private static final double MIN_COOLDOWN = 1.0;         // 최소 쿨타임
-    private static final int END_SPEED_TICKS = 40;          // 해제 시 신속 2초
-    private static final double PASSIVE_BONUS = 0.5;        // 패시브 피해 +50%
-    private static final int PASSIVE_SPEED_COST = 40;       // 패시브: 신속 -2초
-    private static final double HIDE_RADIUS = 20.0;         // 내 화면에서 숨기는 반경
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val HOLD_MS = Patch.ofInt(18, "right hold", "hold_ms", 500, "우클릭을 이만큼 누르고 있으면 시작 (선딜)");
+    private static final Patch.Val FULL_COOLDOWN = Patch.of(18, "right hold", "full_cooldown", 20.0, "최대 지속을 다 썼을 때 쿨타임");
+    private static final Patch.Val MIN_COOLDOWN = Patch.of(18, "right hold", "min_cooldown", 1.0, "최소 쿨타임");
+    private static final Patch.Val BASE_DURATION = Patch.of(18, "right hold", "base_duration", 5.0, "최대 지속");
+    private static final Patch.Val DURATION_PER_2AP = Patch.of(18, "right hold", "duration_per_2ap", 0.1, "마법 2당 +0.1초");
+    private static final Patch.Val SPEED_BONUS = Patch.of(18, "right hold", "speed_bonus", 0.3, "이동속도 +30%");
+    private static final Patch.Val STEP_BONUS = Patch.of(18, "right hold", "step_bonus", 2.4, "오르내림 높이 0.6 → 3칸");
+    private static final Patch.Val HIDE_RADIUS = Patch.of(18, "right hold", "hide_radius", 20.0, "내 화면에서 숨기는 반경");
+    private static final Patch.Val END_SPEED_TICKS = Patch.ofInt(18, "right hold", "end_speed_ticks", 40, "해제 시 신속 2초");
+    private static final Patch.Val PASSIVE_BONUS = Patch.of(18, "passive", "passive_bonus", 0.5, "패시브 피해 +50%");
+    private static final Patch.Val PASSIVE_SPEED_COST = Patch.ofInt(18, "passive", "passive_speed_cost", 40, "패시브: 신속 -2초");
+    // ===== 여기까지 =====
 
     private static final class Walk {
         long start;
@@ -146,7 +149,7 @@ public class Ability18_SpiritWorld implements Ability, Listener {
             holdStart.remove(uuid);
             return;
         }
-        if (System.currentTimeMillis() - started < HOLD_MS) return;
+        if (System.currentTimeMillis() - started < HOLD_MS.l()) return;
         holdStart.remove(uuid);
         if (!manager.isReady(player, Cool.AB)) return;
         if (player.isGlowing() || player.hasPotionEffect(PotionEffectType.GLOWING)) {
@@ -163,7 +166,7 @@ public class Ability18_SpiritWorld implements Ability, Listener {
     private void start(Player player, AbilityManager manager) {
         Walk walk = new Walk();
         walk.start = System.currentTimeMillis();
-        walk.maxMs = (long) ((BASE_DURATION + Math.floor(StatBridge.getMagic(player) / 2) * DURATION_PER_2AP) * 1000);
+        walk.maxMs = (long) ((BASE_DURATION.d() + Math.floor(StatBridge.getMagic(player) / 2) * DURATION_PER_2AP.d()) * 1000);
         walk.clone = AbilityUtil.spawnClone(player);
         walks.put(player.getUniqueId(), walk);
         updateHidden(player, walk);
@@ -175,12 +178,12 @@ public class Ability18_SpiritWorld implements Ability, Listener {
         AttributeInstance step = player.getAttribute(Attribute.STEP_HEIGHT);
         if (step != null) {
             removeStep(step);
-            step.addModifier(new AttributeModifier(stepKey, STEP_BONUS, AttributeModifier.Operation.ADD_NUMBER));
+            step.addModifier(new AttributeModifier(stepKey, STEP_BONUS.d(), AttributeModifier.Operation.ADD_NUMBER));
         }
         AttributeInstance move = player.getAttribute(Attribute.MOVEMENT_SPEED);
         if (move != null) {
             removeStep(move);
-            move.addModifier(new AttributeModifier(stepKey, SPEED_BONUS, AttributeModifier.Operation.ADD_SCALAR));
+            move.addModifier(new AttributeModifier(stepKey, SPEED_BONUS.d(), AttributeModifier.Operation.ADD_SCALAR));
         }
         player.getWorld().playSound(player.getLocation(), Sound.PARTICLE_SOUL_ESCAPE, 2.0f, 0.6f);
         player.playSound(player.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.6f, 1.8f);
@@ -192,19 +195,19 @@ public class Ability18_SpiritWorld implements Ability, Listener {
         if (walk == null) return;
         restore(player, walk);
 
-        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, END_SPEED_TICKS, 0));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, END_SPEED_TICKS.i(), 0));
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1.0f, 1.2f);
 
         double used = Math.min(1.0, (System.currentTimeMillis() - walk.start) / (double) walk.maxMs);
-        manager.setCooldown(player, Cool.AB, Math.max(MIN_COOLDOWN, FULL_COOLDOWN * used));
+        manager.setCooldown(player, Cool.AB, Math.max(MIN_COOLDOWN.d(), FULL_COOLDOWN.d() * used));
     }
 
     /** 반경 20m 안의 엔티티는 숨기고, 밖으로 나간 엔티티는 다시 보이게 */
     private void updateHidden(Player player, Walk walk) {
         java.util.Set<UUID> inRange = new java.util.HashSet<>();
-        for (Entity e : player.getWorld().getNearbyEntities(player.getLocation(), HIDE_RADIUS, HIDE_RADIUS, HIDE_RADIUS)) {
+        for (Entity e : player.getWorld().getNearbyEntities(player.getLocation(), HIDE_RADIUS.d(), HIDE_RADIUS.d(), HIDE_RADIUS.d())) {
             if (e == player || e == walk.clone || !(e instanceof LivingEntity)) continue;
-            if (e.getLocation().distanceSquared(player.getLocation()) > HIDE_RADIUS * HIDE_RADIUS) continue;
+            if (e.getLocation().distanceSquared(player.getLocation()) > HIDE_RADIUS.d() * HIDE_RADIUS.d()) continue;
             inRange.add(e.getUniqueId());
             if (walk.hidden.add(e.getUniqueId())) {
                 player.hideEntity(plugin, e);
@@ -277,9 +280,9 @@ public class Ability18_SpiritWorld implements Ability, Listener {
         PotionEffect speed = player.getPotionEffect(PotionEffectType.SPEED);
         if (speed == null) return;
 
-        event.setDamage(event.getDamage() * (1 + PASSIVE_BONUS));
+        event.setDamage(event.getDamage() * (1 + PASSIVE_BONUS.d()));
         player.removePotionEffect(PotionEffectType.SPEED);
-        int left = speed.getDuration() - PASSIVE_SPEED_COST;
+        int left = speed.getDuration() - PASSIVE_SPEED_COST.i();
         if (left > 0 || speed.isInfinite()) {
             player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, speed.isInfinite() ? -1 : left,
                     speed.getAmplifier(), speed.isAmbient(), speed.hasParticles(), speed.hasIcon()));

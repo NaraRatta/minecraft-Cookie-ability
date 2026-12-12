@@ -35,6 +35,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -69,21 +70,23 @@ import java.util.UUID;
 public class Ability25_SonicBoom implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double BEAM_RANGE = 15.0;          // 음파 사거리
-    private static final double BEAM_WIDTH = 0.8;           // 음파 굵기 (반지름)
-    private static final double ATTACK_RATIO = 2.5;         // 공격력 250%
-    private static final double ARMOR_RATIO = 0.5;          // 상대 방어력 50%
-    private static final double COOLDOWN = 15.0;            // 음파 쿨타임 (cool_ab)
-    private static final double APPEAR_BASE = 6.0;          // 나.등장 사거리
-    private static final double APPEAR_PER_4AP = 1.0;       // 마법 4당 +1m
-    private static final double BLIND_RADIUS = 6.0;         // 실명 범위
-    private static final int BLIND_TICKS = 60;              // 실명 3초
-    private static final int APPEAR_DELAY = 20;             // 1초 뒤 순간이동
-    private static final double APPEAR_COOLDOWN = 20.0;     // 나.등장 쿨타임 (cool_ac)
-    private static final double HEAR_RANGE = 15.0;          // 소리 감지 범위
-    private static final long HEARD_MS = 3000;              // 감지 유지 시간
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(25, "right F", "cooldown", 15.0, "음파 쿨타임 (cool_ab)");
+    private static final Patch.Val ATTACK_RATIO = Patch.of(25, "right F", "attack_ratio", 2.5, "공격력 250%");
+    private static final Patch.Val ARMOR_RATIO = Patch.of(25, "right F", "armor_ratio", 0.5, "상대 방어력 50%");
+    private static final Patch.Val BEAM_RANGE = Patch.of(25, "right F", "beam_range", 15.0, "음파 사거리");
+    private static final Patch.Val BEAM_WIDTH = Patch.of(25, "right F", "beam_width", 0.8, "음파 굵기 (반지름)");
+    private static final Patch.Val APPEAR_COOLDOWN = Patch.of(25, "sit F", "appear_cooldown", 20.0, "나.등장 쿨타임 (cool_ac)");
+    private static final Patch.Val APPEAR_BASE = Patch.of(25, "sit F", "appear_base", 6.0, "나.등장 사거리");
+    private static final Patch.Val APPEAR_PER_4AP = Patch.of(25, "sit F", "appear_per_4ap", 1.0, "마법 4당 +1m");
+    private static final Patch.Val BLIND_RADIUS = Patch.of(25, "sit F", "blind_radius", 6.0, "실명 범위");
+    private static final Patch.Val BLIND_TICKS = Patch.ofInt(25, "sit F", "blind_ticks", 60, "실명 3초");
+    private static final Patch.Val APPEAR_DELAY = Patch.ofInt(25, "sit F", "appear_delay", 20, "1초 뒤 순간이동");
+    private static final Patch.Val HEAR_RANGE = Patch.of(25, "passive", "hear_range", 15.0, "소리 감지 범위");
+    private static final Patch.Val HEARD_MS = Patch.ofInt(25, "passive", "heard_ms", 3000, "감지 유지 시간");
+    private static final Patch.Val DEATH_HEAL = Patch.of(25, "passive", "death_heal", 2.0, "주변 사망 시 회복량");
+    // ===== 여기까지 =====
     private static final double MOVE_THRESHOLD = 0.08;      // 0.1초에 이만큼 이상 움직이면 걷는 소리
-    private static final double DEATH_HEAL = 2.0;           // 주변 사망 시 회복량
 
     private record Noise(Location at, long time) {}
 
@@ -120,8 +123,8 @@ public class Ability25_SonicBoom implements Ability, Listener {
     /** owner 기준으로 감지된 대상인지 (최근 3초 안에, owner 15m 안에서 소리를 냄) */
     private boolean isHeard(Player owner, Entity target) {
         Noise n = noises.get(target.getUniqueId());
-        if (n == null || System.currentTimeMillis() - n.time > HEARD_MS) return false;
-        return n.at.getWorld().equals(owner.getWorld()) && n.at.distance(owner.getLocation()) <= HEAR_RANGE;
+        if (n == null || System.currentTimeMillis() - n.time > HEARD_MS.l()) return false;
+        return n.at.getWorld().equals(owner.getWorld()) && n.at.distance(owner.getLocation()) <= HEAR_RANGE.d();
     }
 
     /** 감지되지 않은 대상에게는 근접 평타가 들어가지 않음 (활·석궁 등 투사체는 공격자가 화살이라 해당 없음) */
@@ -193,8 +196,8 @@ public class Ability25_SonicBoom implements Ability, Listener {
         lastPos.remove(event.getEntity().getUniqueId());
         for (Player p : at.getWorld().getPlayers()) {
             if (p == event.getEntity() || p.isDead() || plugin.getAbilityManager().getAbility(p) != this) continue;
-            if (p.getLocation().distance(at) > HEAR_RANGE) continue;
-            p.heal(DEATH_HEAL);
+            if (p.getLocation().distance(at) > HEAR_RANGE.d()) continue;
+            p.heal(DEATH_HEAL.d());
             p.spawnParticle(Particle.SCULK_SOUL, p.getLocation().add(0, 1, 0), 5, 0.3, 0.5, 0.3, 0.02);
         }
     }
@@ -207,7 +210,7 @@ public class Ability25_SonicBoom implements Ability, Listener {
     /** 0.1초마다: 주변 엔티티의 걷는 소리 감지 + 감지된 대상 표시 */
     @Override
     public void onTick(Player owner, AbilityManager manager) {
-        for (LivingEntity e : owner.getWorld().getNearbyLivingEntities(owner.getLocation(), HEAR_RANGE)) {
+        for (LivingEntity e : owner.getWorld().getNearbyLivingEntities(owner.getLocation(), HEAR_RANGE.d())) {
             if (e == owner || e instanceof Mannequin) continue;
             Vector now = e.getLocation().toVector();
             Vector before = lastPos.put(e.getUniqueId(), now);
@@ -219,7 +222,7 @@ public class Ability25_SonicBoom implements Ability, Listener {
         }
         // 오래된 기록 정리
         if (noises.size() > 500 || lastPos.size() > 2000) {
-            long cutoff = System.currentTimeMillis() - HEARD_MS;
+            long cutoff = System.currentTimeMillis() - HEARD_MS.l();
             noises.values().removeIf(n -> n.time < cutoff);
             Iterator<UUID> it = lastPos.keySet().iterator();
             while (it.hasNext()) if (plugin.getServer().getEntity(it.next()) == null) it.remove();
@@ -253,7 +256,7 @@ public class Ability25_SonicBoom implements Ability, Listener {
         }
         if (!AbilityUtil.isAttackCombo(manager, player)) return false;
         if (!manager.isReady(player, Cool.AB)) return true;
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        manager.setCooldown(player, Cool.AB, COOLDOWN.d());
         sonicBoom(player);
         return true;
     }
@@ -266,7 +269,7 @@ public class Ability25_SonicBoom implements Ability, Listener {
         World world = owner.getWorld();
         Location eye = owner.getEyeLocation();
         Vector dir = eye.getDirection();
-        double range = WaterShot.clip(world, eye.toVector(), dir, BEAM_RANGE);
+        double range = WaterShot.clip(world, eye.toVector(), dir, BEAM_RANGE.d());
         RayTraceResult wall = world.rayTraceBlocks(eye, dir, range, FluidCollisionMode.NEVER, true);
         double length = wall != null ? wall.getHitPosition().distance(eye.toVector()) : range;
         Vector from = eye.toVector();
@@ -278,14 +281,14 @@ public class Ability25_SonicBoom implements Ability, Listener {
         }
         world.playSound(eye, Sound.ENTITY_WARDEN_SONIC_BOOM, 1.5f, 1.0f);
 
-        double attack = StatBridge.getAttackDamage(owner) * ATTACK_RATIO;
+        double attack = StatBridge.getAttackDamage(owner) * ATTACK_RATIO.d();
         Vector mid = from.clone().add(to).multiply(0.5);
         for (LivingEntity e : world.getNearbyLivingEntities(mid.toLocation(world), length / 2 + 2)) {
             if (!AbilityUtil.canHit(owner, e)) continue;
-            if (AbilityUtil.distanceToSegment(from, to, e) > BEAM_WIDTH) continue;
+            if (AbilityUtil.distanceToSegment(from, to, e) > BEAM_WIDTH.d()) continue;
             if (!isHeard(owner, e)) continue; // 감지되지 않은 대상은 피해 없음
             AttributeInstance armor = e.getAttribute(Attribute.ARMOR);
-            double bonus = armor == null ? 0 : armor.getValue() * ARMOR_RATIO;
+            double bonus = armor == null ? 0 : armor.getValue() * ARMOR_RATIO.d();
             AbilityUtil.abilityDamage(e, attack + bonus, owner);
         }
     }
@@ -296,19 +299,19 @@ public class Ability25_SonicBoom implements Ability, Listener {
 
     private void appear(Player player, AbilityManager manager) {
         if (!manager.isReady(player, Cool.AC)) return;
-        double range = APPEAR_BASE + Math.floor(StatBridge.getMagic(player) / 4) * APPEAR_PER_4AP;
+        double range = APPEAR_BASE.d() + Math.floor(StatBridge.getMagic(player) / 4) * APPEAR_PER_4AP.d();
         Location target = AbilityUtil.findFloor(player, range);
         if (target == null) {
             manager.flashError(player, "바닥 지정 불가");
             return;
         }
-        manager.setCooldown(player, Cool.AC, APPEAR_COOLDOWN);
+        manager.setCooldown(player, Cool.AC, APPEAR_COOLDOWN.d());
 
         World world = player.getWorld();
-        for (LivingEntity e : world.getNearbyLivingEntities(player.getLocation(), BLIND_RADIUS)) {
+        for (LivingEntity e : world.getNearbyLivingEntities(player.getLocation(), BLIND_RADIUS.d())) {
             if (!AbilityUtil.canHit(player, e) || !isHeard(player, e)) continue;
-            e.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, BLIND_TICKS, 0));
-            e.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, BLIND_TICKS, 0));
+            e.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, BLIND_TICKS.i(), 0));
+            e.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, BLIND_TICKS.i(), 0));
         }
         world.playSound(player.getLocation(), Sound.ENTITY_WARDEN_EMERGE, 0.8f, 1.4f);
         world.spawnParticle(Particle.SCULK_SOUL, player.getLocation().add(0, 1, 0), 20, 0.4, 0.6, 0.4, 0.02);
@@ -325,7 +328,7 @@ public class Ability25_SonicBoom implements Ability, Listener {
             p.setFallDistance(0);
             p.getWorld().playSound(to, Sound.ENTITY_WARDEN_DIG, 1.0f, 1.2f);
             p.getWorld().spawnParticle(Particle.SCULK_SOUL, to.clone().add(0, 1, 0), 20, 0.4, 0.6, 0.4, 0.02);
-        }, APPEAR_DELAY);
+        }, APPEAR_DELAY.i());
     }
 
     // =========================================================================

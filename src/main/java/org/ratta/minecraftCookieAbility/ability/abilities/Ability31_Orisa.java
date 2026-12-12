@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
@@ -70,22 +71,24 @@ public class Ability31_Orisa implements Ability, Listener {
 
     // ===== 수치 설정 =====
     private static final int HOLD_TICKS = 10;               // 화면 오른쪽 위에 떠 있는 시간 (0.5초)
-    private static final double THROW_SPEED = 1.6;          // 날아가는 속도 (블록/틱)
-    private static final double STRAIGHT_DISTANCE = 20.0;   // 일직선으로 날아가는 거리
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val PURE_RATIO = Patch.of(31, "F spear", "pure_ratio", 0.8, "순수 공격력 80%");
+    private static final Patch.Val WALL_RATIO = Patch.of(31, "F spear", "wall_ratio", 0.4, "벽 충돌 추가 피해 = 공격력 40%");
+    private static final Patch.Val KNOCKBACK = Patch.of(31, "F spear", "knockback", 6.0, "넉백 6m");
+    private static final Patch.Val KNOCKBACK_PER_AP = Patch.ofInt(31, "F spear", "knockback_per_ap", 15, "마법 15당 +1m");
+    private static final Patch.Val RETURN_SECONDS = Patch.of(31, "F spear", "return_seconds", 18.0, "창이 돌아오기까지 (기술가속 적용)");
+    private static final Patch.Val THROW_SPEED = Patch.of(31, "F spear", "throw_speed", 1.6, "날아가는 속도 (블록/틱)");
+    private static final Patch.Val STRAIGHT_DISTANCE = Patch.of(31, "F spear", "straight_distance", 20.0, "일직선으로 날아가는 거리");
+    private static final Patch.Val MAX_TRAVEL = Patch.of(31, "F spear", "max_travel", 120.0, "MAX_TRAVEL");
+    private static final Patch.Val HIT_RADIUS = Patch.of(31, "F spear", "hit_radius", 0.6, "HIT_RADIUS");
+    private static final Patch.Val LUNGE_COOLDOWN = Patch.of(31, "Q lunge", "lunge_cooldown", 20.0, "Q 쿨타임 (cool_ac)");
+    private static final Patch.Val LUNGE_BASE = Patch.of(31, "Q lunge", "lunge_base", 7.0, "Q 돌진 거리 7m");
+    private static final Patch.Val LUNGE_PER_AP = Patch.ofInt(31, "Q lunge", "lunge_per_ap", 20, "마법 20당 +1m");
+    // ===== 여기까지 =====
     private static final double GRAVITY = 0.06;             // 그 뒤 떨어지는 힘
-    private static final double MAX_TRAVEL = 120.0;
-    private static final double HIT_RADIUS = 0.6;
-    private static final double PURE_RATIO = 0.8;           // 순수 공격력 80%
-    private static final double KNOCKBACK = 6.0;            // 넉백 6m
-    private static final int KNOCKBACK_PER_AP = 15;         // 마법 15당 +1m
-    private static final double WALL_RATIO = 0.4;           // 벽 충돌 추가 피해 = 공격력 40%
     private static final int WALL_CHECK_TICKS = 25;         // 넉백 후 벽 충돌을 확인하는 시간
-    private static final double RETURN_SECONDS = 18.0;      // 창이 돌아오기까지 (기술가속 적용)
     private static final double RETURN_SPEED = 2.0;
-    private static final double LUNGE_BASE = 7.0;           // Q 돌진 거리 7m
     private static final int LUNGE_TICKS = 6;               // 돌진에 걸리는 틱 (매 틱 속도를 줘서 땅 마찰에 안 막힘)
-    private static final int LUNGE_PER_AP = 20;             // 마법 20당 +1m
-    private static final double LUNGE_COOLDOWN = 20.0;      // Q 쿨타임 (cool_ac)
     /** 창 그림은 검과 반대쪽 대각선으로 그려져 있어서, 창끝이 "앞"(진행 방향)을 향하게 맞추는 보정 각도.
      *  날아갈 때 창끝이 뒤를 향하면 135 로 바꾸면 됨 */
     private static final float SPEAR_FIX_DEG = -45f;
@@ -205,7 +208,7 @@ public class Ability31_Orisa implements Ability, Listener {
 
     private long returnMillis(Player player) {
         double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(player)));
-        return (long) (RETURN_SECONDS * (1 - haste / 100.0) * 1000);
+        return (long) (RETURN_SECONDS.d() * (1 - haste / 100.0) * 1000);
     }
 
     /** 화면 기준 오른쪽 위 */
@@ -226,15 +229,15 @@ public class Ability31_Orisa implements Ability, Listener {
                 place(j, owner.getEyeLocation().getDirection(), world);
                 if (j.ticks >= HOLD_TICKS) {
                     j.phase = Phase.FLYING;
-                    j.water = new WaterShot(MAX_TRAVEL);
+                    j.water = new WaterShot(MAX_TRAVEL.d());
                     double af = AbilityUtil.arcSlow(owner);   // 곡사 = 공격속도 (2026-12-01)
                     AbilityUtil.setArc(j, af);
-                    j.vel = owner.getEyeLocation().getDirection().multiply(THROW_SPEED / af);
+                    j.vel = owner.getEyeLocation().getDirection().multiply(THROW_SPEED.d() / af);
                     world.playSound(owner.getLocation(), Sound.ITEM_TRIDENT_THROW, 1.0f, 0.9f);
                 }
             }
             case FLYING -> {
-                if (j.travelled > STRAIGHT_DISTANCE) j.vel.add(new Vector(0, -GRAVITY * AbilityUtil.arcOf(j), 0));
+                if (j.travelled > STRAIGHT_DISTANCE.d()) j.vel.add(new Vector(0, -GRAVITY * AbilityUtil.arcOf(j), 0));
                 Vector move = j.vel.clone().multiply(j.water.speed());
                 double len = move.length();
                 RayTraceResult wall = world.rayTraceBlocks(j.pos.toLocation(world), j.vel, len, FluidCollisionMode.NEVER, true);
@@ -244,13 +247,13 @@ public class Ability31_Orisa implements Ability, Listener {
                     finishReturn(owner, j);
                     return;
                 }
-                boolean shortened = !active && j.water.range() < MAX_TRAVEL;
+                boolean shortened = !active && j.water.range() < MAX_TRAVEL.d();
                 if (!shortened) pierce(owner, j, j.pos.clone(), next);
                 j.travelled += next.distance(j.pos);
                 j.pos = next;
                 place(j, j.vel, world);
                 if (j.ticks % 2 == 0) world.spawnParticle(Particle.CRIT, j.pos.toLocation(world), 1, 0.05, 0.05, 0.05, 0);
-                if (shortened || wall != null || j.travelled > MAX_TRAVEL || j.pos.getY() < world.getMinHeight()) {
+                if (shortened || wall != null || j.travelled > MAX_TRAVEL.d() || j.pos.getY() < world.getMinHeight()) {
                     j.phase = Phase.STUCK;
                     world.playSound(j.pos.toLocation(world), Sound.ITEM_TRIDENT_HIT_GROUND, 1.0f, 0.9f);
                 }
@@ -277,7 +280,7 @@ public class Ability31_Orisa implements Ability, Listener {
         }
         if (j.phase != Phase.HOLD && System.currentTimeMillis() >= j.returnAt) {
             j.phase = Phase.RETURNING;
-            j.returnWater = new WaterShot(MAX_TRAVEL + owner.getEyeLocation().toVector().distance(j.pos));
+            j.returnWater = new WaterShot(MAX_TRAVEL.d() + owner.getEyeLocation().toVector().distance(j.pos));
             world.playSound(j.pos.toLocation(world), Sound.ITEM_TRIDENT_RETURN, 1.0f, 1.0f);
         }
     }
@@ -292,13 +295,13 @@ public class Ability31_Orisa implements Ability, Listener {
     private void pierce(Player owner, Javelin j, Vector from, Vector to) {
         World world = owner.getWorld();
         Vector mid = from.clone().add(to).multiply(0.5);
-        double reach = from.distance(to) / 2 + HIT_RADIUS + 1;
+        double reach = from.distance(to) / 2 + HIT_RADIUS.d() + 1;
         Vector dir = to.clone().subtract(from).setY(0);
         if (dir.lengthSquared() < 1e-6) dir = AbilityUtil.horizontalForward(owner);
-        double knock = KNOCKBACK + Math.floor(StatBridge.getMagic(owner) / KNOCKBACK_PER_AP);
+        double knock = KNOCKBACK.d() + Math.floor(StatBridge.getMagic(owner) / KNOCKBACK_PER_AP.i());
         for (LivingEntity e : world.getNearbyLivingEntities(mid.toLocation(world), reach)) {
             if (!AbilityUtil.canHit(owner, e)) continue;
-            if (AbilityUtil.distanceToSegment(from, to, e) > HIT_RADIUS) continue;
+            if (AbilityUtil.distanceToSegment(from, to, e) > HIT_RADIUS.d()) continue;
             if (!j.hit.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, javelinDamage(owner, j.item, e) * j.water.damage(), owner, AbilityUtil.Kind.PROJECTILE_EXTRA);
@@ -330,7 +333,7 @@ public class Ability31_Orisa implements Ability, Listener {
                 if (t < 2) return;
                 if (!AbilityUtil.canFit(e.getWorld(), e.getBoundingBox(), dir.clone().multiply(0.35))) {
                     e.setNoDamageTicks(0);
-                    AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * WALL_RATIO * damageMult, p);
+                    AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * WALL_RATIO.d() * damageMult, p);
                     e.getWorld().playSound(e.getLocation(), Sound.ENTITY_PLAYER_BIG_FALL, 1.0f, 0.7f);
                     e.getWorld().spawnParticle(Particle.CRIT, e.getLocation().add(0, 1, 0), 12, 0.3, 0.4, 0.3, 0.2);
                     cancel();
@@ -341,7 +344,7 @@ public class Ability31_Orisa implements Ability, Listener {
 
     /** 순수 공격력 80% + 창 인챈트 + 같은 등급 검의 공격력 */
     private static double javelinDamage(Player owner, ItemStack spear, LivingEntity target) {
-        double damage = StatBridge.getPureAttack(owner) * PURE_RATIO;
+        double damage = StatBridge.getPureAttack(owner) * PURE_RATIO.d();
         int sharp = spear.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.SHARPNESS);
         if (sharp > 0) damage += 0.5 * sharp + 0.5;
         int smite = spear.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.SMITE);
@@ -470,8 +473,8 @@ public class Ability31_Orisa implements Ability, Listener {
         event.setCancelled(true);
         AbilityManager manager = plugin.getAbilityManager();
         if (!manager.isReady(p, Cool.AC)) return;
-        manager.setCooldown(p, Cool.AC, LUNGE_COOLDOWN);
-        double distance = LUNGE_BASE + Math.floor(StatBridge.getMagic(p) / LUNGE_PER_AP);
+        manager.setCooldown(p, Cool.AC, LUNGE_COOLDOWN.d());
+        double distance = LUNGE_BASE.d() + Math.floor(StatBridge.getMagic(p) / LUNGE_PER_AP.i());
         Vector look = p.getEyeLocation().getDirection().normalize();
         Vector perTick = look.clone().multiply(distance / LUNGE_TICKS);
         UUID uuid = p.getUniqueId();
