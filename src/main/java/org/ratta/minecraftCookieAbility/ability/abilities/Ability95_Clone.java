@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -114,56 +115,65 @@ public class Ability95_Clone implements Ability, Listener {
 
 
     // ===== 수치 설정 =====
-    private static final double RANGE = 60.0;               // 스캔 사거리
-    private static final double AIM_DEG = 10.0;             // 조준점에서 이 각도 안
-    private static final int SCAN_TICKS = 40;               // 스캔 2초
-    private static final long CONFIRM_MS = 8000;            // 확정 대기 8초
-    private static final double MISS_COOLDOWN = 2.0;        // 취소 · 빗나감 (가속 X)
-    private static final double COOLDOWN = 60.0;            // 풀린 뒤 (2026-12-04 30 → 60)
-    private static final double DEATH_COOLDOWN = 60.0;      // 죽어서 풀린 뒤
-    private static final double BASE_SEC = 45.0;            // 변신 45초 (2026-12-04 30 → 45)
-    private static final double AP_PER_SEC = 3.0;           // 마법 3당 +1초
-    private static final double HP_CAP = 3.0;               // 최대 체력 300% 까지
-    private static final double END_HEAL = 0.2;             // 풀린 뒤 3초 뒤 20% 회복
-    private static final int END_HEAL_DELAY = 60;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(95, "sit F", "cooldown", 60.0, "풀린 뒤 (2026-12-04 30 → 60)");
+    private static final Patch.Val DEATH_COOLDOWN = Patch.of(95, "sit F", "death_cooldown", 60.0, "죽어서 풀린 뒤");
+    private static final Patch.Val MISS_COOLDOWN = Patch.of(95, "sit F", "miss_cooldown", 2.0, "취소 · 빗나감 (가속 X)");
+    private static final Patch.Val RANGE = Patch.of(95, "sit F", "range", 60.0, "스캔 사거리");
+    private static final Patch.Val AIM_DEG = Patch.of(95, "sit F", "aim_deg", 10.0, "조준점에서 이 각도 안");
+    private static final Patch.Val SCAN_TICKS = Patch.ofInt(95, "sit F", "scan_ticks", 40, "스캔 2초");
+    private static final Patch.Val CONFIRM_MS = Patch.ofInt(95, "sit F", "confirm_ms", 8000, "확정 대기 8초");
+    private static final Patch.Val BASE_SEC = Patch.of(95, "sit F", "base_sec", 45.0, "변신 45초 (2026-12-04 30 → 45)");
+    private static final Patch.Val AP_PER_SEC = Patch.of(95, "sit F", "ap_per_sec", 3.0, "마법 3당 +1초");
+    private static final Patch.Val HP_CAP = Patch.of(95, "sit F", "hp_cap", 3.0, "최대 체력 300% 까지");
+    private static final Patch.Val END_HEAL = Patch.of(95, "sit F", "end_heal", 0.2, "풀린 뒤 3초 뒤 20% 회복");
+    private static final Patch.Val END_HEAL_DELAY = Patch.ofInt(95, "sit F", "end_heal_delay", 60, "END_HEAL_DELAY");
+    private static final Patch.Val MOB_WALK_MAX = Patch.of(95, "sit F", "mob_walk_max", 1.5, "몹 이속 최대 1.5배");
+    private static final Patch.Val BOOM_RANGE = Patch.of(95, "mob F skills", "boom_range", 20.0, "워든 음파 (방어 무시)");
+    private static final Patch.Val BOOM_RATIO = Patch.of(95, "mob F skills", "boom_ratio", 3.0, "워든 음파 (방어 무시)");
+    private static final Patch.Val CREEPER_FUSE = Patch.ofInt(95, "mob F skills", "creeper_fuse", 30, "크리퍼 1.5초 뒤 폭발");
+    private static final Patch.Val CREEPER_RADIUS = Patch.of(95, "mob F skills", "creeper_radius", 4.0, "반경 4m 400% (가장자리 50%)");
+    private static final Patch.Val CREEPER_RATIO = Patch.of(95, "mob F skills", "creeper_ratio", 4.0, "반경 4m 400% (가장자리 50%)");
+    private static final Patch.Val BLAZE_MS = Patch.ofInt(95, "mob F skills", "blaze_ms", 700, "블레이즈 화염구 간격 (검 기준, 공격속도 비례)");
+    private static final Patch.Val BLAZE_RATIO = Patch.of(95, "mob F skills", "blaze_ratio", 1.0, "100% + 불 3초");
+    private static final Patch.Val GHAST_MS = Patch.ofInt(95, "mob F skills", "ghast_ms", 3000, "가스트 화염구 간격 (검 기준)");
+    private static final Patch.Val GHAST_RATIO = Patch.of(95, "mob F skills", "ghast_ratio", 2.0, "GHAST_RATIO");
+    private static final Patch.Val GHAST_RADIUS = Patch.of(95, "mob F skills", "ghast_radius", 2.5, "GHAST_RADIUS");
+    private static final Patch.Val FANG_MS = Patch.ofInt(95, "mob F skills", "fang_ms", 3000, "소환사 이빨 간격 (검 기준, 공격속도 비례)");
+    private static final Patch.Val FANG_RATIO = Patch.of(95, "mob F skills", "fang_ratio", 0.8, "이빨 하나에 공격력 80%");
+    private static final Patch.Val FANG_COUNT = Patch.ofInt(95, "mob F skills", "fang_count", 16, "일직선 16개 (1.25m 간격, 바닐라와 같음)");
+    private static final Patch.Val TONGUE_MS = Patch.ofInt(95, "mob F skills", "tongue_ms", 1000, "개구리 혀 간격 (검 기준, 공격속도 비례)");
+    private static final Patch.Val TONGUE_RANGE = Patch.of(95, "mob F skills", "tongue_range", 5.0, "TONGUE_RANGE");
+    private static final Patch.Val TONGUE_RATIO = Patch.of(95, "mob F skills", "tongue_ratio", 1.0, "TONGUE_RATIO");
+    private static final Patch.Val ROAR_MS = Patch.ofInt(95, "mob F skills", "roar_ms", 5000, "파괴수 포효 쿨타임 (고정)");
+    private static final Patch.Val ROAR_RADIUS = Patch.of(95, "mob F skills", "roar_radius", 4.0, "ROAR_RADIUS");
+    private static final Patch.Val ROAR_RATIO = Patch.of(95, "mob F skills", "roar_ratio", 0.5, "ROAR_RATIO");
+    private static final Patch.Val LLAMA_MS = Patch.ofInt(95, "mob F skills", "llama_ms", 1000, "라마 침 (검 기준, 공격속도 비례)");
+    private static final Patch.Val LLAMA_RATIO = Patch.of(95, "mob F skills", "llama_ratio", 0.5, "LLAMA_RATIO");
+    private static final Patch.Val SHULKER_MS = Patch.ofInt(95, "mob F skills", "shulker_ms", 3000, "셜커 좌클릭 유도탄 (고정 3초)");
+    private static final Patch.Val SHULKER_RANGE = Patch.of(95, "mob F skills", "shulker_range", 20.0, "SHULKER_RANGE");
+    private static final Patch.Val SHULKER_RATIO = Patch.of(95, "mob F skills", "shulker_ratio", 1.0, "SHULKER_RATIO");
+    private static final Patch.Val WITCH_MS = Patch.ofInt(95, "mob F skills", "witch_ms", 1500, "마녀 좌클릭 포션 (검 기준, 공격속도 비례)");
+    private static final Patch.Val WITCH_DAMAGE_RATIO = Patch.of(95, "mob F skills", "witch_damage_ratio", 1.0, "피해 포션 = 공격력 100%");
+    private static final Patch.Val WITCH_HEAL = Patch.of(95, "mob F skills", "witch_heal", 4.0, "치유 포션 = 체력 4 (바닐라 치유 I)                // 눈골렘 눈덩이 간격 (검 기준, 공격속도 비례)");
+    private static final Patch.Val TELEPORT_RANGE = Patch.of(95, "mob F skills", "teleport_range", 32.0, "엔더맨 순간이동");
+    private static final Patch.Val TELEPORT_MS = Patch.ofInt(95, "mob F skills", "teleport_ms", 3000, "TELEPORT_MS");
+    // ===== 여기까지 =====
     // ↓ 임의로 정한 값
     private static final double WALK_INPUT = 0.98;          // 플레이어 걷기 입력 (몹은 이동속도² 만큼, 플레이어는 0.98 × 이동속도 만큼 움직임)
     private static final int BOOM_CHARGE = 34;              // 워든 음파 충전 1.7초 (바닐라와 같음)
-    private static final double BOOM_RANGE = 20.0, BOOM_WIDTH = 1.2, BOOM_RATIO = 3.0;   // 워든 음파 (방어 무시)
-    private static final int CREEPER_FUSE = 30;             // 크리퍼 1.5초 뒤 폭발
-    private static final double CREEPER_RADIUS = 4.0, CREEPER_RATIO = 4.0;   // 반경 4m 400% (가장자리 50%)
-    private static final long BLAZE_MS = 700;               // 블레이즈 화염구 간격 (검 기준, 공격속도 비례)
-    private static final double BLAZE_RATIO = 1.0;          // 100% + 불 3초
-    private static final long GHAST_MS = 3000;              // 가스트 화염구 간격 (검 기준)
-    private static final double GHAST_RATIO = 2.0, GHAST_RADIUS = 2.5;
-    private static final long FANG_MS = 3000;               // 소환사 이빨 간격 (검 기준, 공격속도 비례)
-    private static final double FANG_RATIO = 0.8;           // 이빨 하나에 공격력 80%
-    private static final int FANG_COUNT = 16;               // 일직선 16개 (1.25m 간격, 바닐라와 같음)
-    private static final long TONGUE_MS = 1000;             // 개구리 혀 간격 (검 기준, 공격속도 비례)
-    private static final double TONGUE_RANGE = 5.0, TONGUE_RATIO = 1.0;
-    private static final long ROAR_MS = 5000;               // 파괴수 포효 쿨타임 (고정)
-    private static final double ROAR_RADIUS = 4.0, ROAR_RATIO = 0.5;
-    private static final double MOB_WALK_MAX = 1.5;         // 몹 이속 최대 1.5배
+    private static final double BOOM_WIDTH = 1.2;   // 워든 음파 (방어 무시)
     /** AI 가 이동속도보다 훨씬 느리게 걷게 하는 몹 → 실제 걷는 속도로 따로 */
     private static final Map<String, Double> MOB_WALK = Map.of("villager", 0.64, "wandering_trader", 0.64, "frog", 0.5, "axolotl", 0.3);
     private static final long SNOW_MS = 500;
     // ----- 2026-12-04 추가 몹 (임의로 정한 값) -----
     private static final long VILLAGER_MS = 1000;           // 주민 "흐응" 간격
     private static final long SHEEP_MS = 2000;              // 양 풀 뜯기 (그동안 속박)
-    private static final long LLAMA_MS = 1000;              // 라마 침 (검 기준, 공격속도 비례)
-    private static final double LLAMA_RATIO = 0.5;
     private static final long BREEZE_MS = 1500;             // 브리즈 돌풍구 (검 기준, 공격속도 비례)
-    private static final long SHULKER_MS = 3000;            // 셜커 좌클릭 유도탄 (고정 3초)
-    private static final double SHULKER_RANGE = 20.0, SHULKER_RATIO = 1.0;
     private static final int SHULKER_LEVITATE = 40;         // 공중 부양 2초
     private static final long TRADER_DRINK = 32;            // 떠돌이 상인 마시는 1.6초 (틱)
     private static final long TRADER_INVIS_MS = 15000;      // 투명 15초
-    private static final long WITCH_MS = 1500;              // 마녀 좌클릭 포션 (검 기준, 공격속도 비례)
-    private static final double WITCH_DAMAGE_RATIO = 1.0;   // 피해 포션 = 공격력 100%
-    private static final double WITCH_HEAL = 4.0;           // 치유 포션 = 체력 4 (바닐라 치유 I)                // 눈골렘 눈덩이 간격 (검 기준, 공격속도 비례)
     private static final double SNOW_BLAZE_DAMAGE = 3.0;    // 바닐라처럼 블레이즈에게만 피해 3, 나머지는 넉백만
-    private static final double TELEPORT_RANGE = 32.0;      // 엔더맨 순간이동
-    private static final long TELEPORT_MS = 3000;
     private static final int LAND_AIR = 300;                // 물고기 · 오징어 땅에서 15초 숨
     private static final long NO_FALL_MS = 6000;            // 비행 몹에서 풀린 뒤 낙하 피해 X
 
@@ -303,7 +313,7 @@ public class Ability95_Clone implements Ability, Listener {
         LivingEntity t = findTarget(p);
         if (t == null) {
             m.flashError(p, lastMissReason != null ? lastMissReason : "복제할 대상이 없습니다");   // 조준한 대상이 안 되는 이유
-            m.set(p, Cool.AB, MISS_COOLDOWN);
+            m.set(p, Cool.AB, MISS_COOLDOWN.d());
             return true;
         }
         startScan(p, t);
@@ -315,7 +325,7 @@ public class Ability95_Clone implements Ability, Listener {
         Scan s = scans.get(p.getUniqueId());
         if (s != null) {
             if (s.phase == Phase.SCAN) {
-                int filled = Math.min(10, s.ticks * 10 / SCAN_TICKS);
+                int filled = Math.min(10, s.ticks * 10 / SCAN_TICKS.i());
                 return Component.text("복제 스캔 " + "▮".repeat(filled) + "▯".repeat(10 - filled), NamedTextColor.AQUA);
             }
             long left = Math.max(0, s.waitUntil - System.currentTimeMillis());
@@ -369,15 +379,15 @@ public class Ability95_Clone implements Ability, Listener {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection();
         LivingEntity best = null;
-        double bestAng = AIM_DEG, missAng = AIM_DEG;
+        double bestAng = AIM_DEG.d(), missAng = AIM_DEG.d();
         lastMissReason = null;
-        for (Entity e : p.getNearbyEntities(RANGE, RANGE, RANGE)) {
+        for (Entity e : p.getNearbyEntities(RANGE.d(), RANGE.d(), RANGE.d())) {
             if (!(e instanceof LivingEntity le) || le == p) continue;
             Vector to = le.getBoundingBox().getCenter().subtract(eye.toVector());
             double dist = to.length();
-            if (dist > RANGE || dist < 0.01) continue;
+            if (dist > RANGE.d() || dist < 0.01) continue;
             double ang = Math.toDegrees(dir.angle(to));
-            if (ang > AIM_DEG || !p.hasLineOfSight(le)) continue;
+            if (ang > AIM_DEG.d() || !p.hasLineOfSight(le)) continue;
             String why = whyNot(p, le);
             if (why == null) {
                 if (ang < bestAng) {
@@ -443,9 +453,9 @@ public class Ability95_Clone implements Ability, Listener {
                 s.ticks++;
                 if (s.phase == Phase.SCAN) {
                     if (s.ticks % 2 == 0) scanLine(p, t);
-                    if (s.ticks >= SCAN_TICKS) {
+                    if (s.ticks >= SCAN_TICKS.i()) {
                         s.phase = Phase.WAIT;
-                        s.waitUntil = System.currentTimeMillis() + CONFIRM_MS;
+                        s.waitUntil = System.currentTimeMillis() + CONFIRM_MS.l();
                         p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 1.0f, 1.5f);
                     }
                 } else {
@@ -479,7 +489,7 @@ public class Ability95_Clone implements Ability, Listener {
         Scan s = scans.remove(p.getUniqueId());
         if (s != null && s.task != null) s.task.cancel();
         AbilityManager m = plugin.getAbilityManager();
-        m.set(p, Cool.AB, MISS_COOLDOWN);
+        m.set(p, Cool.AB, MISS_COOLDOWN.d());
         m.flashError(p, msg);
     }
 
@@ -514,13 +524,13 @@ public class Ability95_Clone implements Ability, Listener {
         f.isPlayer = t instanceof Player;
         f.name = t instanceof Player tp ? tp.getName()
                 : t.customName() != null ? PlainTextComponentSerializer.plainText().serialize(t.customName()) : null;
-        double seconds = BASE_SEC + StatBridge.getMagic(p) / AP_PER_SEC;    // 변신 전 내 마법 기준
+        double seconds = BASE_SEC.d() + StatBridge.getMagic(p) / AP_PER_SEC.d();    // 변신 전 내 마법 기준
 
         // 최대 체력 : 중간값 (300% 까지), 현재 체력 비율 유지
         double myMax = value(p, Attribute.MAX_HEALTH, 20);
         double ratio = Math.max(0.01, Math.min(1, p.getHealth() / myMax));
         double tMax = value(t, Attribute.MAX_HEALTH, 20);
-        double newMax = Math.min(myMax * HP_CAP, (myMax + tMax) / 2);
+        double newMax = Math.min(myMax * HP_CAP.d(), (myMax + tMax) / 2);
         addMod(p, Attribute.MAX_HEALTH, kHp, newMax - myMax);
 
         // 갑옷 : 원래 것은 보관 (서버가 꺼져도 되돌리게 PDC 에도), 대상 갑옷 복사본을 입음
@@ -573,7 +583,7 @@ public class Ability95_Clone implements Ability, Listener {
             addMod(p, Attribute.KNOCKBACK_RESISTANCE, kKnock, value(t, Attribute.KNOCKBACK_RESISTANCE, 0) - myKnock);
             // 그 몹이 실제로 걷는 속도 그대로 : 몹 = 이동속도² / 틱, 플레이어 = 0.98 × 이동속도 / 틱 (달리기 중에는 평소 속도)
             double ms = value(t, Attribute.MOVEMENT_SPEED, 0.1);
-            f.mobWalk = Math.max(0.05, Math.min(MOB_WALK_MAX, ms * ms / (WALK_INPUT * Math.max(0.01, value(p, Attribute.MOVEMENT_SPEED, 0.1)))));
+            f.mobWalk = Math.max(0.05, Math.min(MOB_WALK_MAX.d(), ms * ms / (WALK_INPUT * Math.max(0.01, value(p, Attribute.MOVEMENT_SPEED, 0.1)))));
             Double fixed = MOB_WALK.get(f.key);
             if (fixed != null) f.mobWalk = fixed;
             f.sprintApplied = p.isSprinting();
@@ -798,10 +808,10 @@ public class Ability95_Clone implements Ability, Listener {
                     p.getWorld().playSound(p.getLocation(), Sound.ENTITY_CREEPER_HURT, 0.6f, 1.4f);
                     break;
                 }
-                f.fuse = CREEPER_FUSE;
+                f.fuse = CREEPER_FUSE.i();
                 p.getWorld().playSound(p.getLocation(), Sound.ENTITY_CREEPER_PRIMED, 1.0f, 0.5f);
                 if (f.body instanceof Creeper c) {           // 점화 모습 (하얗게 깜빡이며 부풂) — 몸의 퓨즈는 더 길게 → 몸은 안 터지고 내가 터짐
-                    c.setMaxFuseTicks(CREEPER_FUSE + 6);
+                    c.setMaxFuseTicks(CREEPER_FUSE.i() + 6);
                     c.setIgnited(true);
                 }
             }
@@ -811,7 +821,7 @@ public class Ability95_Clone implements Ability, Listener {
                     return;
                 }
                 boolean big = f.key.equals("ghast");
-                f.nextAction = now + AbilityUtil.attackInterval(p, big ? GHAST_MS : BLAZE_MS);
+                f.nextAction = now + AbilityUtil.attackInterval(p, big ? GHAST_MS.l() : BLAZE_MS.l());
                 shootFireball(p, big);
             }
             case "wolf" -> {                                  // 눈 빨갛게 (화난 늑대) 토글
@@ -837,7 +847,7 @@ public class Ability95_Clone implements Ability, Listener {
                     m.coolSound(p);
                     return;
                 }
-                f.nextAction = now + AbilityUtil.attackInterval(p, LLAMA_MS);
+                f.nextAction = now + AbilityUtil.attackInterval(p, LLAMA_MS.l());
                 org.bukkit.entity.LlamaSpit spit = p.launchProjectile(org.bukkit.entity.LlamaSpit.class, p.getEyeLocation().getDirection().normalize().multiply(1.5));
                 plugin.getAbilityManager().tagProjectile(spit, this);
                 p.getWorld().playSound(p.getLocation(), Sound.ENTITY_LLAMA_SPIT, 1.0f, 1.0f);
@@ -860,7 +870,7 @@ public class Ability95_Clone implements Ability, Listener {
                     m.coolSound(p);
                     return;
                 }
-                if (teleport(p, Sound.ENTITY_SHULKER_TELEPORT)) f.nextAction = now + TELEPORT_MS;
+                if (teleport(p, Sound.ENTITY_SHULKER_TELEPORT)) f.nextAction = now + TELEPORT_MS.l();
                 else m.flashError(p, "순간이동할 곳이 없습니다");
             }
             case "wandering_trader" -> {
@@ -889,7 +899,7 @@ public class Ability95_Clone implements Ability, Listener {
                     m.coolSound(p);
                     return;
                 }
-                f.nextAction = now + AbilityUtil.attackInterval(p, FANG_MS);
+                f.nextAction = now + AbilityUtil.attackInterval(p, FANG_MS.l());
                 evokerFangs(p, f);
             }
             case "frog" -> {
@@ -897,7 +907,7 @@ public class Ability95_Clone implements Ability, Listener {
                     m.coolSound(p);
                     return;
                 }
-                f.nextAction = now + AbilityUtil.attackInterval(p, TONGUE_MS);
+                f.nextAction = now + AbilityUtil.attackInterval(p, TONGUE_MS.l());
                 frogTongue(p, f);
             }
             case "ravager" -> {
@@ -905,7 +915,7 @@ public class Ability95_Clone implements Ability, Listener {
                     m.coolSound(p);
                     return;
                 }
-                f.nextAction = now + ROAR_MS;
+                f.nextAction = now + ROAR_MS.l();
                 ravagerRoar(p, f);
             }
             case "snow_golem" -> {
@@ -924,7 +934,7 @@ public class Ability95_Clone implements Ability, Listener {
                     m.coolSound(p);
                     return;
                 }
-                if (teleport(p, Sound.ENTITY_ENDERMAN_TELEPORT)) f.nextAction = now + TELEPORT_MS;
+                if (teleport(p, Sound.ENTITY_ENDERMAN_TELEPORT)) f.nextAction = now + TELEPORT_MS.l();
                 else m.flashError(p, "순간이동할 곳이 없습니다");
             }
             default -> {
@@ -939,14 +949,14 @@ public class Ability95_Clone implements Ability, Listener {
         Vector dir = eye.getDirection().normalize();
         World w = p.getWorld();
         Vector a = eye.toVector();
-        double range = WaterShot.clip(w, a, dir, BOOM_RANGE);
+        double range = WaterShot.clip(w, a, dir, BOOM_RANGE.d());
         Vector b = a.clone().add(dir.clone().multiply(range));
         w.playSound(eye, Sound.ENTITY_WARDEN_SONIC_BOOM, 3.0f, 1.0f);
         for (double d = 1; d <= range; d += 1) {
             Vector at = a.clone().add(dir.clone().multiply(d));
             w.spawnParticle(Particle.SONIC_BOOM, at.getX(), at.getY(), at.getZ(), 1, 0, 0, 0, 0);
         }
-        double dmg = StatBridge.getAttackDamage(p) * BOOM_RATIO;
+        double dmg = StatBridge.getAttackDamage(p) * BOOM_RATIO.d();
         for (Entity e : w.getNearbyEntities(BoundingBox.of(a, b).expand(BOOM_WIDTH))) {
             if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le)) continue;
             if (AbilityUtil.distanceToSegment(a, b, le) > BOOM_WIDTH) continue;
@@ -963,11 +973,11 @@ public class Ability95_Clone implements Ability, Listener {
         w.spawnParticle(Particle.EXPLOSION_EMITTER, at, 1);
         w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 2.0f, 1.0f);
         double atk = StatBridge.getAttackDamage(p);
-        for (Entity e : w.getNearbyEntities(at, CREEPER_RADIUS, CREEPER_RADIUS, CREEPER_RADIUS)) {
+        for (Entity e : w.getNearbyEntities(at, CREEPER_RADIUS.d(), CREEPER_RADIUS.d(), CREEPER_RADIUS.d())) {
             if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le)) continue;
             double d = AbilityUtil.distanceToBody(at.toVector(), le);
-            if (d > CREEPER_RADIUS) continue;
-            AbilityUtil.abilityDamage(le, atk * CREEPER_RATIO * (1 - 0.5 * d / CREEPER_RADIUS), p);
+            if (d > CREEPER_RADIUS.d()) continue;
+            AbilityUtil.abilityDamage(le, atk * CREEPER_RATIO.d() * (1 - 0.5 * d / CREEPER_RADIUS.d()), p);
         }
         endForm(p, false, true);                 // 자폭하면 바로 풀림
     }
@@ -988,7 +998,7 @@ public class Ability95_Clone implements Ability, Listener {
             p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BLAZE_SHOOT, 1.0f, 1.0f);
         }
         plugin.getAbilityManager().tagProjectile(proj, this);
-        fireballs.put(proj, big ? GHAST_RATIO : BLAZE_RATIO);
+        fireballs.put(proj, big ? GHAST_RATIO.d() : BLAZE_RATIO.d());
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             fireballs.remove(proj);
             if (proj.isValid()) proj.remove();
@@ -1008,7 +1018,7 @@ public class Ability95_Clone implements Ability, Listener {
         if (proj instanceof org.bukkit.entity.LlamaSpit) {
             w.spawnParticle(Particle.SPIT, at, 6, 0.1, 0.1, 0.1, 0.02);
             if (event.getHitEntity() instanceof LivingEntity le && AbilityUtil.canHit(shooter, le)) {
-                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(shooter) * LLAMA_RATIO, shooter, AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(proj.getVelocity()));
+                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(shooter) * LLAMA_RATIO.d(), shooter, AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(proj.getVelocity()));
             }
             return;
         }
@@ -1016,7 +1026,7 @@ public class Ability95_Clone implements Ability, Listener {
             w.spawnParticle(Particle.EXPLOSION, at, 1);
             w.playSound(at, Sound.ENTITY_SHULKER_BULLET_HIT, 1.0f, 1.0f);
             if (event.getHitEntity() instanceof LivingEntity le && AbilityUtil.canHit(shooter, le)) {
-                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(shooter) * SHULKER_RATIO, shooter, AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(proj.getVelocity()));
+                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(shooter) * SHULKER_RATIO.d(), shooter, AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(proj.getVelocity()));
                 if (!AbilityUtil.isCcImmune(le)) le.addPotionEffect(new PotionEffect(PotionEffectType.LEVITATION, SHULKER_LEVITATE, 0));
             }
             return;
@@ -1034,9 +1044,9 @@ public class Ability95_Clone implements Ability, Listener {
         if (proj instanceof LargeFireball) {
             w.spawnParticle(Particle.EXPLOSION, at, 3, 0.5, 0.5, 0.5, 0);
             w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, 1.1f);
-            for (Entity e : w.getNearbyEntities(at, GHAST_RADIUS, GHAST_RADIUS, GHAST_RADIUS)) {
+            for (Entity e : w.getNearbyEntities(at, GHAST_RADIUS.d(), GHAST_RADIUS.d(), GHAST_RADIUS.d())) {
                 if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(shooter, le)) continue;
-                if (AbilityUtil.distanceToBody(at.toVector(), le) > GHAST_RADIUS) continue;
+                if (AbilityUtil.distanceToBody(at.toVector(), le) > GHAST_RADIUS.d()) continue;
                 AbilityUtil.abilityDamage(le, atk, shooter, AbilityUtil.Kind.PROJECTILE, at.toVector());   // 폭발 중심
             }
         } else {
@@ -1052,8 +1062,8 @@ public class Ability95_Clone implements Ability, Listener {
     private boolean teleport(Player p, Sound sound) {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
-        RayTraceResult hit = p.getWorld().rayTraceBlocks(eye, dir, TELEPORT_RANGE, FluidCollisionMode.NEVER, true);
-        Vector end = hit != null ? hit.getHitPosition().subtract(dir.clone().multiply(0.4)) : eye.toVector().add(dir.clone().multiply(TELEPORT_RANGE));
+        RayTraceResult hit = p.getWorld().rayTraceBlocks(eye, dir, TELEPORT_RANGE.d(), FluidCollisionMode.NEVER, true);
+        Vector end = hit != null ? hit.getHitPosition().subtract(dir.clone().multiply(0.4)) : eye.toVector().add(dir.clone().multiply(TELEPORT_RANGE.d()));
         BoundingBox box = p.getBoundingBox();
         double h = box.getHeight(), hw = box.getWidthX() / 2;
         for (int back = 0; back < 16; back++) {
@@ -1088,7 +1098,7 @@ public class Ability95_Clone implements Ability, Listener {
     /** 소환사 : 바라보는 방향 일직선 이빨 16개 (앉기 = 내 둘레 2겹) — 이빨 하나에 공격력 80% */
     private void evokerFangs(Player p, Form f) {
         Location base = p.getLocation();
-        double dmg = StatBridge.getAttackDamage(p) * FANG_RATIO;
+        double dmg = StatBridge.getAttackDamage(p) * FANG_RATIO.d();
         float yaw = base.getYaw();
         if (p.isSneaking()) {
             double a0 = Math.toRadians(yaw + 90);
@@ -1103,7 +1113,7 @@ public class Ability95_Clone implements Ability, Listener {
         } else {
             Vector dir = AbilityUtil.horizontalForward(p);
             double y = base.getY();
-            for (int i = 0; i < FANG_COUNT; i++) {
+            for (int i = 0; i < FANG_COUNT.i(); i++) {
                 double d = 1.25 * (i + 1);
                 Double ny = spawnFang(p, base.getX() + dir.getX() * d, base.getZ() + dir.getZ() * d, y, i, dmg, yaw);
                 if (ny != null) y = ny;
@@ -1154,10 +1164,10 @@ public class Ability95_Clone implements Ability, Listener {
         Vector dir = eye.getDirection().normalize();
         LivingEntity best = null;
         double bestAng = 30;
-        for (Entity e : p.getNearbyEntities(TONGUE_RANGE, TONGUE_RANGE, TONGUE_RANGE)) {
+        for (Entity e : p.getNearbyEntities(TONGUE_RANGE.d(), TONGUE_RANGE.d(), TONGUE_RANGE.d())) {
             if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le)) continue;
             Vector to = le.getBoundingBox().getCenter().subtract(eye.toVector());
-            if (to.length() > TONGUE_RANGE + le.getWidth() / 2) continue;
+            if (to.length() > TONGUE_RANGE.d() + le.getWidth() / 2) continue;
             double ang = Math.toDegrees(dir.angle(to));
             if (ang > bestAng || !p.hasLineOfSight(le)) continue;
             best = le;
@@ -1169,7 +1179,7 @@ public class Ability95_Clone implements Ability, Listener {
         }
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_FROG_TONGUE, 1.0f, 1.0f);
         if (best == null) return;
-        AbilityUtil.abilityDamage(best, StatBridge.getAttackDamage(p) * TONGUE_RATIO, p);
+        AbilityUtil.abilityDamage(best, StatBridge.getAttackDamage(p) * TONGUE_RATIO.d(), p);
         Vector pull = p.getLocation().toVector().subtract(best.getLocation().toVector());
         if (pull.lengthSquared() > 1e-6 && !AbilityUtil.isCcImmune(best)) Cc.push(best, Cc.Type.PULL, pull.normalize().multiply(0.6).setY(0.25));
         p.getWorld().playSound(best.getLocation(), Sound.ENTITY_FROG_EAT, 1.0f, 1.0f);
@@ -1181,11 +1191,11 @@ public class Ability95_Clone implements Ability, Listener {
         World w = p.getWorld();
         if (f.body != null) playMotion(f.body, EntityEffect.RAVAGER_ROARED);
         w.playSound(at, Sound.ENTITY_RAVAGER_ROAR, 1.5f, 1.0f);
-        w.spawnParticle(Particle.POOF, at.clone().add(0, 1, 0), 40, ROAR_RADIUS / 2, 0.5, ROAR_RADIUS / 2, 0.1);
-        double dmg = StatBridge.getAttackDamage(p) * ROAR_RATIO;
-        for (Entity e : w.getNearbyEntities(at, ROAR_RADIUS, ROAR_RADIUS, ROAR_RADIUS)) {
+        w.spawnParticle(Particle.POOF, at.clone().add(0, 1, 0), 40, ROAR_RADIUS.d() / 2, 0.5, ROAR_RADIUS.d() / 2, 0.1);
+        double dmg = StatBridge.getAttackDamage(p) * ROAR_RATIO.d();
+        for (Entity e : w.getNearbyEntities(at, ROAR_RADIUS.d(), ROAR_RADIUS.d(), ROAR_RADIUS.d())) {
             if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le)) continue;
-            if (AbilityUtil.distanceToBody(at.toVector(), le) > ROAR_RADIUS) continue;
+            if (AbilityUtil.distanceToBody(at.toVector(), le) > ROAR_RADIUS.d()) continue;
             AbilityUtil.abilityDamage(le, dmg, p);
             Vector push = le.getLocation().toVector().subtract(at.toVector()).setY(0);
             if (push.lengthSquared() < 1e-6) push = AbilityUtil.horizontalForward(p);
@@ -1369,7 +1379,7 @@ public class Ability95_Clone implements Ability, Listener {
         if (!p.isDead()) p.setHealth(Math.max(0.5, Math.min(max, max * ratio)));
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1.0f, 1.4f);
 
-        m.setCooldown(p, Cool.AB, died ? DEATH_COOLDOWN : COOLDOWN);
+        m.setCooldown(p, Cool.AB, died ? DEATH_COOLDOWN.d() : COOLDOWN.d());
         if (heal || died) {
             BukkitTask old = heals.remove(p.getUniqueId());
             if (old != null) old.cancel();
@@ -1377,9 +1387,9 @@ public class Ability95_Clone implements Ability, Listener {
                 heals.remove(p.getUniqueId());
                 if (!p.isOnline() || p.isDead()) return;
                 double mh = value(p, Attribute.MAX_HEALTH, 20);
-                p.setHealth(Math.min(mh, p.getHealth() + mh * END_HEAL));
+                p.setHealth(Math.min(mh, p.getHealth() + mh * END_HEAL.d()));
                 p.getWorld().spawnParticle(Particle.HEART, p.getLocation().add(0, p.getHeight() + 0.3, 0), 4, 0.3, 0.2, 0.3, 0);
-            }, END_HEAL_DELAY));
+            }, END_HEAL_DELAY.i()));
         }
         m.showActionBar(p);
     }
@@ -1519,12 +1529,12 @@ public class Ability95_Clone implements Ability, Listener {
         long now = System.currentTimeMillis();
         if (now < f.nextLeft) return;
         if (f.key.equals("shulker")) {
-            LivingEntity t = aimTarget(p, SHULKER_RANGE, 25);
+            LivingEntity t = aimTarget(p, SHULKER_RANGE.d(), 25);
             if (t == null) {
                 plugin.getAbilityManager().flashError(p, "유도할 대상이 없습니다");
                 return;
             }
-            f.nextLeft = now + SHULKER_MS;
+            f.nextLeft = now + SHULKER_MS.l();
             Location eye = p.getEyeLocation();
             org.bukkit.entity.ShulkerBullet b = p.getWorld().spawn(eye.clone().add(eye.getDirection().multiply(0.6)), org.bukkit.entity.ShulkerBullet.class, e -> {
                 e.setShooter(p);
@@ -1537,7 +1547,7 @@ public class Ability95_Clone implements Ability, Listener {
                 f.peekTicks = 20;
             }
         } else {
-            f.nextLeft = now + AbilityUtil.attackInterval(p, WITCH_MS);
+            f.nextLeft = now + AbilityUtil.attackInterval(p, WITCH_MS.l());
             WitchPotion wp = WitchPotion.values()[f.potion];
             ItemStack item = new ItemStack(Material.SPLASH_POTION);
             org.bukkit.inventory.meta.PotionMeta pm = (org.bukkit.inventory.meta.PotionMeta) item.getItemMeta();
@@ -1564,12 +1574,12 @@ public class Ability95_Clone implements Ability, Listener {
             if (bodies.containsKey(le.getUniqueId()) || k <= 0) continue;
             if (wp == WitchPotion.HEAL) {
                 AttributeInstance mh = le.getAttribute(Attribute.MAX_HEALTH);
-                if (mh != null && !le.isDead()) le.setHealth(Math.min(mh.getValue(), le.getHealth() + WITCH_HEAL * k));
+                if (mh != null && !le.isDead()) le.setHealth(Math.min(mh.getValue(), le.getHealth() + WITCH_HEAL.d() * k));
                 continue;
             }
             if (!AbilityUtil.canHit(p, le)) continue;
             switch (wp) {
-                case DAMAGE -> AbilityUtil.abilityDamage(le, atk * WITCH_DAMAGE_RATIO * k, p, AbilityUtil.Kind.PROJECTILE, event.getPotion().getLocation().toVector());   // 물약이 깨진 곳
+                case DAMAGE -> AbilityUtil.abilityDamage(le, atk * WITCH_DAMAGE_RATIO.d() * k, p, AbilityUtil.Kind.PROJECTILE, event.getPotion().getLocation().toVector());   // 물약이 깨진 곳
                 case POISON -> le.addPotionEffect(new PotionEffect(PotionEffectType.POISON, (int) (100 * k), 0));
                 case SLOW -> le.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, (int) (80 * k), 1));
                 case WEAK -> le.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, (int) (100 * k), 0));

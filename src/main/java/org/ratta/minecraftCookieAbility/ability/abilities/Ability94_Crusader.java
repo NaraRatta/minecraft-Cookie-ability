@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -77,40 +78,54 @@ import java.util.UUID;
  */
 public class Ability94_Crusader implements Ability, Listener {
 
-    private static final long BASIC_DELAY_MS = 1400, HEAVY_DELAY_MS = 1200;   // 다음 공격까지 (검 공격 속도 기준, 공격 속도 영향) — 사용자 2026-12-04
-    private static final int BASIC_WIND = 4;                     // 좌클릭 선딜 0.2초 : 망치는 바로 오른쪽 뒤로 움직이지만 판정은 그 뒤부터 (사용자)
-    private static final int BASIC_TICKS = 10, HEAVY_TICKS = 12, HEAVY_DROP = 4;   // 0.5초 · 0.6초 (처음 0.2초 = 망치를 뒤로 젖힘 — 임의로 정한 값)
-    private static final double BASIC_RATIO = 1.75, HEAVY_RATIO = 0.75, BASIC_REACH = 1.75, HEAVY_REACH = 2;   // 2026-12-04 메모 : 좌클릭 175%, 강공격 75% + 누적
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val WALK = Patch.of(94, "sit F arm", "walk", 1.25, "WALK");
+    private static final Patch.Val SHIELD_IDLE_MS = Patch.ofInt(94, "sit F arm", "shield_idle_ms", 10_000, "SHIELD_IDLE_MS");
+    private static final Patch.Val SHIELD_REGEN = Patch.ofInt(94, "sit F arm", "shield_regen", 3, "SHIELD_REGEN");
+    private static final Patch.Val SHIELD_MAX = Patch.ofInt(94, "sit F arm", "shield_max", 168, "방패 최대 내구도 = 바닐라 336 의 절반 (2026-12-04 메모)");
+    private static final Patch.Val SHIELD_BROKEN_WAIT_MS = Patch.ofInt(94, "sit F arm", "shield_broken_wait_ms", 20_000, "다 쓰면 : 20초 뒤부터 초당 1 회복, 다 찰 때까지 못 듦 (2026-12-04 메모, 3분 잠금 대신)");
+    private static final Patch.Val SHIELD_BROKEN_REGEN = Patch.ofInt(94, "sit F arm", "shield_broken_regen", 1, "SHIELD_BROKEN_REGEN");
+    private static final Patch.Val SHIELD_AFTER_MS = Patch.ofInt(94, "sit F arm", "shield_after_ms", 400, "좌클릭 · F · Q 중 + 끝난 뒤 0.4초 동안 방패 X (2026-12-04 메모)");
+    private static final Patch.Val STORE_MULT = Patch.of(94, "sit F arm", "store_mult", 0.5, "막은 피해 × 0.5, 최대 공격력 250% (2026-12-04 메모)");
+    private static final Patch.Val STORE_CAP = Patch.of(94, "sit F arm", "store_cap", 2.5, "막은 피해 × 0.5, 최대 공격력 250% (2026-12-04 메모)");
+    private static final Patch.Val BASIC_RATIO = Patch.of(94, "left basic", "basic_ratio", 1.75, "2026-12-04 메모 : 좌클릭 175%, 강공격 75% + 누적");
+    private static final Patch.Val BASIC_REACH = Patch.of(94, "left basic", "basic_reach", 1.75, "2026-12-04 메모 : 좌클릭 175%, 강공격 75% + 누적");
+    private static final Patch.Val BASIC_DELAY_MS = Patch.ofInt(94, "left basic", "basic_delay_ms", 1400, "다음 공격까지 (검 공격 속도 기준, 공격 속도 영향) — 사용자 2026-12-04");
+    private static final Patch.Val BASIC_WIND = Patch.ofInt(94, "left basic", "basic_wind", 4, "좌클릭 선딜 0.2초 : 망치는 바로 오른쪽 뒤로 움직이지만 판정은 그 뒤부터 (사용자)");
+    private static final Patch.Val BASIC_TICKS = Patch.ofInt(94, "left basic", "basic_ticks", 10, "0.5초 · 0.6초 (처음 0.2초 = 망치를 뒤로 젖힘 — 임의로 정한 값)");
+    private static final Patch.Val BASIC_KNOCK = Patch.of(94, "left basic", "basic_knock", 0.35, "— 임의로 정한 값");
+    private static final Patch.Val ATTACK_SLOW = Patch.of(94, "left basic", "attack_slow", 0.5, "좌클릭 · F 동작 중 이동 속도 (공중 포함) -50% (사용자)");
+    private static final Patch.Val ATTACK_TAKEN = Patch.of(94, "left basic", "attack_taken", 0.25, "공격 중 받는 피해 -75% (사용자)");
+    private static final Patch.Val SWITCH_MS = Patch.ofInt(94, "left basic", "switch_ms", 200, "좌클릭 → F, F → 좌클릭 으로 바꿀 때는 간격 + 0.2초 (사용자)");
+    private static final Patch.Val HEAVY_RATIO = Patch.of(94, "F heavy", "heavy_ratio", 0.75, "2026-12-04 메모 : 좌클릭 175%, 강공격 75% + 누적");
+    private static final Patch.Val HEAVY_REACH = Patch.of(94, "F heavy", "heavy_reach", 2, "2026-12-04 메모 : 좌클릭 175%, 강공격 75% + 누적");
+    private static final Patch.Val HEAVY_DELAY_MS = Patch.ofInt(94, "F heavy", "heavy_delay_ms", 1200, "다음 공격까지 (검 공격 속도 기준, 공격 속도 영향) — 사용자 2026-12-04");
+    private static final Patch.Val HEAVY_COOLDOWN_MS = Patch.ofInt(94, "F heavy", "heavy_cooldown_ms", 4000, "강공격 자체 쿨타임 (사용자, 공격 속도 영향 X)");
+    private static final Patch.Val HEAVY_LAUNCH = Patch.of(94, "F heavy", "heavy_launch", 1.0, "맞으면 위로 (약 5블록, 사용자 \"더 띄우기\") — 임의로 정한 값");
+    private static final Patch.Val HEAVY_ROOT_MS = Patch.ofInt(94, "F heavy", "heavy_root_ms", 1500, "맞으면 속박 1.5초 — 임의로 정한 값");
+    private static final Patch.Val HEAVY_ROOT_PER_10AP = Patch.ofInt(94, "F heavy", "heavy_root_per_10ap", 100, "마법 10당 속박 +0.1초 (2026-12-04 메모)");
+    private static final Patch.Val HEAVY_KNOCK = Patch.of(94, "F heavy", "heavy_knock", 0.6, "— 임의로 정한 값");
+    private static final Patch.Val LEAP_COOLDOWN = Patch.of(94, "Q leap", "leap_cooldown", 24, "LEAP_COOLDOWN");
+    private static final Patch.Val LEAP_DIST = Patch.of(94, "Q leap", "leap_dist", 8, "LEAP_DIST");
+    private static final Patch.Val LEAP_PER_5AP = Patch.of(94, "Q leap", "leap_per_5ap", 0.5, "LEAP_PER_5AP");
+    private static final Patch.Val LEAP_HEIGHT = Patch.of(94, "Q leap", "leap_height", 2.5, "— 임의로 정한 값");
+    private static final Patch.Val SLAM_RATIO = Patch.of(94, "Q leap", "slam_ratio", 3, "SLAM_RATIO");
+    private static final Patch.Val SLAM_RADIUS = Patch.of(94, "Q leap", "slam_radius", 3, "SLAM_RADIUS");
+    // ===== 여기까지 =====
+    private static final int HEAVY_TICKS = 12, HEAVY_DROP = 4;   // 0.5초 · 0.6초 (처음 0.2초 = 망치를 뒤로 젖힘 — 임의로 정한 값)
     private static final double HEAVY_BACK = 140, HEAVY_TURN = 220;  // 강공격 : 뒤 아래 (140도) 에서 아래 → 앞 → 위로 220도 (사용자)
     private static final double HEAVY_SLANT = 35;                // 강공격 면 기울기 : 오른쪽 뒤 아래 → 왼쪽 위 (비스듬히) — 임의로 정한 값
     private static final double HEAVY_HIT_FROM = 40.0 / 220;     // 망치가 뒤 아래 (140도) 에서 100도 (바로 아래 조금 뒤) 를 지난 뒤부터 판정
-    private static final long HEAVY_COOLDOWN_MS = 4000;          // 강공격 자체 쿨타임 (사용자, 공격 속도 영향 X)
     private static final double HIT_PAD = 0.4, SAMPLE_STEP = 0.5; // 판정 : 궤적 위 점들 (0.5블록 간격) 이 몸 (+0.4) 에 닿으면 — 임의로 정한 값
-    private static final double HEAVY_LAUNCH = 1.0;              // 맞으면 위로 (약 5블록, 사용자 "더 띄우기") — 임의로 정한 값
-    private static final long HEAVY_ROOT_MS = 1500;              // 맞으면 속박 1.5초 — 임의로 정한 값
-    private static final long HEAVY_ROOT_PER_10AP = 100;         // 마법 10당 속박 +0.1초 (2026-12-04 메모)
-    private static final double ATTACK_SLOW = 0.5;               // 좌클릭 · F 동작 중 이동 속도 (공중 포함) -50% (사용자)
     private static final String SOURCE_ATK = "crusader_attack";
-    private static final double ATTACK_TAKEN = 0.25;             // 공격 중 받는 피해 -75% (사용자)
     private static final double RISE = 25;                       // 오른쪽 아래 → 왼쪽 위로 25도 올라가며 긋기 (사용자)
     private static final double ARC = 90;                        // 오른쪽 90도 → 왼쪽 90도 (반원) — 임의로 정한 값
-    private static final double BASIC_KNOCK = 0.35, HEAVY_KNOCK = 0.6, KNOCK_UP = 0.2;   // — 임의로 정한 값
-    private static final double STORE_MULT = 0.5, STORE_CAP = 2.5;   // 막은 피해 × 0.5, 최대 공격력 250% (2026-12-04 메모)
-    private static final double WALK = 1.25;
+    private static final double KNOCK_UP = 0.2;   // — 임의로 정한 값
     // Q
-    private static final double LEAP_COOLDOWN = 24, LEAP_DIST = 8, LEAP_PER_5AP = 0.5;
     private static final int LEAP_TICKS = 16, LEAP_WAIT = 60;    // 0.8초에 걸쳐 날아감, 착지 기다리기 최대 3초 — 임의로 정한 값
-    private static final double LEAP_HEIGHT = 2.5;               // — 임의로 정한 값
-    private static final double SLAM_RATIO = 3, SLAM_RADIUS = 3, SLAM_FORWARD = 1.5;
+    private static final double SLAM_FORWARD = 1.5;
     private static final int SLAM_TICKS = 8, SLAM_HIT = 4;       // 착지 → 0.2초 동안 치켜들었다 내려침, 0.2초 멈춤 — 임의로 정한 값
     // 방패
-    private static final long SHIELD_IDLE_MS = 10_000;
-    private static final int SHIELD_REGEN = 3;
-    private static final long SWITCH_MS = 200;                   // 좌클릭 → F, F → 좌클릭 으로 바꿀 때는 간격 + 0.2초 (사용자)
-    private static final int SHIELD_MAX = 168;                   // 방패 최대 내구도 = 바닐라 336 의 절반 (2026-12-04 메모)
-    private static final long SHIELD_BROKEN_WAIT_MS = 20_000;    // 다 쓰면 : 20초 뒤부터 초당 1 회복, 다 찰 때까지 못 듦 (2026-12-04 메모, 3분 잠금 대신)
-    private static final int SHIELD_BROKEN_REGEN = 1;
-    private static final long SHIELD_AFTER_MS = 400;             // 좌클릭 · F · Q 중 + 끝난 뒤 0.4초 동안 방패 X (2026-12-04 메모)
     private static final long GUI_DROP_WINDOW_MS = 100;
     // 모습
     private static final float PROP_SCALE = 0.6f;
@@ -222,12 +237,12 @@ public class Ability94_Crusader implements Ability, Listener {
         inv.setItem(s.slot, hammerItem());
         pdc.remove(new NamespacedKey(plugin, "crusader_shield_broken"));    // 예전 3분 잠금 기록
         int dmg = pdc.getOrDefault(shieldDmgKey, PersistentDataType.INTEGER, 0);
-        pdc.set(shieldDmgKey, PersistentDataType.INTEGER, depletedRegen(p, Math.min(SHIELD_MAX - 1, dmg), System.currentTimeMillis()));   // 해제 중에도 고갈 회복은 흐름
+        pdc.set(shieldDmgKey, PersistentDataType.INTEGER, depletedRegen(p, Math.min(SHIELD_MAX.i() - 1, dmg), System.currentTimeMillis()));   // 해제 중에도 고갈 회복은 흐름
         inv.setItemInOffHand(shieldItem(p));
         if (pdc.has(shieldBrokenKey)) p.setCooldown(Material.SHIELD, 20 * 600);
         AbilityUtil.setStanceWeapon(p.getUniqueId(), s.main);      // 무기 효과 · 공격속도 · 내구도 = 무장 직전 무기
         AbilityUtil.setStashed(p.getUniqueId(), true);
-        PlayerSpeed.set(p, SOURCE, WALK, 1, false);
+        PlayerSpeed.set(p, SOURCE, WALK.d(), 1, false);
         s.on = true;
         s.move = Move.NONE;
         s.shieldUsed = 0;
@@ -323,8 +338,8 @@ public class Ability94_Crusader implements Ability, Listener {
         ItemMeta meta = it.getItemMeta();
         int dmg = p.getPersistentDataContainer().getOrDefault(shieldDmgKey, PersistentDataType.INTEGER, 0);
         if (meta instanceof Damageable dm) {
-            dm.setMaxDamage(SHIELD_MAX);
-            dm.setDamage(Math.max(0, Math.min(SHIELD_MAX - 1, dmg)));
+            dm.setMaxDamage(SHIELD_MAX.i());
+            dm.setDamage(Math.max(0, Math.min(SHIELD_MAX.i() - 1, dmg)));
         }
         meta.customName(Component.text("성전사의 방패", STEEL).decoration(TextDecoration.ITALIC, false));
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, "shield");
@@ -351,10 +366,10 @@ public class Ability94_Crusader implements Ability, Listener {
         fixHands(p);
         long now = System.currentTimeMillis();
         if (s.move != Move.NONE || now < s.nextAttack || Root.isDisarmed(p)) return true;
-        long interval = AbilityUtil.attackInterval(p, BASIC_DELAY_MS);
+        long interval = AbilityUtil.attackInterval(p, BASIC_DELAY_MS.l());
         s.nextAttack = now + interval;
-        s.nextHeavy = Math.max(s.nextHeavy, now + interval + SWITCH_MS);
-        start(s, Move.BASIC, BASIC_WIND + BASIC_TICKS);
+        s.nextHeavy = Math.max(s.nextHeavy, now + interval + SWITCH_MS.l());
+        start(s, Move.BASIC, BASIC_WIND.i() + BASIC_TICKS.i());
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 0.7f, 0.6f);
         return true;
     }
@@ -372,8 +387,8 @@ public class Ability94_Crusader implements Ability, Listener {
             plugin.getAbilityManager().coolSound(p);
             return;
         }
-        s.heavyReady = now + HEAVY_COOLDOWN_MS;
-        s.nextAttack = now + AbilityUtil.attackInterval(p, HEAVY_DELAY_MS) + SWITCH_MS;   // F → 좌클릭 = 1.2초 + 0.2초
+        s.heavyReady = now + HEAVY_COOLDOWN_MS.l();
+        s.nextAttack = now + AbilityUtil.attackInterval(p, HEAVY_DELAY_MS.l()) + SWITCH_MS.l();   // F → 좌클릭 = 1.2초 + 0.2초
         s.heavyBonus = s.stored;                                   // 누적 피해를 모두 씀
         s.stored = 0;
         start(s, Move.HEAVY, HEAVY_TICKS);
@@ -468,8 +483,8 @@ public class Ability94_Crusader implements Ability, Listener {
             Vector rel = e.getLocation().toVector().subtract(p.getLocation().toVector()).setY(0);
             Vector kb = rel.lengthSquared() < 1e-4 ? fwd.clone() : rel.normalize();
             if (launch) {                                          // 강공격 : 띄우고 속박 (뜨는 건 허용)
-                Root.apply(e, HEAVY_ROOT_MS + (long) Math.floor(StatBridge.getMagic(p) / 10) * HEAVY_ROOT_PER_10AP, Particle.WITCH, true);
-                Cc.push(e, Cc.Type.LAUNCH, kb.multiply(0.15).setY(HEAVY_LAUNCH));
+                Root.apply(e, HEAVY_ROOT_MS.l() + (long) Math.floor(StatBridge.getMagic(p) / 10) * HEAVY_ROOT_PER_10AP.l(), Particle.WITCH, true);
+                Cc.push(e, Cc.Type.LAUNCH, kb.multiply(0.15).setY(HEAVY_LAUNCH.d()));
             } else {
                 Cc.push(e, Cc.Type.KNOCKBACK, e.getVelocity().add(kb.multiply(knock).setY(KNOCK_UP)));
             }
@@ -518,14 +533,14 @@ public class Ability94_Crusader implements Ability, Listener {
             m.coolSound(p);
             return;
         }
-        m.setCooldown(p, Cool.AB, LEAP_COOLDOWN);
+        m.setCooldown(p, Cool.AB, LEAP_COOLDOWN.d());
         s.leapFrom = p.getLocation().toVector();
         s.leapDir = p.getLocation().getDirection();                // 위아래도 바라보는 방향 그대로 (사용자)
         if (p.isOnGround() && s.leapDir.getY() < 0) {               // 땅에서 아래를 보면 수평으로
             s.leapDir.setY(0);
             s.leapDir = s.leapDir.lengthSquared() < 1e-4 ? AbilityUtil.horizontalForward(p) : s.leapDir.normalize();
         }
-        s.leapDist = LEAP_DIST + Math.floor(StatBridge.getMagic(p) / 5) * LEAP_PER_5AP;
+        s.leapDist = LEAP_DIST.d() + Math.floor(StatBridge.getMagic(p) / 5) * LEAP_PER_5AP.d();
         start(s, Move.LEAP, LEAP_TICKS);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, 1f, 0.6f);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 0.7f, 0.6f);
@@ -537,7 +552,7 @@ public class Ability94_Crusader implements Ability, Listener {
         p.setFallDistance(0);
         if (s.t <= LEAP_TICKS) {
             double k = s.t / (double) LEAP_TICKS;
-            Vector want = s.leapFrom.clone().add(s.leapDir.clone().multiply(s.leapDist * k)).add(new Vector(0, 4 * LEAP_HEIGHT * k * (1 - k), 0));
+            Vector want = s.leapFrom.clone().add(s.leapDir.clone().multiply(s.leapDist * k)).add(new Vector(0, 4 * LEAP_HEIGHT.d() * k * (1 - k), 0));
             Vector step = want.subtract(p.getLocation().toVector());
             if (step.lengthSquared() > 9) step.normalize().multiply(3);
             if (!AbilityUtil.canFit(p.getWorld(), p.getBoundingBox(), step.clone().setY(Math.max(0, step.getY())))) {
@@ -558,19 +573,19 @@ public class Ability94_Crusader implements Ability, Listener {
         World w = p.getWorld();
         Location c = p.getLocation().add(AbilityUtil.horizontalForward(p).multiply(SLAM_FORWARD));
         if (!clear(w, p.getLocation().add(0, 0.5, 0), c.clone().add(0, 0.5, 0))) c = p.getLocation();   // 앞이 벽이면 제자리
-        double dmg = s.atk * SLAM_RATIO;
-        for (LivingEntity e : w.getNearbyLivingEntities(c, SLAM_RADIUS + 2, 3, SLAM_RADIUS + 2)) {
+        double dmg = s.atk * SLAM_RATIO.d();
+        for (LivingEntity e : w.getNearbyLivingEntities(c, SLAM_RADIUS.d() + 2, 3, SLAM_RADIUS.d() + 2)) {
             if (!AbilityUtil.canHit(p, e)) continue;
-            if (AbilityUtil.distanceToBody(c.toVector().add(new Vector(0, 0.5, 0)), e) > SLAM_RADIUS) continue;
+            if (AbilityUtil.distanceToBody(c.toVector().add(new Vector(0, 0.5, 0)), e) > SLAM_RADIUS.d()) continue;
             if (!clear(w, c.clone().add(0, 0.5, 0), e)) continue;     // 벽 너머 X
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, dmg, p);
         }
         Block ground = c.clone().subtract(0, 0.5, 0).getBlock();
         if (!ground.getType().isAir())
-            w.spawnParticle(Particle.BLOCK, c.clone().add(0, 0.1, 0), 60, SLAM_RADIUS * 0.5, 0.1, SLAM_RADIUS * 0.5, 0.1, ground.getBlockData());
+            w.spawnParticle(Particle.BLOCK, c.clone().add(0, 0.1, 0), 60, SLAM_RADIUS.d() * 0.5, 0.1, SLAM_RADIUS.d() * 0.5, 0.1, ground.getBlockData());
         w.spawnParticle(Particle.EXPLOSION, c.clone().add(0, 0.3, 0), 2, 0.5, 0.1, 0.5, 0);
-        AbilityUtil.ring(c.clone().add(0, 0.1, 0), SLAM_RADIUS, SPARK, 40);
+        AbilityUtil.ring(c.clone().add(0, 0.1, 0), SLAM_RADIUS.d(), SPARK, 40);
         w.playSound(c, Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.4f, 0.7f);
         w.playSound(c, Sound.ENTITY_GENERIC_EXPLODE, 0.5f, 1.4f);
         w.playSound(c, Sound.ENTITY_PLAYER_ATTACK_STRONG, 1f, 0.5f);
@@ -594,7 +609,7 @@ public class Ability94_Crusader implements Ability, Listener {
             tickShield(p, s, now);
             boolean swinging = s.move == Move.BASIC || s.move == Move.HEAVY;
             if (swinging != PlayerSpeed.has(p, SOURCE_ATK)) {          // 휘두르는 동안 이동 -50% (공중 포함)
-                if (swinging) PlayerSpeed.slow(p, SOURCE_ATK, ATTACK_SLOW);
+                if (swinging) PlayerSpeed.slow(p, SOURCE_ATK, ATTACK_SLOW.d());
                 else PlayerSpeed.clear(p, SOURCE_ATK);
             }
             tickMove(p, s);
@@ -607,9 +622,9 @@ public class Ability94_Crusader implements Ability, Listener {
         s.t++;
         switch (s.move) {
             case BASIC -> {
-                int i = s.t - BASIC_WIND;
-                if (i > 0) arc(p, s, Ability94_Crusader::basicDir, (i - 1) / (double) BASIC_TICKS, i / (double) BASIC_TICKS,
-                        s.reach * BASIC_REACH, s.atk * BASIC_RATIO, BASIC_KNOCK, false, TRAIL);
+                int i = s.t - BASIC_WIND.i();
+                if (i > 0) arc(p, s, Ability94_Crusader::basicDir, (i - 1) / (double) BASIC_TICKS.i(), i / (double) BASIC_TICKS.i(),
+                        s.reach * BASIC_REACH.d(), s.atk * BASIC_RATIO.d(), BASIC_KNOCK.d(), false, TRAIL);
                 if (i == 1) p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_THROW, 0.9f, 0.5f);
             }
             case HEAVY -> {
@@ -623,7 +638,7 @@ public class Ability94_Crusader implements Ability, Listener {
                 if (s.t > HEAVY_DROP) {
                     int n = HEAVY_TICKS - HEAVY_DROP, i = s.t - HEAVY_DROP;
                     arc(p, s, k -> heavyDir(heavyDip(k)), Math.max(HEAVY_HIT_FROM, (i - 1) / (double) n), i / (double) n,
-                            s.reach * HEAVY_REACH, s.atk * HEAVY_RATIO + s.heavyBonus, HEAVY_KNOCK, true, TRAIL_HEAVY);
+                            s.reach * HEAVY_REACH.d(), s.atk * HEAVY_RATIO.d() + s.heavyBonus, HEAVY_KNOCK.d(), true, TRAIL_HEAVY);
                     if (i == 1) p.getWorld().playSound(p.getLocation(), Sound.ITEM_MACE_SMASH_AIR, 1f, 0.6f);
                 }
             }
@@ -647,7 +662,7 @@ public class Ability94_Crusader implements Ability, Listener {
         if (next == null) return dmg;
         if (now >= next) {
             long n = (now - next) / 1000 + 1;
-            dmg = (int) Math.max(0, dmg - n * SHIELD_BROKEN_REGEN);
+            dmg = (int) Math.max(0, dmg - n * SHIELD_BROKEN_REGEN.i());
             next += n * 1000;
         }
         if (dmg <= 0) {
@@ -676,7 +691,7 @@ public class Ability94_Crusader implements Ability, Listener {
             }
             return;
         }
-        if (s.move != Move.NONE) s.shieldLockUntil = now + SHIELD_AFTER_MS;
+        if (s.move != Move.NONE) s.shieldLockUntil = now + SHIELD_AFTER_MS.l();
         long lock = s.shieldLockUntil - now;
         if (lock > 0) {
             if (p.isHandRaised()) p.clearActiveItem();
@@ -684,10 +699,10 @@ public class Ability94_Crusader implements Ability, Listener {
             if (p.getCooldown(Material.SHIELD) < ticks) p.setCooldown(Material.SHIELD, ticks);
         }
         if (p.isBlocking() || p.isHandRaised()) s.shieldUsed = now;
-        if (now - s.shieldUsed < SHIELD_IDLE_MS || p.getTicksLived() % 20 != 0) return;
+        if (now - s.shieldUsed < SHIELD_IDLE_MS.l() || p.getTicksLived() % 20 != 0) return;
         ItemStack sh = p.getInventory().getItemInOffHand();
         if (!ours(sh) || !(sh.getItemMeta() instanceof Damageable dm) || dm.getDamage() <= 0) return;
-        dm.setDamage(Math.max(0, dm.getDamage() - SHIELD_REGEN));
+        dm.setDamage(Math.max(0, dm.getDamage() - SHIELD_REGEN.i()));
         sh.setItemMeta(dm);
         p.getInventory().setItemInOffHand(sh);
     }
@@ -709,11 +724,11 @@ public class Ability94_Crusader implements Ability, Listener {
         double k = Math.min(1, s.t / (double) Math.max(1, s.total));
         switch (s.move) {
             case BASIC -> {
-                if (s.t <= BASIC_WIND) {                           // 선딜 : 평소 자세 → 오른쪽 뒤 (긋기 시작 자리)
-                    double d = s.t / (double) BASIC_WIND, a = 20 + (ARC + 20 - 20) * d;
+                if (s.t <= BASIC_WIND.i()) {                           // 선딜 : 평소 자세 → 오른쪽 뒤 (긋기 시작 자리)
+                    double d = s.t / (double) BASIC_WIND.i(), a = 20 + (ARC + 20 - 20) * d;
                     dir = sph(a, 15 + (rise(a) - 15) * d);
                 } else {
-                    dir = basicDir((s.t - BASIC_WIND) / (double) BASIC_TICKS);
+                    dir = basicDir((s.t - BASIC_WIND.i()) / (double) BASIC_TICKS.i());
                 }
                 down = 0.55 - 0.15 * dir.y / Math.sin(Math.toRadians(RISE));
             }
@@ -820,7 +835,7 @@ public class Ability94_Crusader implements Ability, Listener {
         if (!(event.getEntity() instanceof Player p)) return;
         State s = states.get(p.getUniqueId());
         if (s == null || !s.on || s.move == Move.NONE) return;
-        event.setDamage(event.getDamage() * ATTACK_TAKEN);
+        event.setDamage(event.getDamage() * ATTACK_TAKEN.d());
     }
 
     @SuppressWarnings("deprecation")
@@ -834,20 +849,20 @@ public class Ability94_Crusader implements Ability, Listener {
         if (blocked <= 0) return;
         s.shieldUsed = System.currentTimeMillis();
         double before = s.stored;
-        s.stored = Math.min(s.atk * STORE_CAP, s.stored + blocked * STORE_MULT);
-        if (s.stored > before) p.playSound(p.getLocation(), Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 0.5f, 0.8f + (float) (s.stored / Math.max(1, s.atk * STORE_CAP)));
+        s.stored = Math.min(s.atk * STORE_CAP.d(), s.stored + blocked * STORE_MULT.d());
+        if (s.stored > before) p.playSound(p.getLocation(), Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 0.5f, 0.8f + (float) (s.stored / Math.max(1, s.atk * STORE_CAP.d())));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onShieldWear(PlayerItemDamageEvent event) {
         ItemStack it = event.getItem();
         if (!ours(it) || it.getType() != Material.SHIELD || !(it.getItemMeta() instanceof Damageable dm)) return;
-        int max = dm.hasMaxDamage() ? dm.getMaxDamage() : SHIELD_MAX, left = max - dm.getDamage();
+        int max = dm.hasMaxDamage() ? dm.getMaxDamage() : SHIELD_MAX.i(), left = max - dm.getDamage();
         if (event.getDamage() < left) return;
         event.setDamage(Math.max(0, left - 1));                   // 부서지지 않고 1 남김 → 20초 뒤부터 초당 1 회복, 다 찰 때까지 못 듦
         event.getPlayer().setCooldown(Material.SHIELD, 20 * 600);
         event.getPlayer().clearActiveItem();
-        event.getPlayer().getPersistentDataContainer().set(shieldBrokenKey, PersistentDataType.LONG, System.currentTimeMillis() + SHIELD_BROKEN_WAIT_MS);
+        event.getPlayer().getPersistentDataContainer().set(shieldBrokenKey, PersistentDataType.LONG, System.currentTimeMillis() + SHIELD_BROKEN_WAIT_MS.l());
         event.getPlayer().playSound(event.getPlayer().getLocation(), Sound.ITEM_SHIELD_BREAK, 1f, 0.8f);
     }
 
@@ -950,7 +965,7 @@ public class Ability94_Crusader implements Ability, Listener {
         State s = states.get(p.getUniqueId());
         if (s == null || !s.on) return null;
         List<Component> parts = new ArrayList<>();
-        double cap = s.atk * STORE_CAP;
+        double cap = s.atk * STORE_CAP.d();
         parts.add(Component.text("누적 " + Math.round(s.stored * 10) / 10.0 + "/" + Math.round(cap * 10) / 10.0,
                 s.stored >= cap - 1e-6 && cap > 0 ? GOLD : NamedTextColor.WHITE));
         long heavyLeft = s.heavyReady - System.currentTimeMillis();
@@ -960,7 +975,7 @@ public class Ability94_Crusader implements Ability, Listener {
         if (p.getPersistentDataContainer().has(shieldBrokenKey)) {
             ItemStack sh = p.getInventory().getItemInOffHand();
             int dmg = ours(sh) && sh.getItemMeta() instanceof Damageable dm ? dm.getDamage() : 0;
-            parts.add(Component.text("방패 회복 중 " + (SHIELD_MAX - dmg) + "/" + SHIELD_MAX, NamedTextColor.RED));
+            parts.add(Component.text("방패 회복 중 " + (SHIELD_MAX.i() - dmg) + "/" + SHIELD_MAX.i(), NamedTextColor.RED));
         }
         Component out = parts.get(0);
         for (int i = 1; i < parts.size(); i++) out = out.append(Component.text("  |  ", NamedTextColor.DARK_GRAY)).append(parts.get(i));

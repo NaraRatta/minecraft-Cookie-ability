@@ -46,6 +46,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.CombatStance;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -84,41 +85,76 @@ import java.util.concurrent.ThreadLocalRandom;
 public class Ability92_Pepero extends CombatStance {
 
     private static final int S_PLAIN = 0, S_ALMOND = 1, S_FILLED = 2;
-    private static final long SWORD_MS = 625;                    // 검 (1.6) 기준 공격 간격
-    private static final double CRIT = 1.5;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val HUNGER_BASE = Patch.of(92, "passive", "hunger_base", 15, "HUNGER_BASE");
+    private static final Patch.Val HUNGER_UP = Patch.of(92, "passive", "hunger_up", 0.05, "HUNGER_UP");
+    private static final Patch.Val HUNGER_DOWN = Patch.of(92, "passive", "hunger_down", 0.04, "HUNGER_DOWN");
+    private static final Patch.Val HUNGER_HIT_MS = Patch.ofInt(92, "passive", "hunger_hit_ms", 1000, "HUNGER_HIT_MS");
+    private static final Patch.Val SWORD_MS = Patch.ofInt(92, "1 plain", "sword_ms", 625, "검 (1.6) 기준 공격 간격");
+    private static final Patch.Val CRIT = Patch.of(92, "1 plain", "crit", 1.5, "CRIT");
+    private static final Patch.Val LENGTH_MS = Patch.ofInt(92, "1 plain", "length_ms", 600, "LENGTH_MS");
+    private static final Patch.Val LEN_REACH = Patch.ofList(92, "1 plain", "len_reach", new double[]{1.0, 1.2, 1.4}, "LEN_REACH");
+    private static final Patch.Val LEN_SPEED = Patch.ofList(92, "1 plain", "len_speed", new double[]{1.0, 0.85, 0.70}, "LEN_SPEED");
+    private static final Patch.Val LEN_DMG = Patch.ofList(92, "1 plain", "len_dmg", new double[]{1.0, 1.1, 1.2}, "LEN_DMG");
+    private static final Patch.Val LEN_WALK = Patch.ofList(92, "1 plain", "len_walk", new double[]{1.0, 0.8, 0.6}, "LEN_WALK");
+    private static final Patch.Val CLONE_COOLDOWN = Patch.of(92, "1 F clones", "clone_cooldown", 70, "CLONE_COOLDOWN");
+    private static final Patch.Val CLONES = Patch.ofInt(92, "1 F clones", "clones", 5, "CLONES");
+    private static final Patch.Val CLONE_TICKS = Patch.ofInt(92, "1 F clones", "clone_ticks", 400, "CLONE_TICKS");
+    private static final Patch.Val CLONE_DEATH = Patch.of(92, "1 F clones", "clone_death", 5, "CLONE_DEATH");
+    private static final Patch.Val CLONE_HP = Patch.of(92, "1 F clones", "clone_hp", 0.5, "CLONE_HP");
+    private static final Patch.Val CLONE_DMG = Patch.of(92, "1 F clones", "clone_dmg", 0.25, "CLONE_DMG");
+    private static final Patch.Val CLONE_COST = Patch.of(92, "1 F clones", "clone_cost", 0.03, "CLONE_COST");
+    private static final Patch.Val CLONE_DELAY = Patch.ofInt(92, "1 F clones", "clone_delay", 20, "CLONE_DELAY");
+    private static final Patch.Val CHOCO_RANGE = Patch.of(92, "2 almond choco", "choco_range", 30, "CHOCO_RANGE");
+    private static final Patch.Val CHOCO_DROP = Patch.ofInt(92, "2 almond choco", "choco_drop", 3, "CHOCO_DROP");
+    private static final Patch.Val CHOCO_MAX = Patch.ofInt(92, "2 almond choco", "choco_max", 30, "CHOCO_MAX");
+    private static final Patch.Val CHOCO_TICKS = Patch.ofInt(92, "2 almond choco", "choco_ticks", 200, "CHOCO_TICKS");
+    private static final Patch.Val CHOCO_FEED = Patch.ofInt(92, "2 almond choco", "choco_feed", 3, "CHOCO_FEED");
+    private static final Patch.Val BUFF_TICKS = Patch.ofInt(92, "2 F buff", "buff_ticks", 800, "BUFF_TICKS");
+    private static final Patch.Val BUFF_SCALE = Patch.of(92, "2 F buff", "buff_scale", 0.2, "BUFF_SCALE");
+    private static final Patch.Val BUFF_WALK = Patch.of(92, "2 F buff", "buff_walk", 1.1, "BUFF_WALK");
+    private static final Patch.Val BUFF_JUMP = Patch.of(92, "2 F buff", "buff_jump", 0.5, "BUFF_JUMP");
+    private static final Patch.Val BUFF_STEP = Patch.of(92, "2 F buff", "buff_step", 0.5, "BUFF_STEP");
+    private static final Patch.Val WIND_TICKS = Patch.of(92, "2 buff right charge", "wind_ticks", 40, "최고 속도까지 3초 — 임의로 정한 값");
+    private static final Patch.Val RAMP_TICKS = Patch.of(92, "2 buff right charge", "ramp_ticks", 60, "최고 속도까지 3초 — 임의로 정한 값");
+    private static final Patch.Val CHARGE_GAIN = Patch.of(92, "2 buff right charge", "charge_gain", 3, "최고 400%");
+    private static final Patch.Val TURN_PER_TICK = Patch.of(92, "2 buff right charge", "turn_per_tick", 3.0, "걷기 초속 4.3m, 초당 60도");
+    private static final Patch.Val SLAM_RATIO = Patch.of(92, "2 buff right charge", "slam_ratio", 2.75, "SLAM_RATIO");
+    private static final Patch.Val SLAM_REACH = Patch.of(92, "2 buff right charge", "slam_reach", 3, "SLAM_REACH");
+    private static final Patch.Val SLAM_COST = Patch.ofInt(92, "2 buff right charge", "slam_cost", 120, "SLAM_COST");
+    private static final Patch.Val DART_TICKS = Patch.of(92, "3 filled dart", "dart_ticks", 42, "DART_TICKS");
+    private static final Patch.Val DART_GAP = Patch.of(92, "3 filled dart", "dart_gap", 1.3, "DART_GAP");
+    private static final Patch.Val DART_SPEED = Patch.of(92, "3 filled dart", "dart_speed", 1.25, "DART_SPEED");
+    private static final Patch.Val DART_RATIO = Patch.of(92, "3 filled dart", "dart_ratio", 0.40, "DART_RATIO");
+    private static final Patch.Val DART_RANGE = Patch.of(92, "3 filled dart", "dart_range", 40, "40m 에서 5m (8블록당 1m) 내려감");
+    private static final Patch.Val DART_DROP = Patch.of(92, "3 filled dart", "dart_drop", 5, "40m 에서 5m (8블록당 1m) 내려감");
+    private static final Patch.Val SNIPE_COOLDOWN = Patch.of(92, "3 F snipe", "snipe_cooldown", 60, "SNIPE_COOLDOWN");
+    private static final Patch.Val SNIPE_TICKS = Patch.of(92, "3 F snipe", "snipe_ticks", 24, "SNIPE_TICKS");
+    private static final Patch.Val SNIPE_RANGE = Patch.of(92, "3 F snipe", "snipe_range", 60, "SNIPE_RANGE");
+    private static final Patch.Val SNIPE_SPEED = Patch.of(92, "3 F snipe", "snipe_speed", 1.4, "SNIPE_SPEED");
+    private static final Patch.Val SNIPE_EFFECT = Patch.ofInt(92, "3 F snipe", "snipe_effect", 100, "SNIPE_EFFECT");
+    // ===== 여기까지 =====
     // 배고픔
-    private static final double HUNGER_BASE = 15, HUNGER_UP = 0.05, HUNGER_DOWN = 0.04;
-    private static final long HUNGER_HIT_MS = 1000;
     // 1 일반
-    private static final long LENGTH_MS = 600;
-    private static final double[] LEN_REACH = {1.0, 1.2, 1.4}, LEN_SPEED = {1.0, 0.85, 0.70}, LEN_DMG = {1.0, 1.1, 1.2}, LEN_WALK = {1.0, 0.8, 0.6};
-    private static final int CLONES = 5, CLONE_TICKS = 400;
-    private static final double CLONE_COOLDOWN = 70, CLONE_DEATH = 5, CLONE_HP = 0.5, CLONE_DMG = 0.25, CLONE_COST = 0.03;
-    private static final int CLONE_DELAY = 20;
     private static final double CLONE_CHOCO = 4, CLONE_NEAREST = 6, CLONE_FARTHEST = 16;      // 흡수 범위 · 다트 분신의 거리 — 임의로 정한 값
     private static final double CLONE_FOLLOW = 8, CLONE_NEAR = 3.5;       // 8m 넘으면 따라와 3.5m 에서 멈춤
     private static final double CLONE_RUN = 0.27, CLONE_WALK = 0.22;      // 블록/틱 — 임의로 정한 값
     private static final double CLONE_LOSE = 40;                          // 대상을 놓치는 거리 — 임의로 정한 값
     private static final String CLONE_TAG = "pepero_clone";
     // 2 아몬드
-    private static final double CHOCO_RANGE = 30, CHOCO_NEAR = 4, CHOCO_PULL = 15, CHOCO_SPEED = 0.6;
-    private static final int CHOCO_DROP = 3, CHOCO_MAX = 30, CHOCO_TICKS = 200, CHOCO_FEED = 3, CHOCO_UNLOCK = 30;
+    private static final double CHOCO_NEAR = 4, CHOCO_PULL = 15, CHOCO_SPEED = 0.6;
+    private static final int CHOCO_UNLOCK = 30;
     private static final long CHOCO_GAP_MS = 1000;
-    private static final int BUFF_TICKS = 800, GROW_TICKS = 40, SLAM_COST = 120;
-    private static final double BUFF_SCALE = 0.2, BUFF_WALK = 1.1, BUFF_JUMP = 0.5, BUFF_STEP = 0.5;
-    private static final double WIND_TICKS = 40, RAMP_TICKS = 60;          // 최고 속도까지 3초 — 임의로 정한 값
+    private static final int GROW_TICKS = 40;
     private static final int FADE_TICKS = 20, STUN_TICKS = 6, CHARGE_HUNGER = 200;
-    private static final double WALK_BPT = 0.2159, TURN_PER_TICK = 3.0;    // 걷기 초속 4.3m, 초당 60도
+    private static final double WALK_BPT = 0.2159;   // 걷기 초속 4.3m, 초당 60도
     private static final int AFTER_TICKS = 20;                             // 강화 후딜 1초 · 이동 50% — 임의로 정한 값
     private static final double AFTER_WALK = 0.5;
-    private static final double CHARGE_GAIN = 3;                           // 최고 400%
-    private static final double SLAM_RATIO = 2.75, SLAM_REACH = 3;
     // 3 초코필드
-    private static final double DART_TICKS = 42, DART_GAP = 1.3, DART_SPEED = 1.25, DART_RATIO = 0.40;
-    private static final double DART_RANGE = 40, DART_DROP = 5;            // 40m 에서 5m (8블록당 1m) 내려감
-    private static final double DART_GRAVITY = 2 * DART_DROP / Math.pow(DART_RANGE / DART_SPEED, 2);
-    private static final double SNIPE_TICKS = 24, SNIPE_RANGE = 60, SNIPE_COOLDOWN = 60, SNIPE_SPEED = 1.4;
-    private static final int SNIPE_EFFECT = 100;
+    /** dartGravity() — /rk-patch 값으로 매번 계산 */
+    private static double dartGravity() {
+        return 2 * DART_DROP.d() / Math.pow(DART_RANGE.d() / DART_SPEED.d(), 2);
+    }
 
     private static final String LEN_SOURCE = "pepero_len", BUFF_SOURCE = "pepero_buff", CHARGE_SOURCE = "pepero_charge", AFTER_SOURCE = "pepero_after", STUN_SOURCE = "pepero_stun", SNIPE_SOURCE = "pepero_snipe";
     private static final Particle.DustOptions CHOCO = new Particle.DustOptions(Color.fromRGB(0x5A3218), 1.1f);
@@ -364,8 +400,8 @@ public class Ability92_Pepero extends CombatStance {
 
     /** 순수 공격력 배율 (0 = 그대로) */
     private static double hungerBonus(Player p) {
-        double over = p.getFoodLevel() + p.getSaturation() - HUNGER_BASE;
-        return over * (over > 0 ? HUNGER_UP : HUNGER_DOWN);
+        double over = p.getFoodLevel() + p.getSaturation() - HUNGER_BASE.d();
+        return over * (over > 0 ? HUNGER_UP.d() : HUNGER_DOWN.d());
     }
 
     /** 무장하기 직전 : 배고픔 보정을 뺀 공격력 · 순수 공격력 · 사거리를 기록 */
@@ -411,7 +447,7 @@ public class Ability92_Pepero extends CombatStance {
         if (!(e instanceof Player t) || !hungry(t)) return;
         long now = System.currentTimeMillis();
         if (now < hungerHit.getOrDefault(t.getUniqueId(), 0L)) return;
-        hungerHit.put(t.getUniqueId(), now + HUNGER_HIT_MS);
+        hungerHit.put(t.getUniqueId(), now + HUNGER_HIT_MS.l());
         food(t, -1);
     }
 
@@ -433,8 +469,8 @@ public class Ability92_Pepero extends CombatStance {
                     manager.coolSound(p);
                     return true;
                 }
-                manager.setCooldown(p, Cool.AC, SNIPE_COOLDOWN);
-                x.snipeLeft = SNIPE_TICKS * AbilityUtil.attackIntervalMult(p);
+                manager.setCooldown(p, Cool.AC, SNIPE_COOLDOWN.d());
+                x.snipeLeft = SNIPE_TICKS.d() * AbilityUtil.attackIntervalMult(p);
                 x.dart = 0;
                 p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 1f, 0.8f);
             }
@@ -452,7 +488,7 @@ public class Ability92_Pepero extends CombatStance {
         long now = System.currentTimeMillis();
         int slot = p.getInventory().getHeldItemSlot();
         if (slot == S_PLAIN && now >= x.nextLength) {
-            x.nextLength = now + LENGTH_MS;
+            x.nextLength = now + LENGTH_MS.l();
             x.length = (x.length + 1) % 3;
             p.getWorld().playSound(p.getLocation(), Sound.BLOCK_PISTON_EXTEND, 0.7f, 1.6f - x.length * 0.25f);
         } else if (slot == S_ALMOND && x.buffLeft > 0) {           // 돌진 켜기 · 끄기 (꾹 눌러 반복된 신호는 세지 않음)
@@ -483,18 +519,18 @@ public class Ability92_Pepero extends CombatStance {
         }
         if (slot == S_FILLED && x.snipeLeft > 0 || now < x.nextAttack) return;
         int len = slot == S_PLAIN ? x.length : 0;
-        x.nextAttack = now + Math.round(AbilityUtil.attackInterval(p, SWORD_MS) / LEN_SPEED[len]);
+        x.nextAttack = now + Math.round(AbilityUtil.attackInterval(p, SWORD_MS.l()) / LEN_SPEED.d(len));
         swing(p, x, 5, false);
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
-        double reach = x.reach * LEN_REACH[len];
+        double reach = x.reach * LEN_REACH.d(len);
         RayTraceResult hit = w.rayTrace(eye, eye.getDirection(), reach, FluidCollisionMode.NEVER, true, 0.2, e -> enemy(p, x, e));
         if (hit == null || !(hit.getHitEntity() instanceof LivingEntity le)) {
             w.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_NODAMAGE, 0.8f, 1.1f - len * 0.1f);
             return;
         }
         boolean crit = p.getFallDistance() > 0 && !p.isOnGround() && !p.isSprinting() && !p.isInWater() && !p.isClimbing();
-        hurt(p, le, atk(p) * LEN_DMG[len] * (crit ? CRIT : 1));
+        hurt(p, le, atk(p) * LEN_DMG.d(len) * (crit ? CRIT.d() : 1));
         Location at = hit.getHitPosition().toLocation(w);
         w.spawnParticle(Particle.DUST, at, 8, 0.2, 0.2, 0.2, 0, slot == S_PLAIN ? PINK : CHOCO);
         if (crit) w.spawnParticle(Particle.CRIT, at, 12, 0.3, 0.3, 0.3, 0.3);
@@ -509,11 +545,11 @@ public class Ability92_Pepero extends CombatStance {
         int slot = p.getInventory().getHeldItemSlot();
         if (x.after > 0) {                                         // 강화가 끝난 뒤 : 원래 크기로 돌아옴
             x.after--;
-            modifier(p, Attribute.SCALE, scaleKey, BUFF_SCALE * x.after / AFTER_TICKS, AttributeModifier.Operation.ADD_SCALAR);
+            modifier(p, Attribute.SCALE, scaleKey, BUFF_SCALE.d() * x.after / AFTER_TICKS, AttributeModifier.Operation.ADD_SCALAR);
             if (x.after == 0) PlayerSpeed.clear(p, AFTER_SOURCE);
         }
         boolean hold = x.after <= 0 && plugin.getAbilityManager().isHoldingRightClick(p);
-        double walk = slot == S_PLAIN ? LEN_WALK[x.length] : 1;
+        double walk = slot == S_PLAIN ? LEN_WALK.d(x.length) : 1;
         if (walk != x.walk) {
             x.walk = walk;
             if (walk < 1) PlayerSpeed.slow(p, LEN_SOURCE, walk);
@@ -531,7 +567,7 @@ public class Ability92_Pepero extends CombatStance {
             }
         } else if (slot == S_FILLED && hold) {
             boolean before = x.dart >= 1;
-            x.dart = Math.min(1, x.dart + 1 / (DART_TICKS * AbilityUtil.attackIntervalMult(p)));
+            x.dart = Math.min(1, x.dart + 1 / (DART_TICKS.d() * AbilityUtil.attackIntervalMult(p)));
             if (!before && x.dart >= 1) p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1f, 1.4f);
         } else x.dart = 0;
         tickLook(p, x, slot);
@@ -567,22 +603,22 @@ public class Ability92_Pepero extends CombatStance {
             manager.flashError(p, "배고픔 부족");
             return;
         }
-        x.cloneDelay = CLONE_DELAY;
+        x.cloneDelay = CLONE_DELAY.i();
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ILLUSIONER_PREPARE_MIRROR, 1f, 1.3f);
     }
 
     /** 1초 뒤 : 그때 든 빼빼로가 분신의 무기 (다른 칸이면 일반) */
     private void spawnClones(Player p, Extra x, int slot) {
         food(p, -1);
-        plugin.getAbilityManager().setCooldown(p, Cool.AB, CLONE_COOLDOWN);
+        plugin.getAbilityManager().setCooldown(p, Cool.AB, CLONE_COOLDOWN.d());
         x.cloneKind = slot <= S_FILLED ? slot : S_PLAIN;
         removeClones(x);
-        x.cloneLeft = CLONE_TICKS;
+        x.cloneLeft = CLONE_TICKS.i();
         x.cloneTarget = null;
         AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
-        double hp = Math.max(1, (max == null ? 20 : max.getValue()) * CLONE_HP);
+        double hp = Math.max(1, (max == null ? 20 : max.getValue()) * CLONE_HP.d());
         World w = p.getWorld();
-        for (int i = 0; i < CLONES; i++) {
+        for (int i = 0; i < CLONES.i(); i++) {
             Clone c = new Clone();
             c.style = i;
             c.body = AbilityUtil.spawnClone(p);
@@ -597,7 +633,7 @@ public class Ability92_Pepero extends CombatStance {
                 mh.setBaseValue(hp);
             }
             c.body.setHealth(Math.min(hp, mh == null ? 20 : mh.getValue()));
-            double a = Math.PI * 2 * i / CLONES;
+            double a = Math.PI * 2 * i / CLONES.i();
             Vector off = new Vector(Math.cos(a) * 1.6, 0, Math.sin(a) * 1.6);
             if (AbilityUtil.canFit(w, p.getBoundingBox(), off)) c.body.teleport(p.getLocation().add(off));
             c.body.getEquipment().setItemInMainHand(cloneItem(x));
@@ -618,7 +654,7 @@ public class Ability92_Pepero extends CombatStance {
     /** 때릴 때마다 분신 체력 소모 (0 이 되면 죽음) */
     private static void exhaust(Clone c) {
         AttributeInstance max = c.body.getAttribute(Attribute.MAX_HEALTH);
-        if (max != null && c.body.getHealth() > 0) c.body.setHealth(Math.max(0, c.body.getHealth() - max.getValue() * CLONE_COST));
+        if (max != null && c.body.getHealth() > 0) c.body.setHealth(Math.max(0, c.body.getHealth() - max.getValue() * CLONE_COST.d()));
     }
 
     private void tickClones(Player p, Extra x) {
@@ -638,7 +674,7 @@ public class Ability92_Pepero extends CombatStance {
             if (c.body.isDead() || !c.body.isValid()) {
                 if (c.body.getHealth() <= 0) {                            // 죽음 (시간이 다 된 것 X) = 쿨타임 +5초
                     AbilityManager m = plugin.getAbilityManager();
-                    m.set(p, Cool.AB, m.get(p, Cool.AB) + CLONE_DEATH);
+                    m.set(p, Cool.AB, m.get(p, Cool.AB) + CLONE_DEATH.d());
                 } else c.body.remove();
                 it.remove();
                 continue;
@@ -677,7 +713,7 @@ public class Ability92_Pepero extends CombatStance {
         double dist = aim.length();
         if (dist < 0.1) return;
         if (!c.sniped) {
-            if (c.snipeLeft <= 0) c.snipeLeft = SNIPE_TICKS * mult + c.style * 20;
+            if (c.snipeLeft <= 0) c.snipeLeft = SNIPE_TICKS.d() * mult + c.style * 20;
             if (--c.snipeLeft > 0) return;
             if (!c.body.hasLineOfSight(t)) {                       // 보일 때까지 아껴 둠
                 c.snipeLeft = 1;
@@ -686,21 +722,21 @@ public class Ability92_Pepero extends CombatStance {
             c.sniped = true;
             c.snipeLeft = 0;
             c.body.swingMainHand();
-            if (snipe(p, x, eye, eye, aim.multiply(1 / dist)) != null) c.fast = SNIPE_EFFECT;
+            if (snipe(p, x, eye, eye, aim.multiply(1 / dist)) != null) c.fast = SNIPE_EFFECT.i();
             return;
         }
         if (c.charge < 1) {
-            c.charge += 1 / (DART_TICKS * mult);
+            c.charge += 1 / (DART_TICKS.d() * mult);
             if (c.age % 4 == 0) eye.getWorld().spawnParticle(Particle.DUST, eye, 1, 0.2, 0.1, 0.2, 0, CREAM);
             return;
         }
         long now = System.currentTimeMillis();
-        if (now < c.nextAttack || dist > DART_RANGE || !c.body.hasLineOfSight(t)) return;
-        c.nextAttack = now + Math.round(AbilityUtil.attackInterval(p, SWORD_MS) * DART_GAP);
+        if (now < c.nextAttack || dist > DART_RANGE.d() || !c.body.hasLineOfSight(t)) return;
+        c.nextAttack = now + Math.round(AbilityUtil.attackInterval(p, SWORD_MS.l()) * DART_GAP.d());
         c.body.swingMainHand();
-        double ticks = dist / DART_SPEED;
-        aim.setY(aim.getY() + DART_GRAVITY * ticks * ticks / 2);   // 떨어지는 만큼 위로
-        throwDart(p, eye, aim.normalize(), atk(p) * DART_RATIO * CLONE_DMG, c);
+        double ticks = dist / DART_SPEED.d();
+        aim.setY(aim.getY() + dartGravity() * ticks * ticks / 2);   // 떨어지는 만큼 위로
+        throwDart(p, eye, aim.normalize(), atk(p) * DART_RATIO.d() * CLONE_DMG.d(), c);
     }
 
     private void moveClone(Player p, Extra x, Clone c, LivingEntity t) {
@@ -721,7 +757,7 @@ public class Ability92_Pepero extends CombatStance {
             long now = System.currentTimeMillis();
             Vector to = t.getLocation().toVector().subtract(at.toVector());
             double flat = Math.hypot(to.getX(), to.getZ());
-            double reach = x.reach * LEN_REACH[len];
+            double reach = x.reach * LEN_REACH.d(len);
             yaw = (float) Math.toDegrees(Math.atan2(-to.getX(), to.getZ()));
             pitch = (float) -Math.toDegrees(Math.atan2(to.getY(), Math.max(0.1, flat)));
             boolean ready = now >= c.nextAttack, close = AbilityUtil.distanceToBody(c.body.getEyeLocation().toVector(), t) <= reach;
@@ -754,9 +790,9 @@ public class Ability92_Pepero extends CombatStance {
             }
             if (ready && close && c.body.hasLineOfSight(t) && !Root.isDisarmed(p)) {
                 boolean crit = c.style == 4;
-                c.nextAttack = now + Math.round(AbilityUtil.attackInterval(p, SWORD_MS) / LEN_SPEED[len]);
+                c.nextAttack = now + Math.round(AbilityUtil.attackInterval(p, SWORD_MS.l()) / LEN_SPEED.d(len));
                 c.body.swingMainHand();
-                hurt(p, t, atk(p) * LEN_DMG[len] * CLONE_DMG * (crit ? CRIT : 1));
+                hurt(p, t, atk(p) * LEN_DMG.d(len) * CLONE_DMG.d() * (crit ? CRIT.d() : 1));
                 taunt(p, c, t);
                 exhaust(c);
                 if (crit) t.getWorld().spawnParticle(Particle.CRIT, t.getLocation().add(0, 1, 0), 8, 0.3, 0.4, 0.3, 0.2);
@@ -773,7 +809,7 @@ public class Ability92_Pepero extends CombatStance {
                 jump = c.style == 0;
             }
         }
-        speed *= LEN_WALK[len] * (c.fast > 0 ? SNIPE_SPEED : 1);     // 길이 단계 · 사격 명중
+        speed *= LEN_WALK.d(len) * (c.fast > 0 ? SNIPE_SPEED.d() : 1);     // 길이 단계 · 사격 명중
         if (dir.lengthSquared() > 0.01) {
             // 앞이 막혔으면 뛰어오름 (1칸은 그냥 오름)
             if (!jump && ground && !AbilityUtil.canFit(at.getWorld(), c.body.getBoundingBox(), dir.clone().multiply(0.5).setY(1.0))) jump = true;
@@ -835,12 +871,12 @@ public class Ability92_Pepero extends CombatStance {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onAnyDamage(EntityDamageEvent event) {
-        if (!(event.getEntity() instanceof LivingEntity e) || e instanceof ArmorStand || event.getFinalDamage() <= 0 || chocos.size() >= CHOCO_MAX) return;
+        if (!(event.getEntity() instanceof LivingEntity e) || e instanceof ArmorStand || event.getFinalDamage() <= 0 || chocos.size() >= CHOCO_MAX.i()) return;
         long now = System.currentTimeMillis();
         if (now < chocoFrom.getOrDefault(e.getUniqueId(), 0L)) return;
         boolean near = false;
         for (Player p : e.getWorld().getPlayers()) {
-            if (p != e && !p.isDead() && owns(p) && p.getLocation().distanceSquared(e.getLocation()) <= CHOCO_RANGE * CHOCO_RANGE) {
+            if (p != e && !p.isDead() && owns(p) && p.getLocation().distanceSquared(e.getLocation()) <= CHOCO_RANGE.d() * CHOCO_RANGE.d()) {
                 near = true;
                 break;
             }
@@ -850,7 +886,7 @@ public class Ability92_Pepero extends CombatStance {
         if (chocoFrom.size() > 256) chocoFrom.values().removeIf(t -> t <= now);
         chocoFrom.put(e.getUniqueId(), now + CHOCO_GAP_MS);
         ThreadLocalRandom r = ThreadLocalRandom.current();
-        for (int i = 0; i < CHOCO_DROP && chocos.size() < CHOCO_MAX; i++) {
+        for (int i = 0; i < CHOCO_DROP.i() && chocos.size() < CHOCO_MAX.i(); i++) {
             Location from = e.getLocation().add(0, 0.5, 0);
             Vector off = new Vector(r.nextDouble(-1.2, 1.2), 0, r.nextDouble(-1.2, 1.2));
             RayTraceResult wall = from.getWorld().rayTraceBlocks(from, off.clone().normalize(), off.length() + 0.2, FluidCollisionMode.NEVER, true);
@@ -870,7 +906,7 @@ public class Ability92_Pepero extends CombatStance {
             Choco c = it.next();
             Player p = c.puller == null ? null : Bukkit.getPlayer(c.puller);
             if (p != null && (p.isDead() || p.getWorld() != c.pos.getWorld())) p = null;
-            boolean done = ++c.age > CHOCO_TICKS && (p == null || c.age > CHOCO_TICKS * 2) || !c.inst.isValid();
+            boolean done = ++c.age > CHOCO_TICKS.i() && (p == null || c.age > CHOCO_TICKS.i() * 2) || !c.inst.isValid();
             if (!done && p != null) {
                 Vector to = (c.to != null && c.to.isValid() ? c.to : p).getLocation().add(0, 0.9, 0).toVector().subtract(c.pos.toVector());
                 if (to.length() <= CHOCO_SPEED + 0.3) {
@@ -890,7 +926,7 @@ public class Ability92_Pepero extends CombatStance {
 
     private void collect(Player p) {
         Extra x = extra(p);
-        if (++x.feed >= CHOCO_FEED) {
+        if (++x.feed >= CHOCO_FEED.i()) {
             x.feed = 0;
             food(p, 1);
         }
@@ -912,12 +948,12 @@ public class Ability92_Pepero extends CombatStance {
             return;
         }
         x.choco = 0;
-        x.buffLeft = BUFF_TICKS;
+        x.buffLeft = BUFF_TICKS.i();
         x.buffAge = 0;
         resetCharge(p, x);
-        PlayerSpeed.set(p, BUFF_SOURCE, BUFF_WALK, 1, false);
-        modifier(p, Attribute.JUMP_STRENGTH, jumpKey, BUFF_JUMP, AttributeModifier.Operation.ADD_SCALAR);
-        modifier(p, Attribute.STEP_HEIGHT, stepKey, BUFF_STEP, AttributeModifier.Operation.ADD_NUMBER);
+        PlayerSpeed.set(p, BUFF_SOURCE, BUFF_WALK.d(), 1, false);
+        modifier(p, Attribute.JUMP_STRENGTH, jumpKey, BUFF_JUMP.d(), AttributeModifier.Operation.ADD_SCALAR);
+        modifier(p, Attribute.STEP_HEIGHT, stepKey, BUFF_STEP.d(), AttributeModifier.Operation.ADD_NUMBER);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 1f, 1.3f);
     }
 
@@ -945,11 +981,11 @@ public class Ability92_Pepero extends CombatStance {
 
     private void tickBuff(Player p, Extra x, boolean onSlot) {
         if (x.buffAge < GROW_TICKS && ++x.buffAge % 2 == 0)
-            modifier(p, Attribute.SCALE, scaleKey, BUFF_SCALE * x.buffAge / GROW_TICKS, AttributeModifier.Operation.ADD_SCALAR);
+            modifier(p, Attribute.SCALE, scaleKey, BUFF_SCALE.d() * x.buffAge / GROW_TICKS, AttributeModifier.Operation.ADD_SCALAR);
         if (--x.buffLeft <= 0) {
             endBuff(p, x);
             x.after = AFTER_TICKS;
-            modifier(p, Attribute.SCALE, scaleKey, BUFF_SCALE, AttributeModifier.Operation.ADD_SCALAR);
+            modifier(p, Attribute.SCALE, scaleKey, BUFF_SCALE.d(), AttributeModifier.Operation.ADD_SCALAR);
             PlayerSpeed.slow(p, AFTER_SOURCE, AFTER_WALK);
             p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_BURP, 0.8f, 0.7f);
             return;
@@ -967,7 +1003,7 @@ public class Ability92_Pepero extends CombatStance {
             return;
         }
         if (!x.charging) {
-            x.wind = hold ? x.wind + 1 / (WIND_TICKS * AbilityUtil.attackIntervalMult(p)) : 0;
+            x.wind = hold ? x.wind + 1 / (WIND_TICKS.d() * AbilityUtil.attackIntervalMult(p)) : 0;
             if (x.wind < 1) return;
             x.wind = 1;
             x.charging = true;
@@ -982,12 +1018,12 @@ public class Ability92_Pepero extends CombatStance {
             resetCharge(p, x);
             return;
         }
-        if (hold) x.ramp = Math.min(1, x.ramp + 1 / RAMP_TICKS);
+        if (hold) x.ramp = Math.min(1, x.ramp + 1 / RAMP_TICKS.d());
         float turn = wrap(p.getYaw() - x.chargeYaw);
-        x.chargeYaw = wrap(x.chargeYaw + (float) Math.max(-TURN_PER_TICK, Math.min(TURN_PER_TICK, turn)));
+        x.chargeYaw = wrap(x.chargeYaw + (float) Math.max(-TURN_PER_TICK.d(), Math.min(TURN_PER_TICK.d(), turn)));
         double rad = Math.toRadians(x.chargeYaw);
         Vector dir = new Vector(-Math.sin(rad), 0, Math.cos(rad));
-        double speed = WALK_BPT * BUFF_WALK * (1 + CHARGE_GAIN * x.ramp) * x.fade / FADE_TICKS;
+        double speed = WALK_BPT * BUFF_WALK.d() * (1 + CHARGE_GAIN.d() * x.ramp) * x.fade / FADE_TICKS;
         World w = p.getWorld();
         BoundingBox body = p.getBoundingBox();
         Vector off = dir.clone().multiply(Math.max(0.15, Math.min(0.5, speed)));      // 빨라도 얇은 벽 · 계단을 잘못 보지 않게
@@ -1037,13 +1073,13 @@ public class Ability92_Pepero extends CombatStance {
 
     private void slam(Player p, Extra x, long now) {
         if (!p.isOnGround() || now < x.nextAttack) return;
-        x.nextAttack = now + AbilityUtil.attackInterval(p, SWORD_MS);
+        x.nextAttack = now + AbilityUtil.attackInterval(p, SWORD_MS.l());
         swing(p, x, 8, true);
         resetCharge(p, x);                                         // 내려찍으면 돌진 끝
-        x.buffLeft = Math.max(1, x.buffLeft - SLAM_COST);
+        x.buffLeft = Math.max(1, x.buffLeft - SLAM_COST.i());
         World w = p.getWorld();
         Location c = p.getLocation().add(0, 0.5, 0);
-        double radius = x.reach * SLAM_REACH, dmg = atk(p) * SLAM_RATIO;
+        double radius = x.reach * SLAM_REACH.d(), dmg = atk(p) * SLAM_RATIO.d();
         for (LivingEntity e : w.getNearbyLivingEntities(c, radius + 2)) {
             if (enemy(p, x, e) && AbilityUtil.distanceToBody(c.toVector(), e) <= radius) {
                 hurt(p, e, dmg);
@@ -1060,9 +1096,9 @@ public class Ability92_Pepero extends CombatStance {
     // =========================================================================
 
     private void throwDart(Player p, Extra x, long now) {
-        x.nextDart = now + Math.round(AbilityUtil.attackInterval(p, SWORD_MS) * DART_GAP);
+        x.nextDart = now + Math.round(AbilityUtil.attackInterval(p, SWORD_MS.l()) * DART_GAP.d());
         swing(p, x, 5, false);
-        throwDart(p, p.getEyeLocation(), p.getEyeLocation().getDirection(), atk(p) * DART_RATIO, null);
+        throwDart(p, p.getEyeLocation(), p.getEyeLocation().getDirection(), atk(p) * DART_RATIO.d(), null);
     }
 
     private void throwDart(Player p, Location eye, Vector dir, double damage, Clone clone) {
@@ -1070,7 +1106,7 @@ public class Ability92_Pepero extends CombatStance {
         d.owner = p.getUniqueId();
         d.damage = damage;
         d.clone = clone;
-        d.vel = dir.clone().multiply(DART_SPEED);
+        d.vel = dir.clone().multiply(DART_SPEED.d());
         d.arrow = p.getWorld().spawn(eye.add(0, -0.1, 0), Arrow.class, a -> {
             a.setVisibleByDefault(false);                          // 화살은 안 보이고 궤적만
             a.setPersistent(false);
@@ -1087,7 +1123,7 @@ public class Ability92_Pepero extends CombatStance {
     private void tickDarts() {
         for (Iterator<Dart> it = darts.values().iterator(); it.hasNext(); ) {
             Dart d = it.next();
-            if (!d.arrow.isValid() || d.gone >= DART_RANGE - 0.01) {
+            if (!d.arrow.isValid() || d.gone >= DART_RANGE.d() - 0.01) {
                 d.arrow.remove();
                 it.remove();
                 continue;
@@ -1095,7 +1131,7 @@ public class Ability92_Pepero extends CombatStance {
             Location at = d.arrow.getLocation();
             for (double t = 0; t < 1; t += 0.25)
                 at.getWorld().spawnParticle(Particle.DUST, at.clone().subtract(d.vel.clone().multiply(t)), 1, 0, 0, 0, 0, t == 0 ? CREAM : CHOCO);
-            if (++d.age > 1) d.vel.setY(d.vel.getY() - DART_GRAVITY);
+            if (++d.age > 1) d.vel.setY(d.vel.getY() - dartGravity());
             d.gone += d.vel.length();
             d.arrow.setVelocity(d.vel);
         }
@@ -1146,15 +1182,15 @@ public class Ability92_Pepero extends CombatStance {
         LivingEntity le = snipe(p, x, p.getEyeLocation(), muzzle(p, weapons.get(S_FILLED), 1.0), p.getEyeLocation().getDirection());
         if (le == null) return;
         if (x.cloneKind != S_PLAIN) x.cloneTarget = le;
-        x.speedLeft = SNIPE_EFFECT;
-        PlayerSpeed.set(p, SNIPE_SOURCE, SNIPE_SPEED, 1, false);   // 신속 II 와 같은 +40% (시야 변화 X, 작업 규칙 13)
+        x.speedLeft = SNIPE_EFFECT.i();
+        PlayerSpeed.set(p, SNIPE_SOURCE, SNIPE_SPEED.d(), 1, false);   // 신속 II 와 같은 +40% (시야 변화 X, 작업 규칙 13)
         p.playSound(p.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 1f, 1f);
     }
 
     /** 맞은 대상 = 발광 (피해 X) */
     private LivingEntity snipe(Player p, Extra x, Location eye, Location from, Vector dir) {
         World w = eye.getWorld();
-        double range = WaterShot.clip(w, eye.toVector(), dir, SNIPE_RANGE);
+        double range = WaterShot.clip(w, eye.toVector(), dir, SNIPE_RANGE.d());
         RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.15, e -> enemy(p, x, e));
         Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
         Vector seg = end.clone().subtract(from.toVector());
@@ -1163,7 +1199,7 @@ public class Ability92_Pepero extends CombatStance {
         w.playSound(from, Sound.ITEM_CROSSBOW_SHOOT, 1.2f, 0.7f);
         w.playSound(from, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1f, 1.4f);
         if (hit == null || !(hit.getHitEntity() instanceof LivingEntity le)) return null;
-        le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, SNIPE_EFFECT, 0, false, false, true));
+        le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, SNIPE_EFFECT.i(), 0, false, false, true));
         return le;
     }
 

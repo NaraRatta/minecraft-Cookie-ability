@@ -39,6 +39,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -66,16 +67,25 @@ import java.util.UUID;
  */
 public class Ability93_Mundo implements Ability, Listener {
 
-    private static final double HP_BONUS = 0.20;
-    private static final long HP_BONUS_MS = 5000;
-    private static final double CLEANSE_COOLDOWN = 15;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val HP_BONUS = Patch.of(93, "passive 1", "hp_bonus", 0.20, "HP_BONUS");
+    private static final Patch.Val HP_BONUS_MS = Patch.ofInt(93, "passive 1", "hp_bonus_ms", 5000, "HP_BONUS_MS");
+    private static final Patch.Val CLEANSE_COOLDOWN = Patch.of(93, "passive 2", "cleanse_cooldown", 15, "CLEANSE_COOLDOWN");
+    private static final Patch.Val REVIVE_COOLDOWN = Patch.of(93, "passive 3", "revive_cooldown", 600, "REVIVE_COOLDOWN");
+    private static final Patch.Val REVIVE_HEAL = Patch.of(93, "passive 3", "revive_heal", 4, "REVIVE_HEAL");
+    private static final Patch.Val REVIVE_TICKS = Patch.ofInt(93, "passive 3", "revive_ticks", 400, "REVIVE_TICKS");
+    private static final Patch.Val REVIVE_HEAL_TICKS = Patch.ofInt(93, "passive 3", "revive_heal_ticks", 60, "REVIVE_HEAL_TICKS");
+    private static final Patch.Val THROW_COOLDOWN = Patch.of(93, "Q throw", "throw_cooldown", 15, "속도 · 중력 · 크기 — 임의로 정한 값");
+    private static final Patch.Val THROW_SPEED = Patch.of(93, "Q throw", "throw_speed", 1.3, "속도 · 중력 · 크기 — 임의로 정한 값");
+    private static final Patch.Val THROW_GRAVITY = Patch.of(93, "Q throw", "throw_gravity", 0.04, "속도 · 중력 · 크기 — 임의로 정한 값");
+    private static final Patch.Val THROW_RADIUS = Patch.of(93, "Q throw", "throw_radius", 0.45, "속도 · 중력 · 크기 — 임의로 정한 값");
+    private static final Patch.Val HEART_COOLDOWN = Patch.of(93, "sit F", "heart_cooldown", 30, "HEART_COOLDOWN");
+    private static final Patch.Val HEART_RADIUS = Patch.of(93, "sit F", "heart_radius", 4, "HEART_RADIUS");
+    private static final Patch.Val HEART_RATIO = Patch.of(93, "sit F", "heart_ratio", 0.25, "HEART_RATIO");
+    private static final Patch.Val HEART_MS = Patch.ofInt(93, "sit F", "heart_ms", 3000, "HEART_MS");
+    // ===== 여기까지 =====
     private static final long CLEANSE_WINDOW_MS = 250;           // 한 번에 같이 들어온 것 — 임의로 정한 값
-    private static final double REVIVE_COOLDOWN = 600, REVIVE_HEAL = 4;
-    private static final int REVIVE_TICKS = 400, REVIVE_HEAL_TICKS = 60;
-    private static final double THROW_COOLDOWN = 15, THROW_SPEED = 1.3, THROW_GRAVITY = 0.04, THROW_RADIUS = 0.45;   // 속도 · 중력 · 크기 — 임의로 정한 값
     private static final int THROW_MAX_TICKS = 60;               // — 임의로 정한 값
-    private static final double HEART_COOLDOWN = 30, HEART_RADIUS = 4, HEART_RATIO = 0.25;
-    private static final long HEART_MS = 3000;
     private static final String HEART_SPEED = "mundo_heart", REVIVE_SPEED = "mundo_revive";
     private static final TextColor PURPLE = TextColor.color(0xB070E0);
     private static final Particle.DustOptions GOO = new Particle.DustOptions(Color.fromRGB(0x9BD13C), 1.4f);
@@ -156,8 +166,8 @@ public class Ability93_Mundo implements Ability, Listener {
         State s = state(p.getUniqueId());
         long now = System.currentTimeMillis();
         if (now < s.nextBonus) return;
-        s.nextBonus = now + HP_BONUS_MS;
-        event.setDamage(event.getDamage() + (maxHealth(p) + p.getAbsorptionAmount()) * HP_BONUS);
+        s.nextBonus = now + HP_BONUS_MS.l();
+        event.setDamage(event.getDamage() + (maxHealth(p) + p.getAbsorptionAmount()) * HP_BONUS.d());
         Location at = event.getEntity().getLocation().add(0, event.getEntity().getHeight() / 2, 0);
         p.getWorld().spawnParticle(Particle.DUST, at, 15, 0.3, 0.4, 0.3, 0, GOO);
         p.getWorld().playSound(at, Sound.ENTITY_PLAYER_ATTACK_STRONG, 1f, 0.6f);
@@ -171,7 +181,7 @@ public class Ability93_Mundo implements Ability, Listener {
         AbilityManager m = plugin.getAbilityManager();
         if (p.isDead() || !m.isReady(p, Cool.PS)) return false;
         s.cleanseUntil = now + CLEANSE_WINDOW_MS;
-        m.setCooldown(p, Cool.PS, CLEANSE_COOLDOWN);
+        m.setCooldown(p, Cool.PS, CLEANSE_COOLDOWN.d());
         p.getWorld().spawnParticle(Particle.DUST, p.getLocation().add(0, 1, 0), 25, 0.4, 0.6, 0.4, 0, GOO);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_HONEY_BOTTLE_DRINK, 1f, 0.8f);
         return true;
@@ -215,8 +225,8 @@ public class Ability93_Mundo implements Ability, Listener {
 
     private void revive(Player p, State s) {
         double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(p)));
-        s.reviveLeft = (int) Math.round(REVIVE_COOLDOWN * 10 * (1 - haste / 100));
-        s.buffLeft = REVIVE_TICKS;
+        s.reviveLeft = (int) Math.round(REVIVE_COOLDOWN.d() * 10 * (1 - haste / 100));
+        s.buffLeft = REVIVE_TICKS.i();
         for (PotionEffect e : new ArrayList<>(p.getActivePotionEffects())) p.removePotionEffect(e.getType());      // 토템과 같음
         p.setHealth(1);
         p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 900, 1));
@@ -270,8 +280,8 @@ public class Ability93_Mundo implements Ability, Listener {
         t.pos = p.getEyeLocation().subtract(0, 0.2, 0);
         double f = AbilityUtil.arcSlow(p);                         // 곡사 = 공격속도 (느릴 때만)
         AbilityUtil.setArc(t, f);
-        t.vel = t.pos.getDirection().multiply(THROW_SPEED / f);
-        t.water = new WaterShot(THROW_MAX_TICKS * (t.vel.length() + THROW_GRAVITY * f * THROW_MAX_TICKS / 2));
+        t.vel = t.pos.getDirection().multiply(THROW_SPEED.d() / f);
+        t.water = new WaterShot(THROW_MAX_TICKS * (t.vel.length() + THROW_GRAVITY.d() * f * THROW_MAX_TICKS / 2));
         t.pos.setYaw(0);
         t.pos.setPitch(0);
         t.display = p.getWorld().spawn(t.pos, ItemDisplay.class, d -> {
@@ -281,7 +291,7 @@ public class Ability93_Mundo implements Ability, Listener {
             d.setTransformation(tumble(t));
         });
         s.thrown = t;
-        plugin.getAbilityManager().setCooldown(p, Cool.AB, THROW_COOLDOWN);
+        plugin.getAbilityManager().setCooldown(p, Cool.AB, THROW_COOLDOWN.d());
         plugin.getAbilityManager().showActionBar(p);
         p.swingMainHand();
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_THROW, 1f, 0.7f);
@@ -301,7 +311,7 @@ public class Ability93_Mundo implements Ability, Listener {
         }
         Vector move = t.vel.clone().multiply(t.water.speed());
         double len = move.length();
-        RayTraceResult hit = w.rayTrace(t.pos, t.vel.clone().normalize(), len, FluidCollisionMode.NEVER, true, THROW_RADIUS, e -> target(p, e));
+        RayTraceResult hit = w.rayTrace(t.pos, t.vel.clone().normalize(), len, FluidCollisionMode.NEVER, true, THROW_RADIUS.d(), e -> target(p, e));
         Vector next = hit != null ? hit.getHitPosition() : t.pos.toVector().add(move);
         if (!t.water.advance(w, t.pos.toVector(), next)) {
             back(p, s);
@@ -329,7 +339,7 @@ public class Ability93_Mundo implements Ability, Listener {
             return;
         }
         t.pos.add(move);
-        t.vel.setY(t.vel.getY() - THROW_GRAVITY * AbilityUtil.arcOf(t));
+        t.vel.setY(t.vel.getY() - THROW_GRAVITY.d() * AbilityUtil.arcOf(t));
         t.spin += 0.7f;
         t.display.teleport(t.pos);
         t.display.setInterpolationDelay(0);
@@ -371,7 +381,7 @@ public class Ability93_Mundo implements Ability, Listener {
             manager.coolSound(p);
             return true;
         }
-        s.heartUntil = System.currentTimeMillis() + HEART_MS;
+        s.heartUntil = System.currentTimeMillis() + HEART_MS.l();
         s.stored = 0;
         PlayerSpeed.set(p, HEART_SPEED, 1.3, 1, false);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 1.5f, 1.2f);
@@ -391,20 +401,20 @@ public class Ability93_Mundo implements Ability, Listener {
         World w = p.getWorld();
         Location c = p.getLocation().add(0, 1, 0);
         boolean player = false, any = false;
-        for (LivingEntity e : w.getNearbyLivingEntities(c, HEART_RADIUS + 2)) {
-            if (!target(p, e) || AbilityUtil.distanceToBody(c.toVector(), e) > HEART_RADIUS) continue;
+        for (LivingEntity e : w.getNearbyLivingEntities(c, HEART_RADIUS.d() + 2)) {
+            if (!target(p, e) || AbilityUtil.distanceToBody(c.toVector(), e) > HEART_RADIUS.d()) continue;
             any = true;
             player |= e instanceof Player;
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, atk * HEART_RATIO, p);
+            AbilityUtil.abilityDamage(e, atk * HEART_RATIO.d(), p);
         }
         if (any && stored > 0 && !p.isDead()) p.heal(stored * (player ? 1 : 0.5), EntityRegainHealthEvent.RegainReason.CUSTOM);
         w.spawnParticle(Particle.EXPLOSION, c, 4, 1.2, 0.5, 1.2, 0);
-        w.spawnParticle(Particle.DUST, c, 80, HEART_RADIUS * 0.4, 0.6, HEART_RADIUS * 0.4, 0, GOO);
-        AbilityUtil.ring(p.getLocation(), HEART_RADIUS, GOO, 40);
+        w.spawnParticle(Particle.DUST, c, 80, HEART_RADIUS.d() * 0.4, 0.6, HEART_RADIUS.d() * 0.4, 0, GOO);
+        AbilityUtil.ring(p.getLocation(), HEART_RADIUS.d(), GOO, 40);
         w.playSound(c, Sound.ENTITY_GENERIC_EXPLODE, 1f, 1.3f);
         w.playSound(c, Sound.ENTITY_SLIME_SQUISH, 1.5f, 0.6f);
-        plugin.getAbilityManager().setCooldown(p, Cool.AC, HEART_COOLDOWN);
+        plugin.getAbilityManager().setCooldown(p, Cool.AC, HEART_COOLDOWN.d());
         plugin.getAbilityManager().showActionBar(p);
     }
 
@@ -419,15 +429,15 @@ public class Ability93_Mundo implements Ability, Listener {
             if (s.heartUntil != 0) {
                 if (p.isDead()) {
                     endHeart(p, s);
-                    plugin.getAbilityManager().setCooldown(p, Cool.AC, HEART_COOLDOWN);
+                    plugin.getAbilityManager().setCooldown(p, Cool.AC, HEART_COOLDOWN.d());
                 } else if (System.currentTimeMillis() >= s.heartUntil) burst(p, s);
-                else if (p.getTicksLived() % 4 == 0) AbilityUtil.ring(p.getLocation(), HEART_RADIUS, GOO, 16);
+                else if (p.getTicksLived() % 4 == 0) AbilityUtil.ring(p.getLocation(), HEART_RADIUS.d(), GOO, 16);
             }
             if (s.buffLeft > 0) {
                 s.buffLeft--;
                 if (p.isDead() || s.buffLeft == 0) endRevive(p, s);
-                else if ((REVIVE_TICKS - s.buffLeft) % REVIVE_HEAL_TICKS == 0) {
-                    p.heal(REVIVE_HEAL, EntityRegainHealthEvent.RegainReason.MAGIC);
+                else if ((REVIVE_TICKS.i() - s.buffLeft) % REVIVE_HEAL_TICKS.i() == 0) {
+                    p.heal(REVIVE_HEAL.d(), EntityRegainHealthEvent.RegainReason.MAGIC);
                     p.getWorld().spawnParticle(Particle.HEART, p.getLocation().add(0, 1.2, 0), 3, 0.4, 0.4, 0.4, 0);
                 }
             }
@@ -475,7 +485,7 @@ public class Ability93_Mundo implements Ability, Listener {
         if (p == null) return;
         if (s.heartUntil != 0) {
             endHeart(p, s);
-            if (cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AC, HEART_COOLDOWN);
+            if (cooldown) plugin.getAbilityManager().setCooldown(p, Cool.AC, HEART_COOLDOWN.d());
         }
         if (s.buffLeft > 0) endRevive(p, s);
     }
@@ -498,7 +508,7 @@ public class Ability93_Mundo implements Ability, Listener {
         State s = states.get(p.getUniqueId());
         if (s == null || s.heartUntil == 0) return;
         endHeart(p, s);
-        plugin.getAbilityManager().setCooldown(p, Cool.AC, HEART_COOLDOWN);
+        plugin.getAbilityManager().setCooldown(p, Cool.AC, HEART_COOLDOWN.d());
     }
 
     @EventHandler
