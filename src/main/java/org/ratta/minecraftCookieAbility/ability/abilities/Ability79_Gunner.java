@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import io.papermc.paper.entity.TeleportFlag;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import net.kyori.adventure.text.Component;
@@ -85,44 +86,79 @@ import java.util.function.Predicate;
 public class Ability79_Gunner extends CombatStance {
 
     // ===== 오딘 =====
-    private static final int ODIN_BASE = 200;
-    private static final double ODIN_PER_AP = 1;
-    private static final int ODIN_PER_VOLLEY = 1;
-    private static final long ODIN_GAP_MS = 50;
-    private static final double ODIN_DMG = 0.13;
-    private static final double ODIN_SPEED = 8.0;                 // 블록/틱 = 초속 160m
-    private static final double ODIN_FALL_START = 40, ODIN_FALL_PER_M = 0.01;
-    private static final double ODIN_RANGE = ODIN_FALL_START + 1 / ODIN_FALL_PER_M;     // 140m
-    private static final long ODIN_RELOAD_MS = 16000, ODIN_AUTO_MS = 50000, ODIN_DRAW_MS = 2000;
-    private static final double SPREAD_BASE = 0.10, SPREAD_MOVE = 0.10, SPREAD_AIR = 0.15;   // 거리 대비 퍼짐 반지름
-    private static final double FIRE_SLOW = 0.8;                  // 쏘는 동안 이동 속도 80%
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val ODIN_BASE = Patch.ofInt(79, "1 odin", "odin_base", 200, "ODIN_BASE");
+    private static final Patch.Val ODIN_PER_AP = Patch.of(79, "1 odin", "odin_per_ap", 1, "ODIN_PER_AP");
+    private static final Patch.Val ODIN_PER_VOLLEY = Patch.ofInt(79, "1 odin", "odin_per_volley", 1, "ODIN_PER_VOLLEY");
+    private static final Patch.Val ODIN_GAP_MS = Patch.ofInt(79, "1 odin", "odin_gap_ms", 50, "ODIN_GAP_MS");
+    private static final Patch.Val ODIN_DMG = Patch.of(79, "1 odin", "odin_dmg", 0.13, "ODIN_DMG");
+    private static final Patch.Val ODIN_SPEED = Patch.of(79, "1 odin", "odin_speed", 8.0, "블록/틱 = 초속 160m");
+    private static final Patch.Val ODIN_FALL_START = Patch.of(79, "1 odin", "odin_fall_start", 40, "ODIN_FALL_START");
+    private static final Patch.Val ODIN_FALL_PER_M = Patch.of(79, "1 odin", "odin_fall_per_m", 0.01, "ODIN_FALL_PER_M");
+    private static final Patch.Val ODIN_RELOAD_MS = Patch.ofInt(79, "1 odin", "odin_reload_ms", 16000, "ODIN_RELOAD_MS");
+    private static final Patch.Val ODIN_AUTO_MS = Patch.ofInt(79, "1 odin", "odin_auto_ms", 50000, "ODIN_AUTO_MS");
+    private static final Patch.Val ODIN_DRAW_MS = Patch.ofInt(79, "1 odin", "odin_draw_ms", 2000, "ODIN_DRAW_MS");
+    private static final Patch.Val SPREAD_BASE = Patch.of(79, "1 odin", "spread_base", 0.10, "거리 대비 퍼짐 반지름");
+    private static final Patch.Val SPREAD_MOVE = Patch.of(79, "1 odin", "spread_move", 0.10, "거리 대비 퍼짐 반지름");
+    private static final Patch.Val SPREAD_AIR = Patch.of(79, "1 odin", "spread_air", 0.15, "거리 대비 퍼짐 반지름");
+    private static final Patch.Val FIRE_SLOW = Patch.of(79, "1 odin", "fire_slow", 0.8, "쏘는 동안 이동 속도 80%");
+    private static final Patch.Val TRAP_SETUP_MS = Patch.ofInt(79, "2 trap", "trap_setup_ms", 2000, "TRAP_SETUP_MS");
+    private static final Patch.Val TRAP_CHARGE_MS = Patch.ofInt(79, "2 trap", "trap_charge_ms", 60000, "TRAP_CHARGE_MS");
+    private static final Patch.Val TRAP_MAX_CHARGES = Patch.ofInt(79, "2 trap", "trap_max_charges", 4, "TRAP_MAX_CHARGES");
+    private static final Patch.Val TRAP_MAX_PLACED = Patch.ofInt(79, "2 trap", "trap_max_placed", 8, "TRAP_MAX_PLACED");
+    private static final Patch.Val TRAP_MAX_TRIGGERS = Patch.ofInt(79, "2 trap", "trap_max_triggers", 3, "TRAP_MAX_TRIGGERS");
+    private static final Patch.Val TRAP_BREAK_HITS = Patch.ofInt(79, "2 trap", "trap_break_hits", 8, "TRAP_BREAK_HITS");
+    private static final Patch.Val TRAP_DMG = Patch.of(79, "2 trap", "trap_dmg", 0.5, "TRAP_DMG");
+    private static final Patch.Val TRAP_BREAK_HP = Patch.of(79, "2 trap", "trap_break_hp", 0.5, "TRAP_BREAK_HP");
+    private static final Patch.Val TRAP_HOLD_MS = Patch.ofInt(79, "2 trap", "trap_hold_ms", 5000, "TRAP_HOLD_MS");
+    private static final Patch.Val TRAP_REARM_MS = Patch.ofInt(79, "2 trap", "trap_rearm_ms", 60000, "TRAP_REARM_MS");
+    private static final Patch.Val TRAP_LIFE_MS = Patch.ofInt(79, "2 trap", "trap_life_ms", 30 * 60 * 1000L, "TRAP_LIFE_MS");
+    private static final Patch.Val TRAP_HALF = Patch.of(79, "2 trap", "trap_half", 0.7, "밟는 판정 반폭 (블록)");
+    private static final Patch.Val TRUCK_MAX = Patch.of(79, "3 truck", "truck_max", 30, "TRUCK_MAX");
+    private static final Patch.Val TRUCK_FAST_UNTIL = Patch.of(79, "3 truck", "truck_fast_until", 10, "TRUCK_FAST_UNTIL");
+    private static final Patch.Val TRUCK_ACCEL_LOW = Patch.of(79, "3 truck", "truck_accel_low", 10, "0 → 10 m/s : 1초 — 임의로 정한 값");
+    private static final Patch.Val TRUCK_ACCEL_HIGH = Patch.of(79, "3 truck", "truck_accel_high", 2.5, "10 m/s 에서 2.5 → 30 m/s 근처 0.8 m/s² — 임의로 정한 값");
+    private static final Patch.Val TRUCK_ACCEL_TOP = Patch.of(79, "3 truck", "truck_accel_top", 0.8, "10 m/s 에서 2.5 → 30 m/s 근처 0.8 m/s² — 임의로 정한 값");
+    private static final Patch.Val TRUCK_BRAKE = Patch.of(79, "3 truck", "truck_brake", 20, "TRUCK_BRAKE");
+    private static final Patch.Val TRUCK_COAST = Patch.of(79, "3 truck", "truck_coast", 3, "TRUCK_COAST");
+    private static final Patch.Val TRUCK_REVERSE_MAX = Patch.of(79, "3 truck", "truck_reverse_max", 8, "TRUCK_REVERSE_MAX");
+    private static final Patch.Val TRUCK_REVERSE_ACCEL = Patch.of(79, "3 truck", "truck_reverse_accel", 5, "TRUCK_REVERSE_ACCEL");
+    private static final Patch.Val TRUCK_TURN = Patch.of(79, "3 truck", "truck_turn", 4.5, "틱당 최대 회전 (도) — 임의로 정한 값 (3.5 → 4.5)");
+    private static final Patch.Val TRUCK_STEP = Patch.of(79, "3 truck", "truck_step", 3.0, "TRUCK_STEP");
+    private static final Patch.Val TRUCK_BOARD_RANGE = Patch.of(79, "3 truck", "truck_board_range", 10, "TRUCK_BOARD_RANGE");
+    private static final Patch.Val TRUCK_HP_MULT = Patch.of(79, "3 truck", "truck_hp_mult", 10, "트럭 내구도 = 주인 최대 체력 1000%");
+    private static final Patch.Val TRUCK_BROKEN_CD = Patch.of(79, "3 truck", "truck_broken_cd", 60, "부서지면 소환 쿨타임 (초) — 임의로 정한 값");
+    private static final Patch.Val SUMMON_SEC_PER_M = Patch.of(79, "3 truck", "summon_sec_per_m", 1.0, "회수할 때 트럭과 나 사이 1m 당 쿨타임 1초");
+    private static final Patch.Val SUMMON_OTHER_WORLD = Patch.of(79, "3 truck", "summon_other_world", 60, "다른 월드에서 부르면 — 임의로 정한 값");
+    private static final Patch.Val STORAGE_RANGE = Patch.of(79, "3 truck", "storage_range", 3, "트럭에서 3m 안이면 짐칸 상자를 열 수 있음");
+    private static final Patch.Val ROADKILL_SPEED = Patch.of(79, "3 truck roadkill", "roadkill_speed", 10, "초속 10m 이상이면 부딪힌 대상에 피해 (2026-12-01)");
+    private static final Patch.Val ROADKILL_MIN = Patch.of(79, "3 truck roadkill", "roadkill_min", 0.85, "10m/s = 85% → 최대 속도 30m/s = 300% (속도에 비례)");
+    private static final Patch.Val ROADKILL_MAX = Patch.of(79, "3 truck roadkill", "roadkill_max", 3.0, "10m/s = 85% → 최대 속도 30m/s = 300% (속도에 비례)");
+    private static final Patch.Val ROADKILL_KNOCK = Patch.of(79, "3 truck roadkill", "roadkill_knock", 0.5, "넉백 = 속도의 50% (10m/s → 5m/s)");
+    private static final Patch.Val ROADKILL_GAP_MS = Patch.ofInt(79, "3 truck roadkill", "roadkill_gap_ms", 5000, "같은 대상은 5초에 한 번");
+    private static final Patch.Val AUTO_PERIOD_MS = Patch.ofInt(79, "4 mode", "auto_period_ms", 5000, "AUTO_PERIOD_MS");
+    private static final Patch.Val AUTO_SPAN_MS = Patch.ofInt(79, "4 mode", "auto_span_ms", 3000, "AUTO_SPAN_MS");
+    private static final Patch.Val AUTO_ATTACKER_MS = Patch.ofInt(79, "4 mode", "auto_attacker_ms", 10000, "AUTO_ATTACKER_MS");
+    private static final Patch.Val AUTO_SHOTS = Patch.ofInt(79, "4 mode", "auto_shots", 9, "AUTO_SHOTS");
+    private static final Patch.Val AUTO_DMG = Patch.of(79, "4 mode", "auto_dmg", 0.10, "초속 120m");
+    private static final Patch.Val AUTO_SPEED = Patch.of(79, "4 mode", "auto_speed", 6.0, "초속 120m");
+    private static final Patch.Val AUTO_RANGE = Patch.of(79, "4 mode", "auto_range", 30, "초속 120m");
+    private static final Patch.Val COVER_GAP_MS = Patch.ofInt(79, "4 mode", "cover_gap_ms", 100, "자동 사격 (엄호 · 적대) : 발 사이 0.1초");
+    private static final Patch.Val COVER_DMG = Patch.of(79, "4 mode", "cover_dmg", 0.13, "자동 사격 발당 13% (오딘과 같게)");
+    // ===== 여기까지 =====
+    /** 140m — /rk-patch 값으로 매번 계산 */
+    private static double odinRange() {
+        return ODIN_FALL_START.d() + 1 / ODIN_FALL_PER_M.d();
+    }
     private static final double MOVE_EPS = 0.03;                  // 한 틱에 이만큼 넘게 움직이면 '이동 중'
     private static final double ODIN_MUZZLE = 1.71;               // 손잡이 → 총구 (블록) = 91.4px × 0.3 / 16
     private static final float ODIN_SCALE = 0.3f;                 // 원래 길이 8블록 → 약 2.4블록 — 임의로 정한 값
 
     // ===== 곰덫 =====
-    private static final long TRAP_SETUP_MS = 2000;
-    private static final long TRAP_CHARGE_MS = 60000;
-    private static final int TRAP_MAX_CHARGES = 4, TRAP_MAX_PLACED = 8, TRAP_MAX_TRIGGERS = 3, TRAP_BREAK_HITS = 8;
-    private static final double TRAP_DMG = 0.5, TRAP_BREAK_HP = 0.5;
-    private static final long TRAP_HOLD_MS = 5000, TRAP_REARM_MS = 60000, TRAP_LIFE_MS = 30 * 60 * 1000L;
-    private static final double TRAP_HALF = 0.7;                  // 밟는 판정 반폭 (블록)
     private static final float TRAP_SCALE = 0.5f;                 // 보이는 크기 (원래 지름 약 1.4 → 0.7)
     private static final long TRAP_TICK_FROM_MS = 2000;           // 풀리기 2초 전부터 째깍 소리
 
     // ===== 트럭 =====
-    private static final double TRUCK_MAX = 30, TRUCK_FAST_UNTIL = 10;
-    private static final double TRUCK_ACCEL_LOW = 10;            // 0 → 10 m/s : 1초 — 임의로 정한 값
-    private static final double TRUCK_ACCEL_HIGH = 2.5, TRUCK_ACCEL_TOP = 0.8;   // 10 m/s 에서 2.5 → 30 m/s 근처 0.8 m/s² — 임의로 정한 값
-    private static final double TRUCK_BRAKE = 20, TRUCK_COAST = 3;
-    private static final double TRUCK_REVERSE_MAX = 8, TRUCK_REVERSE_ACCEL = 5;
-    private static final double TRUCK_TURN = 4.5;                 // 틱당 최대 회전 (도) — 임의로 정한 값 (3.5 → 4.5)
-    private static final double TRUCK_STEP = 3.0;
-    private static final double TRUCK_BOARD_RANGE = 10;
-    private static final double TRUCK_HP_MULT = 10;               // 트럭 내구도 = 주인 최대 체력 1000%
-    private static final double TRUCK_BROKEN_CD = 60;             // 부서지면 소환 쿨타임 (초) — 임의로 정한 값
-    private static final double SUMMON_SEC_PER_M = 1.0;           // 회수할 때 트럭과 나 사이 1m 당 쿨타임 1초
-    private static final double SUMMON_OTHER_WORLD = 60;          // 다른 월드에서 부르면 — 임의로 정한 값
     private static final double TRUCK_STOPPED = 0.3;              // 이보다 느리면 '멈춤' (짐칸 탑승 가능)
     private static final double GRAVITY = 0.08, CLIMB_MIN = 0.3, GROUND_SNAP = 0.4;
     private static final double PITCH_MAX = 45, PITCH_RATE = 3, ROLL_MAX = 30;
@@ -144,11 +180,6 @@ public class Ability79_Gunner extends CombatStance {
     private static final float TURRET_SCALE = 0.4f;                         // 포탑 오딘 크기 (손에 드는 것 0.3)
     private static final double TURRET_MUZZLE = 91.4 * TURRET_SCALE / 16;   // 손잡이 → 총구 (블록)
     private static final double[] HEADLIGHT_AHEAD = {2.5, 8, 14, 20, 26};   // 앞 범퍼에서 이만큼 앞에 빛 (블록) — 임의로 정한 값
-    private static final double ROADKILL_SPEED = 10;                        // 초속 10m 이상이면 부딪힌 대상에 피해 (2026-12-01)
-    private static final double ROADKILL_MIN = 0.85, ROADKILL_MAX = 3.0;    // 10m/s = 85% → 최대 속도 30m/s = 300% (속도에 비례)
-    private static final double ROADKILL_KNOCK = 0.5;                       // 넉백 = 속도의 50% (10m/s → 5m/s)
-    private static final long ROADKILL_GAP_MS = 5000;                       // 같은 대상은 5초에 한 번
-    private static final double STORAGE_RANGE = 3;                          // 트럭에서 3m 안이면 짐칸 상자를 열 수 있음
     private static final int STORAGE_FIRST_SLOT = 4, STORAGE_COUNT = 3;     // 5 · 6 · 7번 칸
 
     // ===== 4 모드 (트럭 포탑 자동 사격) =====
@@ -162,11 +193,6 @@ public class Ability79_Gunner extends CombatStance {
             this.color = color;
         }
     }
-    private static final long AUTO_PERIOD_MS = 5000, AUTO_SPAN_MS = 3000, AUTO_ATTACKER_MS = 10000;
-    private static final int AUTO_SHOTS = 9;
-    private static final double AUTO_DMG = 0.10, AUTO_SPEED = 6.0, AUTO_RANGE = 30;   // 초속 120m
-    private static final long COVER_GAP_MS = 100;                 // 자동 사격 (엄호 · 적대) : 발 사이 0.1초
-    private static final double COVER_DMG = 0.13;                 // 자동 사격 발당 13% (오딘과 같게)
 
     // ===== 모델 =====
     private final CubeModel odinModel, turretModel, trapOpen, trapClosed, truckModel;
@@ -179,7 +205,7 @@ public class Ability79_Gunner extends CombatStance {
         World world;
         Vector pos, dir;
         double traveled, atk;
-        double speed = ODIN_SPEED, range = ODIN_RANGE, fallStart = ODIN_FALL_START, fallPer = ODIN_FALL_PER_M, ratio = ODIN_DMG;
+        double speed = ODIN_SPEED.d(), range = odinRange(), fallStart = ODIN_FALL_START.d(), fallPer = ODIN_FALL_PER_M.d(), ratio = ODIN_DMG.d();
         boolean tracer;
         Particle.DustOptions dust = ODIN_DUST;
         Set<UUID> ignore;
@@ -237,7 +263,7 @@ public class Ability79_Gunner extends CombatStance {
         Location movePos;
         boolean moving;
         // 곰덫
-        int charges = TRAP_MAX_CHARGES;
+        int charges = TRAP_MAX_CHARGES.i();
         long chargeAt;
         boolean placing;
         // 트럭
@@ -399,7 +425,7 @@ public class Ability79_Gunner extends CombatStance {
     }
 
     private static int odinMax(Player p) {
-        return ODIN_BASE + (int) Math.floor(StatBridge.getMagic(p) * ODIN_PER_AP);
+        return ODIN_BASE.i() + (int) Math.floor(StatBridge.getMagic(p) * ODIN_PER_AP.d());
     }
 
     private void refill(Player p, Extra x) {
@@ -411,7 +437,7 @@ public class Ability79_Gunner extends CombatStance {
             x.ammo = max;
             p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1.0f, 0.8f);
         }
-        if (x.reloadUntil == 0 && x.ammo < max && !x.firing && now - x.lastShot >= (long) (ODIN_AUTO_MS * (1 - haste(p)))) x.ammo = max;
+        if (x.reloadUntil == 0 && x.ammo < max && !x.firing && now - x.lastShot >= (long) (ODIN_AUTO_MS.l() * (1 - haste(p)))) x.ammo = max;
         x.ammo = Math.min(x.ammo, max);
     }
 
@@ -420,7 +446,7 @@ public class Ability79_Gunner extends CombatStance {
         Extra x = extra(p);
         if (x.reloadUntil != 0 || x.ammo >= odinMax(p)) return;
         stopFiring(p, x);
-        x.reloadUntil = System.currentTimeMillis() + (long) (ODIN_RELOAD_MS * (1 - haste(p)));
+        x.reloadUntil = System.currentTimeMillis() + (long) (ODIN_RELOAD_MS.l() * (1 - haste(p)));
         markAction(d);
         p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 1.0f, 0.7f);
     }
@@ -512,14 +538,14 @@ public class Ability79_Gunner extends CombatStance {
             m.flashError(p, "탄약 없음 - Q 재장전");
             return;
         }
-        long wait = x.drawnAt + ODIN_DRAW_MS - System.currentTimeMillis();
+        long wait = x.drawnAt + ODIN_DRAW_MS.l() - System.currentTimeMillis();
         if (wait > 0) {
             readyMsg(p, wait);
             return;
         }
         x.firing = true;
         markAction(d);
-        if (!onTruck(p, x)) PlayerSpeed.set(p, "odin_fire", FIRE_SLOW, 1.0, false);
+        if (!onTruck(p, x)) PlayerSpeed.set(p, "odin_fire", FIRE_SLOW.d(), 1.0, false);
     }
 
     /** 탑승 중 달리기 키 사격 시작 (안내는 키를 막 눌렀을 때만) */
@@ -530,7 +556,7 @@ public class Ability79_Gunner extends CombatStance {
             if (pressed) m.flashError(p, "탄약 없음 - Q 재장전");
             return;
         }
-        long wait = x.drawnAt + ODIN_DRAW_MS - System.currentTimeMillis();
+        long wait = x.drawnAt + ODIN_DRAW_MS.l() - System.currentTimeMillis();
         if (wait > 0) {
             if (pressed) readyMsg(p, wait);
             return;
@@ -627,11 +653,11 @@ public class Ability79_Gunner extends CombatStance {
     // =========================================================================
 
     private void volley(Player p, Extra x, long now) {
-        x.nextFire = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, ODIN_GAP_MS);   // 공격속도 (2026-12-01, 1틱보다 빨라지지는 않음)
+        x.nextFire = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, ODIN_GAP_MS.l());   // 공격속도 (2026-12-01, 1틱보다 빨라지지는 않음)
         x.lastShot = now;
         Location from;
         Vector look = p.getEyeLocation().getDirection().normalize();
-        double spread = SPREAD_BASE;
+        double spread = SPREAD_BASE.d();
         Set<UUID> ignore = new HashSet<>();
         ignore.add(p.getUniqueId());
         boolean turret = onTruck(p, x);
@@ -644,12 +670,12 @@ public class Ability79_Gunner extends CombatStance {
             spread = 0;                                 // 포탑 사격은 탄퍼짐 없음
         } else {
             from = muzzle(p, weaponAt(0), ODIN_MUZZLE);
-            if (x.moving && !p.isSneaking()) spread += SPREAD_MOVE;
-            if (!p.isOnGround()) spread += SPREAD_AIR;
+            if (x.moving && !p.isSneaking()) spread += SPREAD_MOVE.d();
+            if (!p.isOnGround()) spread += SPREAD_AIR.d();
         }
         Location eye = p.getEyeLocation();
         double atk = atk(p);
-        int n = Math.min(ODIN_PER_VOLLEY, x.ammo);
+        int n = Math.min(ODIN_PER_VOLLEY.i(), x.ammo);
         x.ammo -= n;
         for (int i = 0; i < n; i++) {
             Bullet b = new Bullet();
@@ -737,12 +763,12 @@ public class Ability79_Gunner extends CombatStance {
     /** 60초마다 1개 (기술가속 X), 최대 4개 */
     private static void refreshCharges(Extra x) {
         long now = System.currentTimeMillis();
-        while (x.charges < TRAP_MAX_CHARGES && x.chargeAt != 0 && now >= x.chargeAt) {
+        while (x.charges < TRAP_MAX_CHARGES.i() && x.chargeAt != 0 && now >= x.chargeAt) {
             x.charges++;
-            x.chargeAt = x.charges < TRAP_MAX_CHARGES ? x.chargeAt + TRAP_CHARGE_MS : 0;
+            x.chargeAt = x.charges < TRAP_MAX_CHARGES.i() ? x.chargeAt + TRAP_CHARGE_MS.l() : 0;
         }
-        if (x.charges < TRAP_MAX_CHARGES && x.chargeAt == 0) x.chargeAt = now + TRAP_CHARGE_MS;
-        if (x.charges >= TRAP_MAX_CHARGES) x.chargeAt = 0;
+        if (x.charges < TRAP_MAX_CHARGES.i() && x.chargeAt == 0) x.chargeAt = now + TRAP_CHARGE_MS.l();
+        if (x.charges >= TRAP_MAX_CHARGES.i()) x.chargeAt = 0;
     }
 
     private int placedBy(UUID owner) {
@@ -758,8 +784,8 @@ public class Ability79_Gunner extends CombatStance {
             m.coolSound(p);      // 쿨타임 = 소리만 (규칙 14)
             return;
         }
-        if (placedBy(p.getUniqueId()) >= TRAP_MAX_PLACED) {
-            m.flashError(p, "곰덫은 최대 " + TRAP_MAX_PLACED + "개까지 설치할 수 있습니다");
+        if (placedBy(p.getUniqueId()) >= TRAP_MAX_PLACED.i()) {
+            m.flashError(p, "곰덫은 최대 " + TRAP_MAX_PLACED.i() + "개까지 설치할 수 있습니다");
             return;
         }
         if (!p.isOnGround()) {
@@ -771,9 +797,9 @@ public class Ability79_Gunner extends CombatStance {
             return;
         }
         markAction(d);
-        boolean wasFull = x.charges >= TRAP_MAX_CHARGES;
+        boolean wasFull = x.charges >= TRAP_MAX_CHARGES.i();
         x.charges--;
-        if (wasFull) x.chargeAt = System.currentTimeMillis() + TRAP_CHARGE_MS;
+        if (wasFull) x.chargeAt = System.currentTimeMillis() + TRAP_CHARGE_MS.l();
         x.placing = true;
         Location at = p.getLocation().clone();
         at.setPitch(0);
@@ -789,7 +815,7 @@ public class Ability79_Gunner extends CombatStance {
                 Player q = Bukkit.getPlayer(id);
                 if (q == null || q.isDead() || !owns(q)) {
                     x.placing = false;
-                    x.charges = Math.min(TRAP_MAX_CHARGES, x.charges + 1);       // 못 놓았으면 돌려줌
+                    x.charges = Math.min(TRAP_MAX_CHARGES.i(), x.charges + 1);       // 못 놓았으면 돌려줌
                     if (q != null) Root.release(q, "odin_trap");
                     cancel();
                     untrackTask(this);
@@ -797,7 +823,7 @@ public class Ability79_Gunner extends CombatStance {
                 }
                 t++;
                 if (t % 8 == 0) w.playSound(at, Sound.BLOCK_ANVIL_USE, 0.3f, 1.6f + t / 80f);
-                if (t * 50L >= TRAP_SETUP_MS) {
+                if (t * 50L >= TRAP_SETUP_MS.l()) {
                     x.placing = false;
                     Root.release(q, "odin_trap");
                     placeTrap(q, at);
@@ -815,14 +841,14 @@ public class Ability79_Gunner extends CombatStance {
         t.owner = p.getUniqueId();
         t.world = at.getWorld();
         t.at = at.clone();
-        t.expireAt = System.currentTimeMillis() + TRAP_LIFE_MS;
+        t.expireAt = System.currentTimeMillis() + TRAP_LIFE_MS.l();
         AttributeInstance maxHp = p.getAttribute(Attribute.MAX_HEALTH);
-        t.breakHp = (maxHp == null ? 20 : maxHp.getValue()) * TRAP_BREAK_HP;
+        t.breakHp = (maxHp == null ? 20 : maxHp.getValue()) * TRAP_BREAK_HP.d();
         t.atk = atk(p);
         t.floor = floorOf(at);
         setTrapModel(t, false);
         t.hitbox = t.world.spawn(at, Interaction.class, e -> {
-            e.setInteractionWidth(0.8f);                  // 때리는 판정 = 보이는 크기 (밟는 판정은 TRAP_HALF 그대로)
+            e.setInteractionWidth(0.8f);                  // 때리는 판정 = 보이는 크기 (밟는 판정은 TRAP_HALF.d() 그대로)
             e.setInteractionHeight(0.25f);
             e.setPersistent(false);
             e.setResponsive(true);
@@ -857,8 +883,8 @@ public class Ability79_Gunner extends CombatStance {
 
     private List<LivingEntity> onTrap(Trap t) {
         List<LivingEntity> out = new ArrayList<>();
-        BoundingBox box = new BoundingBox(t.at.getX() - TRAP_HALF, t.at.getY() - 0.2, t.at.getZ() - TRAP_HALF,
-                t.at.getX() + TRAP_HALF, t.at.getY() + 0.4, t.at.getZ() + TRAP_HALF);
+        BoundingBox box = new BoundingBox(t.at.getX() - TRAP_HALF.d(), t.at.getY() - 0.2, t.at.getZ() - TRAP_HALF.d(),
+                t.at.getX() + TRAP_HALF.d(), t.at.getY() + 0.4, t.at.getZ() + TRAP_HALF.d());
         for (Entity e : t.world.getNearbyEntities(box)) {
             if (!(e instanceof LivingEntity le) || le.isDead() || e instanceof ArmorStand) continue;
             if (e instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) continue;
@@ -894,7 +920,7 @@ public class Ability79_Gunner extends CombatStance {
                     long left = t.holdUntil - now;
                     if (left <= 0 || v == null || v.isDead() || !v.isValid()) {
                         release(t, now);
-                        if (t.triggers >= TRAP_MAX_TRIGGERS) {
+                        if (t.triggers >= TRAP_MAX_TRIGGERS.i()) {
                             destroyTrap(t, true);
                             it.remove();
                         }
@@ -923,16 +949,16 @@ public class Ability79_Gunner extends CombatStance {
     private void trigger(Trap t, LivingEntity victim, long now) {
         t.state = TrapState.HOLDING;
         t.victim = victim.getUniqueId();
-        t.holdUntil = now + TRAP_HOLD_MS;
+        t.holdUntil = now + TRAP_HOLD_MS.l();
         t.triggers++;
         setTrapModel(t, true);
         Player owner = Bukkit.getPlayer(t.owner);
-        double dmg = (owner != null ? atk(owner) : t.atk) * TRAP_DMG;
+        double dmg = (owner != null ? atk(owner) : t.atk) * TRAP_DMG.d();
         victim.setNoDamageTicks(0);
         if (owner != null && owner != victim) AbilityUtil.abilityDamage(victim, dmg, owner);
         else victim.damage(dmg);
-        Root.apply(victim, TRAP_HOLD_MS, Particle.CRIT, false);
-        victim.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, (int) (TRAP_HOLD_MS / 50), 0, false, false, true));
+        Root.apply(victim, TRAP_HOLD_MS.l(), Particle.CRIT, false);
+        victim.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, (int) (TRAP_HOLD_MS.l() / 50), 0, false, false, true));
         t.world.playSound(t.at, Sound.BLOCK_IRON_TRAPDOOR_CLOSE, 1.2f, 0.5f);
         t.world.playSound(t.at, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, 0.6f);
         t.world.spawnParticle(Particle.CRIT, t.at.clone().add(0, 0.3, 0), 12, 0.3, 0.2, 0.3, 0.1);
@@ -941,7 +967,7 @@ public class Ability79_Gunner extends CombatStance {
     /** 풀려남 → 1분 뒤 다시 열림 */
     private void release(Trap t, long now) {
         t.state = TrapState.REARMING;
-        t.rearmAt = now + TRAP_REARM_MS;
+        t.rearmAt = now + TRAP_REARM_MS.l();
         t.victim = null;
     }
 
@@ -967,7 +993,7 @@ public class Ability79_Gunner extends CombatStance {
             t.damage += StatBridge.getAttackDamage(a);
             t.world.playSound(t.at, Sound.BLOCK_ANVIL_LAND, 0.4f, 1.8f);
             t.world.spawnParticle(Particle.CRIT, t.at.clone().add(0, 0.2, 0), 4, 0.2, 0.1, 0.2, 0.05);
-            if (t.hits >= TRAP_BREAK_HITS || t.damage >= t.breakHp) {
+            if (t.hits >= TRAP_BREAK_HITS.i() || t.damage >= t.breakHp) {
                 if (t.victim != null) {
                     Entity v = Bukkit.getEntity(t.victim);
                     if (v != null) Root.clear(v);
@@ -991,7 +1017,7 @@ public class Ability79_Gunner extends CombatStance {
             summonTruck(p, x);
             return;
         }
-        if (t.world != p.getWorld() || t.pos.distance(p.getLocation().toVector()) > TRUCK_BOARD_RANGE) {
+        if (t.world != p.getWorld() || t.pos.distance(p.getLocation().toVector()) > TRUCK_BOARD_RANGE.d()) {
             summonTruck(p, x);                  // 멀리 있으면 내 앞으로 불러옴 (1m 당 쿨타임 1초)
             return;
         }
@@ -1069,7 +1095,7 @@ public class Ability79_Gunner extends CombatStance {
             t.hitboxes.add(box);
         }
         AttributeInstance mh = p.getAttribute(Attribute.MAX_HEALTH);
-        t.maxHp = (mh == null ? 20 : mh.getValue()) * TRUCK_HP_MULT;
+        t.maxHp = (mh == null ? 20 : mh.getValue()) * TRUCK_HP_MULT.d();
         t.hp = t.maxHp;
         x.truck = t;
         if (cost >= 1) m.setCooldown(p, Cool.AB, Math.max(m.get(p, Cool.AB), Math.floor(cost)));
@@ -1146,10 +1172,10 @@ public class Ability79_Gunner extends CombatStance {
         p.teleport(dest);
     }
 
-    /** 회수 쿨타임 = 트럭과 나 사이 거리 1m 당 1초 (다른 월드면 SUMMON_OTHER_WORLD) */
+    /** 회수 쿨타임 = 트럭과 나 사이 거리 1m 당 1초 (다른 월드면 SUMMON_OTHER_WORLD.d()) */
     private static double recallCost(Player p, Truck t) {
-        if (p.getWorld() != t.world) return SUMMON_OTHER_WORLD;
-        return p.getLocation().toVector().distance(t.pos) * SUMMON_SEC_PER_M;
+        if (p.getWorld() != t.world) return SUMMON_OTHER_WORLD.d();
+        return p.getLocation().toVector().distance(t.pos) * SUMMON_SEC_PER_M.d();
     }
 
     private void recallTruck(Player p, Extra x, boolean effect) {
@@ -1207,7 +1233,7 @@ public class Ability79_Gunner extends CombatStance {
                     drive(p, t);
                     p.setFallDistance(0);
                     updateLights(t);
-                    if (Math.abs(t.speed) >= ROADKILL_SPEED) roadkill(p, t);
+                    if (Math.abs(t.speed) >= ROADKILL_SPEED.d()) roadkill(p, t);
                 }
             } else {
                 // 운전자가 없어도 중력 (멈춘 채로 떨어지기 · 땅에 붙기)
@@ -1224,24 +1250,24 @@ public class Ability79_Gunner extends CombatStance {
         boolean fwd = in.isForward(), back = in.isBackward();
         double dt = 1.0 / 20.0;
         if (fwd && !back) {
-            if (t.speed < 0) t.speed = Math.min(0, t.speed + TRUCK_BRAKE * dt);
+            if (t.speed < 0) t.speed = Math.min(0, t.speed + TRUCK_BRAKE.d() * dt);
             else {
-                double a = t.speed < TRUCK_FAST_UNTIL ? TRUCK_ACCEL_LOW
-                        : TRUCK_ACCEL_HIGH + (TRUCK_ACCEL_TOP - TRUCK_ACCEL_HIGH) * ((t.speed - TRUCK_FAST_UNTIL) / (TRUCK_MAX - TRUCK_FAST_UNTIL));
-                t.speed = Math.min(TRUCK_MAX, t.speed + a * dt);
+                double a = t.speed < TRUCK_FAST_UNTIL.d() ? TRUCK_ACCEL_LOW.d()
+                        : TRUCK_ACCEL_HIGH.d() + (TRUCK_ACCEL_TOP.d() - TRUCK_ACCEL_HIGH.d()) * ((t.speed - TRUCK_FAST_UNTIL.d()) / (TRUCK_MAX.d() - TRUCK_FAST_UNTIL.d()));
+                t.speed = Math.min(TRUCK_MAX.d(), t.speed + a * dt);
             }
         } else if (back && !fwd) {
-            if (t.speed > 0) t.speed = Math.max(0, t.speed - TRUCK_BRAKE * dt);
-            else t.speed = Math.max(-TRUCK_REVERSE_MAX, t.speed - TRUCK_REVERSE_ACCEL * dt);
+            if (t.speed > 0) t.speed = Math.max(0, t.speed - TRUCK_BRAKE.d() * dt);
+            else t.speed = Math.max(-TRUCK_REVERSE_MAX.d(), t.speed - TRUCK_REVERSE_ACCEL.d() * dt);
         } else {
-            if (t.speed > 0) t.speed = Math.max(0, t.speed - TRUCK_COAST * dt);
-            else if (t.speed < 0) t.speed = Math.min(0, t.speed + TRUCK_COAST * dt);
+            if (t.speed > 0) t.speed = Math.max(0, t.speed - TRUCK_COAST.d() * dt);
+            else if (t.speed < 0) t.speed = Math.min(0, t.speed + TRUCK_COAST.d() * dt);
         }
         // A/D : 커브 (느리면 덜 돌고, 아주 빠르면 조금 덜 돔), 후진은 반대로
         int steer = (in.isRight() ? 1 : 0) - (in.isLeft() ? 1 : 0);
         if (steer != 0 && Math.abs(t.speed) > 0.05) {
-            double k = Math.min(1, Math.abs(t.speed) / 6.0) * (1 - 0.45 * Math.abs(t.speed) / TRUCK_MAX);
-            t.yaw = wrap(t.yaw + steer * TRUCK_TURN * k * Math.signum(t.speed));
+            double k = Math.min(1, Math.abs(t.speed) / 6.0) * (1 - 0.45 * Math.abs(t.speed) / TRUCK_MAX.d());
+            t.yaw = wrap(t.yaw + steer * TRUCK_TURN.d() * k * Math.signum(t.speed));
         }
         move(t);
     }
@@ -1302,10 +1328,10 @@ public class Ability79_Gunner extends CombatStance {
             double[] o = probes[i];
             Vector at = t.pos.clone().add(h.clone().multiply(o[0])).add(right.clone().multiply(o[1]));
             double base = i == 0 ? y : (i <= 2 ? baseF : baseR);
-            double fromY = base + TRUCK_STEP + 0.05;
+            double fromY = base + TRUCK_STEP.d() + 0.05;
             double one = Double.NaN;
             if (!collides(w, at, fromY - 0.02, fromY + 0.02)) {
-                double depth = TRUCK_STEP + 2.0 + fall + (base - y) + (i == 0 ? 0 : WHEEL_DROP);
+                double depth = TRUCK_STEP.d() + 2.0 + fall + (base - y) + (i == 0 ? 0 : WHEEL_DROP);
                 one = groundAt(w, at.getX(), at.getZ(), fromY, depth, base);
             }
             if (i == 0) {
@@ -1397,7 +1423,7 @@ public class Ability79_Gunner extends CombatStance {
     }
 
     private static boolean tooHigh(World w, Vector at, double y) {
-        return collides(w, at, y + TRUCK_STEP + 0.02, y + TRUCK_STEP + 0.3);
+        return collides(w, at, y + TRUCK_STEP.d() + 0.02, y + TRUCK_STEP.d() + 0.3);
     }
 
     /** 오딘 포탑 회전 : 시선 방향 (모델 앞 -X → +Z) */
@@ -1413,8 +1439,8 @@ public class Ability79_Gunner extends CombatStance {
     private Vector turretAimDir(Truck t, Player p, Set<UUID> ignore) {
         Location eye = p.getEyeLocation();
         Vector look = eye.getDirection().normalize();
-        RayTraceResult hit = p.getWorld().rayTrace(eye, look, ODIN_RANGE, FluidCollisionMode.NEVER, true, 0.1, targets(p.getUniqueId(), ignore));
-        Vector aim = hit != null ? hit.getHitPosition() : eye.toVector().add(look.clone().multiply(ODIN_RANGE));
+        RayTraceResult hit = p.getWorld().rayTrace(eye, look, odinRange(), FluidCollisionMode.NEVER, true, 0.1, targets(p.getUniqueId(), ignore));
+        Vector aim = hit != null ? hit.getHitPosition() : eye.toVector().add(look.clone().multiply(odinRange()));
         Vector d = aim.subtract(turretBase(t));
         return d.lengthSquared() < 1e-6 ? look : d.normalize();
     }
@@ -1433,11 +1459,11 @@ public class Ability79_Gunner extends CombatStance {
         if (x.mode == Mode.OFF || (x.firing && onTruck(p, x)) || t.turret == null) return;
         Location base = local(t, TURRET).add(new Vector(0, 0.15, 0)).toLocation(t.world);
         if (x.burstStart != 0) {
-            if (x.burstShots >= AUTO_SHOTS) {
+            if (x.burstShots >= AUTO_SHOTS.i()) {
                 x.burstStart = 0;
                 return;
             }
-            long gap = COVER_GAP_MS;                    // 엄호 · 적대 모두 0.1초 간격
+            long gap = COVER_GAP_MS.l();                    // 엄호 · 적대 모두 0.1초 간격
             if (now < x.burstStart + x.burstShots * gap) {
                 LivingEntity keep = findTarget(x, t, base, now);
                 if (keep != null) aimAt(t, base, keep);
@@ -1452,7 +1478,7 @@ public class Ability79_Gunner extends CombatStance {
             x.burstShots++;
             return;
         }
-        if (now - x.lastBurst < AUTO_PERIOD_MS) return;
+        if (now - x.lastBurst < AUTO_PERIOD_MS.l()) return;
         LivingEntity target = findTarget(x, t, base, now);
         if (target == null) return;
         x.lastBurst = now;
@@ -1464,13 +1490,13 @@ public class Ability79_Gunner extends CombatStance {
     /** 엄호 : 내가 마지막으로 때린 대상 / 적대 : 나를 때린 대상 (10초 안) 우선, 없으면 가장 가까운 적대 몹. 30m · 보이는 대상만 */
     private LivingEntity findTarget(Extra x, Truck t, Location base, long now) {
         if (x.mode == Mode.COVER) return usable(x.coverTarget, t, base);
-        if (x.attacker != null && now - x.attackedAt <= AUTO_ATTACKER_MS) {
+        if (x.attacker != null && now - x.attackedAt <= AUTO_ATTACKER_MS.l()) {
             LivingEntity a = usable(x.attacker, t, base);
             if (a != null) return a;
         }
         LivingEntity best = null;
         double bestD = Double.MAX_VALUE;
-        for (LivingEntity le : base.getWorld().getNearbyLivingEntities(base, AUTO_RANGE)) {
+        for (LivingEntity le : base.getWorld().getNearbyLivingEntities(base, AUTO_RANGE.d())) {
             if (!(le instanceof org.bukkit.entity.Enemy) || le.isDead()) continue;
             double dd = le.getLocation().distanceSquared(base);
             if (dd < bestD && visible(base, le)) {
@@ -1485,7 +1511,7 @@ public class Ability79_Gunner extends CombatStance {
         if (id == null || id.equals(t.owner)) return null;
         if (!(Bukkit.getEntity(id) instanceof LivingEntity le) || le.isDead() || le.getWorld() != base.getWorld()) return null;
         if (le instanceof Player pp && (pp.getGameMode() == GameMode.SPECTATOR || pp.getGameMode() == GameMode.CREATIVE)) return null;
-        if (le.getLocation().distance(base) > AUTO_RANGE || !visible(base, le)) return null;
+        if (le.getLocation().distance(base) > AUTO_RANGE.d() || !visible(base, le)) return null;
         return le;
     }
 
@@ -1515,10 +1541,10 @@ public class Ability79_Gunner extends CombatStance {
         b.pos = from.toVector();
         b.dir = dir;
         b.atk = atk(p);
-        b.speed = AUTO_SPEED;
-        b.range = AUTO_RANGE + 6;
+        b.speed = AUTO_SPEED.d();
+        b.range = AUTO_RANGE.d() + 6;
         b.fallPer = 0;
-        b.ratio = COVER_DMG;                        // 엄호 · 적대 모두 13%
+        b.ratio = COVER_DMG.d();                        // 엄호 · 적대 모두 13%
         b.tracer = true;
         b.dust = AUTO_DUST;
         b.ignore = new HashSet<>();
@@ -1605,7 +1631,7 @@ public class Ability79_Gunner extends CombatStance {
         for (LivingEntity le : t.world.getNearbyLivingEntities(mid, reach, height, reach)) {
             if (!AbilityUtil.canHit(p, le) || riders.contains(le.getUniqueId())) continue;
             Long last = t.roadkill.get(le.getUniqueId());
-            if (last != null && now - last < ROADKILL_GAP_MS) continue;
+            if (last != null && now - last < ROADKILL_GAP_MS.l()) continue;
             BoundingBox box = le.getBoundingBox();
             Vector rel = box.getCenter().subtract(t.pos);
             double along = rel.dot(h), side = Math.abs(rel.dot(right)), half = box.getWidthX() / 2;
@@ -1614,14 +1640,14 @@ public class Ability79_Gunner extends CombatStance {
             t.roadkill.put(le.getUniqueId(), now);
             le.setNoDamageTicks(0);
             double sp = Math.abs(t.speed);
-            double k = Math.max(0, Math.min(1, (sp - ROADKILL_SPEED) / (TRUCK_MAX - ROADKILL_SPEED)));
-            AbilityUtil.abilityDamage(le, atk(p) * (ROADKILL_MIN + (ROADKILL_MAX - ROADKILL_MIN) * k), p);
-            Vector push = h.clone().multiply(Math.signum(t.speed) * sp * ROADKILL_KNOCK / 20.0).setY(0.35);
+            double k = Math.max(0, Math.min(1, (sp - ROADKILL_SPEED.d()) / (TRUCK_MAX.d() - ROADKILL_SPEED.d())));
+            AbilityUtil.abilityDamage(le, atk(p) * (ROADKILL_MIN.d() + (ROADKILL_MAX.d() - ROADKILL_MIN.d()) * k), p);
+            Vector push = h.clone().multiply(Math.signum(t.speed) * sp * ROADKILL_KNOCK.d() / 20.0).setY(0.35);
             Cc.push(le, Cc.Type.KNOCKBACK, le.getVelocity().add(push));
             t.world.playSound(le.getLocation(), Sound.ENTITY_IRON_GOLEM_HURT, 1.0f, 0.6f);
             t.world.playSound(le.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 0.7f);
         }
-        if (t.roadkill.size() > 64) t.roadkill.values().removeIf(v -> now - v >= ROADKILL_GAP_MS);
+        if (t.roadkill.size() > 64) t.roadkill.values().removeIf(v -> now - v >= ROADKILL_GAP_MS.l());
     }
 
     private void clearLights(Truck t) {
@@ -1734,7 +1760,7 @@ public class Ability79_Gunner extends CombatStance {
         else destroyTruck(t, false);
         if (owner != null) {
             AbilityManager m = plugin.getAbilityManager();
-            m.setCooldown(owner, Cool.AB, Math.max(m.get(owner, Cool.AB), TRUCK_BROKEN_CD));
+            m.setCooldown(owner, Cool.AB, Math.max(m.get(owner, Cool.AB), TRUCK_BROKEN_CD.d()));
             m.flashError(owner, "트럭이 부서졌습니다");
         }
     }
@@ -1867,9 +1893,9 @@ public class Ability79_Gunner extends CombatStance {
         return switch (slot) {
             case 0 -> odinBar(player, x, now).append(sep).append(Component.text("재장전 Q", NamedTextColor.GRAY));
             case 1 -> {
-                Component c = Component.text("곰덫 " + x.charges + "/" + TRAP_MAX_CHARGES, x.charges > 0 ? NamedTextColor.WHITE : NamedTextColor.RED);
+                Component c = Component.text("곰덫 " + x.charges + "/" + TRAP_MAX_CHARGES.i(), x.charges > 0 ? NamedTextColor.WHITE : NamedTextColor.RED);
                 if (x.chargeAt != 0) c = c.append(Component.text(" (" + Cool.format(Math.max(0, x.chargeAt - now) / 1000.0) + "s)", NamedTextColor.GRAY));
-                yield c.append(sep).append(Component.text("설치 " + placedBy(player.getUniqueId()) + "/" + TRAP_MAX_PLACED, NamedTextColor.GRAY));
+                yield c.append(sep).append(Component.text("설치 " + placedBy(player.getUniqueId()) + "/" + TRAP_MAX_PLACED.i(), NamedTextColor.GRAY));
             }
             case 2 -> {
                 Truck t = x.truck;
@@ -1877,7 +1903,7 @@ public class Ability79_Gunner extends CombatStance {
                 Component cdc = cd > 0 ? sep.append(Component.text("소환 " + Cool.format(cd) + "s", NamedTextColor.RED)) : Component.empty();
                 if (t == null) yield Component.text("트럭 : 좌클릭 = 소환", NamedTextColor.WHITE).append(cdc);
                 double dist = t.world == player.getWorld() ? t.pos.distance(player.getLocation().toVector()) : Double.MAX_VALUE;
-                boolean near = dist <= TRUCK_BOARD_RANGE;
+                boolean near = dist <= TRUCK_BOARD_RANGE.d();
                 yield Component.text("트럭 " + (dist > 999 ? "?" : Math.round(dist) + "m"), near ? NamedTextColor.WHITE : NamedTextColor.GRAY)
                         .append(sep).append(hpBar(t))
                         .append(sep).append(Component.text(near ? "좌클릭 = 탑승 · 우클릭 = 회수" : "좌클릭 = 불러오기 · 우클릭 = 회수", NamedTextColor.GRAY)).append(cdc);
@@ -1886,7 +1912,7 @@ public class Ability79_Gunner extends CombatStance {
                     .append(Component.text("좌클릭 = 바꾸기 (미가동 → 엄호 → 적대)", NamedTextColor.GRAY));
             case 4, 5, 6 -> {
                 Truck t = x.truck;
-                boolean near = t != null && distToTruck(t, player.getLocation()) <= STORAGE_RANGE;
+                boolean near = t != null && distToTruck(t, player.getLocation()) <= STORAGE_RANGE.d();
                 yield Component.text("짐칸 " + (slot - STORAGE_FIRST_SLOT + 1), NamedTextColor.YELLOW).append(sep)
                         .append(Component.text(t == null ? "트럭이 없습니다" : near ? "좌클릭 = 열기" : "트럭 3m 안에서 열 수 있음",
                                 near ? NamedTextColor.WHITE : NamedTextColor.GRAY));
@@ -1983,8 +2009,8 @@ public class Ability79_Gunner extends CombatStance {
             m.flashError(p, "트럭이 있어야 짐칸을 열 수 있습니다");
             return;
         }
-        if (!x.driving && distToTruck(x.truck, p.getLocation()) > STORAGE_RANGE) {
-            m.flashError(p, "트럭 " + (int) STORAGE_RANGE + "m 안에서만 열 수 있습니다");
+        if (!x.driving && distToTruck(x.truck, p.getLocation()) > STORAGE_RANGE.d()) {
+            m.flashError(p, "트럭 " + (int) STORAGE_RANGE.d() + "m 안에서만 열 수 있습니다");
             return;
         }
         p.openInventory(storagesOf(p.getUniqueId())[index]);
@@ -2008,7 +2034,7 @@ public class Ability79_Gunner extends CombatStance {
             return Component.text("오딘 : 재장전 중 " + Cool.format(Math.max(0, (x.reloadUntil - now) / 1000.0)) + "s", NamedTextColor.YELLOW);
         }
         Component c = Component.text("오딘 " + x.ammo + "/" + odinMax(p), x.ammo > 0 ? NamedTextColor.WHITE : NamedTextColor.RED);
-        long wait = x.drawnAt + ODIN_DRAW_MS - now;
+        long wait = x.drawnAt + ODIN_DRAW_MS.l() - now;
         if (wait > 0 && !x.firing) c = c.append(Component.text(" 준비 " + Cool.format(wait / 1000.0) + "s", NamedTextColor.GRAY));
         if (x.firing) c = c.append(Component.text(" 연사 중", NamedTextColor.GOLD));
         return c;

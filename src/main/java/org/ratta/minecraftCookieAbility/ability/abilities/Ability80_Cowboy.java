@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import io.papermc.paper.entity.TeleportFlag;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import net.kyori.adventure.text.Component;
@@ -109,81 +110,128 @@ public class Ability80_Cowboy extends CombatStance {
     private static final int S_RAPID = 0, S_SPREAD = 1, S_PIERCE = 2, S_HEAVY = 3, S_WHIP = 4, S_CAR = 5;
 
     // ===== 활 공통 =====
-    private static final int ARROW_BASE = 60;
-    private static final double ARROW_PER_AP = 2;                 // 마법 2당 1발
-    private static final long ARROW_IDLE_MS = 13000, ARROW_REGEN_MS = 100;   // 2026-12-04 메모 : 자동 충전 대기 5 → 13초
-    private static final double BOW_DAMAGE_MULT = 0.9;          // 활 (연사 · 확산 · 관통 · 중사) 피해 합계 −10% (2026-12-04 메모)
-    private static final long STAGE_KEEP_MS = 2000;               // 2초 안 쏘면 단계 · 관통 차지율 0
-    private static final double DRAW_PER_TICK = 5;                // 바닐라 활 = 20틱에 다 당김 → 틱당 5% (중사활만)
-    private static final long VOLLEY_GAP_MS = 650;                // 공격 속도 0.65초
-    private static final double ARROW_SPEED = 4.5;                // 블록/틱 = 초속 90m (2026-12-01 : 120m × 0.75)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val ARROW_BASE = Patch.ofInt(80, "arrow", "arrow_base", 60, "ARROW_BASE");
+    private static final Patch.Val ARROW_PER_AP = Patch.of(80, "arrow", "arrow_per_ap", 2, "마법 2당 1발");
+    private static final Patch.Val ARROW_IDLE_MS = Patch.ofInt(80, "arrow", "arrow_idle_ms", 13000, "2026-12-04 메모 : 자동 충전 대기 5 → 13초");
+    private static final Patch.Val ARROW_REGEN_MS = Patch.ofInt(80, "arrow", "arrow_regen_ms", 100, "2026-12-04 메모 : 자동 충전 대기 5 → 13초");
+    private static final Patch.Val BOW_DAMAGE_MULT = Patch.of(80, "arrow", "bow_damage_mult", 0.9, "활 (연사 · 확산 · 관통 · 중사) 피해 합계 −10% (2026-12-04 메모)");
+    private static final Patch.Val STAGE_KEEP_MS = Patch.ofInt(80, "arrow", "stage_keep_ms", 2000, "2초 안 쏘면 단계 · 관통 차지율 0");
+    private static final Patch.Val DRAW_PER_TICK = Patch.of(80, "arrow", "draw_per_tick", 5, "바닐라 활 = 20틱에 다 당김 → 틱당 5% (중사활만)");
+    private static final Patch.Val VOLLEY_GAP_MS = Patch.ofInt(80, "arrow", "volley_gap_ms", 650, "공격 속도 0.65초");
+    private static final Patch.Val ARROW_SPEED = Patch.of(80, "arrow", "arrow_speed", 4.5, "블록/틱 = 초속 90m (2026-12-01 : 120m × 0.75)");
+    private static final Patch.Val NORMAL_DMG = Patch.of(80, "arrow", "normal_dmg", 1.25, "사거리 — 임의로 정한 값");
+    private static final Patch.Val NORMAL_RANGE = Patch.of(80, "arrow", "normal_range", 40, "사거리 — 임의로 정한 값");
+    private static final Patch.Val POWER_WINDOW_MS = Patch.ofInt(80, "F power", "power_window_ms", 2000, "POWER_WINDOW_MS");
+    private static final Patch.Val POWER_DELAY_MS = Patch.ofInt(80, "F power", "power_delay_ms", 150, "좌클릭 뒤 이 시간 안에는 강사 X (공격속도 영향 X)");
+    private static final Patch.Val POWER_RANGE = Patch.of(80, "F power", "power_range", 10, "강사 탄퍼짐 6% → 16% (2026-12-01 +10%)");
+    private static final Patch.Val POWER_SPREAD = Patch.of(80, "F power", "power_spread", 0.16, "강사 탄퍼짐 6% → 16% (2026-12-01 +10%)");
+    private static final Patch.Val POWER_DMG_RAPID = Patch.of(80, "F power", "power_dmg_rapid", 0.25, "POWER_DMG_RAPID");
+    private static final Patch.Val POWER_DMG_SPREAD = Patch.of(80, "F power", "power_dmg_spread", 0.30, "POWER_DMG_SPREAD");
+    private static final Patch.Val POWER_DMG_PIERCE = Patch.of(80, "F power", "power_dmg_pierce", 0.40, "POWER_DMG_PIERCE");
+    private static final Patch.Val POWER_PELLETS = Patch.ofIntList(80, "F power", "power_pellets", new int[]{3, 4, 5, 6}, "POWER_PELLETS");
+    private static final Patch.Val SPREAD_POWER_FALL_PER_2M = Patch.of(80, "F power", "spread_power_fall_per_2m", 0.05, "SPREAD_POWER_FALL_PER_2M");
+    private static final Patch.Val PIERCE_DOT_HITS = Patch.ofInt(80, "F power", "pierce_dot_hits", 3, "관통 강사 : 맞으면 0.2초 간격 3번에 나눠 (겹침 허용)");
+    private static final Patch.Val PIERCE_DOT_GAP = Patch.ofInt(80, "F power", "pierce_dot_gap", 4, "관통 강사 : 맞으면 0.2초 간격 3번에 나눠 (겹침 허용)");
+    private static final Patch.Val LEFT_ARROWS = Patch.ofIntList(80, "1 rapid", "left_arrows", new int[]{1, 2, 3, 3}, "LEFT_ARROWS");
+    private static final Patch.Val RAPID_DMG = Patch.of(80, "1 rapid", "rapid_dmg", 0.40, "최대 3발 × 40% = 예전 6발 × 20%");
+    private static final Patch.Val RAPID_RANGE = Patch.of(80, "1 rapid", "rapid_range", 20, "최대 3발 × 40% = 예전 6발 × 20%");
+    private static final Patch.Val RAPID_CONVERGE = Patch.of(80, "1 rapid", "rapid_converge", 10, "10m 앞에서 모임 · 출발점 반지름 — 임의로 정한 값");
+    private static final Patch.Val SPREAD_RANGE = Patch.of(80, "2 spread", "spread_range", 10, "화살 사이 각도 — 임의로 정한 값");
+    private static final Patch.Val SPREAD_DEG = Patch.of(80, "2 spread", "spread_deg", 5, "화살 사이 각도 — 임의로 정한 값");
+    private static final Patch.Val PIERCE_GAP_MS = Patch.ofInt(80, "3 pierce", "pierce_gap_ms", 1000, "PIERCE_GAP_MS");
+    private static final Patch.Val PIERCE_BASE = Patch.of(80, "3 pierce", "pierce_base", 0.75, "좌클릭 = (75% + 단계 × 10%) × 0.75 (예전 차지율 20% 당 10%)");
+    private static final Patch.Val PIERCE_PER_STAGE = Patch.of(80, "3 pierce", "pierce_per_stage", 0.10, "좌클릭 = (75% + 단계 × 10%) × 0.75 (예전 차지율 20% 당 10%)");
+    private static final Patch.Val PIERCE_LEFT_MULT = Patch.of(80, "3 pierce", "pierce_left_mult", 0.75, "좌클릭 = (75% + 단계 × 10%) × 0.75 (예전 차지율 20% 당 10%)");
+    private static final Patch.Val PIERCE_SPEED = Patch.of(80, "3 pierce", "pierce_speed", 9.0, "PIERCE_SPEED");
+    private static final Patch.Val PIERCE_RANGE = Patch.of(80, "3 pierce", "pierce_range", 200, "PIERCE_RANGE");
+    private static final Patch.Val PIERCE_POWER = Patch.of(80, "3 pierce", "pierce_power", 1.0, "관통 우클릭 (당겨서 놓기) = 100% + 당긴 % (0 부터, 1초에 100%)");
+    private static final Patch.Val PIERCE_SHOT_GAP_MS = Patch.ofInt(80, "3 pierce", "pierce_shot_gap_ms", 2000, "PIERCE_SHOT_GAP_MS");
+    private static final Patch.Val PIERCE_WALK = Patch.of(80, "3 pierce", "pierce_walk", 0.5, "관통활 든 동안 이동속도");
+    private static final Patch.Val HEAVY_GAP_MS = Patch.ofInt(80, "4 heavy", "heavy_gap_ms", 8000, "HEAVY_GAP_MS");
+    private static final Patch.Val HEAVY_ROOT_MS = Patch.ofInt(80, "4 heavy", "heavy_root_ms", 2500, "HEAVY_ROOT_MS");
+    private static final Patch.Val HEAVY_DMG = Patch.of(80, "4 heavy", "heavy_dmg", 2.75 * 1.25, "2026-12-01 : 피해 +25%, 속도 ×0.75 (초속 60m). 중력 · 최대 거리 — 임의로 정한 값");
+    private static final Patch.Val HEAVY_SPEED = Patch.of(80, "4 heavy", "heavy_speed", 3.0, "2026-12-01 : 피해 +25%, 속도 ×0.75 (초속 60m). 중력 · 최대 거리 — 임의로 정한 값");
+    private static final Patch.Val HEAVY_GRAVITY = Patch.of(80, "4 heavy", "heavy_gravity", 0.1, "2026-12-01 : 피해 +25%, 속도 ×0.75 (초속 60m). 중력 · 최대 거리 — 임의로 정한 값");
+    private static final Patch.Val HEAVY_RANGE = Patch.of(80, "4 heavy", "heavy_range", 150, "2026-12-01 : 피해 +25%, 속도 ×0.75 (초속 60m). 중력 · 최대 거리 — 임의로 정한 값");
+    private static final Patch.Val DASH_BASE = Patch.ofInt(80, "dash", "dash_base", 6, "DASH_BASE");
+    private static final Patch.Val DASH_PER_AP = Patch.of(80, "dash", "dash_per_ap", 10, "DASH_PER_AP");
+    private static final Patch.Val DASH_DIST = Patch.of(80, "dash", "dash_dist", 6, "DASH_DIST");
+    private static final Patch.Val DASH_TICKS = Patch.ofInt(80, "dash", "dash_ticks", 4, "DASH_TICKS");
+    private static final Patch.Val DASH_IDLE_MS = Patch.ofInt(80, "dash", "dash_idle_ms", 5000, "DASH_IDLE_MS");
+    private static final Patch.Val DASH_REGEN_MS = Patch.ofInt(80, "dash", "dash_regen_ms", 3000, "DASH_REGEN_MS");
+    private static final Patch.Val WHIP_READY_MS = Patch.ofInt(80, "5 whip", "whip_ready_ms", 1000, "WHIP_READY_MS");
+    private static final Patch.Val WHIP_GROW_BASE = Patch.of(80, "5 whip", "whip_grow_base", 1, "WHIP_GROW_BASE");
+    private static final Patch.Val WHIP_GROW_AP = Patch.of(80, "5 whip", "whip_grow_ap", 5, "WHIP_GROW_AP");
+    private static final Patch.Val WHIP_MAX_BASE = Patch.of(80, "5 whip", "whip_max_base", 15, "WHIP_MAX_BASE");
+    private static final Patch.Val WHIP_MAX_AP = Patch.of(80, "5 whip", "whip_max_ap", 4, "WHIP_MAX_AP");
+    private static final Patch.Val WHIP_SPEED = Patch.of(80, "5 whip", "whip_speed", 6.0, "블록/틱 = 초속 120m");
+    private static final Patch.Val KIDNAP_BASE_MS = Patch.ofInt(80, "5 whip", "kidnap_base_ms", 5000, "KIDNAP_BASE_MS");
+    private static final Patch.Val KIDNAP_CD_MS = Patch.ofInt(80, "5 whip", "kidnap_cd_ms", 4000, "KIDNAP_CD_MS");
+    private static final Patch.Val KIDNAP_CAR_CD_MS = Patch.ofInt(80, "5 whip", "kidnap_car_cd_ms", 6000, "KIDNAP_CAR_CD_MS");
+    private static final Patch.Val KIDNAP_AP_PER_S = Patch.of(80, "5 whip", "kidnap_ap_per_s", 10, "KIDNAP_AP_PER_S");
+    private static final Patch.Val KIDNAP_COST = Patch.of(80, "5 whip", "kidnap_cost", 0.5, "KIDNAP_COST");
+    private static final Patch.Val KIDNAP_HEAL = Patch.of(80, "5 whip", "kidnap_heal", 0.05, "KIDNAP_HEAL");
+    private static final Patch.Val KIDNAP_BEHIND = Patch.of(80, "5 whip", "kidnap_behind", 1.6, "내 뒤 거리 — 임의로 정한 값");
+    private static final Patch.Val THROW_SPEED = Patch.of(80, "5 whip", "throw_speed", 2.4, "THROW_SPEED");
+    private static final Patch.Val THROW_LIFT = Patch.of(80, "5 whip", "throw_lift", 0.5, "THROW_LIFT");
+    private static final Patch.Val CAR_COOLDOWN = Patch.of(80, "6 car", "car_cooldown", 300, "CAR_COOLDOWN");
+    private static final Patch.Val CAR_SHARE = Patch.of(80, "6 car", "car_share", 0.25, "CAR_SHARE");
+    private static final Patch.Val CAR_CAPTIVE_PLAYER_MS = Patch.ofInt(80, "6 car", "car_captive_player_ms", 5000, "차에 납치 : 플레이어 5초 못 내림 / 엔티티 10초");
+    private static final Patch.Val CAR_CAPTIVE_MOB_MS = Patch.ofInt(80, "6 car", "car_captive_mob_ms", 10000, "차에 납치 : 플레이어 5초 못 내림 / 엔티티 10초");
+    private static final Patch.Val CAR_CAPTIVE_MOB_HP = Patch.of(80, "6 car", "car_captive_mob_hp", 0.5, "엔티티 : 최대 체력 50% 맞으면 내림                 // 탄 사람이 엔티티에게 받은 피해의 25% → 차 체력");
+    private static final Patch.Val CAR_HP_MULT = Patch.of(80, "6 car", "car_hp_mult", 2, "CAR_HP_MULT");
+    private static final Patch.Val CAR_ACCEL = Patch.of(80, "6 car", "car_accel", 2, "CAR_ACCEL");
+    private static final Patch.Val CAR_MAX = Patch.of(80, "6 car", "car_max", 40, "CAR_MAX");
+    private static final Patch.Val CAR_REV_MAX = Patch.of(80, "6 car", "car_rev_max", 4, "CAR_REV_MAX");
+    private static final Patch.Val CAR_REV_ACCEL = Patch.of(80, "6 car", "car_rev_accel", 2, "후진 가속 · 브레이크 · 그냥 둘 때 감속 (m/s²) — 임의로 정한 값");
+    private static final Patch.Val CAR_BRAKE = Patch.of(80, "6 car", "car_brake", 8, "후진 가속 · 브레이크 · 그냥 둘 때 감속 (m/s²) — 임의로 정한 값");
+    private static final Patch.Val CAR_COAST = Patch.of(80, "6 car", "car_coast", 1.5, "후진 가속 · 브레이크 · 그냥 둘 때 감속 (m/s²) — 임의로 정한 값");
+    private static final Patch.Val CAR_TURN = Patch.of(80, "6 car", "car_turn", 4.0, "틱당 최대 회전 (도) — 임의로 정한 값");
+    private static final Patch.Val CAR_STEP = Patch.of(80, "6 car", "car_step", 2.0, "CAR_STEP");
+    private static final Patch.Val CAR_LOCK_SPEED = Patch.of(80, "6 car", "car_lock_speed", 6, "CAR_LOCK_SPEED");
+    private static final Patch.Val CAR_BOARD_RANGE = Patch.of(80, "6 car", "car_board_range", 8, "운전석에 탈 수 있는 거리 — 임의로 정한 값");
+    private static final Patch.Val ROADKILL_SPEED = Patch.of(80, "6 car roadkill", "roadkill_speed", 10, "ROADKILL_SPEED");
+    private static final Patch.Val ROADKILL_MIN = Patch.of(80, "6 car roadkill", "roadkill_min", 0.85, "10m/s = 85% → 40m/s = 300%, 넉백 = 속도의 50% (2026-12-01)");
+    private static final Patch.Val ROADKILL_MAX = Patch.of(80, "6 car roadkill", "roadkill_max", 3.0, "10m/s = 85% → 40m/s = 300%, 넉백 = 속도의 50% (2026-12-01)");
+    private static final Patch.Val ROADKILL_KNOCK = Patch.of(80, "6 car roadkill", "roadkill_knock", 0.5, "10m/s = 85% → 40m/s = 300%, 넉백 = 속도의 50% (2026-12-01)");
+    private static final Patch.Val ROADKILL_GAP_MS = Patch.ofInt(80, "6 car roadkill", "roadkill_gap_ms", 1000, "같은 대상은 1초에 한 번 — 임의로 정한 값");
+    private static final Patch.Val HEAT_UP = Patch.of(80, "6 car heat", "heat_up", 1.0, "%/초");
+    private static final Patch.Val HEAT_DOWN = Patch.of(80, "6 car heat", "heat_down", 0.5, "%/초");
+    private static final Patch.Val HEAT_BOOM_DMG = Patch.of(80, "6 car heat", "heat_boom_dmg", 4.0, "자폭 범위 4.5m — 임의로 정한 값");
+    private static final Patch.Val SELF_DESTRUCT_DMG = Patch.of(80, "6 car heat", "self_destruct_dmg", 2.0, "자폭 범위 4.5m — 임의로 정한 값");
+    private static final Patch.Val BOOM_RADIUS = Patch.of(80, "6 car heat", "boom_radius", 4.5, "자폭 범위 4.5m — 임의로 정한 값");
+    // ===== 여기까지 =====
     private static final double BOW_MUZZLE = 0.5;
     // 단계 (연사 · 확산 공용, 2026-12-01) : 좌클릭마다 +1, 3단계에서 좌클릭 = 카운트 +1 → 4가 되면 1단계 · 카운트 0
-    private static final int[] LEFT_ARROWS = {1, 2, 3, 3};
-    private static final int[] POWER_PELLETS = {3, 4, 5, 6};
     // 강사 (F) : 같은 활로 좌클릭한 뒤 2초 안에만 (쓰면 다시 좌클릭 필요). 쿨타임 X. 알당 피해 = 그 활 좌클릭 발당 피해
-    private static final long POWER_WINDOW_MS = 2000;
-    private static final long POWER_DELAY_MS = 150;               // 좌클릭 뒤 이 시간 안에는 강사 X (공격속도 영향 X)
-    private static final double POWER_RANGE = 10, POWER_SPREAD = 0.16;     // 강사 탄퍼짐 6% → 16% (2026-12-01 +10%)
     // 강사 알당 피해 (2026-12-01 3차) : 연사 25% · 확산 30% (거리 2m 당 5% 감소, 탄퍼짐 +20%) · 관통 40%
-    private static final double POWER_DMG_RAPID = 0.25, POWER_DMG_SPREAD = 0.30, POWER_DMG_PIERCE = 0.40;
-    private static final double SPREAD_POWER_SPREAD = POWER_SPREAD + 0.20, SPREAD_POWER_FALL_PER_2M = 0.05;
+    /** spreadPowerSpread() — /rk-patch 값으로 매번 계산 */
+    private static double spreadPowerSpread() {
+        return POWER_SPREAD.d() + 0.20;
+    }
     // 산탄 합계 한 번 뒤, 남은 알 수만큼 무기 스택만 소모 (AuricGear.consumeHits — 피해 X, 2026-12-01)
     private static final int SIDE_TICKS = 8;                      // 강사 때 활을 가로로 눕혀 들고 있는 시간 0.4초 (좌클릭하면 바로 풂)
     // 1 연사활
-    private static final double RAPID_DMG = 0.40, RAPID_RANGE = 20;          // 최대 3발 × 40% = 예전 6발 × 20%
-    private static final double RAPID_CONVERGE = 10, RAPID_RING = 0.35;    // 10m 앞에서 모임 · 출발점 반지름 — 임의로 정한 값
+    private static final double RAPID_RING = 0.35;   // 10m 앞에서 모임 · 출발점 반지름 — 임의로 정한 값
     private static final int RAISE_TICKS = 6;                      // 쏠 때 손 들기 (사격 + 여유) — 임의로 정한 값
     // 2 확산활
-    private static final double SPREAD_DMG = RAPID_DMG * 1.25, SPREAD_RANGE = 10, SPREAD_DEG = 5;   // 연사 +25%. 화살 사이 각도 — 임의로 정한 값
+    /** 연사 +25% — /rk-patch 값으로 매번 계산 */
+    private static double spreadDmg() {
+        return RAPID_DMG.d() * 1.25;
+    }
     // 3 관통활 (차지율 % 그대로)
-    private static final long PIERCE_GAP_MS = 1000;
-    private static final double PIERCE_BASE = 0.75, PIERCE_PER_STAGE = 0.10, PIERCE_LEFT_MULT = 0.75;   // 좌클릭 = (75% + 단계 × 10%) × 0.75 (예전 차지율 20% 당 10%)
-    private static final double PIERCE_SPEED = 9.0, PIERCE_RANGE = 200;
-    private static final double PIERCE_POWER = 1.0;               // 관통 우클릭 (당겨서 놓기) = 100% + 당긴 % (0 부터, 1초에 100%)
-    private static final long PIERCE_SHOT_GAP_MS = 2000;
     // 통상 (연사 · 확산 우클릭 끝까지 당겨서 놓기) : 1발 125%
-    private static final double NORMAL_DMG = 1.25, NORMAL_RANGE = 40;   // 사거리 — 임의로 정한 값
-    private static final int PIERCE_DOT_HITS = 3, PIERCE_DOT_GAP = 4;  // 관통 강사 : 맞으면 0.2초 간격 3번에 나눠 (겹침 허용)
     // 4 중사활
-    private static final long HEAVY_GAP_MS = 8000, HEAVY_ROOT_MS = 2500;
-    private static final double HEAVY_DMG = 2.75 * 1.25, HEAVY_SPEED = 3.0, HEAVY_GRAVITY = 0.1, HEAVY_RANGE = 150;   // 2026-12-01 : 피해 +25%, 속도 ×0.75 (초속 60m). 중력 · 최대 거리 — 임의로 정한 값
     private static final long NO_ARROW_SHOW_MS = 1500;
     // 대시 (활 4개 공용) : 당기는 중 방향키 + 점프 = 그 방향 수평 6m. 당길 때마다 1번, 최대 6 + 마법 10당 1, 5초 안 쓰면 3초마다 1 회복
-    private static final int DASH_BASE = 6;
-    private static final double DASH_PER_AP = 10, DASH_DIST = 6;
-    private static final int DASH_TICKS = 4;
     private static final String PIERCE_SLOW = "cowboy_pierce";
-    private static final double PIERCE_WALK = 0.5;                 // 관통활 든 동안 이동속도
-    private static final long DASH_IDLE_MS = 5000, DASH_REGEN_MS = 3000;
 
     // ===== 5 채찍 · 납치 =====
-    private static final long WHIP_READY_MS = 1000;
     private static final double WHIP_TILT = 45;                   // 손잡이를 세우는 각도 — 임의로 정한 값
-    private static final double WHIP_GROW_BASE = 1, WHIP_GROW_AP = 5, WHIP_MAX_BASE = 15, WHIP_MAX_AP = 4;
-    private static final double WHIP_SPEED = 6.0;                 // 블록/틱 = 초속 120m
-    private static final long KIDNAP_BASE_MS = 5000, KIDNAP_CD_MS = 4000, KIDNAP_CAR_CD_MS = 6000;
-    private static final double KIDNAP_AP_PER_S = 10, KIDNAP_COST = 0.5, KIDNAP_HEAL = 0.05;
-    private static final double KIDNAP_BEHIND = 1.6;              // 내 뒤 거리 — 임의로 정한 값
-    private static final double THROW_SPEED = 2.4, THROW_LIFT = 0.5;
     private static final long THROW_GUARD_MS = 250;   // 던지기 (약 15m) — 임의로 정한 값
 
     // ===== 4 클래식 차량 =====
-    private static final double CAR_COOLDOWN = 300;
-    private static final double CAR_SHARE = 0.25;
-    private static final long CAR_CAPTIVE_PLAYER_MS = 5000, CAR_CAPTIVE_MOB_MS = 10000;   // 차에 납치 : 플레이어 5초 못 내림 / 엔티티 10초
-    private static final double CAR_CAPTIVE_MOB_HP = 0.5;                                // 엔티티 : 최대 체력 50% 맞으면 내림                 // 탄 사람이 엔티티에게 받은 피해의 25% → 차 체력
-    private static final double CAR_HP_MULT = 2;
-    private static final double CAR_ACCEL = 2, CAR_MAX = 40, CAR_REV_MAX = 4;
-    private static final double CAR_REV_ACCEL = 2, CAR_BRAKE = 8, CAR_COAST = 1.5;   // 후진 가속 · 브레이크 · 그냥 둘 때 감속 (m/s²) — 임의로 정한 값
-    private static final double CAR_TURN = 4.0;                   // 틱당 최대 회전 (도) — 임의로 정한 값
-    private static final double CAR_STEP = 2.0;
-    private static final double CAR_LOCK_SPEED = 6, ROADKILL_SPEED = 10;
-    private static final double ROADKILL_MIN = 0.85, ROADKILL_MAX = 3.0, ROADKILL_KNOCK = 0.5;   // 10m/s = 85% → 40m/s = 300%, 넉백 = 속도의 50% (2026-12-01)
-    private static final long ROADKILL_GAP_MS = 1000;             // 같은 대상은 1초에 한 번 — 임의로 정한 값
-    private static final double HEAT_UP = 1.0, HEAT_DOWN = 0.5;   // %/초
-    private static final double HEAT_BOOM_DMG = 4.0, SELF_DESTRUCT_DMG = 2.0, BOOM_RADIUS = 4.5;   // 자폭 범위 4.5m — 임의로 정한 값
-    private static final double CAR_BOARD_RANGE = 8;              // 운전석에 탈 수 있는 거리 — 임의로 정한 값
     private static final double CAR_MOVING = 0.3;                 // 이보다 빠르면 '달리는 중' (과열)
     private static final double CAMERA_EXTRA = 4.0;               // 운전 중 F5 카메라 거리 + — 임의로 정한 값
     private static final double GRAVITY = 0.08, CLIMB_MIN = 0.3, GROUND_SNAP = 0.4;
@@ -397,7 +445,7 @@ public class Ability80_Cowboy extends CombatStance {
     }
 
     private static int maxArrows(Player p) {
-        return ARROW_BASE + (int) Math.floor(StatBridge.getMagic(p) / ARROW_PER_AP);
+        return ARROW_BASE.i() + (int) Math.floor(StatBridge.getMagic(p) / ARROW_PER_AP.d());
     }
 
     /** Q = 없음 (리볼버가 빠짐) */
@@ -502,7 +550,7 @@ public class Ability80_Cowboy extends CombatStance {
     }
 
     private static int maxDashes(Player p) {
-        return DASH_BASE + (int) Math.floor(StatBridge.getMagic(p) / DASH_PER_AP);
+        return DASH_BASE.i() + (int) Math.floor(StatBridge.getMagic(p) / DASH_PER_AP.d());
     }
 
     /** 단계 · 차지율 유지 (칸 바꿈 · 2초) · 화살 충전 · 중사 당기기 · 대시 · 손 내리기 */
@@ -511,7 +559,7 @@ public class Ability80_Cowboy extends CombatStance {
         // 관통활을 들고 있는 동안 이동속도 50% (setWalkSpeed → 시야 변화 X, 작업 규칙 13)
         boolean slow = slot == S_PIERCE && !x.driving && inStance(p);
         if (slow != PlayerSpeed.has(p, PIERCE_SLOW)) {
-            if (slow) PlayerSpeed.slow(p, PIERCE_SLOW, PIERCE_WALK);      // 점프로도 못 피함 (2026-12-03)
+            if (slow) PlayerSpeed.slow(p, PIERCE_SLOW, PIERCE_WALK.d());      // 점프로도 못 피함 (2026-12-03)
             else PlayerSpeed.clear(p, PIERCE_SLOW);
         }
         if (x.chargeSlot != slot) {
@@ -526,13 +574,13 @@ public class Ability80_Cowboy extends CombatStance {
             if (!inStance(p) || !p.isHandRaised() || x.driving) {
                 x.drawing = false;                          // 칸을 바꾸는 등으로 끊김
             } else {
-                x.draw = Math.min(100, x.draw + DRAW_PER_TICK / AbilityUtil.attackIntervalMult(p));   // 당기기 = 공격속도 비례 (2026-12-01)
+                x.draw = Math.min(100, x.draw + DRAW_PER_TICK.d() / AbilityUtil.attackIntervalMult(p));   // 당기기 = 공격속도 비례 (2026-12-01)
                 x.lastActive = now;                            // 대시 회복만 멈춤 (단계는 당기기만으로 유지 X)
                 tickDashInput(p, x, now);
             }
         }
         x.jumpPrev = p.getCurrentInput().isJump();
-        if (now - x.lastAttack >= STAGE_KEEP_MS) {
+        if (now - x.lastAttack >= STAGE_KEEP_MS.l()) {
             x.stage = 0;
             x.count = 0;
             x.charge = 0;
@@ -540,18 +588,18 @@ public class Ability80_Cowboy extends CombatStance {
         // 화살 충전 : 5초 안 쓰면 0.1초당 1발
         int max = maxArrows(p);
         if (x.arrows > max) x.arrows = max;
-        if (x.arrows < max && now - x.lastArrowUse >= ARROW_IDLE_MS && now >= x.nextRegen) {
+        if (x.arrows < max && now - x.lastArrowUse >= ARROW_IDLE_MS.l() && now >= x.nextRegen) {
             x.arrows++;
-            x.nextRegen = now + ARROW_REGEN_MS;
+            x.nextRegen = now + ARROW_REGEN_MS.l();
         }
         // 대시 회복 : 공격 · 대시 · 당기기 · 강사 없이 5초 → 3초마다 1
         int dmax = maxDashes(p);
         if (x.dashes < 0 || x.dashes > dmax) x.dashes = Math.min(dmax, Math.max(0, x.dashes < 0 ? dmax : x.dashes));
-        if (x.dashes < dmax && now - x.lastActive >= DASH_IDLE_MS) {
-            if (x.nextDashRegen < x.lastActive + DASH_IDLE_MS) x.nextDashRegen = x.lastActive + DASH_IDLE_MS + DASH_REGEN_MS;
+        if (x.dashes < dmax && now - x.lastActive >= DASH_IDLE_MS.l()) {
+            if (x.nextDashRegen < x.lastActive + DASH_IDLE_MS.l()) x.nextDashRegen = x.lastActive + DASH_IDLE_MS.l() + DASH_REGEN_MS.l();
             if (now >= x.nextDashRegen) {
                 x.dashes++;
-                x.nextDashRegen = now + DASH_REGEN_MS;
+                x.nextDashRegen = now + DASH_REGEN_MS.l();
             }
         }
         // 대시 이동 (수평)
@@ -586,8 +634,8 @@ public class Ability80_Cowboy extends CombatStance {
         // 관통활 = 대시 50%, 공중 = 50%, 관통활 + 공중 = 25% (2026-12-01)
         boolean pierce = p.getInventory().getHeldItemSlot() == S_PIERCE, air = !p.isOnGround();
         double mult = pierce && air ? 0.25 : pierce || air ? 0.5 : 1.0;
-        x.dashVel = dir.normalize().multiply(DASH_DIST * mult / DASH_TICKS);
-        x.dashLeft = DASH_TICKS;
+        x.dashVel = dir.normalize().multiply(DASH_DIST.d() * mult / DASH_TICKS.i());
+        x.dashLeft = DASH_TICKS.i();
         x.dashes--;
         x.dashedThisDraw = true;
         x.lastActive = now;
@@ -640,14 +688,14 @@ public class Ability80_Cowboy extends CombatStance {
             if (takeArrows(p, x, 1) == 0) return;
             if (d != null) markAction(d);
             double charge = x.draw;
-            x.nextPierceShot = now + AbilityUtil.attackInterval(p, PIERCE_SHOT_GAP_MS);
+            x.nextPierceShot = now + AbilityUtil.attackInterval(p, PIERCE_SHOT_GAP_MS.l());
             x.lastPierceShot = now;
             x.lastAttack = now;
             x.lastActive = now;
             x.chargeSlot = slot;
             advanceStage(x);                                     // 우클릭으로 '쏘면' 단계 +1
-            Arrow a = arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(PIERCE_SPEED),
-                    PIERCE_RANGE, atk(p) * (PIERCE_POWER + charge / 100.0));
+            Arrow a = arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(PIERCE_SPEED.d()),
+                    PIERCE_RANGE.d(), atk(p) * (PIERCE_POWER.d() + charge / 100.0));
             a.pierce = true;
             bowSound(p, 0.6f, 1.6f);
             p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 0.8f, 1.6f);
@@ -673,8 +721,8 @@ public class Ability80_Cowboy extends CombatStance {
         x.lastActive = now;
         x.chargeSlot = slot;
         advanceStage(x);                                         // 우클릭으로 '쏘면' 단계 +1
-        arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(ARROW_SPEED), NORMAL_RANGE,
-                atk(p) * NORMAL_DMG);
+        arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(ARROW_SPEED.d()), NORMAL_RANGE.d(),
+                atk(p) * NORMAL_DMG.d());
         bowSound(p, 1.0f, 1.0f);
     }
 
@@ -703,15 +751,15 @@ public class Ability80_Cowboy extends CombatStance {
         switch (slot) {
             case S_RAPID, S_SPREAD -> {
                 if (now < x.nextVolley || x.volleyLeft > 0) return;
-                int got = takeArrows(p, x, LEFT_ARROWS[x.stage]);
+                int got = takeArrows(p, x, LEFT_ARROWS.i(x.stage));
                 if (got == 0) return;
                 markAction(d);
-                x.nextVolley = now + AbilityUtil.attackInterval(p, VOLLEY_GAP_MS);   // 공격속도 (2026-12-01)
+                x.nextVolley = now + AbilityUtil.attackInterval(p, VOLLEY_GAP_MS.l());   // 공격속도 (2026-12-01)
                 x.lastAttack = now;
                 x.lastActive = now;
                 x.chargeSlot = slot;
-                x.powerUntil = now + POWER_WINDOW_MS;
-                x.powerFrom = now + POWER_DELAY_MS;
+                x.powerUntil = now + POWER_WINDOW_MS.l();
+                x.powerFrom = now + POWER_DELAY_MS.l();
                 advanceStage(x);
                 raiseHand(p, x, slot == S_RAPID ? got + RAISE_TICKS : RAISE_TICKS);
                 if (slot == S_RAPID) {
@@ -732,16 +780,16 @@ public class Ability80_Cowboy extends CombatStance {
                 if (takeArrows(p, x, 1) == 0) return;
                 markAction(d);
                 double dmg = pierceLeftDmg(p, x);
-                x.nextPierce = now + AbilityUtil.attackInterval(p, PIERCE_GAP_MS);
+                x.nextPierce = now + AbilityUtil.attackInterval(p, PIERCE_GAP_MS.l());
                 x.lastAttack = now;
                 x.lastActive = now;
                 x.chargeSlot = slot;
-                x.powerUntil = now + POWER_WINDOW_MS;
-                x.powerFrom = now + POWER_DELAY_MS;
+                x.powerUntil = now + POWER_WINDOW_MS.l();
+                x.powerFrom = now + POWER_DELAY_MS.l();
                 advanceStage(x);                                 // 관통도 단계 (2026-12-01)
                 raiseHand(p, x, RAISE_TICKS);
-                Arrow a = arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(PIERCE_SPEED),
-                        PIERCE_RANGE, dmg);
+                Arrow a = arrow(p, muzzleOf(p, slot, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(PIERCE_SPEED.d()),
+                        PIERCE_RANGE.d(), dmg);
                 a.pierce = true;
                 bowSound(p, 0.8f, 1.4f);
             }
@@ -760,7 +808,7 @@ public class Ability80_Cowboy extends CombatStance {
 
     /** 관통 좌클릭 발당 피해 = (75% + 차지율 절반 %) × 0.75 */
     private double pierceLeftDmg(Player p, Extra x) {
-        return atk(p) * (PIERCE_BASE + x.stage * PIERCE_PER_STAGE) * PIERCE_LEFT_MULT;
+        return atk(p) * (PIERCE_BASE.d() + x.stage * PIERCE_PER_STAGE.d()) * PIERCE_LEFT_MULT.d();
     }
 
     private static int stageOf(Extra x, int slot) {
@@ -776,7 +824,7 @@ public class Ability80_Cowboy extends CombatStance {
             return;
         }
         int st = stageOf(x, slot);
-        int got = takeArrows(p, x, POWER_PELLETS[st]);
+        int got = takeArrows(p, x, POWER_PELLETS.i(st));
         if (got == 0) return;
         if (x.drawing || p.hasActiveItem()) {
             x.drawing = false;
@@ -799,20 +847,20 @@ public class Ability80_Cowboy extends CombatStance {
         v.sumAtEnd = true;
         if (slot == S_PIERCE) {
             v.dot = true;
-            double dmg = atk(p) * POWER_DMG_PIERCE;
+            double dmg = atk(p) * POWER_DMG_PIERCE.d();
             for (int i = 0; i < got; i++) {
-                Arrow a = arrow(p, from, Hitscan.spread(look, POWER_SPREAD).multiply(PIERCE_SPEED), PIERCE_RANGE, dmg).volley(v);
+                Arrow a = arrow(p, from, Hitscan.spread(look, POWER_SPREAD.d()).multiply(PIERCE_SPEED.d()), PIERCE_RANGE.d(), dmg).volley(v);
                 a.pierce = true;
                 a.origin = from.toVector();
             }
             p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 0.8f, 1.6f);
         } else {
             boolean spr = slot == S_SPREAD;
-            double dmg = atk(p) * (spr ? POWER_DMG_SPREAD : POWER_DMG_RAPID);
+            double dmg = atk(p) * (spr ? POWER_DMG_SPREAD.d() : POWER_DMG_RAPID.d());
             for (int i = 0; i < got; i++) {
-                Arrow a = arrow(p, from, Hitscan.spread(look, spr ? SPREAD_POWER_SPREAD : POWER_SPREAD).multiply(ARROW_SPEED), POWER_RANGE, dmg).volley(v);
+                Arrow a = arrow(p, from, Hitscan.spread(look, spr ? spreadPowerSpread() : POWER_SPREAD.d()).multiply(ARROW_SPEED.d()), POWER_RANGE.d(), dmg).volley(v);
                 a.origin = from.toVector();
-                if (spr) a.fallPer2m = SPREAD_POWER_FALL_PER_2M;
+                if (spr) a.fallPer2m = SPREAD_POWER_FALL_PER_2M.d();
             }
         }
         bowSound(p, 1.0f, 0.7f);
@@ -849,12 +897,12 @@ public class Ability80_Cowboy extends CombatStance {
 
     private void fireHeavy(Player p, Extra x, long now) {
         if (takeArrows(p, x, 1) == 0) return;
-        x.nextHeavy = now + AbilityUtil.attackInterval(p, HEAVY_GAP_MS);
+        x.nextHeavy = now + AbilityUtil.attackInterval(p, HEAVY_GAP_MS.l());
         x.lastActive = now;
-        Arrow a = arrow(p, muzzleOf(p, S_HEAVY, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(HEAVY_SPEED),
-                HEAVY_RANGE, atk(p) * HEAVY_DMG);
-        a.gravity = HEAVY_GRAVITY;
-        a.rootMs = HEAVY_ROOT_MS;
+        Arrow a = arrow(p, muzzleOf(p, S_HEAVY, BOW_MUZZLE), p.getEyeLocation().getDirection().normalize().multiply(HEAVY_SPEED.d()),
+                HEAVY_RANGE.d(), atk(p) * HEAVY_DMG.d());
+        a.gravity = HEAVY_GRAVITY.d();
+        a.rootMs = HEAVY_ROOT_MS.l();
         bowSound(p, 1.2f, 0.6f);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_SHOOT, 1.0f, 0.5f);
     }
@@ -884,7 +932,7 @@ public class Ability80_Cowboy extends CombatStance {
         Location eye = p.getEyeLocation();
         Vector look = eye.getDirection().normalize();
         Location base = muzzleOf(p, S_RAPID, BOW_MUZZLE);
-        Vector target = eye.toVector().add(look.clone().multiply(RAPID_CONVERGE));
+        Vector target = eye.toVector().add(look.clone().multiply(RAPID_CONVERGE.d()));
         Vector start = base.toVector();
         if (x.volleyTotal > 1) {
             Vector a = Math.abs(look.getY()) > 0.95 ? new Vector(1, 0, 0) : new Vector(0, 1, 0);
@@ -893,7 +941,7 @@ public class Ability80_Cowboy extends CombatStance {
             start.add(u.multiply(Math.cos(th) * RAPID_RING)).add(w.multiply(Math.sin(th) * RAPID_RING));
         }
         Vector dir = target.clone().subtract(start).normalize();
-        arrow(p, start.toLocation(p.getWorld()), dir.multiply(ARROW_SPEED), RAPID_RANGE, atk(p) * RAPID_DMG);
+        arrow(p, start.toLocation(p.getWorld()), dir.multiply(ARROW_SPEED.d()), RAPID_RANGE.d(), atk(p) * RAPID_DMG.d());
         bowSound(p, 0.5f, 1.5f + 0.05f * x.volleyIndex);
         x.volleyIndex++;
         x.volleyLeft--;
@@ -908,8 +956,8 @@ public class Ability80_Cowboy extends CombatStance {
         for (int i = 0; i < n; i++) {
             int k = (i + 1) / 2 * (i % 2 == 0 ? 1 : -1);      // 0, -1, +1, -2, +2 ...
             Location l = eye.clone();
-            l.setYaw((float) (eye.getYaw() + k * SPREAD_DEG));
-            arrow(p, from, l.getDirection().normalize().multiply(ARROW_SPEED), SPREAD_RANGE, atk(p) * SPREAD_DMG).volley(v).origin = from.toVector();
+            l.setYaw((float) (eye.getYaw() + k * SPREAD_DEG.d()));
+            arrow(p, from, l.getDirection().normalize().multiply(ARROW_SPEED.d()), SPREAD_RANGE.d(), atk(p) * spreadDmg()).volley(v).origin = from.toVector();
         }
         bowSound(p, 0.9f, 1.1f);
     }
@@ -989,7 +1037,7 @@ public class Ability80_Cowboy extends CombatStance {
         double t = total == null ? 0 : total;
         int extra = n - 1;                                                     // 남은 알 = 0.1 피해 (무기 스택 소모)
         if (v.dot) {                                                           // 관통 : 합계를 3번에 나눈 뒤 0.1 피해들
-            Dot dt = new Dot(v.owner, le, t / PIERCE_DOT_HITS);
+            Dot dt = new Dot(v.owner, le, t / PIERCE_DOT_HITS.i());
             dt.tail = Math.max(0, extra);
             dots.add(dt);
             return;
@@ -1032,7 +1080,7 @@ public class Ability80_Cowboy extends CombatStance {
         final UUID owner;
         final LivingEntity target;
         final double each;
-        int left = PIERCE_DOT_HITS, wait = 0, tail;
+        int left = PIERCE_DOT_HITS.i(), wait = 0, tail;
 
         Dot(UUID owner, LivingEntity target, double each) {
             this.owner = owner;
@@ -1053,9 +1101,9 @@ public class Ability80_Cowboy extends CombatStance {
             }
             if (d.wait-- > 0) continue;
             d.target.setNoDamageTicks(0);
-            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(d.target, d.each * BOW_DAMAGE_MULT, p, AbilityUtil.Kind.PROJECTILE_EXTRA));
+            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(d.target, d.each * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE_EXTRA));
             d.target.getWorld().spawnParticle(Particle.CRIT, d.target.getLocation().add(0, d.target.getHeight() * 0.6, 0), 3, 0.2, 0.2, 0.2, 0.05);
-            d.wait = PIERCE_DOT_GAP - 1;
+            d.wait = PIERCE_DOT_GAP.i() - 1;
             if (--d.left <= 0) {
                 if (!d.target.isDead()) org.ratta.minecraftCookieAbility.auric.AuricGear.consumeHits(p, d.target, d.tail);
                 it.remove();
@@ -1111,7 +1159,7 @@ public class Ability80_Cowboy extends CombatStance {
                 }
                 dmg *= a.water.damage();
                 if (dmg > 0 && a.dot) {
-                    dots.add(new Dot(a.owner, le, dmg / PIERCE_DOT_HITS));          // 관통 강사 = 0.2초 간격 3번 (겹침 허용)
+                    dots.add(new Dot(a.owner, le, dmg / PIERCE_DOT_HITS.i()));          // 관통 강사 = 0.2초 간격 3번 (겹침 허용)
                 } else if (dmg > 0) {
                     if (a.volley != null && a.volley.sumAtEnd) a.volley.sum.merge(le, dmg, Double::sum);   // 확산 · 강사 = 다 맞은 뒤 합계로
                     else pending.computeIfAbsent(a.owner, k -> new HashMap<>()).merge(le, dmg, Double::sum);
@@ -1160,7 +1208,7 @@ public class Ability80_Cowboy extends CombatStance {
                 LivingEntity le = h.getKey();
                 if (le.isDead()) continue;
                 le.setNoDamageTicks(0);
-                AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, h.getValue() * BOW_DAMAGE_MULT, p, AbilityUtil.Kind.PROJECTILE));   // 맞은 알 합계 × 0.9
+                AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, h.getValue() * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE));   // 맞은 알 합계 × 0.9
                 p.playSound(p.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);
             }
         }
@@ -1178,11 +1226,11 @@ public class Ability80_Cowboy extends CombatStance {
     // =========================================================================
 
     private static double whipMax(Player p) {
-        return WHIP_MAX_BASE + Math.floor(StatBridge.getMagic(p) / WHIP_MAX_AP);
+        return WHIP_MAX_BASE.d() + Math.floor(StatBridge.getMagic(p) / WHIP_MAX_AP.d());
     }
 
     private static boolean whipReady(Extra x, long now) {
-        return x.holdingWhip && now - x.drawnAt >= WHIP_READY_MS;
+        return x.holdingWhip && now - x.drawnAt >= WHIP_READY_MS.l();
     }
 
     /** 채찍 칸을 들고 있으면 1초 준비 뒤 m 차지, 놓으면 0m */
@@ -1199,7 +1247,7 @@ public class Ability80_Cowboy extends CombatStance {
             x.whipCharge = 0;
         }
         if (whipReady(x, now)) {
-            double grow = WHIP_GROW_BASE + Math.floor(StatBridge.getMagic(p) / WHIP_GROW_AP);
+            double grow = WHIP_GROW_BASE.d() + Math.floor(StatBridge.getMagic(p) / WHIP_GROW_AP.d());
             x.whipCharge = Math.min(whipMax(p), x.whipCharge + grow / 20.0);
         }
     }
@@ -1222,8 +1270,8 @@ public class Ability80_Cowboy extends CombatStance {
         }
         markAction(d);
         double range = Math.max(1, x.whipCharge);
-        x.whipCharge = Math.max(0, x.whipCharge - Math.round(x.whipCharge * KIDNAP_COST));
-        x.kidnapReady = now + KIDNAP_CD_MS;
+        x.whipCharge = Math.max(0, x.whipCharge - Math.round(x.whipCharge * KIDNAP_COST.d()));
+        x.kidnapReady = now + KIDNAP_CD_MS.l();
         throwWhip(p, range, true, false);
     }
 
@@ -1273,7 +1321,7 @@ public class Ability80_Cowboy extends CombatStance {
                 }
                 continue;
             }
-            double step = Math.min(WHIP_SPEED, wh.range - wh.traveled);
+            double step = Math.min(WHIP_SPEED.d(), wh.range - wh.traveled);
             RayTraceResult hit = step > 1e-6 ? wh.world.rayTrace(wh.pos.toLocation(wh.world), wh.dir, step, FluidCollisionMode.NEVER, true, 0.25,
                     targets(p).and(e -> !ridesAnyCar(e))) : null;                // 차에 탄 대상은 무시하고 지나감
             Vector end = hit != null ? hit.getHitPosition() : wh.pos.clone().add(wh.dir.clone().multiply(step));
@@ -1308,7 +1356,7 @@ public class Ability80_Cowboy extends CombatStance {
         if (le.getVehicle() != null) le.leaveVehicle();
         x.captive = le.getUniqueId();
         x.kidnapReady = Long.MAX_VALUE;            // 쿨타임은 던지거나 풀린 뒤부터
-        x.captiveUntil = System.currentTimeMillis() + Cc.ms(le, Cc.Type.KIDNAP, KIDNAP_BASE_MS + (long) (Math.floor(StatBridge.getMagic(p) / KIDNAP_AP_PER_S) * 1000));
+        x.captiveUntil = System.currentTimeMillis() + Cc.ms(le, Cc.Type.KIDNAP, KIDNAP_BASE_MS.l() + (long) (Math.floor(StatBridge.getMagic(p) / KIDNAP_AP_PER_S.d()) * 1000));
         if (le instanceof Player v) {
             AbilityUtil.silence(v.getUniqueId(), x.captiveUntil);
             v.sendActionBar(Component.text("납치당했습니다!", NamedTextColor.RED));
@@ -1334,7 +1382,7 @@ public class Ability80_Cowboy extends CombatStance {
         if (le.getVehicle() != null) le.leaveVehicle();
         // 뒤 → 왼뒤 · 오른뒤 → 왼쪽 · 오른쪽 → 머리 위 순서로 빈 곳 (벽이 있어도 나와 겹치지 않게)
         Vector f = AbilityUtil.horizontalForward(p), r = AbilityUtil.horizontalRight(p);
-        Vector[] tries = {f.clone().multiply(-KIDNAP_BEHIND), f.clone().multiply(-1.2).add(r.clone().multiply(-1.0)),
+        Vector[] tries = {f.clone().multiply(-KIDNAP_BEHIND.d()), f.clone().multiply(-1.2).add(r.clone().multiply(-1.0)),
                 f.clone().multiply(-1.2).add(r.clone().multiply(1.0)), r.clone().multiply(-1.4), r.clone().multiply(1.4),
                 new Vector(0, p.getHeight() + 0.1, 0)};
         Location dest = null;
@@ -1346,7 +1394,7 @@ public class Ability80_Cowboy extends CombatStance {
                 break;
             }
         }
-        if (dest == null) dest = p.getLocation().add(f.clone().multiply(-KIDNAP_BEHIND));
+        if (dest == null) dest = p.getLocation().add(f.clone().multiply(-KIDNAP_BEHIND.d()));
         keepLookTeleport(le, dest);
         le.setFallDistance(0);
         Cc.push(le, Cc.Type.KIDNAP, new Vector());
@@ -1375,7 +1423,7 @@ public class Ability80_Cowboy extends CombatStance {
         if (x.captive == null) return;
         AbilityUtil.unsilence(x.captive);
         x.captive = null;
-        x.kidnapReady = System.currentTimeMillis() + KIDNAP_CD_MS;
+        x.kidnapReady = System.currentTimeMillis() + KIDNAP_CD_MS.l();
     }
 
     /** 납치 중 좌클릭 = 바라보는 쪽으로 던짐 + 내 최대 체력 5% 회복 */
@@ -1391,12 +1439,12 @@ public class Ability80_Cowboy extends CombatStance {
                 keepLookTeleport(le, front);
             }
         }
-        Vector v = p.getEyeLocation().getDirection().normalize().multiply(THROW_SPEED);
-        v.setY(Math.max(v.getY(), 0) + THROW_LIFT);
+        Vector v = p.getEyeLocation().getDirection().normalize().multiply(THROW_SPEED.d());
+        v.setY(Math.max(v.getY(), 0) + THROW_LIFT.d());
         Cc.push(le, Cc.Type.KIDNAP, v);
         AttributeInstance maxHp = p.getAttribute(Attribute.MAX_HEALTH);
         double max = maxHp == null ? 20 : maxHp.getValue();
-        p.setHealth(Math.min(max, p.getHealth() + max * KIDNAP_HEAL));
+        p.setHealth(Math.min(max, p.getHealth() + max * KIDNAP_HEAL.d()));
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 0.7f);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WIND_CHARGE_WIND_BURST, 0.8f, 1.2f);
         p.getWorld().spawnParticle(Particle.HEART, p.getLocation().add(0, 2.1, 0), 2, 0.3, 0.1, 0.3, 0);
@@ -1446,7 +1494,7 @@ public class Ability80_Cowboy extends CombatStance {
             Car c = o.car;
             if (c == null || c.ending || !ridesCar(c, event.getEntity())) continue;
             if (src.getUniqueId().equals(c.owner) || ridesCar(c, src)) return;
-            damageCar(c, event.getFinalDamage() * CAR_SHARE);
+            damageCar(c, event.getFinalDamage() * CAR_SHARE.d());
             return;
         }
     }
@@ -1478,8 +1526,8 @@ public class Ability80_Cowboy extends CombatStance {
             summonCar(p, x);
             return;
         }
-        if (c.world != p.getWorld() || c.pos.distance(p.getLocation().toVector()) > CAR_BOARD_RANGE) {
-            plugin.getAbilityManager().flashError(p, "차가 너무 멉니다 (" + (int) CAR_BOARD_RANGE + "m 안)");
+        if (c.world != p.getWorld() || c.pos.distance(p.getLocation().toVector()) > CAR_BOARD_RANGE.d()) {
+            plugin.getAbilityManager().flashError(p, "차가 너무 멉니다 (" + (int) CAR_BOARD_RANGE.d() + "m 안)");
             return;
         }
         boardDriver(p, x, c);
@@ -1522,7 +1570,7 @@ public class Ability80_Cowboy extends CombatStance {
         }
         c.atk = atk(p);                         // 소환할 때 공격력 (무장 직전 무기 기준)
         AttributeInstance mh = p.getAttribute(Attribute.MAX_HEALTH);
-        c.maxHp = (mh == null ? 20 : mh.getValue()) * CAR_HP_MULT;
+        c.maxHp = (mh == null ? 20 : mh.getValue()) * CAR_HP_MULT.d();
         c.hp = c.maxHp;
         c.body = carModel.spawn(c.pos.toLocation(w), carRot(c), 1f, new Vector3f(), 3f);
         c.driverSeat = spawnSeat(c, DRIVER_SEAT);
@@ -1536,7 +1584,7 @@ public class Ability80_Cowboy extends CombatStance {
             }));
         }
         x.car = c;
-        m.setCooldown(p, Cool.AB, CAR_COOLDOWN);
+        m.setCooldown(p, Cool.AB, CAR_COOLDOWN.d());
         Location at = c.pos.toLocation(w);
         w.playSound(at, Sound.BLOCK_PISTON_EXTEND, 1.0f, 0.7f);
         w.playSound(at, Sound.ENTITY_MINECART_RIDING, 0.6f, 0.6f);
@@ -1660,7 +1708,7 @@ public class Ability80_Cowboy extends CombatStance {
     private void selfDestruct(Player p, Extra x) {
         Car c = x.car;
         if (c == null) return;
-        explode(p, x, c, SELF_DESTRUCT_DMG, false);
+        explode(p, x, c, SELF_DESTRUCT_DMG.d(), false);
     }
 
     /** 폭발 : riderOnly = 과열 (탑승자만 400%), 아니면 자폭 (범위 안 모두 200%). 나는 피해 X (내 폭발 규칙) */
@@ -1669,7 +1717,7 @@ public class Ability80_Cowboy extends CombatStance {
         List<LivingEntity> riding = riders(c);
         double dmgAtk = c.atk;
         removeCar(owner, x, false);
-        boom(at, BOOM_RADIUS);
+        boom(at, BOOM_RADIUS.d());
         if (owner == null) return;
         if (riderOnly) {
             for (LivingEntity le : riding) {
@@ -1677,9 +1725,9 @@ public class Ability80_Cowboy extends CombatStance {
                 le.setNoDamageTicks(0);
                 AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, dmgAtk * ratio, owner));
             }
-            selfBlast(owner, at, BOOM_RADIUS);
+            selfBlast(owner, at, BOOM_RADIUS.d());
         } else {
-            AbilityUtil.withKnockback(0, () -> damageArea(owner, at, BOOM_RADIUS, (le, dist) -> dmgAtk * ratio));
+            AbilityUtil.withKnockback(0, () -> damageArea(owner, at, BOOM_RADIUS.d(), (le, dist) -> dmgAtk * ratio));
         }
     }
 
@@ -1723,7 +1771,7 @@ public class Ability80_Cowboy extends CombatStance {
             case S_RAPID, S_SPREAD, S_PIERCE, S_HEAVY -> bowLeft(p, d, x, p.getInventory().getHeldItemSlot(), pressed);
             case S_WHIP -> {
                 if (now < x.kidnapReady || x.car == null) return;
-                x.kidnapReady = now + KIDNAP_CAR_CD_MS;
+                x.kidnapReady = now + KIDNAP_CAR_CD_MS.l();
                 markAction(d);
                 throwWhip(p, whipMax(p), true, true);
             }
@@ -1768,7 +1816,7 @@ public class Ability80_Cowboy extends CombatStance {
                 p.setFallDistance(0);
                 if (night(c)) updateLights(c);
                 else clearLights(c);
-                if (Math.abs(c.speed) >= ROADKILL_SPEED) roadkill(p, c, now);
+                if (Math.abs(c.speed) >= ROADKILL_SPEED.d()) roadkill(p, c, now);
                 Input in = p.getCurrentInput();
                 boolean key = in.isJump();
                 Data d = data.get(p.getUniqueId());
@@ -1795,7 +1843,7 @@ public class Ability80_Cowboy extends CombatStance {
                 long at = c.captiveAt.getOrDefault(id, now);
                 AttributeInstance mh = le.getAttribute(Attribute.MAX_HEALTH);
                 double max = mh == null ? 20 : mh.getValue();
-                if (now - at >= CAR_CAPTIVE_MOB_MS || c.captiveDmg.getOrDefault(id, 0.0) >= max * CAR_CAPTIVE_MOB_HP) {
+                if (now - at >= CAR_CAPTIVE_MOB_MS.l() || c.captiveDmg.getOrDefault(id, 0.0) >= max * CAR_CAPTIVE_MOB_HP.d()) {
                     it.remove();
                     c.captiveAt.remove(id);
                     c.captiveDmg.remove(id);
@@ -1812,10 +1860,10 @@ public class Ability80_Cowboy extends CombatStance {
             }
         }
         // 과열 : 달리는 중 초당 1% ↑, 서 있으면 2초당 1% ↓
-        if (Math.abs(c.speed) > CAR_MOVING) c.heat += HEAT_UP / 20.0;
-        else c.heat = Math.max(0, c.heat - HEAT_DOWN / 20.0);
+        if (Math.abs(c.speed) > CAR_MOVING) c.heat += HEAT_UP.d() / 20.0;
+        else c.heat = Math.max(0, c.heat - HEAT_DOWN.d() / 20.0);
         if (c.heat >= 100) {
-            explode(p, x, c, HEAT_BOOM_DMG, true);
+            explode(p, x, c, HEAT_BOOM_DMG.d(), true);
             p.sendMessage(Component.text("[클래식 차량] 과열로 폭발했습니다", NamedTextColor.RED));
             return;
         }
@@ -1835,19 +1883,19 @@ public class Ability80_Cowboy extends CombatStance {
         boolean fwd = in.isForward(), back = in.isBackward();
         double dt = 1.0 / 20.0;
         if (fwd && !back) {
-            if (c.speed < 0) c.speed = Math.min(0, c.speed + CAR_BRAKE * dt);
-            else c.speed = Math.min(CAR_MAX, c.speed + CAR_ACCEL * dt);
+            if (c.speed < 0) c.speed = Math.min(0, c.speed + CAR_BRAKE.d() * dt);
+            else c.speed = Math.min(CAR_MAX.d(), c.speed + CAR_ACCEL.d() * dt);
         } else if (back && !fwd) {
-            if (c.speed > 0) c.speed = Math.max(0, c.speed - CAR_BRAKE * dt);
-            else c.speed = Math.max(-CAR_REV_MAX, c.speed - CAR_REV_ACCEL * dt);
+            if (c.speed > 0) c.speed = Math.max(0, c.speed - CAR_BRAKE.d() * dt);
+            else c.speed = Math.max(-CAR_REV_MAX.d(), c.speed - CAR_REV_ACCEL.d() * dt);
         } else {
-            if (c.speed > 0) c.speed = Math.max(0, c.speed - CAR_COAST * dt);
-            else if (c.speed < 0) c.speed = Math.min(0, c.speed + CAR_COAST * dt);
+            if (c.speed > 0) c.speed = Math.max(0, c.speed - CAR_COAST.d() * dt);
+            else if (c.speed < 0) c.speed = Math.min(0, c.speed + CAR_COAST.d() * dt);
         }
         int steer = (in.isRight() ? 1 : 0) - (in.isLeft() ? 1 : 0);
         if (steer != 0 && Math.abs(c.speed) > 0.05) {
-            double k = Math.min(1, Math.abs(c.speed) / 5.0) * (1 - 0.5 * Math.abs(c.speed) / CAR_MAX);
-            c.yaw = wrap(c.yaw + steer * CAR_TURN * k * Math.signum(c.speed));
+            double k = Math.min(1, Math.abs(c.speed) / 5.0) * (1 - 0.5 * Math.abs(c.speed) / CAR_MAX.d());
+            c.yaw = wrap(c.yaw + steer * CAR_TURN.d() * k * Math.signum(c.speed));
         }
         move(c);
     }
@@ -1882,7 +1930,7 @@ public class Ability80_Cowboy extends CombatStance {
             boolean blocked = false;
             for (double side : new double[]{-HALF_W, 0, HALF_W}) {
                 Vector probe = next.clone().add(dir.clone().multiply(front)).add(right.clone().multiply(side));
-                if (collides(w, probe, baseMove + CAR_STEP + 0.02, baseMove + CAR_STEP + 0.3)) {
+                if (collides(w, probe, baseMove + CAR_STEP.d() + 0.02, baseMove + CAR_STEP.d() + 0.3)) {
                     blocked = true;
                     break;
                 }
@@ -1904,10 +1952,10 @@ public class Ability80_Cowboy extends CombatStance {
             double[] o = probes[i];
             Vector at = c.pos.clone().add(h.clone().multiply(o[0])).add(right.clone().multiply(o[1]));
             double base = i == 0 ? y : (i <= 2 ? baseF : baseR);
-            double fromY = base + CAR_STEP + 0.05;
+            double fromY = base + CAR_STEP.d() + 0.05;
             double one = Double.NaN;
             if (!collides(w, at, fromY - 0.02, fromY + 0.02)) {
-                double depth = CAR_STEP + 2.0 + fall + (base - y) + (i == 0 ? 0 : WHEEL_DROP);
+                double depth = CAR_STEP.d() + 2.0 + fall + (base - y) + (i == 0 ? 0 : WHEEL_DROP);
                 one = groundAt(w, at.getX(), at.getZ(), fromY, depth, base);
             }
             if (i == 0) gC = one;
@@ -1997,7 +2045,7 @@ public class Ability80_Cowboy extends CombatStance {
         for (LivingEntity le : c.world.getNearbyLivingEntities(mid, reach, height, reach)) {
             if (!AbilityUtil.canHit(p, le) || ridesCar(c, le)) continue;
             Long last = c.roadkill.get(le.getUniqueId());
-            if (last != null && now - last < ROADKILL_GAP_MS) continue;
+            if (last != null && now - last < ROADKILL_GAP_MS.l()) continue;
             BoundingBox box = le.getBoundingBox();
             Vector rel = box.getCenter().subtract(c.pos);
             double along = rel.dot(h), side = Math.abs(rel.dot(right)), half = box.getWidthX() / 2;
@@ -2006,13 +2054,13 @@ public class Ability80_Cowboy extends CombatStance {
             c.roadkill.put(le.getUniqueId(), now);
             le.setNoDamageTicks(0);
             double sp = Math.abs(c.speed);
-            double k = Math.max(0, Math.min(1, (sp - ROADKILL_SPEED) / (CAR_MAX - ROADKILL_SPEED)));
-            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, c.atk * (ROADKILL_MIN + (ROADKILL_MAX - ROADKILL_MIN) * k), p));
-            Cc.push(le, Cc.Type.KNOCKBACK, le.getVelocity().add(h.clone().multiply(Math.signum(c.speed) * sp * ROADKILL_KNOCK / 20.0).setY(0.35)));
+            double k = Math.max(0, Math.min(1, (sp - ROADKILL_SPEED.d()) / (CAR_MAX.d() - ROADKILL_SPEED.d())));
+            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, c.atk * (ROADKILL_MIN.d() + (ROADKILL_MAX.d() - ROADKILL_MIN.d()) * k), p));
+            Cc.push(le, Cc.Type.KNOCKBACK, le.getVelocity().add(h.clone().multiply(Math.signum(c.speed) * sp * ROADKILL_KNOCK.d() / 20.0).setY(0.35)));
             c.world.playSound(le.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 0.7f);
             c.world.playSound(le.getLocation(), Sound.BLOCK_WOOD_BREAK, 1.0f, 0.6f);
         }
-        if (c.roadkill.size() > 64) c.roadkill.values().removeIf(v -> now - v >= ROADKILL_GAP_MS);
+        if (c.roadkill.size() > 64) c.roadkill.values().removeIf(v -> now - v >= ROADKILL_GAP_MS.l());
     }
 
     // ----- 전조등 (밤) : 앞 바닥에 보이지 않는 빛 블록을 근처 사람에게만 보여 줌 -----
@@ -2150,7 +2198,7 @@ public class Ability80_Cowboy extends CombatStance {
         }
         if (p.getUniqueId().equals(c.owner)) return;            // 시전자는 4번 칸 좌클릭으로 운전석
         AbilityManager m = plugin.getAbilityManager();
-        if (Math.abs(c.speed) >= CAR_LOCK_SPEED) {
+        if (Math.abs(c.speed) >= CAR_LOCK_SPEED.d()) {
             m.flashError(p, "차가 너무 빠릅니다");
             return;
         }
@@ -2180,7 +2228,7 @@ public class Ability80_Cowboy extends CombatStance {
             for (int i = 0; i < c.seats.length; i++) {
                 if (event.getDismounted() != c.seats[i]) continue;
                 Long at = c.captiveAt.get(event.getEntity().getUniqueId());
-                if (event.getEntity() instanceof Player && at != null && System.currentTimeMillis() - at < CAR_CAPTIVE_PLAYER_MS) {
+                if (event.getEntity() instanceof Player && at != null && System.currentTimeMillis() - at < CAR_CAPTIVE_PLAYER_MS.l()) {
                     event.setCancelled(true);                    // 납치된 플레이어 = 5초 동안 못 내림
                     return;
                 }
@@ -2188,7 +2236,7 @@ public class Ability80_Cowboy extends CombatStance {
                     event.setCancelled(true);                    // 납치된 엔티티 = 10초 · 체력 50% 될 때까지 (내릴 땐 c.ending)
                     return;
                 }
-                if (Math.abs(c.speed) >= CAR_LOCK_SPEED) {
+                if (Math.abs(c.speed) >= CAR_LOCK_SPEED.d()) {
                     event.setCancelled(true);
                     return;
                 }
@@ -2314,7 +2362,7 @@ public class Ability80_Cowboy extends CombatStance {
 
     private Component whipBar(Player p, Extra x, long now) {
         if (!whipReady(x, now)) {
-            return Component.text("준비중...    " + Cool.format(Math.max(0, (x.drawnAt + WHIP_READY_MS - now) / 1000.0)) + "s", NamedTextColor.GRAY);
+            return Component.text("준비중...    " + Cool.format(Math.max(0, (x.drawnAt + WHIP_READY_MS.l() - now) / 1000.0)) + "s", NamedTextColor.GRAY);
         }
         Component sep = Component.text(" | ", NamedTextColor.DARK_GRAY);
         Component kid = now < x.kidnapReady ? Component.text("좌클릭 - 납치! " + Cool.format(Math.min(99, (x.kidnapReady - now) / 1000.0)) + "s", NamedTextColor.GRAY)
