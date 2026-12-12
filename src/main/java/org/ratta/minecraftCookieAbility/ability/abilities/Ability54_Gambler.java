@@ -35,6 +35,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -54,14 +55,18 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 public class Ability54_Gambler implements Ability, Listener {
 
-    private static final double STEP_DISTANCE = 15.0;
-    private static final double STEP_CD_MIN = 3, STEP_CD_MAX = 30;
-    private static final double GAMBLE_CD_MIN = 5, GAMBLE_CD_MAX = 600;
-    private static final double EXPLOSION_DAMAGE = 15;
-    private static final double EXPLOSION_RADIUS = 4;      // (임의) 주변도 같이 맞음
-    private static final double MOB_CALL_RADIUS = 32;      // (임의)
-    private static final double TELEPORT_SEARCH = 100;     // (임의) 가까운 사람·엔티티 찾는 범위
-    private static final int FLY_TICKS = 400;              // 20초
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val STEP_DISTANCE = Patch.of(54, "sprint F", "step_distance", 15.0, "STEP_DISTANCE");
+    private static final Patch.Val STEP_CD_MIN = Patch.of(54, "sprint F", "step_cd_min", 3, "STEP_CD_MIN");
+    private static final Patch.Val STEP_CD_MAX = Patch.of(54, "sprint F", "step_cd_max", 30, "STEP_CD_MAX");
+    private static final Patch.Val GAMBLE_CD_MIN = Patch.of(54, "sit F", "gamble_cd_min", 5, "GAMBLE_CD_MIN");
+    private static final Patch.Val GAMBLE_CD_MAX = Patch.of(54, "sit F", "gamble_cd_max", 600, "GAMBLE_CD_MAX");
+    private static final Patch.Val EXPLOSION_DAMAGE = Patch.of(54, "sit F", "explosion_damage", 15, "EXPLOSION_DAMAGE");
+    private static final Patch.Val EXPLOSION_RADIUS = Patch.of(54, "sit F", "explosion_radius", 4, "(임의) 주변도 같이 맞음");
+    private static final Patch.Val MOB_CALL_RADIUS = Patch.of(54, "sit F", "mob_call_radius", 32, "(임의)");
+    private static final Patch.Val TELEPORT_SEARCH = Patch.of(54, "sit F", "teleport_search", 100, "(임의) 가까운 사람·엔티티 찾는 범위");
+    private static final Patch.Val FLY_TICKS = Patch.ofInt(54, "sit F", "fly_ticks", 400, "20초");
+    // ===== 여기까지 =====
 
     private static final PotionEffectType[] POTION_POOL = {
             PotionEffectType.SPEED, PotionEffectType.SLOWNESS, PotionEffectType.STRENGTH, PotionEffectType.WEAKNESS,
@@ -126,11 +131,11 @@ public class Ability54_Gambler implements Ability, Listener {
             case 2 -> { dir = fwd.clone().multiply(-1); name = "뒤"; }
             default -> { dir = right; name = "오른쪽"; }
         }
-        p.setVelocity(AbilityUtil.knockback(dir, STEP_DISTANCE, 0.35));
+        p.setVelocity(AbilityUtil.knockback(dir, STEP_DISTANCE.d(), 0.35));
         World w = p.getWorld();
         w.playSound(p.getLocation(), Sound.ENTITY_BREEZE_WIND_BURST, 0.9f, 1.2f);
         w.spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.3, 0), 12, 0.3, 0.1, 0.3, 0.05);
-        manager.setCooldown(p, Cool.AC, randomSeconds(STEP_CD_MIN, STEP_CD_MAX));
+        manager.setCooldown(p, Cool.AC, randomSeconds(STEP_CD_MIN.d(), STEP_CD_MAX.d()));
         manager.flash(p, Component.text("🎲 " + name + "!", NamedTextColor.YELLOW), 1.0);
     }
 
@@ -290,7 +295,7 @@ public class Ability54_Gambler implements Ability, Listener {
             manager.set(p, Cool.AB, 0);
             w.playSound(at, Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.6f);
         } else {
-            manager.setCooldown(p, Cool.AB, randomSeconds(GAMBLE_CD_MIN, GAMBLE_CD_MAX));
+            manager.setCooldown(p, Cool.AB, randomSeconds(GAMBLE_CD_MIN.d(), GAMBLE_CD_MAX.d()));
         }
         manager.showActionBar(p);
     }
@@ -309,11 +314,11 @@ public class Ability54_Gambler implements Ability, Listener {
         w.spawnParticle(Particle.EXPLOSION_EMITTER, at, 1);
         w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f);
         p.setNoDamageTicks(0);
-        p.damage(EXPLOSION_DAMAGE);
-        for (LivingEntity e : w.getNearbyLivingEntities(at, EXPLOSION_RADIUS)) {
+        p.damage(EXPLOSION_DAMAGE.d());
+        for (LivingEntity e : w.getNearbyLivingEntities(at, EXPLOSION_RADIUS.d())) {
             if (!AbilityUtil.canHit(p, e)) continue;
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, EXPLOSION_DAMAGE, p);
+            AbilityUtil.abilityDamage(e, EXPLOSION_DAMAGE.d(), p);
         }
     }
 
@@ -390,7 +395,7 @@ public class Ability54_Gambler implements Ability, Listener {
                     return;
                 }
                 t++;
-                if (t >= FLY_TICKS || q.isDead()) {
+                if (t >= FLY_TICKS.i() || q.isDead()) {
                     if (q.getGameMode() == GameMode.SURVIVAL || q.getGameMode() == GameMode.ADVENTURE) {
                         q.setFlying(false);
                         q.setAllowFlight(false);
@@ -400,8 +405,8 @@ public class Ability54_Gambler implements Ability, Listener {
                     cancel();
                     return;
                 }
-                if (t % 20 == 0 && FLY_TICKS - t <= 60) {
-                    q.sendActionBar(Component.text("비행 " + (FLY_TICKS - t) / 20 + "초", NamedTextColor.YELLOW));
+                if (t % 20 == 0 && FLY_TICKS.i() - t <= 60) {
+                    q.sendActionBar(Component.text("비행 " + (FLY_TICKS.i() - t) / 20 + "초", NamedTextColor.YELLOW));
                 }
             }
         }.runTaskTimer(plugin, 1L, 1L);
@@ -410,7 +415,7 @@ public class Ability54_Gambler implements Ability, Listener {
     /** 주변 몬스터 전부 나를 노림 */
     private static int callMonsters(Player p) {
         int n = 0;
-        for (Entity e : p.getWorld().getNearbyEntities(p.getLocation(), MOB_CALL_RADIUS, MOB_CALL_RADIUS, MOB_CALL_RADIUS)) {
+        for (Entity e : p.getWorld().getNearbyEntities(p.getLocation(), MOB_CALL_RADIUS.d(), MOB_CALL_RADIUS.d(), MOB_CALL_RADIUS.d())) {
             if (e instanceof Monster m && !m.isDead()) {
                 m.setTarget(p);
                 n++;
@@ -425,7 +430,7 @@ public class Ability54_Gambler implements Ability, Listener {
         Location me = p.getLocation();
         Entity best = null;
         double bestD = Double.MAX_VALUE;
-        for (Entity e : p.getWorld().getNearbyEntities(me, TELEPORT_SEARCH, TELEPORT_SEARCH, TELEPORT_SEARCH)) {
+        for (Entity e : p.getWorld().getNearbyEntities(me, TELEPORT_SEARCH.d(), TELEPORT_SEARCH.d(), TELEPORT_SEARCH.d())) {
             if (e == p || e instanceof Mannequin) continue;
             if (player) {
                 if (!(e instanceof Player o) || o.getGameMode() == GameMode.SPECTATOR) continue;

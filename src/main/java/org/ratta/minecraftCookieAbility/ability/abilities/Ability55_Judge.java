@@ -32,6 +32,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -71,44 +72,46 @@ import java.util.UUID;
 public class Ability55_Judge implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final int MOVE_DELAY_TICKS = 13;         // 0.65초 뒤 이동 시작
-    private static final double MARK_SPEED = 17.6 / 20.0;   // 블록/틱 (2026-11-22 : 16m → +10%)
-    private static final int MOVE_MAX_TICKS = 100;          // 이동 최대 5초
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(55, "right F", "cooldown", 8.0, "cool_ab");
+    private static final Patch.Val MOVE_DELAY_TICKS = Patch.ofInt(55, "right F", "move_delay_ticks", 13, "0.65초 뒤 이동 시작");
+    private static final Patch.Val MARK_SPEED = Patch.of(55, "right F", "mark_speed", 17.6 / 20.0, "블록/틱 (2026-11-22 : 16m → +10%)");
+    private static final Patch.Val MOVE_MAX_TICKS = Patch.ofInt(55, "right F", "move_max_ticks", 100, "이동 최대 5초");
+    private static final Patch.Val AIM_RANGE = Patch.of(55, "right F", "aim_range", 300.0, "보는 지점 찾는 거리 — 임의로 정한 값");
+    private static final Patch.Val QUICK_TICKS = Patch.ofInt(55, "right F", "quick_ticks", 20, "시전 뒤 1초 안에 확정하면");
+    private static final Patch.Val QUICK_SLOW = Patch.of(55, "right F", "quick_slow", 1.0 / 3, "처음 속도 1/3 (3배 느림) — \"300% 느려짐\" 해석, 임의로 정한 값");
+    private static final Patch.Val QUICK_RAMP_TICKS = Patch.ofInt(55, "right F", "quick_ramp_ticks", 20, "1초에 걸쳐 원래 속도로");
+    private static final Patch.Val BEAM_RATIO = Patch.of(55, "left beam", "beam_ratio", 1.3, "공격력 130% (2026-12-04 메모 : 150 → 130%) (2026-11-28 : 200% → 300%, 2026-11-29 : 300% → −50%)");
+    private static final Patch.Val BEAM_RADIUS = Patch.of(55, "left beam", "beam_radius", 1.5, "피해 반지름 (수평) — 3×3 원");
+    private static final Patch.Val BEAM_SPEED = Patch.of(55, "left beam", "beam_speed", 36.225 / 20.0, "블록/틱 (2026-11-22 : 35m → +15% → −10% = 초당 36.2m)");
+    private static final Patch.Val BEAM_RANGE = Patch.of(55, "left beam", "beam_range", 120.0, "BEAM_RANGE");
+    private static final Patch.Val GLOW_TICKS = Patch.ofInt(55, "left beam", "glow_ticks", 200, "맞은 대상 발광 10초");
+    private static final Patch.Val REHIT_MS = Patch.ofInt(55, "left beam", "rehit_ms", 30_000, "30초 안에 다시 맞히면");
+    private static final Patch.Val REHIT_MULT = Patch.of(55, "left beam", "rehit_mult", 1.25, "피해 +25% (곱)");
+    private static final Patch.Val CONFIRM_DELAY = Patch.ofInt(55, "left beam", "confirm_delay", 6, "좌클릭 → 0.3초 뒤 기둥이 커짐");
+    private static final Patch.Val HEAT_WINDOW_MS = Patch.ofInt(55, "passive heat", "heat_window_ms", 15_000, "HEAT_WINDOW_MS");
+    private static final Patch.Val HEAT_MS = Patch.ofInt(55, "passive heat", "heat_ms", 45_000, "HEAT_MS");
+    private static final Patch.Val HEAT_RADIUS_PLUS = Patch.of(55, "passive heat", "heat_radius_plus", 0.5, "HEAT_RADIUS_PLUS");
+    private static final Patch.Val HEAT_RATIO_PLUS = Patch.of(55, "passive heat", "heat_ratio_plus", 0.30, "HEAT_RATIO_PLUS");
+    private static final Patch.Val DESCEND_COOLDOWN = Patch.of(55, "sit F", "descend_cooldown", 180.0, "cool_ac");
+    private static final Patch.Val DESCEND_RANGE = Patch.of(55, "sit F", "descend_range", 200.0, "DESCEND_RANGE");
+    // ===== 여기까지 =====
     private static final int STUCK_TICKS = 20;              // 막히면 1초 멈춘 뒤 끝
     private static final int CEILING_LIMIT = 2;             // 천장 두께 2블록 미만이면 넘어감
-    private static final double AIM_RANGE = 300.0;          // 보는 지점 찾는 거리 — 임의로 정한 값
     private static final double PREVIEW_HEIGHT = 200.0;
-    private static final double BEAM_SPEED = 36.225 / 20.0; // 블록/틱 (2026-11-22 : 35m → +15% → −10% = 초당 36.2m)
-    private static final double BEAM_RANGE = 120.0;
     private static final double BEAM_HEIGHT = 256.0;
-    private static final double BEAM_RADIUS = 1.5;          // 피해 반지름 (수평) — 3×3 원
-    private static final double BEAM_RATIO = 1.3;           // 공격력 130% (2026-12-04 메모 : 150 → 130%) (2026-11-28 : 200% → 300%, 2026-11-29 : 300% → −50%)
-    private static final int GLOW_TICKS = 200;              // 맞은 대상 발광 10초
-    private static final long REHIT_MS = 30_000;            // 30초 안에 다시 맞히면
-    private static final double REHIT_MULT = 1.25;          // 피해 +25% (곱)
-    private static final double COOLDOWN = 8.0;             // cool_ab
     private static final double STEP = 0.25;                // 바닥 따라가기 세분 간격
     // 열의 상태 (패시브)
-    private static final long HEAT_WINDOW_MS = 15_000;
-    private static final long HEAT_MS = 45_000;
-    private static final double HEAT_RADIUS_PLUS = 0.5;
-    private static final double HEAT_RATIO_PLUS = 0.30;
     // 디스플레이 기둥
     private static final double DISPLAY_HEIGHT = 120.0;      // — 임의로 정한 값
     private static final double CORE_RADIUS = 0.85;          // 흰 심 — 임의로 정한 값
     private static final int CORE_PANELS = 10, SHELL_PANELS = 16;
     private static final int GROW_TICKS = 5, FADE_TICKS = 6;
     private static final float LINE_THICK = 0.05f;           // 표시선 · 연결선 굵기 — 임의로 정한 값
-    private static final int CONFIRM_DELAY = 6;              // 좌클릭 → 0.3초 뒤 기둥이 커짐
-    private static final int QUICK_TICKS = 20;               // 시전 뒤 1초 안에 확정하면
-    private static final double QUICK_SLOW = 1.0 / 3;        // 처음 속도 1/3 (3배 느림) — "300% 느려짐" 해석, 임의로 정한 값
-    private static final int QUICK_RAMP_TICKS = 20;          // 1초에 걸쳐 원래 속도로
     // 강림 (앉기 + F)
-    private static final double DESCEND_RANGE = 200.0;
     private static final int RISE_TICKS = 20;                // 1초 동안 천천히 떠오름 — 임의로 정한 값
     private static final double RISE_SPEED = 0.18;           // — 임의로 정한 값
     private static final int ARRIVE_PILLAR_TICKS = 14;       // 도착 빛기둥 유지 — 임의로 정한 값
-    private static final double DESCEND_COOLDOWN = 180.0;    // cool_ac
     // 소리
     private static final String SND_CHARGE = "auric:judge.charge";
     static final String SND_USE = "auric:judge.use";
@@ -195,7 +198,7 @@ public class Ability55_Judge implements Ability, Listener {
     public boolean onLeftClick(Player player, AbilityManager manager) {
         State s = states.get(player.getUniqueId());
         if (s == null || s.cast == null) return false;
-        if (s.cast.ticks <= MOVE_DELAY_TICKS) return true;      // 선딜 동안은 확정 X
+        if (s.cast.ticks <= MOVE_DELAY_TICKS.i()) return true;      // 선딜 동안은 확정 X
         confirm(player, s);
         return true;
     }
@@ -300,15 +303,15 @@ public class Ability55_Judge implements Ability, Listener {
     private static Vector aimPoint(Player p, Cast c) {
         Location eye = p.getEyeLocation();
         Vector d = eye.getDirection().normalize();
-        RayTraceResult r = p.getWorld().rayTraceBlocks(eye, d, AIM_RANGE, FluidCollisionMode.NEVER, true);
+        RayTraceResult r = p.getWorld().rayTraceBlocks(eye, d, AIM_RANGE.d(), FluidCollisionMode.NEVER, true);
         if (r != null) return r.getHitPosition();
         if (d.getY() < -0.02) {
             double t = (eye.getY() - c.pos.getY()) / -d.getY();
-            return eye.toVector().add(d.clone().multiply(Math.min(t, AIM_RANGE)));
+            return eye.toVector().add(d.clone().multiply(Math.min(t, AIM_RANGE.d())));
         }
         Vector h = d.clone().setY(0);
         if (h.lengthSquared() < 1e-6) return c.pos.clone();
-        return eye.toVector().add(h.normalize().multiply(AIM_RANGE));
+        return eye.toVector().add(h.normalize().multiply(AIM_RANGE.d()));
     }
 
     private void tickCast(Player q, State s, Cast c) {
@@ -317,11 +320,11 @@ public class Ability55_Judge implements Ability, Listener {
             if (++c.stuck >= STUCK_TICKS) finish(q, s, "현재 시전하는 기술 백터가 올바르지 않습니다.");
             return;
         }
-        if (c.ticks <= MOVE_DELAY_TICKS) {
+        if (c.ticks <= MOVE_DELAY_TICKS.i()) {
             plugin.getAbilityManager().showActionBar(q);
             return;
         }
-        if (c.ticks > MOVE_DELAY_TICKS + MOVE_MAX_TICKS) {
+        if (c.ticks > MOVE_DELAY_TICKS.i() + MOVE_MAX_TICKS.i()) {
             finish(q, s, "최대시전시간을 초과하여 재사용 대기시간을 가지게 됩니다");
             return;
         }
@@ -334,7 +337,7 @@ public class Ability55_Judge implements Ability, Listener {
             c.behind = dir.dot(look) < 0;
             if (c.behind) dir = look;                         // 시선 뒤쪽 (나와 표시선 사이) → 내가 바라보는 방향으로, 연결선은 잠깐 숨김
             c.dir = dir;
-            Vector next = walk(c.world, c.pos, c.dir, MARK_SPEED, false);   // 멈추지 않음 (도착해도 계속)
+            Vector next = walk(c.world, c.pos, c.dir, MARK_SPEED.d(), false);   // 멈추지 않음 (도착해도 계속)
             if (next == null) {
                 c.stuck = 0;
                 c.world.spawnParticle(Particle.DUST, c.pos.getX(), c.pos.getY() + 0.5, c.pos.getZ(), 12, 0.3, 0.4, 0.3, 0,
@@ -381,7 +384,7 @@ public class Ability55_Judge implements Ability, Listener {
         stopChargeSound(p, c);
         AbilityManager m = plugin.getAbilityManager();
         if (message != null) m.flash(p, Component.text(message, NamedTextColor.RED), 2.0);
-        m.setCooldown(p, Cool.AB, COOLDOWN);
+        m.setCooldown(p, Cool.AB, COOLDOWN.d());
         m.showActionBar(p);
     }
 
@@ -400,7 +403,7 @@ public class Ability55_Judge implements Ability, Listener {
         }
         stopChargeSound(p, c);
         AbilityManager m = plugin.getAbilityManager();
-        m.setCooldown(p, Cool.AB, COOLDOWN);
+        m.setCooldown(p, Cool.AB, COOLDOWN.d());
         m.showActionBar(p);
 
         World w = c.world;
@@ -408,12 +411,12 @@ public class Ability55_Judge implements Ability, Listener {
         if (dir.lengthSquared() < 1e-6) dir = AbilityUtil.horizontalForward(p);
         dir.normalize();
         boolean heat = System.currentTimeMillis() < s.heatUntil;
-        double radius = BEAM_RADIUS + (heat ? HEAT_RADIUS_PLUS : 0);
-        double damage = StatBridge.getAttackDamage(p) * (BEAM_RATIO + (heat ? HEAT_RATIO_PLUS : 0));
+        double radius = BEAM_RADIUS.d() + (heat ? HEAT_RADIUS_PLUS.d() : 0);
+        double damage = StatBridge.getAttackDamage(p) * (BEAM_RATIO.d() + (heat ? HEAT_RATIO_PLUS.d() : 0));
         UUID owner = p.getUniqueId();
         Vector start = c.pos.clone();
         Vector beamDir = dir;
-        boolean quick = c.ticks < QUICK_TICKS;                // 시전 1초 안에 확정 → 처음엔 느리다가 1초에 걸쳐 빨라짐
+        boolean quick = c.ticks < QUICK_TICKS.i();                // 시전 1초 안에 확정 → 처음엔 느리다가 1초에 걸쳐 빨라짐
         // 사용 소리 : 나 = 항상, 다른 사람 = 빛기둥에서 20m 안
         p.playSound(p, SND_USE, SoundCategory.PLAYERS, 1.0f, 1.0f);
         for (Player o : w.getPlayers()) {
@@ -424,7 +427,7 @@ public class Ability55_Judge implements Ability, Listener {
         BlockDisplay marker = c.marker;
         new BukkitRunnable() {
             private BeamFx fx;
-            private int wait = CONFIRM_DELAY;                   // 0.3초 동안 색만 바뀐 표시선
+            private int wait = CONFIRM_DELAY.i();                   // 0.3초 동안 색만 바뀐 표시선
             private Vector pos = start.clone();
             private int moveTick;
             private double travelled = 0;
@@ -456,10 +459,10 @@ public class Ability55_Judge implements Ability, Listener {
                     return;
                 }
                 Vector prev = pos.clone();
-                double speed = BEAM_SPEED;
+                double speed = BEAM_SPEED.d();
                 if (quick) {
-                    double k = Math.min(1.0, moveTick++ / (double) QUICK_RAMP_TICKS);
-                    speed = BEAM_SPEED * (QUICK_SLOW + (1 - QUICK_SLOW) * k);
+                    double k = Math.min(1.0, moveTick++ / (double) QUICK_RAMP_TICKS.i());
+                    speed = BEAM_SPEED.d() * (QUICK_SLOW.d() + (1 - QUICK_SLOW.d()) * k);
                 }
                 Vector next = walk(w, pos, beamDir, speed, true);
                 boolean stop = next == null;
@@ -479,7 +482,7 @@ public class Ability55_Judge implements Ability, Listener {
                     counted = true;
                     onBeamHit(src, s);
                 }
-                if (stop || travelled >= BEAM_RANGE) fade = 0;
+                if (stop || travelled >= BEAM_RANGE.d()) fade = 0;
             }
         }.runTaskTimer(plugin, 0L, 1L);
     }
@@ -488,8 +491,8 @@ public class Ability55_Judge implements Ability, Listener {
     private void onBeamHit(Player p, State s) {
         long now = System.currentTimeMillis();
         if (now < s.heatUntil) return;
-        if (s.lastHitAt > 0 && now - s.lastHitAt <= HEAT_WINDOW_MS) {
-            s.heatUntil = now + HEAT_MS;
+        if (s.lastHitAt > 0 && now - s.lastHitAt <= HEAT_WINDOW_MS.l()) {
+            s.heatUntil = now + HEAT_MS.l();
             s.lastHitAt = 0;
             if (p != null) {
                 p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 1.0f, 1.6f);
@@ -513,11 +516,11 @@ public class Ability55_Judge implements Ability, Listener {
             if (horizontalDistance(a, b, box) > radius) continue;
             hit.add(e.getUniqueId());
             e.setNoDamageTicks(0);
-            s.recent.values().removeIf(t -> now - t > REHIT_MS);
+            s.recent.values().removeIf(t -> now - t > REHIT_MS.l());
             boolean rehit = s.recent.containsKey(e.getUniqueId());     // 30초 안에 다시 맞힘 → +25%, 30초 갱신
             s.recent.put(e.getUniqueId(), now);
-            AbilityUtil.abilityDamage(e, rehit ? damage * REHIT_MULT : damage, src);
-            e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, GLOW_TICKS, 0, false, false, true));
+            AbilityUtil.abilityDamage(e, rehit ? damage * REHIT_MULT.d() : damage, src);
+            e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, GLOW_TICKS.i(), 0, false, false, true));
             w.spawnParticle(Particle.END_ROD, e.getLocation().add(0, 1, 0), 10, 0.3, 0.5, 0.3, 0.05);
         }
     }
@@ -650,7 +653,7 @@ public class Ability55_Judge implements Ability, Listener {
             return;
         }
         Location eye = p.getEyeLocation();
-        RayTraceResult r = p.getWorld().rayTraceBlocks(eye, eye.getDirection(), DESCEND_RANGE, FluidCollisionMode.NEVER, true);
+        RayTraceResult r = p.getWorld().rayTraceBlocks(eye, eye.getDirection(), DESCEND_RANGE.d(), FluidCollisionMode.NEVER, true);
         if (r == null) {
             manager.flashError(p, "200m 안에 닿는 곳이 없습니다");
             return;
@@ -669,7 +672,7 @@ public class Ability55_Judge implements Ability, Listener {
         s.descendTo = to;
         s.riseTick = 0;
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 1.8f);
-        manager.setCooldown(p, Cool.AC, DESCEND_COOLDOWN);
+        manager.setCooldown(p, Cool.AC, DESCEND_COOLDOWN.d());
         manager.showActionBar(p);
     }
 
@@ -688,7 +691,7 @@ public class Ability55_Judge implements Ability, Listener {
         to.setPitch(from.getPitch());
         World w = to.getWorld();
         // 도착 자리 빛기둥 (피해 X) — 솟았다가 가늘어지며 사라짐
-        BeamFx fx = new BeamFx(w, to.toVector(), BEAM_RADIUS, System.currentTimeMillis() < s.heatUntil);
+        BeamFx fx = new BeamFx(w, to.toVector(), BEAM_RADIUS.d(), System.currentTimeMillis() < s.heatUntil);
         beams.add(fx);
         new BukkitRunnable() {
             int t;
@@ -835,8 +838,8 @@ public class Ability55_Judge implements Ability, Listener {
             Cast c = s.cast;
             String time;
             if (c.stuck >= 0) time = "막힘";
-            else if (c.ticks <= MOVE_DELAY_TICKS) time = "준비";
-            else time = String.format("%.1f", Math.max(0, (MOVE_DELAY_TICKS + MOVE_MAX_TICKS - c.ticks) / 20.0)) + "s";
+            else if (c.ticks <= MOVE_DELAY_TICKS.i()) time = "준비";
+            else time = String.format("%.1f", Math.max(0, (MOVE_DELAY_TICKS.i() + MOVE_MAX_TICKS.i() - c.ticks) / 20.0)) + "s";
             Component bar = Component.text("빛기둥 " + time, NamedTextColor.WHITE)
                     .append(sep).append(Component.text("좌클릭 - 확정", NamedTextColor.WHITE, TextDecoration.BOLD));
             return heat == null ? bar : bar.append(sep).append(heat);

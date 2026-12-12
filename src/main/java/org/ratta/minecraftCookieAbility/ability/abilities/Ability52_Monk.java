@@ -40,6 +40,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -70,7 +71,23 @@ import java.util.UUID;
  */
 public class Ability52_Monk implements Ability, Listener {
 
-    private static final double ROOTED_BONUS = 1.10;   // 속박된 대상에게 주는 피해 +10% (2026-12-04 메모)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(52, "right F", "cooldown", 6.0, "COOLDOWN");
+    private static final Patch.Val AIM_MIN = Patch.of(52, "right F", "aim_min", 3.0, "AIM_MIN");
+    private static final Patch.Val AIM_BASE_MAX = Patch.of(52, "right F", "aim_base_max", 7.0, "AIM_BASE_MAX");
+    private static final Patch.Val AIM_PER_MAGIC = Patch.of(52, "right F", "aim_per_magic", 20.0, "마법 20당 +1m");
+    private static final Patch.Val AIM_STEP_PER_TICK = Patch.of(52, "right F", "aim_step_per_tick", 0.5, "우클릭 꾹 / 앉기 : 초당 10m (45~47번과 같음)");
+    private static final Patch.Val CAST_MAX_TICKS = Patch.ofInt(52, "right F", "cast_max_ticks", 100, "5초");
+    private static final Patch.Val DAMAGE_SHARE = Patch.of(52, "right F", "damage_share", 0.5, "끝난 뒤 마네킹 피해의 50%");
+    private static final Patch.Val LINE_SPEED_START = Patch.of(52, "cast left line", "line_speed_start", 7.0 / 20.0, "처음 초당 7m (블록/틱)");
+    private static final Patch.Val LINE_SPEED_END = Patch.of(52, "cast left line", "line_speed_end", 14.0 / 20.0, "2초 끝에 초당 14m 까지 점점 빨라짐 (임의)");
+    private static final Patch.Val LINE_TICKS = Patch.ofInt(52, "cast left line", "line_ticks", 40, "2초");
+    private static final Patch.Val ROOT_TICKS = Patch.ofInt(52, "cast left line", "root_ticks", 40, "2초");
+    private static final Patch.Val CLICK_LOCK_TICKS = Patch.ofInt(52, "cast left line", "click_lock_ticks", 6, "시전 후 0.3초 동안은 좌클릭해도 선이 안 나감");
+    private static final Patch.Val TELEPORT_COOLDOWN = Patch.of(52, "cast sprint · F", "teleport_cooldown", 50.0, "TELEPORT_COOLDOWN");
+    private static final Patch.Val CANCEL_REFUND = Patch.of(52, "cast sprint · F", "cancel_refund", 0.5, "CANCEL_REFUND");
+    private static final Patch.Val ROOTED_BONUS = Patch.of(52, "passive", "rooted_bonus", 1.10, "속박된 대상에게 주는 피해 +10% (2026-12-04 메모)");
+    // ===== 여기까지 =====
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onHitRooted(EntityDamageByEntityEvent event) {
@@ -78,24 +95,10 @@ public class Ability52_Monk implements Ability, Listener {
         if (d instanceof Projectile pr && pr.getShooter() instanceof org.bukkit.entity.Entity sh) d = sh;
         if (!(d instanceof Player p) || event.getEntity() == p || !Root.isRooted(event.getEntity())) return;
         if (plugin.getAbilityManager().getAbility(p) != this) return;
-        event.setDamage(event.getDamage() * ROOTED_BONUS);
+        event.setDamage(event.getDamage() * ROOTED_BONUS.d());
     }
 
-    private static final double AIM_MIN = 3.0;
-    private static final double AIM_BASE_MAX = 7.0;
-    private static final double AIM_PER_MAGIC = 20.0;       // 마법 20당 +1m
-    private static final double AIM_STEP_PER_TICK = 0.5;    // 우클릭 꾹 / 앉기 : 초당 10m (45~47번과 같음)
-    private static final int CAST_MAX_TICKS = 100;          // 5초
-    private static final double LINE_SPEED_START = 7.0 / 20.0;   // 처음 초당 7m (블록/틱)
-    private static final double LINE_SPEED_END = 14.0 / 20.0;    // 2초 끝에 초당 14m 까지 점점 빨라짐 (임의)
-    private static final int LINE_TICKS = 40;               // 2초
     private static final int FLY_TICKS = 6;                 // 시전하면 0.3초 동안 카메라가 그 자리로 빠르게 날아감
-    private static final int CLICK_LOCK_TICKS = 6;          // 시전 후 0.3초 동안은 좌클릭해도 선이 안 나감
-    private static final int ROOT_TICKS = 40;               // 2초
-    private static final double DAMAGE_SHARE = 0.5;         // 끝난 뒤 마네킹 피해의 50%
-    private static final double COOLDOWN = 6.0;
-    private static final double TELEPORT_COOLDOWN = 50.0;
-    private static final double CANCEL_REFUND = 0.5;
 
     private static final Particle.DustOptions AIM_DOT = new Particle.DustOptions(Color.fromRGB(0xE8E0D0), 1.0f);
     private static final Particle.DustOptions LINE = new Particle.DustOptions(Color.fromRGB(0x8E1B1B), 0.9f);
@@ -157,7 +160,7 @@ public class Ability52_Monk implements Ability, Listener {
     }
 
     private static double aimMax(Player p) {
-        return AIM_BASE_MAX + Math.floor(StatBridge.getMagic(p) / AIM_PER_MAGIC);
+        return AIM_BASE_MAX.d() + Math.floor(StatBridge.getMagic(p) / AIM_PER_MAGIC.d());
     }
 
     // =========================================================================
@@ -190,7 +193,7 @@ public class Ability52_Monk implements Ability, Listener {
             return true;
         }
         if (s.cast != null) {
-            if (!s.cast.launched && s.cast.ticks >= CLICK_LOCK_TICKS) launch(player, s.cast);
+            if (!s.cast.launched && s.cast.ticks >= CLICK_LOCK_TICKS.i()) launch(player, s.cast);
             return true;                                    // 시전 중에는 평타 X
         }
         return false;
@@ -222,7 +225,7 @@ public class Ability52_Monk implements Ability, Listener {
 
     private void startAim(Player p, State s, AbilityManager manager) {
         s.aiming = true;
-        s.aimDist = AIM_MIN;
+        s.aimDist = AIM_MIN.d();
         s.rcReleased = false;
         UUID uuid = p.getUniqueId();
         s.aimTask = new BukkitRunnable() {
@@ -239,8 +242,8 @@ public class Ability52_Monk implements Ability, Listener {
                 double max = aimMax(q);
                 boolean holding = m.isHoldingRightClick(q);
                 if (!holding) s.rcReleased = true;
-                else if (s.rcReleased) s.aimDist = Math.min(max, s.aimDist + AIM_STEP_PER_TICK);
-                if (q.isSneaking()) s.aimDist = Math.max(AIM_MIN, s.aimDist - AIM_STEP_PER_TICK);
+                else if (s.rcReleased) s.aimDist = Math.min(max, s.aimDist + AIM_STEP_PER_TICK.d());
+                if (q.isSneaking()) s.aimDist = Math.max(AIM_MIN.d(), s.aimDist - AIM_STEP_PER_TICK.d());
                 s.aimDist = Math.min(max, s.aimDist);
                 Vector spot = aimSpot(q, s.aimDist);
                 drawAim(q, spot);
@@ -289,7 +292,7 @@ public class Ability52_Monk implements Ability, Listener {
         if (s == null || !s.aiming) return;
         int steps = HotbarWheel.steps(event);
         if (steps == 0) return;
-        s.aimDist = Math.max(AIM_MIN, Math.min(aimMax(q), s.aimDist + steps * HotbarWheel.METERS_PER_STEP));
+        s.aimDist = Math.max(AIM_MIN.d(), Math.min(aimMax(q), s.aimDist + steps * HotbarWheel.METERS_PER_STEP));
         plugin.getAbilityManager().showActionBar(q);
     }
 
@@ -356,7 +359,7 @@ public class Ability52_Monk implements Ability, Listener {
                 if (!c.launched && c.ticks % 4 == 0) {
                     q.getWorld().spawnParticle(Particle.SOUL, c.eye.getX(), c.eye.getY() - 0.4, c.eye.getZ(), 1, 0.15, 0.1, 0.15, 0.01);
                 }
-                if (c.ticks >= CAST_MAX_TICKS) {
+                if (c.ticks >= CAST_MAX_TICKS.i()) {
                     end(q, s, false, false);
                     return;
                 }
@@ -405,7 +408,7 @@ public class Ability52_Monk implements Ability, Listener {
         World w = q.getWorld();
         c.lineTicks++;
         Vector dir = q.getEyeLocation().getDirection().normalize();   // 바라보는 쪽으로 조종
-        double speed = LINE_SPEED_START + (LINE_SPEED_END - LINE_SPEED_START) * Math.min(1.0, c.lineTicks / (double) LINE_TICKS);
+        double speed = LINE_SPEED_START.d() + (LINE_SPEED_END.d() - LINE_SPEED_START.d()) * Math.min(1.0, c.lineTicks / (double) LINE_TICKS.i());
         Location from = c.head.toLocation(w);
 
         // 대상에 맞으면 묶기
@@ -435,7 +438,7 @@ public class Ability52_Monk implements Ability, Listener {
         c.path.add(c.head.clone());
         drawPath(w, c);
         if (c.lineTicks % 4 == 0) w.playSound(c.head.toLocation(w), Sound.BLOCK_CHAIN_STEP, 0.7f, 0.8f);
-        if (c.lineTicks >= LINE_TICKS) {
+        if (c.lineTicks >= LINE_TICKS.i()) {
             end(q, s, false, false);
             return true;
         }
@@ -469,7 +472,7 @@ public class Ability52_Monk implements Ability, Listener {
         Location ground = AbilityUtil.groundBelow(base.clone().add(0, 1.5, 0), 6);
         Vector anchor = (ground != null ? ground : base).toVector();
 
-        Root.apply(target, ROOT_TICKS * 50L, null, false);   // 이동 불가 = 공용 Root
+        Root.apply(target, ROOT_TICKS.i() * 50L, null, false);   // 이동 불가 = 공용 Root
         w.playSound(target.getLocation(), Sound.BLOCK_CHAIN_PLACE, 1.2f, 0.5f);
         w.playSound(target.getLocation(), Sound.ENTITY_EVOKER_FANGS_ATTACK, 1.0f, 0.6f);
         if (!lined.add(target.getUniqueId())) return;        // 이미 묶여 있으면 시간만 갱신 (선은 그대로)
@@ -518,7 +521,7 @@ public class Ability52_Monk implements Ability, Listener {
             m.flashError(p, "이동할 자리가 없습니다");
             return;
         }
-        m.setCooldown(p, Cool.AC, TELEPORT_COOLDOWN);
+        m.setCooldown(p, Cool.AC, TELEPORT_COOLDOWN.d());
         end(p, s, true, false, spot);
     }
 
@@ -577,7 +580,7 @@ public class Ability52_Monk implements Ability, Listener {
             }
             // 마네킹이 받은 피해의 50%
             if (c.stored > 0) {
-                double dmg = c.stored * DAMAGE_SHARE;
+                double dmg = c.stored * DAMAGE_SHARE.d();
                 plugin.getServer().getScheduler().runTask(plugin, () -> {
                     if (p.isOnline() && !p.isDead()) {
                         p.setNoDamageTicks(0);
@@ -587,7 +590,7 @@ public class Ability52_Monk implements Ability, Listener {
             }
         }
         AbilityManager m = plugin.getAbilityManager();
-        m.setCooldown(p, Cool.AB, cancelled ? COOLDOWN * CANCEL_REFUND : COOLDOWN);
+        m.setCooldown(p, Cool.AB, cancelled ? COOLDOWN.d() * CANCEL_REFUND.d() : COOLDOWN.d());
         m.showActionBar(p);
     }
 
@@ -687,10 +690,10 @@ public class Ability52_Monk implements Ability, Listener {
         }
         if (s != null && s.cast != null) {
             Cast c = s.cast;
-            double left = Math.max(0, (CAST_MAX_TICKS - c.ticks) / 20.0);
+            double left = Math.max(0, (CAST_MAX_TICKS.i() - c.ticks) / 20.0);
             Component bar = Component.text("고통의 소환 " + String.format("%.1f", left) + "s", NamedTextColor.WHITE);
             if (c.launched) {
-                double line = Math.max(0, (LINE_TICKS - c.lineTicks) / 20.0);
+                double line = Math.max(0, (LINE_TICKS.i() - c.lineTicks) / 20.0);
                 return bar.append(sep).append(Component.text("선 " + String.format("%.1f", line) + "s", NamedTextColor.WHITE));
             }
             double tp = manager.get(player, Cool.AC);

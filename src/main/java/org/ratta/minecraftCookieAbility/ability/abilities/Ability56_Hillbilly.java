@@ -29,6 +29,7 @@ import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
@@ -57,32 +58,34 @@ import java.util.UUID;
 public class Ability56_Hillbilly implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double CHARGE_MAX = 2.5;
-    private static final double CHARGE_MAX_OD = 2.0;
-    private static final double CHARGE_PER_TICK = 1.0 / 20.0;
-    private static final double CHARGE_SLOW = -0.20;
-    private static final double DASH_MULT = 4.0;            // 이동속도 400%
-    private static final double DASH_MULT_OD = 4.7;         // 오버드라이브 = 기존 250% + 220%
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val CHARGE_MAX = Patch.of(56, "right hold", "charge_max", 2.5, "CHARGE_MAX");
+    private static final Patch.Val CHARGE_MAX_OD = Patch.of(56, "right hold", "charge_max_od", 2.0, "CHARGE_MAX_OD");
+    private static final Patch.Val CHARGE_PER_TICK = Patch.of(56, "right hold", "charge_per_tick", 1.0 / 20.0, "CHARGE_PER_TICK");
+    private static final Patch.Val CHARGE_SLOW = Patch.of(56, "right hold", "charge_slow", -0.20, "CHARGE_SLOW");
+    private static final Patch.Val DASH_MULT = Patch.of(56, "left dash", "dash_mult", 4.0, "이동속도 400%");
+    private static final Patch.Val DASH_MULT_OD = Patch.of(56, "left dash", "dash_mult_od", 4.7, "오버드라이브 = 기존 250% + 220%");
+    private static final Patch.Val TURN_FAST = Patch.of(56, "left dash", "turn_fast", 145.0, "초당 (처음 2초)");
+    private static final Patch.Val TURN_SLOW = Patch.of(56, "left dash", "turn_slow", 40.0, "초당 (그 뒤)");
+    private static final Patch.Val TURN_FAST_TICKS = Patch.ofInt(56, "left dash", "turn_fast_ticks", 40, "TURN_FAST_TICKS");
+    private static final Patch.Val DAMAGE = Patch.of(56, "left dash", "damage", 4.0, "DAMAGE");
+    private static final Patch.Val DAMAGE_OD = Patch.of(56, "left dash", "damage_od", 6.5, "DAMAGE_OD");
+    private static final Patch.Val HIT_RANGE = Patch.of(56, "left dash", "hit_range", 0.9, "몸 앞쪽 판정");
+    private static final Patch.Val STEP_BASE = Patch.of(56, "left dash", "step_base", 1.5, "STEP_BASE");
+    private static final Patch.Val STEP_PER_MAGIC = Patch.of(56, "left dash", "step_per_magic", 30.0, "STEP_PER_MAGIC");
+    private static final Patch.Val STOP_MS = Patch.ofInt(56, "after dash", "stop_ms", 750, "스스로 멈춤·적중");
+    private static final Patch.Val CRASH_MS = Patch.ofInt(56, "after dash", "crash_ms", 900, "벽 충돌");
+    private static final Patch.Val OD_RECOVERY_CUT = Patch.ofInt(56, "after dash", "od_recovery_cut", 200, "OD_RECOVERY_CUT");
+    private static final Patch.Val STOP_SLOW = Patch.of(56, "after dash", "stop_slow", -0.40, "STOP_SLOW");
+    private static final Patch.Val RECOVERY_MULT = Patch.of(56, "after dash", "recovery_mult", 1.4, "적중 · 벽 충돌 후딜 ×1.4 (2026-12-04 메모, 스스로 멈춤은 그대로)");
+    private static final Patch.Val GAUGE_UP = Patch.of(56, "overdrive", "gauge_up", 3.0 / 20.0, "%/틱");
+    private static final Patch.Val GAUGE_DOWN = Patch.of(56, "overdrive", "gauge_down", 5.0 / 20.0, "GAUGE_DOWN");
+    private static final Patch.Val GAUGE_IDLE_MS = Patch.ofInt(56, "overdrive", "gauge_idle_ms", 4000, "GAUGE_IDLE_MS");
+    private static final Patch.Val HEAT_IDLE_MS = Patch.ofInt(56, "overdrive", "heat_idle_ms", 1000, "HEAT_IDLE_MS");
+    private static final Patch.Val OD_BASE_SEC = Patch.of(56, "overdrive", "od_base_sec", 60, "OD_BASE_SEC");
+    private static final Patch.Val OVERHEAT_MS = Patch.ofInt(56, "overdrive", "overheat_ms", 45_000, "OVERHEAT_MS");
+    // ===== 여기까지 =====
     private static final double BLOCKS_PER_TICK_PER_SPEED = 2.1585;   // 이동속도 속성 0.1 = 걷기 초당 약 4.3m
-    private static final double TURN_FAST = 145.0;          // 초당 (처음 2초)
-    private static final double TURN_SLOW = 40.0;           // 초당 (그 뒤)
-    private static final int TURN_FAST_TICKS = 40;
-    private static final double DAMAGE = 4.0;
-    private static final double DAMAGE_OD = 6.5;
-    private static final double HIT_RANGE = 0.9;            // 몸 앞쪽 판정
-    private static final long STOP_MS = 750;                // 스스로 멈춤·적중
-    private static final long CRASH_MS = 900;               // 벽 충돌
-    private static final long OD_RECOVERY_CUT = 200;
-    private static final double STOP_SLOW = -0.40;
-    private static final double RECOVERY_MULT = 1.4;        // 적중 · 벽 충돌 후딜 ×1.4 (2026-12-04 메모, 스스로 멈춤은 그대로)
-    private static final double STEP_BASE = 1.5;
-    private static final double STEP_PER_MAGIC = 30.0;
-    private static final double GAUGE_UP = 3.0 / 20.0;      // %/틱
-    private static final double GAUGE_DOWN = 5.0 / 20.0;
-    private static final long GAUGE_IDLE_MS = 4000;
-    private static final long HEAT_IDLE_MS = 1000;
-    private static final double OD_BASE_SEC = 60;
-    private static final long OVERHEAT_MS = 45_000;
 
     private static final class Dash {
         Vector dir;
@@ -162,7 +165,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
     }
 
     private static double chargeMax(State s, long now) {
-        return od(s, now) ? CHARGE_MAX_OD : CHARGE_MAX;
+        return od(s, now) ? CHARGE_MAX_OD.d() : CHARGE_MAX.d();
     }
 
     // =========================================================================
@@ -263,11 +266,11 @@ public class Ability56_Hillbilly implements Ability, Listener {
                     && now >= s.freezeUntil && plugin.getAbilityManager().isHoldingRightClick(p);
             double max = chargeMax(s, now);
             if (canCharge) {
-                s.charge = Math.min(max, s.charge + CHARGE_PER_TICK / org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackIntervalMult(p));   // 시동 = 공격속도 비례 (2026-12-01)
+                s.charge = Math.min(max, s.charge + CHARGE_PER_TICK.d() / org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackIntervalMult(p));   // 시동 = 공격속도 비례 (2026-12-01)
                 used = true;
                 if (!s.charging) {
                     s.charging = true;
-                    setMod(p, Attribute.MOVEMENT_SPEED, chargeKey, CHARGE_SLOW);
+                    setMod(p, Attribute.MOVEMENT_SPEED, chargeKey, CHARGE_SLOW.d());
                 }
                 if (s.charge < max && p.getTicksLived() % 4 == 0) {
                     p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_MIDDLE, 0.6f, (float) (0.6 + s.charge / max));
@@ -276,7 +279,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
                     p.getWorld().spawnParticle(Particle.SMOKE, p.getLocation().add(0, 1, 0), 2, 0.2, 0.2, 0.2, 0.01);
                 }
             } else {
-                s.charge = Math.max(0, Math.min(max, s.charge - CHARGE_PER_TICK));
+                s.charge = Math.max(0, Math.min(max, s.charge - CHARGE_PER_TICK.d()));
                 if (s.charging) {
                     s.charging = false;
                     removeMod(p, Attribute.MOVEMENT_SPEED, chargeKey);
@@ -287,22 +290,22 @@ public class Ability56_Hillbilly implements Ability, Listener {
         // 게이지 / 과열
         if (od(s, now)) {
             if (used && !overheated(s, now)) {
-                s.heat = Math.min(100, s.heat + GAUGE_UP);
+                s.heat = Math.min(100, s.heat + GAUGE_UP.d());
                 s.heatUsedAt = now;
                 if (s.heat >= 100) {
                     if (s.dash != null) s.pendingOverheat = true;   // 돌진 중이면 100% 유지 → 끝날 때 적용
                     else applyOverheat(p, s, now);
                 }
-            } else if (now - s.heatUsedAt >= HEAT_IDLE_MS && !s.pendingOverheat) {
-                s.heat = Math.max(0, s.heat - GAUGE_DOWN);
+            } else if (now - s.heatUsedAt >= HEAT_IDLE_MS.l() && !s.pendingOverheat) {
+                s.heat = Math.max(0, s.heat - GAUGE_DOWN.d());
             }
         } else {
             if (used) {
-                s.gauge = Math.min(100, s.gauge + GAUGE_UP);
+                s.gauge = Math.min(100, s.gauge + GAUGE_UP.d());
                 s.gaugeRoseAt = now;
                 if (s.gauge >= 100) enterOverdrive(p, s, now);
-            } else if (now - s.gaugeRoseAt >= GAUGE_IDLE_MS) {
-                s.gauge = Math.max(0, s.gauge - GAUGE_DOWN);
+            } else if (now - s.gaugeRoseAt >= GAUGE_IDLE_MS.l()) {
+                s.gauge = Math.max(0, s.gauge - GAUGE_DOWN.d());
             }
         }
 
@@ -327,13 +330,13 @@ public class Ability56_Hillbilly implements Ability, Listener {
     }
 
     private void enterOverdrive(Player p, State s, long now) {
-        double sec = OD_BASE_SEC + Math.floor(StatBridge.getMagic(p));
+        double sec = OD_BASE_SEC.d() + Math.floor(StatBridge.getMagic(p));
         s.odUntil = now + (long) (sec * 1000);
         s.gauge = 100;
         s.heat = 0;
         s.heatUsedAt = now;
         if (s.dash != null) s.dash.od = true;               // 돌진 중에도 승격
-        s.charge = Math.min(s.charge, CHARGE_MAX_OD);
+        s.charge = Math.min(s.charge, CHARGE_MAX_OD.d());
         World w = p.getWorld();
         w.playSound(p.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 1.0f, 1.3f);
         w.playSound(p.getLocation(), Sound.BLOCK_GRINDSTONE_USE, 1.0f, 0.6f);
@@ -342,7 +345,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
 
     private void applyOverheat(Player p, State s, long now) {
         s.pendingOverheat = false;
-        s.overheatUntil = now + OVERHEAT_MS;
+        s.overheatUntil = now + OVERHEAT_MS.l();
         s.heat = 0;
         s.charge = 0;
         if (s.charging) {
@@ -372,7 +375,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
             s.charging = false;
             removeMod(p, Attribute.MOVEMENT_SPEED, chargeKey);
         }
-        double step = STEP_BASE + Math.floor(StatBridge.getMagic(p) / STEP_PER_MAGIC);
+        double step = STEP_BASE.d() + Math.floor(StatBridge.getMagic(p) / STEP_PER_MAGIC.d());
         AttributeInstance stepAttr = p.getAttribute(Attribute.STEP_HEIGHT);
         if (stepAttr != null) setModAdd(p, Attribute.STEP_HEIGHT, stepKey, step - stepAttr.getBaseValue());
         World w = p.getWorld();
@@ -388,8 +391,8 @@ public class Ability56_Hillbilly implements Ability, Listener {
         World w = p.getWorld();
 
         // 방향 꺾기 (최대 선회율)
-        double mult = d.od ? DASH_MULT_OD : DASH_MULT;
-        double rate = (d.ticks <= TURN_FAST_TICKS ? TURN_FAST : TURN_SLOW) * (mult / DASH_MULT) / 20.0;
+        double mult = d.od ? DASH_MULT_OD.d() : DASH_MULT.d();
+        double rate = (d.ticks <= TURN_FAST_TICKS.i() ? TURN_FAST.d() : TURN_SLOW.d()) * (mult / DASH_MULT.d()) / 20.0;
         Vector want = AbilityUtil.horizontalForward(p);
         double cur = Math.atan2(d.dir.getZ(), d.dir.getX());
         double tgt = Math.atan2(want.getZ(), want.getX());
@@ -407,9 +410,9 @@ public class Ability56_Hillbilly implements Ability, Listener {
         Vector front = p.getLocation().toVector().add(new Vector(0, 0.9, 0)).add(d.dir.clone().multiply(0.6));
         for (LivingEntity e : w.getNearbyLivingEntities(front.toLocation(w), 2.0)) {
             if (!AbilityUtil.canHit(p, e)) continue;
-            if (AbilityUtil.distanceToBody(front, e) > HIT_RANGE + speed * 0.5) continue;
+            if (AbilityUtil.distanceToBody(front, e) > HIT_RANGE.d() + speed * 0.5) continue;
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * (d.od ? DAMAGE_OD : DAMAGE), p);
+            AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * (d.od ? DAMAGE_OD.d() : DAMAGE.d()), p);
             w.spawnParticle(Particle.DAMAGE_INDICATOR, e.getLocation().add(0, 1, 0), 8, 0.3, 0.3, 0.3, 0.1);
             w.spawnParticle(Particle.BLOCK, e.getLocation().add(0, 1, 0), 20, 0.3, 0.4, 0.3, 0,
                     Material.REDSTONE_BLOCK.createBlockData());
@@ -463,19 +466,19 @@ public class Ability56_Hillbilly implements Ability, Listener {
         long now = System.currentTimeMillis();
         boolean isOd = d.od || od(s, now);
         removeMod(p, Attribute.STEP_HEIGHT, stepKey);
-        long cut = isOd ? OD_RECOVERY_CUT : 0;
+        long cut = isOd ? OD_RECOVERY_CUT.l() : 0;
         if (reason == StopReason.CRASH) {
-            s.freezeUntil = now + Math.round((CRASH_MS - cut) * RECOVERY_MULT);
+            s.freezeUntil = now + Math.round((CRASH_MS.l() - cut) * RECOVERY_MULT.d());
             setMod(p, Attribute.MOVEMENT_SPEED, freezeKey, -1.0);
             setMod(p, Attribute.JUMP_STRENGTH, freezeKey, -1.0);
             p.setVelocity(new Vector(0, Math.min(0, p.getVelocity().getY()), 0));
         } else {
-            long rec = STOP_MS - cut;
-            if (reason == StopReason.HIT) rec = Math.round(rec * RECOVERY_MULT);
+            long rec = STOP_MS.l() - cut;
+            if (reason == StopReason.HIT) rec = Math.round(rec * RECOVERY_MULT.d());
             s.noAttackUntil = now + rec;
             s.slowUntil = s.noAttackUntil;
             if (reason == StopReason.HIT) s.guardUntil = s.noAttackUntil;
-            setMod(p, Attribute.MOVEMENT_SPEED, slowKey, STOP_SLOW);
+            setMod(p, Attribute.MOVEMENT_SPEED, slowKey, STOP_SLOW.d());
             Vector v = p.getVelocity();
             p.setVelocity(new Vector(v.getX() * 0.2, Math.min(v.getY(), 0.1), v.getZ() * 0.2));
         }

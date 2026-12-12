@@ -25,6 +25,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -48,23 +49,28 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 public class Ability53_Survivor implements Ability, Listener {
 
-    private static final double STEP_DISTANCE = 5.0;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val STEP_COOLDOWN = Patch.of(53, "sprint F step", "step_cooldown", 16.0, "STEP_COOLDOWN");
+    private static final Patch.Val STEP_DISTANCE = Patch.of(53, "sprint F step", "step_distance", 5.0, "STEP_DISTANCE");
+    private static final Patch.Val REDUCE_ON_HIT = Patch.of(53, "sprint F step", "reduce_on_hit", 2.0, "REDUCE_ON_HIT");
+    private static final Patch.Val REDUCE_INTERVAL_MS = Patch.ofInt(53, "sprint F step", "reduce_interval_ms", 1000, "REDUCE_INTERVAL_MS");
+    private static final Patch.Val SHOOT_TICKS = Patch.ofInt(53, "left shotgun", "shoot_ticks", 160, "8초");
+    private static final Patch.Val BASE_SHOTS = Patch.ofInt(53, "left shotgun", "base_shots", 2, "BASE_SHOTS");
+    private static final Patch.Val SHOTS_PER_MAGIC = Patch.of(53, "left shotgun", "shots_per_magic", 30.0, "SHOTS_PER_MAGIC");
+    private static final Patch.Val PELLETS = Patch.ofInt(53, "left shotgun", "pellets", 7, "PELLETS");
+    private static final Patch.Val PELLET_RATIO = Patch.of(53, "left shotgun", "pellet_ratio", 0.30, "PELLET_RATIO");
+    private static final Patch.Val FALLOFF_START = Patch.of(53, "left shotgun", "falloff_start", 4.0, "FALLOFF_START");
+    private static final Patch.Val FALLOFF_PER_M = Patch.of(53, "left shotgun", "falloff_per_m", 0.05, "FALLOFF_PER_M");
+    private static final Patch.Val SPREAD_TAN = Patch.of(53, "left shotgun", "spread_tan", 1.0 / 3.0, "3m 에서 반지름 1m");
+    private static final Patch.Val LIFESTEAL = Patch.of(53, "passive", "lifesteal", 0.10, "LIFESTEAL");
+    private static final Patch.Val SHOTGUN_LIFESTEAL_SCALE = Patch.of(53, "passive", "shotgun_lifesteal_scale", 0.5, "SHOTGUN_LIFESTEAL_SCALE");
+    // ===== 여기까지 =====
     private static final int STEP_TICKS = 5;                // 0.25초 동안 밀기 (틱당 1m)
-    private static final double STEP_COOLDOWN = 16.0;
-    private static final double REDUCE_ON_HIT = 2.0;
-    private static final long REDUCE_INTERVAL_MS = 1000;
-    private static final int SHOOT_TICKS = 160;             // 8초
-    private static final int BASE_SHOTS = 2;
-    private static final double SHOTS_PER_MAGIC = 30.0;
     private static final long SHOT_GAP_MS = 250;            // 한 번 클릭이 두 번 들어오는 것 방지 (임의)
-    private static final int PELLETS = 7;
-    private static final double PELLET_RATIO = 0.30;
-    private static final double FALLOFF_START = 4.0;
-    private static final double FALLOFF_PER_M = 0.05;
-    private static final double PELLET_RANGE = FALLOFF_START + PELLET_RATIO / FALLOFF_PER_M;   // 10m
-    private static final double SPREAD_TAN = 1.0 / 3.0;     // 3m 에서 반지름 1m
-    private static final double LIFESTEAL = 0.10;
-    private static final double SHOTGUN_LIFESTEAL_SCALE = 0.5;
+    /** 산탄 사거리 = 감소 시작 + 남은 비율이 0 이 되는 거리 (10m) — /rk-patch 값으로 매번 계산 */
+    private static double pelletRange() {
+        return FALLOFF_START.d() + PELLET_RATIO.d() / FALLOFF_PER_M.d();
+    }
 
     private static final class State {
         boolean fw, bw, left, right, sprintKey;
@@ -150,7 +156,7 @@ public class Ability53_Survivor implements Ability, Listener {
     private void step(Player p, State s, Vector dir, AbilityManager manager) {
         World w = p.getWorld();
         // 💡 한 번만 밀면 땅 마찰 때문에 1~2m 밖에 안 감 → 짧은 시간 동안 매 틱 같은 속도로 밀어서 정확히 5m
-        Vector vel = dir.clone().multiply(STEP_DISTANCE / STEP_TICKS);
+        Vector vel = dir.clone().multiply(STEP_DISTANCE.d() / STEP_TICKS);
         boolean flat = Math.abs(dir.getY()) < 1e-6;
         UUID id = p.getUniqueId();
         new BukkitRunnable() {
@@ -176,14 +182,14 @@ public class Ability53_Survivor implements Ability, Listener {
         }.runTaskTimer(plugin, 0L, 1L);
         w.playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.3f);
         w.spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.2, 0), 8, 0.3, 0.1, 0.3, 0.02);
-        manager.setCooldown(p, Cool.AB, STEP_COOLDOWN);
+        manager.setCooldown(p, Cool.AB, STEP_COOLDOWN.d());
 
         if (p.hasPotionEffect(PotionEffectType.BLINDNESS)) {   // 실명이면 사격상태 X (스텝만)
             s.shootUntil = 0;
             s.shots = 0;
         } else {
-            s.shots = BASE_SHOTS + (int) Math.floor(StatBridge.getMagic(p) / SHOTS_PER_MAGIC);
-            s.shootUntil = System.currentTimeMillis() + SHOOT_TICKS * 50L;
+            s.shots = BASE_SHOTS.i() + (int) Math.floor(StatBridge.getMagic(p) / SHOTS_PER_MAGIC.d());
+            s.shootUntil = System.currentTimeMillis() + SHOOT_TICKS.i() * 50L;
             p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1.0f, 0.8f);
         }
         manager.showActionBar(p);
@@ -223,20 +229,20 @@ public class Ability53_Survivor implements Ability, Listener {
         Vector muzzle = eye.toVector().add(fwd.clone().multiply(0.8));
         w.spawnParticle(Particle.SMOKE, muzzle.getX(), muzzle.getY() - 0.2, muzzle.getZ(), 6, 0.08, 0.08, 0.08, 0.02);
 
-        for (int i = 0; i < PELLETS; i++) {
+        for (int i = 0; i < PELLETS.i(); i++) {
             // 원 안에 고르게 (3m 에서 반지름 1m)
-            double rr = Math.sqrt(rnd.nextDouble()) * SPREAD_TAN;
+            double rr = Math.sqrt(rnd.nextDouble()) * SPREAD_TAN.d();
             double a = rnd.nextDouble() * Math.PI * 2;
             Vector dir = fwd.clone().add(side.clone().multiply(Math.cos(a) * rr)).add(up.clone().multiply(Math.sin(a) * rr)).normalize();
 
-            double range = WaterShot.clip(w, eye.toVector(), dir, PELLET_RANGE);
+            double range = WaterShot.clip(w, eye.toVector(), dir, pelletRange());
             RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1,
                     e -> AbilityUtil.canHit(p, e));
             double dist = hit == null ? range : hit.getHitPosition().distance(eye.toVector());
             trail(w, eye.toVector(), dir, dist);
             if (hit == null) continue;
             if (hit.getHitEntity() instanceof LivingEntity target) {
-                double ratio = PELLET_RATIO - FALLOFF_PER_M * Math.max(0, dist - FALLOFF_START);
+                double ratio = PELLET_RATIO.d() - FALLOFF_PER_M.d() * Math.max(0, dist - FALLOFF_START.d());
                 if (ratio <= 0) continue;
                 target.setNoDamageTicks(0);                  // 여러 발 전부 들어가게
                 firingPellet = true;
@@ -280,7 +286,7 @@ public class Ability53_Survivor implements Ability, Listener {
         if (dealt <= 0) return;
 
         // 체력 회복 : 10% (산탄은 50% 로 쳐서 5%)
-        double heal = dealt * LIFESTEAL * (firingPellet ? SHOTGUN_LIFESTEAL_SCALE : 1.0);
+        double heal = dealt * LIFESTEAL.d() * (firingPellet ? SHOTGUN_LIFESTEAL_SCALE.d() : 1.0);
         AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
         if (max != null && !p.isDead()) p.setHealth(Math.min(max.getValue(), p.getHealth() + heal));
 
@@ -289,9 +295,9 @@ public class Ability53_Survivor implements Ability, Listener {
         long now = System.currentTimeMillis();
         AbilityManager m = plugin.getAbilityManager();
         double cd = m.get(p, Cool.AB);
-        if (cd > 0 && now - s.lastReduce >= REDUCE_INTERVAL_MS) {
+        if (cd > 0 && now - s.lastReduce >= REDUCE_INTERVAL_MS.l()) {
             s.lastReduce = now;
-            m.set(p, Cool.AB, Math.max(0, cd - REDUCE_ON_HIT));
+            m.set(p, Cool.AB, Math.max(0, cd - REDUCE_ON_HIT.d()));
             m.showActionBar(p);
         }
     }
