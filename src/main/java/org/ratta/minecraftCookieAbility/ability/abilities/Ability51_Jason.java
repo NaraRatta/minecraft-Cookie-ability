@@ -1096,33 +1096,6 @@ public class Ability51_Jason implements Ability, Listener {
     }
 
     // =========================================================================
-    // 갑옷 숨기기 (투명한 동안 다른 사람에게)
-    // =========================================================================
-
-    private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
-            EquipmentSlot.FEET, EquipmentSlot.HAND, EquipmentSlot.OFF_HAND};
-
-    private static void hideArmor(Player p) {
-        Map<EquipmentSlot, ItemStack> air = new EnumMap<>(EquipmentSlot.class);
-        for (EquipmentSlot slot : SLOTS) air.put(slot, new ItemStack(Material.AIR));
-        for (Player viewer : p.getWorld().getPlayers()) {
-            if (viewer != p) viewer.sendEquipmentChange(p, air);
-        }
-    }
-
-    private static void showArmor(Player p) {
-        Map<EquipmentSlot, ItemStack> real = new EnumMap<>(EquipmentSlot.class);
-        EntityEquipment eq = p.getEquipment();
-        for (EquipmentSlot slot : SLOTS) {
-            ItemStack it = eq.getItem(slot);
-            real.put(slot, it == null ? new ItemStack(Material.AIR) : it);
-        }
-        for (Player viewer : p.getWorld().getPlayers()) {
-            if (viewer != p) viewer.sendEquipmentChange(p, real);
-        }
-    }
-
-    // =========================================================================
 
     @Override
     public boolean ticksPassively() {
