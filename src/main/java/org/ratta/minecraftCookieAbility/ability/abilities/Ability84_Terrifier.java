@@ -223,7 +223,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         final Set<UUID> hit = new HashSet<>();      // 폭발로 이미 맞은 대상 + 웅덩이로 맞은 대상
     }
 
-    private static final class Patch {
+    private static final class Puddle {
         double damageMult;
         Location at;
         long until;
@@ -253,7 +253,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         final List<Junk> junk = new ArrayList<>();
         final List<Bottle> bottles = new ArrayList<>();
         final List<Flame> flames = new ArrayList<>();
-        final List<Patch> patches = new ArrayList<>();
+        final List<Puddle> patches = new ArrayList<>();
         final List<Drip> drips = new ArrayList<>();
         final Map<UUID, Long> recent = new HashMap<>();     // 기술로 맞힌 대상 → 마지막 시각
         final Map<UUID, long[]> lastWeapon = new HashMap<>(); // 기술로 맞힌 대상 → {시각, 아이템 번호}
@@ -998,9 +998,9 @@ public class Ability84_Terrifier implements Ability, Listener {
             if (blk != null) {
                 Location at = blk.getHitPosition().toLocation(w);
                 boolean near = false;
-                for (Patch pt : s.patches) if (pt.at.getWorld().equals(w) && pt.at.distanceSquared(at) < 0.8 * 0.8) near = true;
+                for (Puddle pt : s.patches) if (pt.at.getWorld().equals(w) && pt.at.distanceSquared(at) < 0.8 * 0.8) near = true;
                 if (!near) {
-                    Patch pt = new Patch();
+                    Puddle pt = new Puddle();
                     pt.at = at;
                     pt.until = now + PATCH_MS.l();
                     pt.spray = f.spray;
@@ -1023,8 +1023,8 @@ public class Ability84_Terrifier implements Ability, Listener {
     }
 
     private void tickPatches(Player p, State s, long now, int tick) {
-        for (Iterator<Patch> it = s.patches.iterator(); it.hasNext(); ) {
-            Patch pt = it.next();
+        for (Iterator<Puddle> it = s.patches.iterator(); it.hasNext(); ) {
+            Puddle pt = it.next();
             if (now >= pt.until) {
                 it.remove();
                 continue;
