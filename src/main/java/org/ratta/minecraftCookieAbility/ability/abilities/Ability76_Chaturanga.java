@@ -36,6 +36,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -65,25 +66,27 @@ import java.util.concurrent.ThreadLocalRandom;
 public class Ability76_Chaturanga implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double DAMAGE = 1.00;
-    private static final double PAWN_RANGE = 7.0;               // — 임의로 정한 값
-    private static final double MAX_RANGE = 24.0;               // — 임의로 정한 값
-    private static final double AP_PER_M = 10.0;                // 마법 10당 1m — 임의로 정한 값
-    private static final double PAWN_WIDTH = 2.0;               // — 임의로 정한 값
-    private static final double LAND_SIZE = 4.0;                // — 임의로 정한 값
-    private static final double HIT_HEIGHT = 3.0;
-    private static final double PAWN_COOLDOWN = 6.0;            // — 임의로 정한 값
-    private static final double PIECE_COOLDOWN = 15.0;          // — 임의로 정한 값
-    private static final double FLY_SPEED = 0.9;                // 블록/틱 — 임의로 정한 값
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val DAMAGE = Patch.of(76, "sit F aim · left", "damage", 1.00, "DAMAGE");
+    private static final Patch.Val PAWN_RANGE = Patch.of(76, "sit F aim · left", "pawn_range", 7.0, "— 임의로 정한 값");
+    private static final Patch.Val MAX_RANGE = Patch.of(76, "sit F aim · left", "max_range", 24.0, "— 임의로 정한 값");
+    private static final Patch.Val AP_PER_M = Patch.of(76, "sit F aim · left", "ap_per_m", 10.0, "마법 10당 1m — 임의로 정한 값");
+    private static final Patch.Val PAWN_WIDTH = Patch.of(76, "sit F aim · left", "pawn_width", 2.0, "— 임의로 정한 값");
+    private static final Patch.Val LAND_SIZE = Patch.of(76, "sit F aim · left", "land_size", 4.0, "— 임의로 정한 값");
+    private static final Patch.Val HIT_HEIGHT = Patch.of(76, "sit F aim · left", "hit_height", 3.0, "HIT_HEIGHT");
+    private static final Patch.Val PAWN_COOLDOWN = Patch.of(76, "sit F aim · left", "pawn_cooldown", 6.0, "— 임의로 정한 값");
+    private static final Patch.Val PIECE_COOLDOWN = Patch.of(76, "sit F aim · left", "piece_cooldown", 15.0, "— 임의로 정한 값");
+    private static final Patch.Val FLY_SPEED = Patch.of(76, "sit F aim · left", "fly_speed", 0.9, "블록/틱 — 임의로 정한 값");
+    private static final Patch.Val LINGER_MS = Patch.ofInt(76, "sit F aim · left", "linger_ms", 1000, "LINGER_MS");
+    private static final Patch.Val DICE = Patch.ofInt(76, "Q dice", "dice", 3, "DICE");
+    private static final Patch.Val DICE_COOLDOWN = Patch.of(76, "Q dice", "dice_cooldown", 30.0, "DICE_COOLDOWN");
+    private static final Patch.Val DICE_WINDOW_MS = Patch.ofInt(76, "Q dice", "dice_window_ms", 10_000, "DICE_WINDOW_MS");
+    // ===== 여기까지 =====
     private static final int FLY_MIN_TICKS = 10;
     private static final double ARC_BASE = 2.0, ARC_PER_M = 0.15, BOW = 1.2;   // 곡사 높이 · 옆으로 휘는 정도 — 임의로 정한 값
     private static final int SPINS = 2;
-    private static final long LINGER_MS = 1000;
     private static final float PIECE_SCALE = 1.0f;
     // 주사위
-    private static final int DICE = 3;
-    private static final double DICE_COOLDOWN = 30.0;
-    private static final long DICE_WINDOW_MS = 10_000;
     private static final int DICE_ROLL_TICKS = 18;
     private static final long GUI_DROP_WINDOW_MS = 100;
 
@@ -267,7 +270,7 @@ public class Ability76_Chaturanga implements Ability, Listener {
     // =========================================================================
 
     private double maxRange(Player p) {
-        return MAX_RANGE + StatBridge.getMagic(p) / AP_PER_M;
+        return MAX_RANGE.d() + StatBridge.getMagic(p) / AP_PER_M.d();
     }
 
     /** 커서가 가리키는 땅 (최대 거리, 수평 거리로 자름) */
@@ -309,7 +312,7 @@ public class Ability76_Chaturanga implements Ability, Listener {
         s.aim = aim;
         Vector feet = p.getLocation().toVector();
         double dist = aim.clone().subtract(feet).setY(0).length();
-        s.areaPawn = dist <= PAWN_RANGE;
+        s.areaPawn = dist <= PAWN_RANGE.d();
         boolean ready = pick(s, s.areaPawn, now) != null;
         Material mat = ready ? Material.WHITE_STAINED_GLASS : Material.RED_STAINED_GLASS;
         Location at;
@@ -320,14 +323,14 @@ public class Ability76_Chaturanga implements Ability, Listener {
             double len = Math.max(0.3, seg.length());
             Quaternionf q = lookQuat(seg);
             at = from.toLocation(p.getWorld());
-            tr = new Transformation(q.transform(new Vector3f((float) -PAWN_WIDTH / 2, 0, 0)), q,
-                    new Vector3f((float) PAWN_WIDTH, 0.04f, (float) len), new Quaternionf());
+            tr = new Transformation(q.transform(new Vector3f((float) -PAWN_WIDTH.d() / 2, 0, 0)), q,
+                    new Vector3f((float) PAWN_WIDTH.d(), 0.04f, (float) len), new Quaternionf());
         } else {                                            // 착지 4×4
             Vector dir = aim.clone().subtract(feet).setY(0);
             Quaternionf q = new Quaternionf().rotateY((float) Math.atan2(dir.getX(), dir.getZ()));
             at = aim.clone().add(new Vector(0, 0.06, 0)).toLocation(p.getWorld());
-            tr = new Transformation(q.transform(new Vector3f((float) -LAND_SIZE / 2, 0, (float) -LAND_SIZE / 2)), q,
-                    new Vector3f((float) LAND_SIZE, 0.04f, (float) LAND_SIZE), new Quaternionf());
+            tr = new Transformation(q.transform(new Vector3f((float) -LAND_SIZE.d() / 2, 0, (float) -LAND_SIZE.d() / 2)), q,
+                    new Vector3f((float) LAND_SIZE.d(), 0.04f, (float) LAND_SIZE.d()), new Quaternionf());
         }
         if (s.area == null || !s.area.isValid()) {
             final Transformation tr0 = tr;
@@ -371,7 +374,7 @@ public class Ability76_Chaturanga implements Ability, Listener {
 
     private void send(Player p, State s, Kind k, long now) {
         double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(p)));
-        double cd = k == Kind.PAWN ? PAWN_COOLDOWN : PIECE_COOLDOWN;
+        double cd = k == Kind.PAWN ? PAWN_COOLDOWN.d() : PIECE_COOLDOWN.d();
         s.readyAt[k.ordinal()] = now + (long) (cd * (1 - haste / 100.0) * 1000);
         Vector fwd = AbilityUtil.horizontalForward(p);
         Vector feet = p.getLocation().toVector();
@@ -383,7 +386,7 @@ public class Ability76_Chaturanga implements Ability, Listener {
         f.areaA = f.pawn ? feet.clone() : s.aim.clone();
         f.areaB = s.aim.clone();
         double dist = f.to.clone().subtract(f.from).setY(0).length();
-        f.total = Math.max(FLY_MIN_TICKS, (int) Math.ceil(dist / FLY_SPEED));
+        f.total = Math.max(FLY_MIN_TICKS, (int) Math.ceil(dist / FLY_SPEED.d()));
         f.arc = ARC_BASE + ARC_PER_M * dist;
         Vector dir = f.to.clone().subtract(f.from).setY(0);
         if (dir.lengthSquared() < 1e-6) dir = fwd.clone();
@@ -423,29 +426,29 @@ public class Ability76_Chaturanga implements Ability, Listener {
         if (a < 1) return;
         f.model.pose(CubeModel.look(f.yaw, 0), PIECE_SCALE, 2);
         land(p, f, w);
-        f.removeAt = now + LINGER_MS;
+        f.removeAt = now + LINGER_MS.l();
     }
 
     /** 착지 : 영역 안 모두 공격력 100% */
     private void land(Player p, Flight f, World w) {
-        double dmg = StatBridge.getAttackDamage(p) * DAMAGE * f.water.damage();
+        double dmg = StatBridge.getAttackDamage(p) * DAMAGE.d() * f.water.damage();
         Location c = f.to.toLocation(w);
         w.spawnParticle(Particle.BLOCK, c.clone().add(0, 0.2, 0), 30, 1.2, 0.1, 1.2, 0, Material.STONE.createBlockData());
         w.spawnParticle(Particle.CRIT, c.clone().add(0, 0.5, 0), 20, 1.2, 0.3, 1.2, 0.2);
         w.playSound(c, Sound.BLOCK_ANVIL_LAND, 0.7f, 1.4f);
         Vector mid = f.areaA.clone().add(f.areaB).multiply(0.5);
-        double half = f.areaA.distance(f.areaB) / 2 + LAND_SIZE;
-        for (Entity e : w.getNearbyEntities(mid.toLocation(w), half, HIT_HEIGHT + 3, half)) {
+        double half = f.areaA.distance(f.areaB) / 2 + LAND_SIZE.d();
+        for (Entity e : w.getNearbyEntities(mid.toLocation(w), half, HIT_HEIGHT.d() + 3, half)) {
             if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le) || !le.isValid()) continue;
             Vector lc = le.getLocation().toVector();
             double base = Math.min(f.areaA.getY(), f.areaB.getY());
-            if (lc.getY() > Math.max(f.areaA.getY(), f.areaB.getY()) + HIT_HEIGHT || lc.getY() + le.getHeight() < base - 0.5) continue;
+            if (lc.getY() > Math.max(f.areaA.getY(), f.areaB.getY()) + HIT_HEIGHT.d() || lc.getY() + le.getHeight() < base - 0.5) continue;
             double hw = le.getWidth() / 2;
             boolean in;
             if (f.pawn) {
-                in = segDistXZ(f.areaA, f.areaB, lc) <= PAWN_WIDTH / 2 + hw;
+                in = segDistXZ(f.areaA, f.areaB, lc) <= PAWN_WIDTH.d() / 2 + hw;
             } else {
-                in = Math.abs(lc.getX() - f.to.getX()) <= LAND_SIZE / 2 + hw && Math.abs(lc.getZ() - f.to.getZ()) <= LAND_SIZE / 2 + hw;
+                in = Math.abs(lc.getX() - f.to.getX()) <= LAND_SIZE.d() / 2 + hw && Math.abs(lc.getZ() - f.to.getZ()) <= LAND_SIZE.d() / 2 + hw;
             }
             if (!in) continue;
             le.setNoDamageTicks(0);
@@ -478,15 +481,15 @@ public class Ability76_Chaturanga implements Ability, Listener {
 
     private void rollDice(Player p, State s) {
         clearDice(s);
-        s.diceValues = new int[DICE];
-        s.diceFrom = new Vector[DICE];
-        s.diceTo = new Vector[DICE];
+        s.diceValues = new int[DICE.i()];
+        s.diceFrom = new Vector[DICE.i()];
+        s.diceTo = new Vector[DICE.i()];
         Location eye = p.getEyeLocation();
         Vector f = AbilityUtil.horizontalForward(p), r = AbilityUtil.horizontalRight(p);
         Vector feet = p.getLocation().toVector();
-        for (int i = 0; i < DICE; i++) {
+        for (int i = 0; i < DICE.i(); i++) {
             s.diceValues[i] = ThreadLocalRandom.current().nextInt(1, 7);
-            double side = (i - (DICE - 1) / 2.0) * 1.1;
+            double side = (i - (DICE.i() - 1) / 2.0) * 1.1;
             s.diceFrom[i] = eye.toVector().add(f.clone().multiply(0.6)).add(r.clone().multiply(side * 0.3)).subtract(new Vector(0, 0.3, 0));
             Vector land = feet.clone().add(f.clone().multiply(3.0)).add(r.clone().multiply(side));
             double g = ground(p.getWorld(), land.getX(), feet.getY() + 2, land.getZ());
@@ -496,7 +499,7 @@ public class Ability76_Chaturanga implements Ability, Listener {
         }
         s.diceTick = 0;
         s.diceSum = 0;
-        plugin.getAbilityManager().setCooldown(p, Cool.AB, DICE_COOLDOWN);
+        plugin.getAbilityManager().setCooldown(p, Cool.AB, DICE_COOLDOWN.d());
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.8f);
     }
 
@@ -516,7 +519,7 @@ public class Ability76_Chaturanga implements Ability, Listener {
             int sum = 0;
             for (int v : s.diceValues) sum += v;
             s.diceSum = sum;
-            s.diceUntil = System.currentTimeMillis() + DICE_WINDOW_MS;
+            s.diceUntil = System.currentTimeMillis() + DICE_WINDOW_MS.l();
             s.diceTick = -1;
             p.getWorld().playSound(p.getLocation(), Sound.BLOCK_WOOD_HIT, 1.0f, 1.3f);
         }
@@ -674,7 +677,7 @@ public class Ability76_Chaturanga implements Ability, Listener {
         Component bar = Component.empty();
         for (Kind k : BAR_ORDER) {                          // 쿨타임 = 색으로만 (검정 → 회색 → 흰색)
             long left = s == null ? 0 : s.readyAt[k.ordinal()] - now;
-            double full = (k == Kind.PAWN ? PAWN_COOLDOWN : PIECE_COOLDOWN) * 1000;
+            double full = (k == Kind.PAWN ? PAWN_COOLDOWN.d() : PIECE_COOLDOWN.d()) * 1000;
             double frac = left / full;
             NamedTextColor col = left <= 0 ? NamedTextColor.WHITE : frac > 0.66 ? NamedTextColor.BLACK
                     : frac > 0.33 ? NamedTextColor.DARK_GRAY : NamedTextColor.GRAY;

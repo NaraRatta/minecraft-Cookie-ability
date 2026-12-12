@@ -37,6 +37,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -71,44 +72,46 @@ public class Ability75_Anran implements Ability, Listener {
 
     // ===== 수치 설정 =====
     // 패시브
-    private static final long HIT_WINDOW_MS = 5000;
-    private static final int BURN_TICKS = 120;                  // 6초
-    private static final double BURN_THRESHOLD = 8.0;
-    private static final double BURN_BONUS = 0.25;
-    private static final double BURN_BONUS_UP = 0.50;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val HIT_WINDOW_MS = Patch.ofInt(75, "passive burn", "hit_window_ms", 5000, "HIT_WINDOW_MS");
+    private static final Patch.Val BURN_TICKS = Patch.ofInt(75, "passive burn", "burn_ticks", 120, "6초");
+    private static final Patch.Val BURN_THRESHOLD = Patch.of(75, "passive burn", "burn_threshold", 8.0, "BURN_THRESHOLD");
+    private static final Patch.Val BURN_BONUS = Patch.of(75, "passive burn", "burn_bonus", 0.25, "BURN_BONUS");
+    private static final Patch.Val BURN_BONUS_UP = Patch.of(75, "passive burn", "burn_bonus_up", 0.50, "BURN_BONUS_UP");
+    private static final Patch.Val MODE_MS = Patch.ofInt(75, "after skill left · right", "mode_ms", 10_000, "MODE_MS");
+    private static final Patch.Val SHOT_RATIO = Patch.of(75, "after skill left · right", "shot_ratio", 0.25, "SHOT_RATIO");
+    private static final Patch.Val BLUE_DELAY_TICKS = Patch.ofInt(75, "after skill left · right", "blue_delay_ticks", 8, "0.4초");
+    private static final Patch.Val LEFT_INTERVAL_MS = Patch.ofInt(75, "after skill left · right", "left_interval_ms", 1400, "2026-11-20 : 0.8초 → 1.4초");
+    private static final Patch.Val SHOT_SPEED = Patch.of(75, "after skill left · right", "shot_speed", 1.25, "초당 25m");
+    private static final Patch.Val SHOT_RANGE = Patch.of(75, "after skill left · right", "shot_range", 30.0, "— 임의로 정한 값");
+    private static final Patch.Val SHOT_RADIUS = Patch.of(75, "after skill left · right", "shot_radius", 0.3, "— 임의로 정한 값");
+    private static final Patch.Val LINE_LENGTH = Patch.of(75, "after skill left · right", "line_length", 6.0, "LINE_LENGTH");
+    private static final Patch.Val LINE_WIDTH = Patch.of(75, "after skill left · right", "line_width", 1.0, "LINE_WIDTH");
+    private static final Patch.Val LINE_RATIO = Patch.of(75, "after skill left · right", "line_ratio", 0.25, "— 임의로 정한 값 (기획에 피해 없음)");
+    private static final Patch.Val RIGHT_INTERVAL_MS = Patch.ofInt(75, "after skill left · right", "right_interval_ms", 2000, "RIGHT_INTERVAL_MS");
+    private static final Patch.Val MAX_TOKENS = Patch.ofInt(75, "sprint F dash", "max_tokens", 2, "MAX_TOKENS");
+    private static final Patch.Val TOKEN_SECONDS = Patch.of(75, "sprint F dash", "token_seconds", 15.0, "TOKEN_SECONDS");
+    private static final Patch.Val KNOCK_TICKS = Patch.ofInt(75, "sprint F dash", "knock_ticks", 7, "틱당 1칸 × 7틱 = 7m");
+    private static final Patch.Val KNOCK_SPEED = Patch.of(75, "sprint F dash", "knock_speed", 1.0, "KNOCK_SPEED");
+    private static final Patch.Val DASH_TICKS = Patch.ofInt(75, "sprint F dash", "dash_ticks", 40, "2초");
+    private static final Patch.Val DASH_SPEED = Patch.of(75, "sprint F dash", "dash_speed", 0.5, "초당 10m — 임의로 정한 값");
+    private static final Patch.Val STEP_HEIGHT = Patch.of(75, "sprint F dash", "step_height", 1.5, "STEP_HEIGHT");
+    private static final Patch.Val DASH_RATIO = Patch.of(75, "sprint F dash", "dash_ratio", 0.25, "DASH_RATIO");
+    private static final Patch.Val DASH_HIT_RANGE = Patch.of(75, "sprint F dash", "dash_hit_range", 0.6, "몸 사이 거리 — 임의로 정한 값");
+    private static final Patch.Val BURST_COOLDOWN = Patch.of(75, "sit F burst", "burst_cooldown", 9.0, "BURST_COOLDOWN");
+    private static final Patch.Val BURST_RADIUS = Patch.of(75, "sit F burst", "burst_radius", 6.0, "BURST_RADIUS");
+    private static final Patch.Val BURST_PER_4AP = Patch.of(75, "sit F burst", "burst_per_4ap", 1.0, "BURST_PER_4AP");
+    private static final Patch.Val BURST_WINDUP = Patch.ofInt(75, "sit F burst", "burst_windup", 16, "0.8초");
+    private static final Patch.Val BURST_GAP = Patch.ofInt(75, "sit F burst", "burst_gap", 6, "0.3초");
+    private static final Patch.Val BURST_END = Patch.ofInt(75, "sit F burst", "burst_end", 4, "0.2초 후딜");
+    private static final Patch.Val BURST_RATIO = Patch.of(75, "sit F burst", "burst_ratio", 0.50, "— 임의로 정한 값 (기획에 피해 없음)");
+    private static final Patch.Val HEAL_ONE = Patch.of(75, "sit F burst", "heal_one", 4.0, "HEAL_ONE");
+    private static final Patch.Val HEAL_EACH = Patch.of(75, "sit F burst", "heal_each", 1.0, "HEAL_EACH");
+    // ===== 여기까지 =====
     // 평타 대체
-    private static final long MODE_MS = 10_000;
-    private static final double SHOT_RATIO = 0.25;
-    private static final int BLUE_DELAY_TICKS = 8;             // 0.4초
-    private static final long LEFT_INTERVAL_MS = 1400;         // 2026-11-20 : 0.8초 → 1.4초
-    private static final double SHOT_SPEED = 1.25;             // 초당 25m
-    private static final double SHOT_RANGE = 30.0;             // — 임의로 정한 값
-    private static final double SHOT_RADIUS = 0.3;             // — 임의로 정한 값
-    private static final double LINE_LENGTH = 6.0;
-    private static final double LINE_WIDTH = 1.0;
-    private static final double LINE_RATIO = 0.25;             // — 임의로 정한 값 (기획에 피해 없음)
-    private static final long RIGHT_INTERVAL_MS = 2000;
     // 달리기 + F
-    private static final int MAX_TOKENS = 2;
-    private static final double TOKEN_SECONDS = 15.0;
-    private static final int KNOCK_TICKS = 7;                  // 틱당 1칸 × 7틱 = 7m
-    private static final double KNOCK_SPEED = 1.0;
-    private static final int DASH_TICKS = 40;                  // 2초
-    private static final double DASH_SPEED = 0.5;             // 초당 10m — 임의로 정한 값
-    private static final double STEP_HEIGHT = 1.5;
-    private static final double DASH_RATIO = 0.25;
-    private static final double DASH_HIT_RANGE = 0.6;          // 몸 사이 거리 — 임의로 정한 값
     private static final long NO_FALL_MS = 1500;              // 돌진 뒤 낙하 피해 X — 임의로 정한 값
     // 앉기 + F
-    private static final double BURST_RADIUS = 6.0;
-    private static final double BURST_PER_4AP = 1.0;
-    private static final int BURST_WINDUP = 16;                // 0.8초
-    private static final int BURST_GAP = 6;                    // 0.3초
-    private static final int BURST_END = 4;                    // 0.2초 후딜
-    private static final double BURST_RATIO = 0.50;           // — 임의로 정한 값 (기획에 피해 없음)
-    private static final double HEAL_ONE = 4.0;
-    private static final double HEAL_EACH = 1.0;
-    private static final double BURST_COOLDOWN = 9.0;
     private static final double CAM_DIST = 5.0;                // — 임의로 정한 값
     private static final double CAM_UP = 1.5;                  // — 임의로 정한 값
 
@@ -118,7 +121,7 @@ public class Ability75_Anran implements Ability, Listener {
 
     private static final class State {
         // 토큰
-        int tokens = MAX_TOKENS;
+        int tokens = MAX_TOKENS.i();
         long nextTokenAt;
         // 돌진
         boolean dashing;
@@ -151,7 +154,7 @@ public class Ability75_Anran implements Ability, Listener {
     }
 
     private static final class Shot {
-        final WaterShot water = new WaterShot(SHOT_RANGE);
+        final WaterShot water = new WaterShot(SHOT_RANGE.d());
         UUID owner;
         Location pos;
         Vector dir;
@@ -232,7 +235,7 @@ public class Ability75_Anran implements Ability, Listener {
                 manager.coolSound(player);      // 쿨타임 = 소리만 (규칙 14)
                 return true;
             }
-            if (s.tokens == MAX_TOKENS) s.nextTokenAt = System.currentTimeMillis() + tokenMs(player);
+            if (s.tokens == MAX_TOKENS.i()) s.nextTokenAt = System.currentTimeMillis() + tokenMs(player);
             s.tokens--;
             startDash(player, s);
             return true;
@@ -252,13 +255,13 @@ public class Ability75_Anran implements Ability, Listener {
         if (!inMode(s)) return false;
         long now = System.currentTimeMillis();
         if (now >= s.nextLeft) {
-            s.nextLeft = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, LEFT_INTERVAL_MS);   // 공격속도 (2026-12-01)
-            s.modeUntil = now + MODE_MS;
-            double dmg = StatBridge.getAttackDamage(player) * SHOT_RATIO;
+            s.nextLeft = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, LEFT_INTERVAL_MS.l());   // 공격속도 (2026-12-01)
+            s.modeUntil = now + MODE_MS.l();
+            double dmg = StatBridge.getAttackDamage(player) * SHOT_RATIO.d();
             shoot(player, false, dmg);
             Pending pd = new Pending();
             pd.owner = player.getUniqueId();
-            pd.ticks = BLUE_DELAY_TICKS;
+            pd.ticks = BLUE_DELAY_TICKS.i();
             pd.damage = dmg;
             pendings.add(pd);
             manager.showActionBar(player);
@@ -274,8 +277,8 @@ public class Ability75_Anran implements Ability, Listener {
         if (!inMode(s)) return false;
         long now = System.currentTimeMillis();
         if (now >= s.nextRight) {
-            s.nextRight = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, RIGHT_INTERVAL_MS);
-            s.modeUntil = now + MODE_MS;
+            s.nextRight = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, RIGHT_INTERVAL_MS.l());
+            s.modeUntil = now + MODE_MS.l();
             flameLine(player);
             manager.showActionBar(player);
         }
@@ -283,7 +286,7 @@ public class Ability75_Anran implements Ability, Listener {
     }
 
     private void startMode(Player p, State s) {
-        s.modeUntil = System.currentTimeMillis() + MODE_MS;
+        s.modeUntil = System.currentTimeMillis() + MODE_MS.l();
         plugin.getAbilityManager().showActionBar(p);
     }
 
@@ -312,20 +315,20 @@ public class Ability75_Anran implements Ability, Listener {
         long now = System.currentTimeMillis();
         ArrayDeque<double[]> list = hits.computeIfAbsent(target.getUniqueId(), k -> new HashMap<>())
                 .computeIfAbsent(owner.getUniqueId(), k -> new ArrayDeque<>());
-        while (!list.isEmpty() && now - list.peekFirst()[0] > HIT_WINDOW_MS) list.pollFirst();
+        while (!list.isEmpty() && now - list.peekFirst()[0] > HIT_WINDOW_MS.l()) list.pollFirst();
         list.addLast(new double[]{now, dmg});
         if (list.size() < 2) return;
         double sum = 0;
         for (double[] h : list) sum += h[1];
-        target.setFireTicks(Math.max(target.getFireTicks(), BURN_TICKS));
+        target.setFireTicks(Math.max(target.getFireTicks(), BURN_TICKS.i()));
         Mark m = marks.get(target.getUniqueId());
         if (m == null || !m.owner.equals(owner.getUniqueId())) {
             m = new Mark();
             m.owner = owner.getUniqueId();
-            m.rate = BURN_BONUS;
+            m.rate = BURN_BONUS.d();
             marks.put(target.getUniqueId(), m);
         }
-        if (sum > BURN_THRESHOLD && !m.active) {
+        if (sum > BURN_THRESHOLD.d() && !m.active) {
             m.active = true;
             m.damageMult = damageMult;
         }
@@ -382,15 +385,15 @@ public class Ability75_Anran implements Ability, Listener {
         while (it.hasNext()) {
             Shot sh = it.next();
             Player owner = plugin.getServer().getPlayer(sh.owner);
-            if (owner == null || sh.traveled >= SHOT_RANGE || owner.getWorld() != sh.pos.getWorld()) {
+            if (owner == null || sh.traveled >= SHOT_RANGE.d() || owner.getWorld() != sh.pos.getWorld()) {
                 it.remove();
                 continue;
             }
             World w = sh.pos.getWorld();
-            double len = Math.min(SHOT_SPEED * sh.water.speed(), SHOT_RANGE - sh.traveled);
-            RayTraceResult hit = w.rayTrace(sh.pos, sh.dir, len, FluidCollisionMode.NEVER, true, SHOT_RADIUS, e -> canHit(owner, e));
+            double len = Math.min(SHOT_SPEED.d() * sh.water.speed(), SHOT_RANGE.d() - sh.traveled);
+            RayTraceResult hit = w.rayTrace(sh.pos, sh.dir, len, FluidCollisionMode.NEVER, true, SHOT_RADIUS.d(), e -> canHit(owner, e));
             Vector next = hit != null ? hit.getHitPosition() : sh.pos.toVector().add(sh.dir.clone().multiply(len));
-            if (!sh.water.advance(w, sh.pos.toVector(), next) && (sh.water.range() < SHOT_RANGE || sh.water.speed() < WaterShot.MIN_SPEED)) {
+            if (!sh.water.advance(w, sh.pos.toVector(), next) && (sh.water.range() < SHOT_RANGE.d() || sh.water.speed() < WaterShot.MIN_SPEED)) {
                 it.remove();
                 continue;
             }
@@ -436,7 +439,7 @@ public class Ability75_Anran implements Ability, Listener {
         Vector dir = eye.getDirection().normalize();
         Vector a = eye.toVector();
         // 벽에 막히면 거기까지 — 임의로 정한 값
-        double len = WaterShot.clip(p.getWorld(), a, dir, LINE_LENGTH);
+        double len = WaterShot.clip(p.getWorld(), a, dir, LINE_LENGTH.d());
         RayTraceResult wall = p.getWorld().rayTraceBlocks(eye, dir, len, FluidCollisionMode.NEVER, true);
         if (wall != null) len = wall.getHitPosition().distance(a);
         Vector b = a.clone().add(dir.clone().multiply(len));
@@ -448,22 +451,22 @@ public class Ability75_Anran implements Ability, Listener {
         }
         w.playSound(p.getLocation(), Sound.ITEM_FIRECHARGE_USE, 0.9f, 0.8f);
         w.playSound(p.getLocation(), Sound.ENTITY_BLAZE_SHOOT, 0.6f, 0.7f);
-        double dmg = StatBridge.getAttackDamage(p) * LINE_RATIO;
+        double dmg = StatBridge.getAttackDamage(p) * LINE_RATIO.d();
         Location mid = a.clone().add(b).multiply(0.5).toLocation(w);
         for (Entity e : w.getNearbyEntities(mid, len / 2 + 2, len / 2 + 2, len / 2 + 2)) {
             if (!canHit(p, e)) continue;
             LivingEntity le = (LivingEntity) e;
-            if (AbilityUtil.distanceToSegment(a, b, le) > LINE_WIDTH / 2) continue;
+            if (AbilityUtil.distanceToSegment(a, b, le) > LINE_WIDTH.d() / 2) continue;
             boolean burning = le.getFireTicks() > 0;
             if (burning) {
-                le.setFireTicks(le.getFireTicks() + BURN_TICKS);         // 6초 연장
+                le.setFireTicks(le.getFireTicks() + BURN_TICKS.i());         // 6초 연장
                 Mark m = marks.get(le.getUniqueId());
                 if (m == null || !m.owner.equals(p.getUniqueId())) {
                     m = new Mark();
                     m.owner = p.getUniqueId();
                     marks.put(le.getUniqueId(), m);
                 }
-                m.rate = BURN_BONUS_UP;
+                m.rate = BURN_BONUS_UP.d();
                 m.damageMult = 1;
                 m.active = true;
                 w.spawnParticle(Particle.SOUL_FIRE_FLAME, le.getLocation().add(0, le.getHeight() / 2, 0), 12, 0.3, 0.4, 0.3, 0.03);
@@ -478,14 +481,14 @@ public class Ability75_Anran implements Ability, Listener {
 
     private long tokenMs(Player p) {
         double haste = Math.min(90, Math.max(0, StatBridge.getSkillHaste(p)));
-        return (long) (TOKEN_SECONDS * 1000 * (1 - haste / 100.0));
+        return (long) (TOKEN_SECONDS.d() * 1000 * (1 - haste / 100.0));
     }
 
     private void refillTokens(Player p, State s) {
         long now = System.currentTimeMillis();
-        while (s.tokens < MAX_TOKENS && now >= s.nextTokenAt) {
+        while (s.tokens < MAX_TOKENS.i() && now >= s.nextTokenAt) {
             s.tokens++;
-            if (s.tokens < MAX_TOKENS) s.nextTokenAt += tokenMs(p);
+            if (s.tokens < MAX_TOKENS.i()) s.nextTokenAt += tokenMs(p);
         }
     }
 
@@ -496,7 +499,7 @@ public class Ability75_Anran implements Ability, Listener {
         AttributeInstance step = p.getAttribute(Attribute.STEP_HEIGHT);
         if (step != null) {
             step.removeModifier(stepKey);
-            step.addModifier(new AttributeModifier(stepKey, STEP_HEIGHT - step.getBaseValue(), AttributeModifier.Operation.ADD_NUMBER,
+            step.addModifier(new AttributeModifier(stepKey, STEP_HEIGHT.d() - step.getBaseValue(), AttributeModifier.Operation.ADD_NUMBER,
                     EquipmentSlotGroup.ANY));
         }
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BLAZE_SHOOT, 1.0f, 0.6f);
@@ -507,27 +510,27 @@ public class Ability75_Anran implements Ability, Listener {
     private void tickDash(Player p, State s) {
         s.dashTick++;
         p.setFallDistance(0);
-        if (s.dashTick <= KNOCK_TICKS) {
-            Vector v = p.getLocation().getDirection().multiply(KNOCK_SPEED);
+        if (s.dashTick <= KNOCK_TICKS.i()) {
+            Vector v = p.getLocation().getDirection().multiply(KNOCK_SPEED.d());
             if (s.dashTick == 1 && p.isOnGround() && v.getY() < 0.15) v.setY(0.15);      // 땅 마찰 줄이기
             p.setVelocity(v);
         } else {
-            Vector h = AbilityUtil.horizontalForward(p).multiply(DASH_SPEED);
+            Vector h = AbilityUtil.horizontalForward(p).multiply(DASH_SPEED.d());
             h.setY(p.getVelocity().getY());                    // 위아래 이동은 그대로
             p.setVelocity(h);
         }
         if (s.dashTick % 2 == 0) p.getWorld().spawnParticle(Particle.FLAME, p.getLocation().add(0, 0.6, 0), 4, 0.25, 0.3, 0.25, 0.01);
         // 부딪힌 대상
-        double dmg = StatBridge.getAttackDamage(p) * DASH_RATIO;
+        double dmg = StatBridge.getAttackDamage(p) * DASH_RATIO.d();
         for (Entity e : p.getNearbyEntities(2, 2, 2)) {
             if (!canHit(p, e) || s.dashHit.contains(e.getUniqueId())) continue;
             LivingEntity le = (LivingEntity) e;
-            if (!p.getBoundingBox().clone().expand(DASH_HIT_RANGE).overlaps(le.getBoundingBox())) continue;
+            if (!p.getBoundingBox().clone().expand(DASH_HIT_RANGE.d()).overlaps(le.getBoundingBox())) continue;
             s.dashHit.add(le.getUniqueId());
             skillHit(p, le, dmg);
             p.getWorld().playSound(le.getLocation(), Sound.ENTITY_GENERIC_BURN, 0.6f, 1.2f);
         }
-        if (s.dashTick >= KNOCK_TICKS + DASH_TICKS) endDash(p, s);
+        if (s.dashTick >= KNOCK_TICKS.i() + DASH_TICKS.i()) endDash(p, s);
     }
 
     private void endDash(Player p, State s) {
@@ -561,7 +564,7 @@ public class Ability75_Anran implements Ability, Listener {
     private void startBurst(Player p, State s) {
         if (s.dashing) endDash(p, s);
         Location c = p.getLocation();
-        double r = BURST_RADIUS + BURST_PER_4AP * StatBridge.getMagic(p) / 4.0;
+        double r = BURST_RADIUS.d() + BURST_PER_4AP.d() * StatBridge.getMagic(p) / 4.0;
         s.targets.clear();
         Vector center = c.toVector().add(new Vector(0, p.getHeight() / 2, 0));
         for (Entity e : p.getWorld().getNearbyEntities(c, r + 2, r + 2, r + 2)) {
@@ -574,7 +577,7 @@ public class Ability75_Anran implements Ability, Listener {
         p.getWorld().playSound(c, Sound.ITEM_FIRECHARGE_USE, 1.0f, 0.6f);
         p.getWorld().spawnParticle(Particle.FLAME, c.clone().add(0, 1, 0), 40, 0.4, 0.7, 0.4, 0.08);
         if (s.targets.isEmpty()) {                               // 아무도 없으면 바로 다시 나타남
-            plugin.getAbilityManager().setCooldown(p, Cool.AC, BURST_COOLDOWN);
+            plugin.getAbilityManager().setCooldown(p, Cool.AC, BURST_COOLDOWN.d());
             startMode(p, s);
             return;
         }
@@ -628,20 +631,20 @@ public class Ability75_Anran implements Ability, Listener {
             p.getWorld().spawnParticle(Particle.FLAME, s.origin.clone().add(0, 1, 0), 3, 0.3, 0.5, 0.3, 0.01);
         }
         int n = s.targets.size();
-        int t = s.burstTick - BURST_WINDUP;
-        if (t >= 0 && t % BURST_GAP == 0 && s.hitIdx < n) {
+        int t = s.burstTick - BURST_WINDUP.i();
+        if (t >= 0 && t % BURST_GAP.i() == 0 && s.hitIdx < n) {
             LivingEntity le = s.targets.get(s.hitIdx++);
             if (le.isValid() && !le.isDead() && le.getWorld() == s.origin.getWorld()) {
                 Location to = le.getLocation().add(0, le.getHeight() / 2, 0);
                 trail(s.lastPoint, to);
                 s.lastPoint = to;
-                skillHit(p, le, StatBridge.getAttackDamage(p) * BURST_RATIO);
+                skillHit(p, le, StatBridge.getAttackDamage(p) * BURST_RATIO.d());
                 s.hitCount++;
                 le.getWorld().spawnParticle(Particle.FLAME, to, 25, 0.3, 0.4, 0.3, 0.06);
                 le.getWorld().playSound(to, Sound.ENTITY_BLAZE_SHOOT, 0.8f, 1.2f);
             }
         }
-        if (s.burstTick >= BURST_WINDUP + BURST_GAP * n + BURST_END && s.hitIdx >= n) {
+        if (s.burstTick >= BURST_WINDUP.i() + BURST_GAP.i() * n + BURST_END.i() && s.hitIdx >= n) {
             endBurst(p, s, true);
         }
     }
@@ -684,11 +687,11 @@ public class Ability75_Anran implements Ability, Listener {
             }
             p.updateInventory();
             if (apply) {
-                double heal = s.hitCount == 1 ? HEAL_ONE : s.hitCount * HEAL_EACH;
+                double heal = s.hitCount == 1 ? HEAL_ONE.d() : s.hitCount * HEAL_EACH.d();
                 AttributeInstance mh = p.getAttribute(Attribute.MAX_HEALTH);
                 double max = mh == null ? 20 : mh.getValue();
                 if (heal > 0 && !p.isDead()) p.setHealth(Math.min(max, p.getHealth() + heal));
-                plugin.getAbilityManager().setCooldown(p, Cool.AC, BURST_COOLDOWN);
+                plugin.getAbilityManager().setCooldown(p, Cool.AC, BURST_COOLDOWN.d());
                 startMode(p, s);
             }
         }
@@ -747,7 +750,7 @@ public class Ability75_Anran implements Ability, Listener {
                 Entity e = plugin.getServer().getEntity(en.getKey());
                 return e == null || e.isDead() || e.getFireTicks() <= 0;
             });
-            hits.values().forEach(m -> m.values().removeIf(l -> l.isEmpty() || now - l.peekLast()[0] > HIT_WINDOW_MS));
+            hits.values().forEach(m -> m.values().removeIf(l -> l.isEmpty() || now - l.peekLast()[0] > HIT_WINDOW_MS.l()));
             hits.values().removeIf(Map::isEmpty);
         }
     }
@@ -760,8 +763,8 @@ public class Ability75_Anran implements Ability, Listener {
         long now = System.currentTimeMillis();
         if (s.bursting) parts.add(Component.text("업화 " + s.hitIdx + "/" + s.targets.size(), COLOR));
         else if (manager.get(player, Cool.AC) > 0) parts.add(Component.text("업화 " + Cool.format(manager.get(player, Cool.AC)) + "s", NamedTextColor.GRAY));
-        if (s.tokens < MAX_TOKENS) {
-            String dots = "●".repeat(s.tokens) + "○".repeat(MAX_TOKENS - s.tokens);
+        if (s.tokens < MAX_TOKENS.i()) {
+            String dots = "●".repeat(s.tokens) + "○".repeat(MAX_TOKENS.i() - s.tokens);
             parts.add(Component.text("돌진 " + dots + " (" + Cool.format(Math.max(0, (s.nextTokenAt - now) / 1000.0)) + "s)",
                     s.tokens > 0 ? NamedTextColor.WHITE : NamedTextColor.GRAY));
         }
@@ -800,7 +803,7 @@ public class Ability75_Anran implements Ability, Listener {
     @Override
     public void onRejoin(Player player, long offlineMs) {
         State s = states.get(player.getUniqueId());
-        if (s != null && s.tokens < MAX_TOKENS) s.nextTokenAt += offlineMs;
+        if (s != null && s.tokens < MAX_TOKENS.i()) s.nextTokenAt += offlineMs;
     }
 
     @EventHandler

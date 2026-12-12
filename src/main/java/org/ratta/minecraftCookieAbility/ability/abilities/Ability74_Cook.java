@@ -40,6 +40,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -68,24 +69,26 @@ import java.util.concurrent.ThreadLocalRandom;
 public class Ability74_Cook implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final int PREP_TICKS = 40;                   // 2초
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(74, "sit F", "cooldown", 5.0, "COOLDOWN");
+    private static final Patch.Val PREP_TICKS = Patch.ofInt(74, "sit F", "prep_ticks", 40, "2초");
+    private static final Patch.Val DINNER_SECONDS = Patch.of(74, "sit F", "dinner_seconds", 10.0, "DINNER_SECONDS");
+    private static final Patch.Val DINNER_PER_AP = Patch.of(74, "sit F", "dinner_per_ap", 1.0, "DINNER_PER_AP");
+    private static final Patch.Val DINNER_PER_RANK = Patch.of(74, "sit F", "dinner_per_rank", 5.0, "E 부터 랭크 한 단계마다 +5초 (S = +25초)");
+    private static final Patch.Val DAMAGE_RATIO = Patch.of(74, "left utensil", "damage_ratio", 0.25, "DAMAGE_RATIO");
+    private static final Patch.Val RANK_MULT = Patch.ofList(74, "left utensil", "rank_mult", new double[]{1.0, 1.25, 1.5, 1.75, 2.0, 2.25}, "RANK_MULT");
+    private static final Patch.Val HITS_PER_RANK = Patch.ofInt(74, "left utensil", "hits_per_rank", 20, "HITS_PER_RANK");
+    private static final Patch.Val SPEED = Patch.of(74, "left utensil", "speed", 1.5, "초당 30m = 틱당 1.5칸");
+    private static final Patch.Val RANGE = Patch.of(74, "left utensil", "range", 30.0, "RANGE");
+    private static final Patch.Val STORAGE_SIZE = Patch.ofInt(74, "passive", "storage_size", 54, "9×6");
+    // ===== 여기까지 =====
     private static final int EAT_SHOW_TICKS = 12;               // 먹는 모습 0.6초 — 임의로 정한 값
-    private static final double DINNER_SECONDS = 10.0;
-    private static final double DINNER_PER_AP = 1.0;
-    private static final double DINNER_PER_RANK = 5.0;          // E 부터 랭크 한 단계마다 +5초 (S = +25초)
-    private static final double COOLDOWN = 5.0;
-    private static final double DAMAGE_RATIO = 0.25;
     private static final String[] RANKS = {"F", "E", "C", "B", "A", "S"};
-    private static final double[] RANK_MULT = {1.0, 1.25, 1.5, 1.75, 2.0, 2.25};
-    private static final int HITS_PER_RANK = 20;
 
-    private static final double SPEED = 1.5;                    // 초당 30m = 틱당 1.5칸
-    private static final double RANGE = 30.0;
     private static final double GRAVITY = 0.006;                // 매우 옅은 곡사 (30m 날아가면 약 1.2m 떨어짐) — 임의로 정한 값
     private static final double HIT_RADIUS = 0.2;               // 투사체 굵기 — 임의로 정한 값
     private static final double CHOPSTICK_GAP = 0.12;           // 젓가락 두 짝 사이 반 간격 — 임의로 정한 값
     private static final float UTENSIL_SCALE = 0.8f;            // — 임의로 정한 값
-    private static final int STORAGE_SIZE = 54;                 // 9×6
 
     private static final String[] UTENSILS = {"knife", "fork", "chopstick"};
     private static final String[] UTENSIL_NAMES = {"나이프", "포크", "젓가락"};
@@ -111,7 +114,7 @@ public class Ability74_Cook implements Ability, Listener {
     }
 
     private static final class Proj {
-        final WaterShot water = new WaterShot(RANGE);
+        final WaterShot water = new WaterShot(RANGE.d());
         UUID owner;
         int useId;
         ItemDisplay display;
@@ -250,12 +253,12 @@ public class Ability74_Cook implements Ability, Listener {
         Location at = dishSpot(p);
         if (s.bowl != null && s.bowl.isValid()) s.bowl.teleport(at);
         if (s.food != null && s.food.isValid()) s.food.teleport(at.clone().add(0, 0.12, 0));
-        if (s.prepTick < PREP_TICKS) {
+        if (s.prepTick < PREP_TICKS.i()) {
             if (s.prepTick % 5 == 0) p.getWorld().spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, at.clone().add(0, 0.2, 0), 1, 0.05, 0.02, 0.05, 0.005);
             if (s.prepTick % 10 == 0) p.getWorld().playSound(at, Sound.BLOCK_CAMPFIRE_CRACKLE, 0.6f, 1.2f);
             return;
         }
-        if (s.prepTick == PREP_TICKS) {
+        if (s.prepTick == PREP_TICKS.i()) {
             List<Material> list = foods();
             s.dish = list.get(ThreadLocalRandom.current().nextInt(list.size()));
             Material dish = s.dish;
@@ -275,7 +278,7 @@ public class Ability74_Cook implements Ability, Listener {
                 p.getWorld().spawnParticle(Particle.ITEM, at.clone().add(0, 0.25, 0), 5, 0.08, 0.05, 0.08, 0.03, ItemStack.of(s.dish));
             }
         }
-        if (s.prepTick >= PREP_TICKS + EAT_SHOW_TICKS) {
+        if (s.prepTick >= PREP_TICKS.i() + EAT_SHOW_TICKS) {
             removeDisplays(s);
             s.preparing = false;
             startDinner(p, s);
@@ -304,7 +307,7 @@ public class Ability74_Cook implements Ability, Listener {
         s.hits = 0;
         s.useRank = s.rank;
         s.dinnerUntil = System.currentTimeMillis()
-                + (long) ((DINNER_SECONDS + DINNER_PER_AP * StatBridge.getMagic(p) + DINNER_PER_RANK * s.useRank) * 1000);
+                + (long) ((DINNER_SECONDS.d() + DINNER_PER_AP.d() * StatBridge.getMagic(p) + DINNER_PER_RANK.d() * s.useRank) * 1000);
         s.useId++;
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BELL_USE, 0.6f, 1.6f);
         plugin.getAbilityManager().showActionBar(p);
@@ -313,10 +316,10 @@ public class Ability74_Cook implements Ability, Listener {
     private void endDinner(Player p, State s) {
         if (!s.dining) return;
         s.dining = false;
-        s.rank = Math.min(RANKS.length - 1, s.hits / HITS_PER_RANK);     // 다음 사용 랭크
+        s.rank = Math.min(RANKS.length - 1, s.hits / HITS_PER_RANK.i());     // 다음 사용 랭크
         s.useId++;
         if (p != null) {
-            plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
+            plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN.d());
             p.sendActionBar(Component.text("디너 끝 — 적중 " + s.hits + " · 다음 랭크 " + RANKS[s.rank], COLOR));
             p.getWorld().playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.7f, 1.3f);
         }
@@ -341,7 +344,7 @@ public class Ability74_Cook implements Ability, Listener {
         s.nextFire = now + (long) (1000.0 / attackSpeed(p));
         int kind = s.nextUtensil % UTENSILS.length;
         s.nextUtensil++;
-        double dmg = StatBridge.getAttackDamage(p) * DAMAGE_RATIO * RANK_MULT[s.useRank];
+        double dmg = StatBridge.getAttackDamage(p) * DAMAGE_RATIO.d() * RANK_MULT.d(s.useRank);
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection();
         Location start = eye.clone().add(dir.clone().multiply(0.4)).subtract(0, 0.15, 0);
@@ -364,7 +367,7 @@ public class Ability74_Cook implements Ability, Listener {
         pr.pos = from.clone();
         double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
         AbilityUtil.setArc(pr, af);
-        pr.vel = dir.clone().normalize().multiply(SPEED / af);
+        pr.vel = dir.clone().normalize().multiply(SPEED.d() / af);
         pr.damage = dmg;
         ItemStack look = ItemStack.of(Material.STICK);
         look.setData(DataComponentTypes.ITEM_MODEL, Key.key("cook", model));
@@ -392,7 +395,7 @@ public class Ability74_Cook implements Ability, Listener {
             Proj pr = it.next();
             Player owner = plugin.getServer().getPlayer(pr.owner);
             World w = pr.pos.getWorld();
-            if (owner == null || !pr.display.isValid() || pr.traveled >= RANGE) {
+            if (owner == null || !pr.display.isValid() || pr.traveled >= RANGE.d()) {
                 pr.display.remove();
                 it.remove();
                 continue;
@@ -403,7 +406,7 @@ public class Ability74_Cook implements Ability, Listener {
             RayTraceResult hit = w.rayTrace(pr.pos, dir, len, FluidCollisionMode.NEVER, true, HIT_RADIUS,
                     e -> e.isValid() && AbilityUtil.canHit(owner, e));
             Vector next = hit != null ? hit.getHitPosition() : pr.pos.toVector().add(move);
-            if (!pr.water.advance(w, pr.pos.toVector(), next) && (pr.water.range() < RANGE || pr.water.speed() < WaterShot.MIN_SPEED)) {
+            if (!pr.water.advance(w, pr.pos.toVector(), next) && (pr.water.range() < RANGE.d() || pr.water.speed() < WaterShot.MIN_SPEED)) {
                 pr.display.remove();
                 it.remove();
                 continue;
@@ -464,7 +467,7 @@ public class Ability74_Cook implements Ability, Listener {
 
     /** 보관함에 넣기 (꽉 차면 false) */
     private boolean store(Player p, ItemStack item) {
-        Inventory tmp = Bukkit.createInventory(null, STORAGE_SIZE);
+        Inventory tmp = Bukkit.createInventory(null, STORAGE_SIZE.i());
         for (ItemStack it : load(p)) tmp.addItem(it);
         boolean ok = tmp.addItem(item).isEmpty();
         if (ok) save(p, java.util.Arrays.asList(tmp.getContents()));
@@ -475,7 +478,7 @@ public class Ability74_Cook implements Ability, Listener {
         List<ItemStack> items = load(p);
         if (items.isEmpty()) return;
         StorageHolder h = new StorageHolder(p.getUniqueId());
-        Inventory inv = Bukkit.createInventory(h, STORAGE_SIZE, Component.text("요리의 정석 — 꺼내기만", COLOR));
+        Inventory inv = Bukkit.createInventory(h, STORAGE_SIZE.i(), Component.text("요리의 정석 — 꺼내기만", COLOR));
         h.inv = inv;
         for (ItemStack it : items) inv.addItem(it);
         p.openInventory(inv);
@@ -558,7 +561,7 @@ public class Ability74_Cook implements Ability, Listener {
         State s = states.get(player.getUniqueId());
         List<Component> parts = new ArrayList<>();
         if (s != null && s.preparing) {
-            parts.add(Component.text("디너 준비 " + Cool.format(Math.max(0, (PREP_TICKS - s.prepTick) / 20.0)) + "s", COLOR));
+            parts.add(Component.text("디너 준비 " + Cool.format(Math.max(0, (PREP_TICKS.i() - s.prepTick) / 20.0)) + "s", COLOR));
         } else if (s != null && s.dining) {
             double left = Math.max(0, (s.dinnerUntil - System.currentTimeMillis()) / 1000.0);
             parts.add(Component.text("디너 " + Cool.format(left) + "s · 랭크 " + RANKS[s.useRank], COLOR));
@@ -603,7 +606,7 @@ public class Ability74_Cook implements Ability, Listener {
         s.preparing = false;
         if (s.dining) {
             s.dining = false;
-            s.rank = Math.min(RANKS.length - 1, s.hits / HITS_PER_RANK);
+            s.rank = Math.min(RANKS.length - 1, s.hits / HITS_PER_RANK.i());
             s.useId++;
         }
     }

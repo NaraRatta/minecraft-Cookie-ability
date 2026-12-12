@@ -43,6 +43,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -76,28 +77,39 @@ import java.util.function.Consumer;
 public class Ability73_Detective implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double DEDUCE_RANGE = 15.0;
-    private static final double DEDUCE_RANGE_PER_AP = 1.0;
-    private static final int DEDUCE_TICKS = 60;                 // 3초
-    private static final double DEDUCE_COOLDOWN = 30.0;
-    private static final int PAST_DELAY_TICKS = 40;             // 2초 전 모습
-    private static final int PAST_LIFE_TICKS = 200;             // 10초
-    private static final double PAST_SHARE = 0.5;               // 받은 피해 중 본체로 옮기는 비율
-    private static final double PAST_LIMIT = 0.5;               // 본체 최대 체력 대비 (받은 피해 합계 · 옮긴 피해 합계 상한)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val DEDUCE_COOLDOWN = Patch.of(73, "right F deduce", "deduce_cooldown", 30.0, "DEDUCE_COOLDOWN");
+    private static final Patch.Val DEDUCE_RANGE = Patch.of(73, "right F deduce", "deduce_range", 15.0, "DEDUCE_RANGE");
+    private static final Patch.Val DEDUCE_RANGE_PER_AP = Patch.of(73, "right F deduce", "deduce_range_per_ap", 1.0, "DEDUCE_RANGE_PER_AP");
+    private static final Patch.Val DEDUCE_TICKS = Patch.ofInt(73, "right F deduce", "deduce_ticks", 60, "3초");
+    private static final Patch.Val PAST_DELAY_TICKS = Patch.ofInt(73, "right F deduce", "past_delay_ticks", 40, "2초 전 모습");
+    private static final Patch.Val PAST_LIFE_TICKS = Patch.ofInt(73, "right F deduce", "past_life_ticks", 200, "10초");
+    private static final Patch.Val PAST_SHARE = Patch.of(73, "right F deduce", "past_share", 0.5, "받은 피해 중 본체로 옮기는 비율");
+    private static final Patch.Val PAST_LIMIT = Patch.of(73, "right F deduce", "past_limit", 0.5, "본체 최대 체력 대비 (받은 피해 합계 · 옮긴 피해 합계 상한)");
+    private static final Patch.Val CHASE_COOLDOWN = Patch.of(73, "sit F chase", "chase_cooldown", 11.0, "CHASE_COOLDOWN");
+    private static final Patch.Val CHASE_DIST = Patch.of(73, "sit F chase", "chase_dist", 7.0, "CHASE_DIST");
+    private static final Patch.Val CHASE_PER_2AP = Patch.of(73, "sit F chase", "chase_per_2ap", 0.5, "CHASE_PER_2AP");
+    private static final Patch.Val CHASE_TICKS = Patch.ofInt(73, "sit F chase", "chase_ticks", 40, "2초");
+    private static final Patch.Val CHASE_SPEED = Patch.of(73, "sit F chase", "chase_speed", 0.40, "CHASE_SPEED");
+    private static final Patch.Val LINE_LENGTH = Patch.of(73, "sit F chase", "line_length", 3.0, "LINE_LENGTH");
+    private static final Patch.Val LINE_WIDTH = Patch.of(73, "sit F chase", "line_width", 1.0, "LINE_WIDTH");
+    private static final Patch.Val CHASE_GLOW_TICKS = Patch.ofInt(73, "sit F chase", "chase_glow_ticks", 100, "5초");
+    private static final Patch.Val ROOT_MS = Patch.ofInt(73, "sit F chase", "root_ms", 3000, "ROOT_MS");
+    private static final Patch.Val HIDE_MS = Patch.ofInt(73, "common", "hide_ms", 1000, "HIDE_MS");
+    private static final Patch.Val REV_AMMO = Patch.ofInt(73, "revolver", "rev_ammo", 6, "REV_AMMO");
+    private static final Patch.Val REV_LIFE_MS = Patch.ofInt(73, "revolver", "rev_life_ms", 15000, "REV_LIFE_MS");
+    private static final Patch.Val REV_GAP_MS = Patch.ofInt(73, "revolver", "rev_gap_ms", 1250, "REV_GAP_MS");
+    private static final Patch.Val FAN_GAP_MS = Patch.ofInt(73, "revolver", "fan_gap_ms", 100, "FAN_GAP_MS");
+    private static final Patch.Val REV_DMG = Patch.of(73, "revolver", "rev_dmg", 1.25, "REV_DMG");
+    private static final Patch.Val REV_FALL_START = Patch.of(73, "revolver", "rev_fall_start", 7, "REV_FALL_START");
+    private static final Patch.Val REV_FALL_PER_M = Patch.of(73, "revolver", "rev_fall_per_m", 0.05, "REV_FALL_PER_M");
+    private static final Patch.Val FAN_SPREAD = Patch.of(73, "revolver", "fan_spread", 0.05, "FAN_SPREAD");
+    private static final Patch.Val FAN_DMG = Patch.of(73, "revolver", "fan_dmg", 0.75, "FAN_DMG");
+    // ===== 여기까지 =====
     private static final String PAST_NAME = "과거의 모습";
 
-    private static final double CHASE_DIST = 7.0;
-    private static final double CHASE_PER_2AP = 0.5;
     private static final double CHASE_LIFT = 0.2;               // 살짝 띄워서 땅 마찰 줄임 — 임의로 정한 값
-    private static final int CHASE_TICKS = 40;                  // 2초
-    private static final double CHASE_SPEED = 0.40;
-    private static final double LINE_LENGTH = 3.0;
-    private static final double LINE_WIDTH = 1.0;
-    private static final int CHASE_GLOW_TICKS = 100;            // 5초
-    private static final long ROOT_MS = 3000;
-    private static final double CHASE_COOLDOWN = 11.0;
 
-    private static final long HIDE_MS = 1000;
 
     private static final class State {
         // 추리
@@ -219,19 +231,19 @@ public class Ability73_Detective implements Ability, Listener {
     private void startDeduce(Player p, State s, AbilityManager manager) {
         s.deducing = true;
         s.deduceTick = 0;
-        s.range = DEDUCE_RANGE + DEDUCE_RANGE_PER_AP * StatBridge.getMagic(p);
-        s.noSprintUntil = System.currentTimeMillis() + DEDUCE_TICKS * 50L;
+        s.range = DEDUCE_RANGE.d() + DEDUCE_RANGE_PER_AP.d() * StatBridge.getMagic(p);
+        s.noSprintUntil = System.currentTimeMillis() + DEDUCE_TICKS.i() * 50L;
         if (p.isSprinting()) p.setSprinting(false);
         s.suspects.clear();
         Location c = p.getLocation();
         for (Entity e : p.getWorld().getNearbyEntities(c, s.range, s.range, s.range)) {
             if (!(e instanceof LivingEntity le) || !canSuspect(p, le)) continue;
             if (le.getLocation().distance(c) > s.range) continue;
-            le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, DEDUCE_TICKS, 0, false, false, true));
+            le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, DEDUCE_TICKS.i(), 0, false, false, true));
             s.suspects.add(le);
             tracks.computeIfAbsent(le.getUniqueId(), k -> new ArrayDeque<>());   // 이미 기록 중이면 그대로 (다른 과거의 모습이 쓰는 중)
         }
-        manager.setCooldown(p, Cool.AB, DEDUCE_COOLDOWN);
+        manager.setCooldown(p, Cool.AB, DEDUCE_COOLDOWN.d());
         hide(p, s);
         p.getWorld().playSound(c, Sound.ITEM_BOOK_PAGE_TURN, 1.0f, 0.8f);
         p.getWorld().playSound(c, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.8f, 1.4f);
@@ -253,7 +265,7 @@ public class Ability73_Detective implements Ability, Listener {
                 if (!stillTracked(e.getUniqueId())) tracks.remove(e.getUniqueId());
             }
         }
-        if (s.deduceTick < DEDUCE_TICKS) return;
+        if (s.deduceTick < DEDUCE_TICKS.i()) return;
         s.deducing = false;
         int made = 0;
         for (LivingEntity e : s.suspects) {
@@ -304,7 +316,7 @@ public class Ability73_Detective implements Ability, Listener {
         ps.source = src;
         ps.body = body;
         AttributeInstance mh = src.getAttribute(Attribute.MAX_HEALTH);
-        ps.limit = PAST_LIMIT * (mh != null ? mh.getValue() : src.getHealth());
+        ps.limit = PAST_LIMIT.d() * (mh != null ? mh.getValue() : src.getHealth());
         pasts.add(ps);
         body.getWorld().spawnParticle(Particle.REVERSE_PORTAL, body.getLocation().add(0, body.getHeight() / 2, 0), 30,
                 0.3, body.getHeight() / 3, 0.3, 0.02);
@@ -354,7 +366,7 @@ public class Ability73_Detective implements Ability, Listener {
         while (it.hasNext()) {
             Past ps = it.next();
             ps.age++;
-            boolean gone = ps.age >= PAST_LIFE_TICKS || !ps.body.isValid() || ps.taken > ps.limit
+            boolean gone = ps.age >= PAST_LIFE_TICKS.i() || !ps.body.isValid() || ps.taken > ps.limit
                     || !ps.source.isValid() || ps.source.isDead();
             if (gone) {
                 vanish(ps);
@@ -402,7 +414,7 @@ public class Ability73_Detective implements Ability, Listener {
         double dmg = event.getDamage();
         ps.taken += dmg;
         ps.body.playHurtAnimation(0);
-        double share = Math.min(dmg * PAST_SHARE, ps.limit - ps.moved);
+        double share = Math.min(dmg * PAST_SHARE.d(), ps.limit - ps.moved);
         if (share > 0 && ps.source.isValid() && !ps.source.isDead()) {
             ps.moved += share;
             // 원인 = 때린 사람, 직접 = 과거의 모습 (무기 효과가 두 번 들어가지 않게)
@@ -450,14 +462,14 @@ public class Ability73_Detective implements Ability, Listener {
         s.chasing = true;
         s.chaseTick = 0;
         s.decoy = AbilityUtil.spawnClone(p);
-        double dist = CHASE_DIST + CHASE_PER_2AP * StatBridge.getMagic(p) / 2.0;
+        double dist = CHASE_DIST.d() + CHASE_PER_2AP.d() * StatBridge.getMagic(p) / 2.0;
         Vector look = p.getLocation().getDirection();
         Vector v = AbilityUtil.knockback(look, dist, 0);
         double up = look.getY() * dist / 8.0;
         v.setY(Math.max(CHASE_LIFT, up + CHASE_LIFT));
         p.setFallDistance(0);
         p.setVelocity(v);
-        PlayerSpeed.set(p, "detective_speed", 1 + CHASE_SPEED, 1, false);
+        PlayerSpeed.set(p, "detective_speed", 1 + CHASE_SPEED.d(), 1, false);
         s.speedApplied = true;
         hide(p, s);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1.0f, 1.2f);
@@ -470,7 +482,7 @@ public class Ability73_Detective implements Ability, Listener {
         if (s.chaseTick % 4 == 0 && s.decoy != null && s.decoy.isValid()) {
             drawLine(s.decoy.getLocation().add(0, 1, 0), p.getLocation().add(0, 1, 0));
         }
-        if (s.chaseTick < CHASE_TICKS) return;
+        if (s.chaseTick < CHASE_TICKS.i()) return;
         endChase(p, s, true);
     }
 
@@ -506,18 +518,18 @@ public class Ability73_Detective implements Ability, Listener {
             Vector mid = a.clone().add(b).multiply(0.5);
             Vector dir = b.clone().subtract(a);
             if (dir.lengthSquared() < 1e-6) dir = p.getLocation().getDirection();
-            dir.normalize().multiply(LINE_LENGTH / 2);
+            dir.normalize().multiply(LINE_LENGTH.d() / 2);
             Vector s1 = mid.clone().subtract(dir), s2 = mid.clone().add(dir);
             drawLine(s1.toLocation(p.getWorld()), s2.toLocation(p.getWorld()));
             for (Entity e : p.getWorld().getNearbyEntities(mid.toLocation(p.getWorld()), 3, 3, 3)) {
                 if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le) || isPast(le)) continue;
-                if (AbilityUtil.distanceToSegment(s1, s2, le) > LINE_WIDTH / 2) continue;
-                le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, CHASE_GLOW_TICKS, 0, false, false, true));
-                Root.apply(le, ROOT_MS);
+                if (AbilityUtil.distanceToSegment(s1, s2, le) > LINE_WIDTH.d() / 2) continue;
+                le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, CHASE_GLOW_TICKS.i(), 0, false, false, true));
+                Root.apply(le, ROOT_MS.l());
             }
             p.getWorld().playSound(p.getLocation(), Sound.BLOCK_CHAIN_PLACE, 1.0f, 0.8f);
         }
-        plugin.getAbilityManager().setCooldown(p, Cool.AC, CHASE_COOLDOWN);
+        plugin.getAbilityManager().setCooldown(p, Cool.AC, CHASE_COOLDOWN.d());
         hide(p, s);                                    // 쿨타임에 들어갈 때 1초 은신
         plugin.getAbilityManager().showActionBar(p);
     }
@@ -527,7 +539,7 @@ public class Ability73_Detective implements Ability, Listener {
     // =========================================================================
 
     private void hide(Player p, State s) {
-        s.hideUntil = Math.max(s.hideUntil, System.currentTimeMillis() + HIDE_MS);
+        s.hideUntil = Math.max(s.hideUntil, System.currentTimeMillis() + HIDE_MS.l());
         s.revolverPending = true;
         for (Entity e : p.getNearbyEntities(48, 48, 48)) {
             if (e instanceof Mob mob && mob.getTarget() == p) mob.setTarget(null);
@@ -591,11 +603,11 @@ public class Ability73_Detective implements Ability, Listener {
     //   재장전 X. 이미 있으면 6발 · 15초로 다시 채움
     // =========================================================================
 
-    private static final int REV_AMMO = 6;
-    private static final long REV_LIFE_MS = 15000, REV_GAP_MS = 1250, FAN_GAP_MS = 100;
-    private static final double REV_DMG = 1.25, REV_FALL_START = 7, REV_FALL_PER_M = 0.05;
-    private static final double REV_RANGE = REV_FALL_START + 1 / REV_FALL_PER_M;
-    private static final double REV_KICK = 7, FAN_SPREAD = 0.05, FAN_DMG = 0.75;
+    /** revRange() — /rk-patch 값으로 매번 계산 */
+    private static double revRange() {
+        return REV_FALL_START.d() + 1 / REV_FALL_PER_M.d();
+    }
+    private static final double REV_KICK = 7;
     private static final float REV_SCALE = 0.26f;
     private static final org.bukkit.Particle.DustOptions REV_DUST = new org.bukkit.Particle.DustOptions(org.bukkit.Color.fromRGB(255, 225, 160), 0.7f);
     private static final org.joml.Vector3f REV_PIVOT = new org.joml.Vector3f(8f, -10f, 0f);
@@ -644,8 +656,8 @@ public class Ability73_Detective implements Ability, Listener {
         long now = System.currentTimeMillis();
         Revolver r = revolvers.get(p.getUniqueId());
         if (r != null) {
-            r.ammo = REV_AMMO;
-            r.until = now + REV_LIFE_MS;
+            r.ammo = REV_AMMO.i();
+            r.until = now + REV_LIFE_MS.l();
             r.fanLeft = 0;
         } else {
             r = new Revolver();
@@ -653,8 +665,8 @@ public class Ability73_Detective implements Ability, Listener {
             r.atk = StatBridge.getAttackDamage(p);           // 바꾸기 전에 들고 있던 무기 기준
             ItemStack cur = p.getInventory().getItem(r.slot);
             r.saved = cur == null || cur.getType().isAir() ? null : cur.clone();
-            r.ammo = REV_AMMO;
-            r.until = now + REV_LIFE_MS;
+            r.ammo = REV_AMMO.i();
+            r.until = now + REV_LIFE_MS.l();
             org.bukkit.persistence.PersistentDataContainer pdc = p.getPersistentDataContainer();
             if (r.saved != null) pdc.set(revSavedKey, PersistentDataType.BYTE_ARRAY, r.saved.serializeAsBytes());
             else pdc.remove(revSavedKey);
@@ -697,10 +709,10 @@ public class Ability73_Detective implements Ability, Listener {
         long now = System.currentTimeMillis();
         if (r.fanLeft > 0 || now < r.nextFire || r.ammo <= 0) return true;
         r.ammo--;
-        r.nextFire = now + REV_GAP_MS;
+        r.nextFire = now + REV_GAP_MS.l();
         Location from = revMuzzle(player);
-        org.ratta.minecraftCookieAbility.ability.Hitscan.shot(player, r.atk, from, player.getEyeLocation().getDirection().normalize(), REV_RANGE,
-                REV_FALL_START, REV_FALL_PER_M, REV_DMG, REV_DUST, 0.5, null);
+        org.ratta.minecraftCookieAbility.ability.Hitscan.shot(player, r.atk, from, player.getEyeLocation().getDirection().normalize(), revRange(),
+                REV_FALL_START.d(), REV_FALL_PER_M.d(), REV_DMG.d(), REV_DUST, 0.5, null);
         org.ratta.minecraftCookieAbility.ability.Hitscan.revolverSound(player, from, 1.0f);
         if (player.getVehicle() == null) org.ratta.minecraftCookieAbility.ability.Hitscan.kickCamera(player, REV_KICK);
         return true;
@@ -745,12 +757,12 @@ public class Ability73_Detective implements Ability, Listener {
                 } else {
                     r.ammo--;
                     r.fanLeft--;
-                    r.fanNext = now + FAN_GAP_MS;
-                    r.nextFire = now + REV_GAP_MS;
+                    r.fanNext = now + FAN_GAP_MS.l();
+                    r.nextFire = now + REV_GAP_MS.l();
                     Location from = revMuzzle(p);
                     org.ratta.minecraftCookieAbility.ability.Hitscan.shot(p, r.atk, from,
-                            org.ratta.minecraftCookieAbility.ability.Hitscan.spread(p.getEyeLocation().getDirection().normalize(), FAN_SPREAD),
-                            REV_RANGE, REV_FALL_START, REV_FALL_PER_M, FAN_DMG, REV_DUST, 0.5, null);
+                            org.ratta.minecraftCookieAbility.ability.Hitscan.spread(p.getEyeLocation().getDirection().normalize(), FAN_SPREAD.d()),
+                            revRange(), REV_FALL_START.d(), REV_FALL_PER_M.d(), FAN_DMG.d(), REV_DUST, 0.5, null);
                     org.ratta.minecraftCookieAbility.ability.Hitscan.revolverSound(p, from, 0.8f);
                 }
             }
@@ -781,7 +793,7 @@ public class Ability73_Detective implements Ability, Listener {
         Revolver r = revolvers.get(p.getUniqueId());
         if (r == null) return null;
         long left = Math.max(0, r.until - System.currentTimeMillis());
-        Component c = Component.text("리볼버 " + r.ammo + "/" + REV_AMMO + " · " + Cool.format(left / 1000.0) + "s",
+        Component c = Component.text("리볼버 " + r.ammo + "/" + REV_AMMO.i() + " · " + Cool.format(left / 1000.0) + "s",
                 r.ammo > 0 ? NamedTextColor.GOLD : NamedTextColor.RED);
         if (r.fanLeft > 0) c = c.append(Component.text(" 난사!", NamedTextColor.RED));
         return c;
@@ -869,7 +881,7 @@ public class Ability73_Detective implements Ability, Listener {
             }
             ArrayDeque<Location> h = en.getValue();
             h.addLast(e.getLocation());
-            while (h.size() > PAST_DELAY_TICKS + 1) h.pollFirst();
+            while (h.size() > PAST_DELAY_TICKS.i() + 1) h.pollFirst();
         }
         for (Map.Entry<UUID, State> en : new HashMap<>(states).entrySet()) {
             Player p = plugin.getServer().getPlayer(en.getKey());
@@ -891,13 +903,13 @@ public class Ability73_Detective implements Ability, Listener {
         State s = states.get(player.getUniqueId());
         List<Component> parts = new ArrayList<>();
         if (s != null && s.deducing) {
-            parts.add(Component.text("추리 " + Cool.format(Math.max(0, (DEDUCE_TICKS - s.deduceTick) / 20.0)) + "s · 대상 " + s.suspects.size(),
+            parts.add(Component.text("추리 " + Cool.format(Math.max(0, (DEDUCE_TICKS.i() - s.deduceTick) / 20.0)) + "s · 대상 " + s.suspects.size(),
                     NamedTextColor.GOLD));
         } else if (manager.get(player, Cool.AB) > 0) {
             parts.add(Component.text("추리 " + Cool.format(manager.get(player, Cool.AB)) + "s", NamedTextColor.GRAY));
         }
         if (s != null && s.chasing) {
-            parts.add(Component.text("추적 " + Cool.format(Math.max(0, (CHASE_TICKS - s.chaseTick) / 20.0)) + "s", NamedTextColor.GOLD));
+            parts.add(Component.text("추적 " + Cool.format(Math.max(0, (CHASE_TICKS.i() - s.chaseTick) / 20.0)) + "s", NamedTextColor.GOLD));
         } else if (manager.get(player, Cool.AC) > 0) {
             parts.add(Component.text("추적 " + Cool.format(manager.get(player, Cool.AC)) + "s", NamedTextColor.GRAY));
         }

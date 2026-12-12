@@ -29,6 +29,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.CombatStance;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -67,41 +68,62 @@ import java.util.function.Predicate;
 public class Ability78_Shooter extends CombatStance {
 
     // ===== 권총 =====
-    private static final int PISTOL_BASE = 12, PISTOL_PER_AP = 3;
-    private static final double PISTOL_DMG = 0.35, PISTOL_SPEED = 3.0;   // 블록/틱 = 초속 60m
-    private static final double PISTOL_FALL_START = 25, PISTOL_FALL_PER_M = 0.01;
-    private static final double PISTOL_RANGE = PISTOL_FALL_START + 1 / PISTOL_FALL_PER_M;  // 125m (피해 0%)
-    private static final long PISTOL_GAP_MS = 450, PISTOL_RELOAD_MS = 5000, PISTOL_AUTO_MS = 25000;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MOVE_SPREAD = Patch.of(78, "common", "move_spread", 0.20, "최대 탄퍼짐 = 거리의 20% (약 11도) — 임의로 정한 값");
+    private static final Patch.Val MOVE_EPS = Patch.of(78, "common", "move_eps", 0.03, "한 틱에 이만큼 넘게 움직이면 '이동 중' (블록)");
+    private static final Patch.Val PISTOL_BASE = Patch.ofInt(78, "1 pistol", "pistol_base", 12, "PISTOL_BASE");
+    private static final Patch.Val PISTOL_PER_AP = Patch.ofInt(78, "1 pistol", "pistol_per_ap", 3, "PISTOL_PER_AP");
+    private static final Patch.Val PISTOL_DMG = Patch.of(78, "1 pistol", "pistol_dmg", 0.35, "블록/틱 = 초속 60m");
+    private static final Patch.Val PISTOL_SPEED = Patch.of(78, "1 pistol", "pistol_speed", 3.0, "블록/틱 = 초속 60m");
+    private static final Patch.Val PISTOL_FALL_START = Patch.of(78, "1 pistol", "pistol_fall_start", 25, "PISTOL_FALL_START");
+    private static final Patch.Val PISTOL_FALL_PER_M = Patch.of(78, "1 pistol", "pistol_fall_per_m", 0.01, "PISTOL_FALL_PER_M");
+    private static final Patch.Val PISTOL_GAP_MS = Patch.ofInt(78, "1 pistol", "pistol_gap_ms", 450, "PISTOL_GAP_MS");
+    private static final Patch.Val PISTOL_RELOAD_MS = Patch.ofInt(78, "1 pistol", "pistol_reload_ms", 5000, "PISTOL_RELOAD_MS");
+    private static final Patch.Val PISTOL_AUTO_MS = Patch.ofInt(78, "1 pistol", "pistol_auto_ms", 25000, "PISTOL_AUTO_MS");
+    private static final Patch.Val OUTLAW_AMMO = Patch.ofInt(78, "2 outlaw", "outlaw_ammo", 2, "OUTLAW_AMMO");
+    private static final Patch.Val OUTLAW_DMG = Patch.of(78, "2 outlaw", "outlaw_dmg", 1.15, "OUTLAW_DMG");
+    private static final Patch.Val OUTLAW_RANGE = Patch.of(78, "2 outlaw", "outlaw_range", 80, "OUTLAW_RANGE");
+    private static final Patch.Val OUTLAW_GAP_MS = Patch.ofInt(78, "2 outlaw", "outlaw_gap_ms", 300, "OUTLAW_GAP_MS");
+    private static final Patch.Val OUTLAW_RELOAD_MS = Patch.ofInt(78, "2 outlaw", "outlaw_reload_ms", 16000, "OUTLAW_RELOAD_MS");
+    private static final Patch.Val OUTLAW_AUTO_MS = Patch.ofInt(78, "2 outlaw", "outlaw_auto_ms", 40000, "OUTLAW_AUTO_MS");
+    private static final Patch.Val VANDAL_BASE = Patch.ofInt(78, "3 vandal", "vandal_base", 45, "VANDAL_BASE");
+    private static final Patch.Val VANDAL_PER_AP = Patch.ofInt(78, "3 vandal", "vandal_per_ap", 2, "VANDAL_PER_AP");
+    private static final Patch.Val VANDAL_DMG = Patch.of(78, "3 vandal", "vandal_dmg", 0.20, "— 사거리는 임의로 정한 값");
+    private static final Patch.Val VANDAL_RANGE = Patch.of(78, "3 vandal", "vandal_range", 100, "— 사거리는 임의로 정한 값");
+    private static final Patch.Val VANDAL_SPEED = Patch.of(78, "3 vandal", "vandal_speed", 9.0, "블록/틱 = 초속 180m");
+    private static final Patch.Val VANDAL_GAP_MS = Patch.ofInt(78, "3 vandal", "vandal_gap_ms", 150, "VANDAL_GAP_MS");
+    private static final Patch.Val VANDAL_RELOAD_MS = Patch.ofInt(78, "3 vandal", "vandal_reload_ms", 14000, "VANDAL_RELOAD_MS");
+    private static final Patch.Val VANDAL_AUTO_MS = Patch.ofInt(78, "3 vandal", "vandal_auto_ms", 60000, "VANDAL_AUTO_MS");
+    private static final Patch.Val PHANTOM_BASE = Patch.ofInt(78, "4 phantom", "phantom_base", 60, "PHANTOM_BASE");
+    private static final Patch.Val PHANTOM_PER_AP = Patch.ofInt(78, "4 phantom", "phantom_per_ap", 3, "PHANTOM_PER_AP");
+    private static final Patch.Val PHANTOM_DMG = Patch.of(78, "4 phantom", "phantom_dmg", 0.15, "PHANTOM_DMG");
+    private static final Patch.Val PHANTOM_RANGE = Patch.of(78, "4 phantom", "phantom_range", 100, "PHANTOM_RANGE");
+    private static final Patch.Val PHANTOM_SPEED = Patch.of(78, "4 phantom", "phantom_speed", 9.0, "블록/틱 = 초속 180m");
+    private static final Patch.Val PHANTOM_GAP_MS = Patch.ofInt(78, "4 phantom", "phantom_gap_ms", 100, "PHANTOM_GAP_MS");
+    private static final Patch.Val PHANTOM_RELOAD_MS = Patch.ofInt(78, "4 phantom", "phantom_reload_ms", 12000, "PHANTOM_RELOAD_MS");
+    private static final Patch.Val PHANTOM_AUTO_MS = Patch.ofInt(78, "4 phantom", "phantom_auto_ms", 60000, "PHANTOM_AUTO_MS");
+    private static final Patch.Val IGNORE_COOLDOWN = Patch.of(78, "5 ignore", "ignore_cooldown", 45, "IGNORE_COOLDOWN");
+    private static final Patch.Val IGNORE_MS = Patch.ofInt(78, "5 ignore", "ignore_ms", 1000, "IGNORE_MS");
+    private static final Patch.Val IGNORE_HEAL = Patch.of(78, "5 ignore", "ignore_heal", 0.10, "최대 체력의 10%");
+    private static final Patch.Val IGNORE_SPEED = Patch.of(78, "5 ignore", "ignore_speed", 3.0, "이동 속도 300%");
+    private static final Patch.Val IGNORE_STEP = Patch.of(78, "5 ignore", "ignore_step", 1.5, "오를 수 있는 턱 높이");
+    private static final Patch.Val IGNORE_KILL_CUT = Patch.of(78, "5 ignore", "ignore_kill_cut", 10, "엔티티 (플레이어 X) 처치 → 쿨타임 10초 감소");
+    private static final Patch.Val IGNORE_HIDE_RANGE = Patch.of(78, "5 ignore", "ignore_hide_range", 96, "이 거리 안의 생물을 나에게서 숨김 — 임의로 정한 값");
+    // ===== 여기까지 =====
+    /** 125m (피해 0%) — /rk-patch 값으로 매번 계산 */
+    private static double pistolRange() {
+        return PISTOL_FALL_START.d() + 1 / PISTOL_FALL_PER_M.d();
+    }
 
     // ===== 아웃로 =====
-    private static final int OUTLAW_AMMO = 2;
-    private static final double OUTLAW_DMG = 1.15, OUTLAW_RANGE = 80;
-    private static final long OUTLAW_GAP_MS = 300, OUTLAW_RELOAD_MS = 16000, OUTLAW_AUTO_MS = 40000;
 
     // ===== 벤달 =====
-    private static final int VANDAL_BASE = 45, VANDAL_PER_AP = 2;
-    private static final double VANDAL_DMG = 0.20, VANDAL_RANGE = 100;  // — 사거리는 임의로 정한 값
-    private static final double VANDAL_SPEED = 9.0;                     // 블록/틱 = 초속 180m
-    private static final long VANDAL_GAP_MS = 150, VANDAL_RELOAD_MS = 14000, VANDAL_AUTO_MS = 60000;
 
     // ===== 팬텀 (연사 · 투사체) — 공격력 · 탄약 외에는 임의로 정한 값 =====
-    private static final int PHANTOM_BASE = 60, PHANTOM_PER_AP = 3;
-    private static final double PHANTOM_DMG = 0.15, PHANTOM_RANGE = 100;
-    private static final double PHANTOM_SPEED = 9.0;                    // 블록/틱 = 초속 180m
-    private static final long PHANTOM_GAP_MS = 100, PHANTOM_RELOAD_MS = 12000, PHANTOM_AUTO_MS = 60000;
 
     // ===== 이동 중 탄퍼짐 =====
-    private static final double MOVE_SPREAD = 0.20;     // 최대 탄퍼짐 = 거리의 20% (약 11도) — 임의로 정한 값
-    private static final double MOVE_EPS = 0.03;        // 한 틱에 이만큼 넘게 움직이면 '이동 중' (블록)
 
     // ===== 무시 =====
-    private static final long IGNORE_MS = 1000;
-    private static final double IGNORE_COOLDOWN = 45;
-    private static final double IGNORE_HEAL = 0.10;     // 최대 체력의 10%
-    private static final double IGNORE_SPEED = 3.0;     // 이동 속도 300%
-    private static final double IGNORE_STEP = 1.5;      // 오를 수 있는 턱 높이
-    private static final double IGNORE_KILL_CUT = 10;   // 엔티티 (플레이어 X) 처치 → 쿨타임 10초 감소
-    private static final double IGNORE_HIDE_RANGE = 96; // 이 거리 안의 생물을 나에게서 숨김 — 임의로 정한 값
     private static final String SPEED_SOURCE = "shooter_ignore";
 
     // ===== 모델 · 연출 =====
@@ -187,29 +209,29 @@ public class Ability78_Shooter extends CombatStance {
 
     private static int maxOf(Player p, int slot) {
         return switch (slot) {
-            case 0 -> PISTOL_BASE + (int) Math.floor(StatBridge.getMagic(p) / PISTOL_PER_AP);
-            case 1 -> OUTLAW_AMMO;
-            case 2 -> VANDAL_BASE + (int) Math.floor(StatBridge.getMagic(p) / VANDAL_PER_AP);
-            default -> PHANTOM_BASE + (int) Math.floor(StatBridge.getMagic(p) / PHANTOM_PER_AP);
+            case 0 -> PISTOL_BASE.i() + (int) Math.floor(StatBridge.getMagic(p) / PISTOL_PER_AP.i());
+            case 1 -> OUTLAW_AMMO.i();
+            case 2 -> VANDAL_BASE.i() + (int) Math.floor(StatBridge.getMagic(p) / VANDAL_PER_AP.i());
+            default -> PHANTOM_BASE.i() + (int) Math.floor(StatBridge.getMagic(p) / PHANTOM_PER_AP.i());
         };
     }
 
     private static long reloadMsOf(Player p, int slot) {
         long base = switch (slot) {
-            case 0 -> PISTOL_RELOAD_MS;
-            case 1 -> OUTLAW_RELOAD_MS;
-            case 2 -> VANDAL_RELOAD_MS;
-            default -> PHANTOM_RELOAD_MS;
+            case 0 -> PISTOL_RELOAD_MS.l();
+            case 1 -> OUTLAW_RELOAD_MS.l();
+            case 2 -> VANDAL_RELOAD_MS.l();
+            default -> PHANTOM_RELOAD_MS.l();
         };
         return (long) (base * (1 - haste(p)));
     }
 
     private static long autoMsOf(Player p, int slot) {
         long base = switch (slot) {
-            case 0 -> PISTOL_AUTO_MS;
-            case 1 -> OUTLAW_AUTO_MS;
-            case 2 -> VANDAL_AUTO_MS;
-            default -> PHANTOM_AUTO_MS;
+            case 0 -> PISTOL_AUTO_MS.l();
+            case 1 -> OUTLAW_AUTO_MS.l();
+            case 2 -> VANDAL_AUTO_MS.l();
+            default -> PHANTOM_AUTO_MS.l();
         };
         return (long) (base * (1 - haste(p)));
     }
@@ -326,10 +348,10 @@ public class Ability78_Shooter extends CombatStance {
             if (i != slot) x.guns[i].reloadUntil = 0;              // 다른 총을 쏘면 그 총 재장전 중단
         }
         g.nextFire = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, switch (slot) {             // 공격속도 (2026-12-01)
-            case 0 -> PISTOL_GAP_MS;
-            case 1 -> OUTLAW_GAP_MS;
-            case 2 -> VANDAL_GAP_MS;
-            default -> PHANTOM_GAP_MS;
+            case 0 -> PISTOL_GAP_MS.l();
+            case 1 -> OUTLAW_GAP_MS.l();
+            case 2 -> VANDAL_GAP_MS.l();
+            default -> PHANTOM_GAP_MS.l();
         });
         return true;
     }
@@ -360,7 +382,7 @@ public class Ability78_Shooter extends CombatStance {
         Vector u = dir.getCrossProduct(a).normalize();
         Vector v = dir.getCrossProduct(u).normalize();
         ThreadLocalRandom r = ThreadLocalRandom.current();
-        double rad = MOVE_SPREAD * Math.sqrt(r.nextDouble()), th = r.nextDouble() * Math.PI * 2;
+        double rad = MOVE_SPREAD.d() * Math.sqrt(r.nextDouble()), th = r.nextDouble() * Math.PI * 2;
         return dir.add(u.multiply(rad * Math.cos(th))).add(v.multiply(rad * Math.sin(th))).normalize();
     }
 
@@ -372,7 +394,7 @@ public class Ability78_Shooter extends CombatStance {
         w.spawnParticle(Particle.SMOKE, from, 3, 0.03, 0.03, 0.03, 0.02);
         w.playSound(from, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.0f, 1.8f);
         w.playSound(from, Sound.ITEM_CROSSBOW_SHOOT, 0.7f, 1.6f);
-        projectile(p, from, PISTOL_SPEED, PISTOL_RANGE, PISTOL_FALL_START, PISTOL_FALL_PER_M, PISTOL_DMG,
+        projectile(p, from, PISTOL_SPEED.d(), pistolRange(), PISTOL_FALL_START.d(), PISTOL_FALL_PER_M.d(), PISTOL_DMG.d(),
                 new Particle.DustOptions(Color.fromRGB(255, 235, 170), 0.6f));
     }
 
@@ -436,7 +458,7 @@ public class Ability78_Shooter extends CombatStance {
     private void fireOutlaw(Player p, Data d, Extra x, long now) {
         markAction(d);
         Location from = muzzle(p, weaponAt(1), MUZZLE[1]);
-        hitscan(p, from, OUTLAW_RANGE, OUTLAW_DMG, Color.fromRGB(210, 230, 255), 1.0f);
+        hitscan(p, from, OUTLAW_RANGE.d(), OUTLAW_DMG.d(), Color.fromRGB(210, 230, 255), 1.0f);
         World w = p.getWorld();
         w.spawnParticle(Particle.SMOKE, from, 6, 0.05, 0.05, 0.05, 0.03);
         w.playSound(from, Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1.2f, 0.7f);
@@ -446,7 +468,7 @@ public class Ability78_Shooter extends CombatStance {
     private void firePhantom(Player p, Data d, Extra x, long now) {
         markAction(d);
         Location from = muzzle(p, weaponAt(3), MUZZLE[3]);
-        projectile(p, from, PHANTOM_SPEED, PHANTOM_RANGE, 0, 0, PHANTOM_DMG,
+        projectile(p, from, PHANTOM_SPEED.d(), PHANTOM_RANGE.d(), 0, 0, PHANTOM_DMG.d(),
                 new Particle.DustOptions(Color.fromRGB(255, 140, 200), 0.55f));
         World w = p.getWorld();
         w.spawnParticle(Particle.SMOKE, from, 1, 0.03, 0.03, 0.03, 0.02);
@@ -457,7 +479,7 @@ public class Ability78_Shooter extends CombatStance {
     private void fireVandal(Player p, Data d, Extra x, long now) {
         markAction(d);
         Location from = muzzle(p, weaponAt(2), MUZZLE[2]);
-        projectile(p, from, VANDAL_SPEED, VANDAL_RANGE, 0, 0, VANDAL_DMG,
+        projectile(p, from, VANDAL_SPEED.d(), VANDAL_RANGE.d(), 0, 0, VANDAL_DMG.d(),
                 new Particle.DustOptions(Color.fromRGB(255, 200, 80), 0.6f));
         World w = p.getWorld();
         w.spawnParticle(Particle.SMOKE, from, 2, 0.03, 0.03, 0.03, 0.02);
@@ -495,9 +517,9 @@ public class Ability78_Shooter extends CombatStance {
 
     private static double pistolKick(Extra x) {
         long t = System.currentTimeMillis() - x.guns[0].lastShot;
-        if (t < 0 || t >= PISTOL_GAP_MS) return 0;
+        if (t < 0 || t >= PISTOL_GAP_MS.l()) return 0;
         if (t < KICK_UP_MS) return PISTOL_MODEL_KICK * t / KICK_UP_MS;
-        return PISTOL_MODEL_KICK * (1 - (t - KICK_UP_MS) / (double) (PISTOL_GAP_MS - KICK_UP_MS));
+        return PISTOL_MODEL_KICK * (1 - (t - KICK_UP_MS) / (double) (PISTOL_GAP_MS.l() - KICK_UP_MS));
     }
 
     @Override
@@ -526,7 +548,7 @@ public class Ability78_Shooter extends CombatStance {
         Extra x = extra(p);
         long now = System.currentTimeMillis();
         Location here = p.getLocation();
-        x.moving = x.movePos != null && x.movePos.getWorld() == here.getWorld() && x.movePos.distanceSquared(here) > MOVE_EPS * MOVE_EPS;
+        x.moving = x.movePos != null && x.movePos.getWorld() == here.getWorld() && x.movePos.distanceSquared(here) > MOVE_EPS.d() * MOVE_EPS.d();
         x.movePos = here;
         // 연사 (벤달 · 팬텀) : 그 칸을 들고 있을 때만, 달리면 중단
         int a = x.autoSlot;
@@ -572,26 +594,26 @@ public class Ability78_Shooter extends CombatStance {
         markAction(d);
         x.ignoring = true;
         x.autoSlot = -1;
-        x.ignoreEnd = System.currentTimeMillis() + IGNORE_MS;
-        m.setCooldown(p, Cool.AB, IGNORE_COOLDOWN);
+        x.ignoreEnd = System.currentTimeMillis() + IGNORE_MS.l();
+        m.setCooldown(p, Cool.AB, IGNORE_COOLDOWN.d());
         // 회복
         AttributeInstance maxHp = p.getAttribute(Attribute.MAX_HEALTH);
         double max = maxHp == null ? 20 : maxHp.getValue();
-        p.setHealth(Math.min(max, p.getHealth() + max * IGNORE_HEAL));
+        p.setHealth(Math.min(max, p.getHealth() + max * IGNORE_HEAL.d()));
         // 사라지는 연출 (사라지기 전 자리)
         World w = p.getWorld();
         w.spawnParticle(Particle.PORTAL, p.getLocation().add(0, 1, 0), 40, 0.3, 0.6, 0.3, 0.4);
         w.playSound(p.getLocation(), Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1.0f, 1.3f);
         // 남에게서 나를 숨김 (장비 포함) / 나에게서 다른 생물을 숨김
         for (Player o : plugin.getServer().getOnlinePlayers()) if (o != p) o.hideEntity(plugin, p);
-        for (Entity e : w.getNearbyEntities(p.getLocation(), IGNORE_HIDE_RANGE, IGNORE_HIDE_RANGE, IGNORE_HIDE_RANGE)) {
+        for (Entity e : w.getNearbyEntities(p.getLocation(), IGNORE_HIDE_RANGE.d(), IGNORE_HIDE_RANGE.d(), IGNORE_HIDE_RANGE.d())) {
             if (e == p || !(e instanceof LivingEntity)) continue;
             p.hideEntity(plugin, e);
             x.hiddenFromMe.add(e.getUniqueId());
         }
-        PlayerSpeed.set(p, SPEED_SOURCE, IGNORE_SPEED, 1.0, false);
+        PlayerSpeed.set(p, SPEED_SOURCE, IGNORE_SPEED.d(), 1.0, false);
         AttributeInstance step = p.getAttribute(Attribute.STEP_HEIGHT);
-        double addStep = step == null ? 0 : Math.max(0, IGNORE_STEP - step.getBaseValue());
+        double addStep = step == null ? 0 : Math.max(0, IGNORE_STEP.d() - step.getBaseValue());
         setAttr(p, Attribute.STEP_HEIGHT, stepKey, addStep, AttributeModifier.Operation.ADD_NUMBER);
     }
 
@@ -644,7 +666,7 @@ public class Ability78_Shooter extends CombatStance {
         AbilityManager m = plugin.getAbilityManager();
         if (m.getAbility(killer) != this) return;
         if (m.isReady(killer, Cool.AB)) return;
-        double left = dead instanceof Player ? 0 : Math.max(0, m.get(killer, Cool.AB) - IGNORE_KILL_CUT);
+        double left = dead instanceof Player ? 0 : Math.max(0, m.get(killer, Cool.AB) - IGNORE_KILL_CUT.d());
         m.setCooldown(killer, Cool.AB, left);
         killer.playSound(killer.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, left <= 0 ? 1.4f : 1.0f);
     }

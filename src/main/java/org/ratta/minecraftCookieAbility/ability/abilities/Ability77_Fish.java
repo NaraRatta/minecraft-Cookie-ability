@@ -28,6 +28,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -55,26 +56,28 @@ import java.util.UUID;
 public class Ability77_Fish implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final int SWIM_TICKS = 600;                 // 30초
-    private static final double SWIM_MAX_H = 20.0;
-    private static final double SWIM_SPEED = 0.2;              // 블록/틱 = 초당 4m (2026-11-23 : 너무 빨라서 0.42 → 0.2) — 임의로 정한 값
-    private static final double SWIM_SPRINT = 0.28;            // 달리기 누르면 초당 5.6m (바닐라 수영 달리기와 비슷) — 임의로 정한 값
-    private static final double SWIM_COOLDOWN = 40.0;
-    private static final double SWIM_FLY_MULT = 0.37;          // 비행 속도 배율 (기본 비행 초당 약 11m → 약 4m) — 임의로 정한 값
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val SWIM_COOLDOWN = Patch.of(77, "sit F swim", "swim_cooldown", 40.0, "SWIM_COOLDOWN");
+    private static final Patch.Val SWIM_TICKS = Patch.ofInt(77, "sit F swim", "swim_ticks", 600, "30초");
+    private static final Patch.Val SWIM_MAX_H = Patch.of(77, "sit F swim", "swim_max_h", 20.0, "SWIM_MAX_H");
+    private static final Patch.Val SWIM_SPEED = Patch.of(77, "sit F swim", "swim_speed", 0.2, "블록/틱 = 초당 4m (2026-11-23 : 너무 빨라서 0.42 → 0.2) — 임의로 정한 값");
+    private static final Patch.Val SWIM_SPRINT = Patch.of(77, "sit F swim", "swim_sprint", 0.28, "달리기 누르면 초당 5.6m (바닐라 수영 달리기와 비슷) — 임의로 정한 값");
+    private static final Patch.Val SWIM_FLY_MULT = Patch.of(77, "sit F swim", "swim_fly_mult", 0.37, "비행 속도 배율 (기본 비행 초당 약 11m → 약 4m) — 임의로 정한 값");
+    private static final Patch.Val RIPTIDE_TOKENS = Patch.ofInt(77, "sprint F riptide", "riptide_tokens", 3, "RIPTIDE_TOKENS");
+    private static final Patch.Val RIPTIDE_TOKEN_SECONDS = Patch.of(77, "sprint F riptide", "riptide_token_seconds", 20.0, "RIPTIDE_TOKEN_SECONDS");
+    private static final Patch.Val RIPTIDE_RATIO = Patch.of(77, "sprint F riptide", "riptide_ratio", 1.0, "— 임의로 정한 값 (기획에 피해 없음)");
+    private static final Patch.Val RIPTIDE_TICKS = Patch.ofInt(77, "sprint F riptide", "riptide_ticks", 20, "— 임의로 정한 값");
+    private static final Patch.Val RIPTIDE_SPEED = Patch.of(77, "sprint F riptide", "riptide_speed", 2.2, "— 임의로 정한 값");
+    private static final Patch.Val DOLPHIN_COOLDOWN = Patch.of(77, "right F dolphin", "dolphin_cooldown", 20.0, "DOLPHIN_COOLDOWN");
+    private static final Patch.Val MAX_DOLPHINS = Patch.ofInt(77, "right F dolphin", "max_dolphins", 3, "MAX_DOLPHINS");
+    private static final Patch.Val DOLPHIN_LIFE_MS = Patch.ofInt(77, "right F dolphin", "dolphin_life_ms", 30_000, "DOLPHIN_LIFE_MS");
+    private static final Patch.Val DOLPHIN_RATIO = Patch.of(77, "right F dolphin", "dolphin_ratio", 1.5, "DOLPHIN_RATIO");
+    private static final Patch.Val DOLPHIN_SPEED = Patch.of(77, "right F dolphin", "dolphin_speed", 1.1, "블록/틱 — 임의로 정한 값");
+    private static final Patch.Val DOLPHIN_RANGE = Patch.of(77, "right F dolphin", "dolphin_range", 32.0, "+ 마법 1당 1m — 임의로 정한 값");
+    private static final Patch.Val DOLPHIN_RANGE_PER_AP = Patch.of(77, "right F dolphin", "dolphin_range_per_ap", 1.0, "DOLPHIN_RANGE_PER_AP");
+    // ===== 여기까지 =====
     private static final long NO_FALL_MS = 4000;               // 헤엄 · 급류 뒤 낙하 피해 X — 임의로 정한 값
-    private static final int RIPTIDE_TICKS = 20;               // — 임의로 정한 값
-    private static final double RIPTIDE_SPEED = 2.2;           // — 임의로 정한 값
-    private static final double RIPTIDE_RATIO = 1.0;           // — 임의로 정한 값 (기획에 피해 없음)
-    private static final int RIPTIDE_TOKENS = 3;
-    private static final double RIPTIDE_TOKEN_SECONDS = 20.0;
-    private static final int MAX_DOLPHINS = 3;
-    private static final long DOLPHIN_LIFE_MS = 30_000;
-    private static final double DOLPHIN_SPEED = 1.1;           // 블록/틱 — 임의로 정한 값
-    private static final double DOLPHIN_RANGE = 32.0;          // + 마법 1당 1m — 임의로 정한 값
-    private static final double DOLPHIN_RANGE_PER_AP = 1.0;
     private static final double DOLPHIN_UP = 1.4;             // 소환 높이 (발 + 1.4 = 예전보다 한 칸 위)
-    private static final double DOLPHIN_RATIO = 1.5;
-    private static final double DOLPHIN_COOLDOWN = 20.0;
 
     private static final class Swim {
         int ticks;
@@ -94,7 +97,7 @@ public class Ability77_Fish implements Ability, Listener {
     private static final class State {
         Swim swim;
         long noFallUntil;
-        int tokens = RIPTIDE_TOKENS;
+        int tokens = RIPTIDE_TOKENS.i();
         long nextTokenAt;
         final List<Dolphin> dolphins = new ArrayList<>();
         long dolphinsUntil;
@@ -161,7 +164,7 @@ public class Ability77_Fish implements Ability, Listener {
                 manager.coolSound(p);      // 쿨타임 = 소리만 (규칙 14)
                 return true;
             }
-            if (s.tokens == RIPTIDE_TOKENS) s.nextTokenAt = System.currentTimeMillis() + tokenMs(p);
+            if (s.tokens == RIPTIDE_TOKENS.i()) s.nextTokenAt = System.currentTimeMillis() + tokenMs(p);
             s.tokens--;
             riptide(p, s, manager);
             return true;
@@ -187,7 +190,7 @@ public class Ability77_Fish implements Ability, Listener {
         s.swim = sw;
         p.setAllowFlight(true);
         p.setFlying(true);
-        PlayerSpeed.set(p, "fish_swim", 1, SWIM_FLY_MULT, false);   // 뒤 · 옆 · 위아래 (바닐라 비행) 도 헤엄 속도쯤으로
+        PlayerSpeed.set(p, "fish_swim", 1, SWIM_FLY_MULT.d(), false);   // 뒤 · 옆 · 위아래 (바닐라 비행) 도 헤엄 속도쯤으로
         sw.body = AbilityUtil.spawnClone(p);
         sw.body.setGravity(false);
         sw.body.setCollidable(false);
@@ -203,7 +206,7 @@ public class Ability77_Fish implements Ability, Listener {
         Swim sw = s.swim;
         sw.ticks++;
         double h = heightAboveGround(p);
-        if (h > SWIM_MAX_H) {                                     // 20m 넘으면 헤엄이 풀려 떨어짐
+        if (h > SWIM_MAX_H.d()) {                                     // 20m 넘으면 헤엄이 풀려 떨어짐
             if (!sw.grounded) {
                 sw.grounded = true;
                 p.setFlying(false);
@@ -227,14 +230,14 @@ public class Ability77_Fish implements Ability, Listener {
             var in = p.getCurrentInput();
             if (in.isForward()) {                                 // 바라보는 방향으로 헤엄 (위아래 포함)
                 Vector dir = p.getEyeLocation().getDirection().normalize();
-                double sp = in.isSprint() || p.isSprinting() ? SWIM_SPRINT : SWIM_SPEED;
+                double sp = in.isSprint() || p.isSprinting() ? SWIM_SPRINT.d() : SWIM_SPEED.d();
                 Vector v = dir.multiply(sp);
-                if (h > SWIM_MAX_H - 1 && v.getY() > 0) v.setY(0);
+                if (h > SWIM_MAX_H.d() - 1 && v.getY() > 0) v.setY(0);
                 p.setVelocity(v);
             }
             if (sw.ticks % 4 == 0) p.getWorld().spawnParticle(Particle.BUBBLE_POP, p.getLocation().add(0, 0.4, 0), 3, 0.3, 0.2, 0.3, 0.02);
         }
-        if (sw.ticks >= SWIM_TICKS) endSwim(p, s);
+        if (sw.ticks >= SWIM_TICKS.i()) endSwim(p, s);
     }
 
     private static double heightAboveGround(Player p) {
@@ -257,7 +260,7 @@ public class Ability77_Fish implements Ability, Listener {
         PlayerSpeed.clear(p, "fish_swim");
         for (Player o : plugin.getServer().getOnlinePlayers()) if (o != p) o.showPlayer(plugin, p);
         s.noFallUntil = System.currentTimeMillis() + NO_FALL_MS;
-        plugin.getAbilityManager().setCooldown(p, Cool.AC, SWIM_COOLDOWN);
+        plugin.getAbilityManager().setCooldown(p, Cool.AC, SWIM_COOLDOWN.d());
         plugin.getAbilityManager().showActionBar(p);
     }
 
@@ -278,10 +281,10 @@ public class Ability77_Fish implements Ability, Listener {
 
     private void riptide(Player p, State s, AbilityManager manager) {
         Vector dir = p.getEyeLocation().getDirection().normalize();
-        Vector v = dir.multiply(RIPTIDE_SPEED);
+        Vector v = dir.multiply(RIPTIDE_SPEED.d());
         if (p.isOnGround() && v.getY() < 0.4) v.setY(Math.max(v.getY(), 0.4));
         p.setVelocity(v);
-        p.startRiptideAttack(RIPTIDE_TICKS, (float) (StatBridge.getAttackDamage(p) * RIPTIDE_RATIO), new ItemStack(Material.TRIDENT));
+        p.startRiptideAttack(RIPTIDE_TICKS.i(), (float) (StatBridge.getAttackDamage(p) * RIPTIDE_RATIO.d()), new ItemStack(Material.TRIDENT));
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_3, 1.0f, 1.0f);
         s.noFallUntil = System.currentTimeMillis() + NO_FALL_MS;
         manager.showActionBar(p);
@@ -289,14 +292,14 @@ public class Ability77_Fish implements Ability, Listener {
 
     private long tokenMs(Player p) {
         double haste = Math.min(90, Math.max(0, StatBridge.getSkillHaste(p)));
-        return (long) (RIPTIDE_TOKEN_SECONDS * 1000 * (1 - haste / 100.0));
+        return (long) (RIPTIDE_TOKEN_SECONDS.d() * 1000 * (1 - haste / 100.0));
     }
 
     private void refill(Player p, State s) {
         long now = System.currentTimeMillis();
-        while (s.tokens < RIPTIDE_TOKENS && now >= s.nextTokenAt) {
+        while (s.tokens < RIPTIDE_TOKENS.i() && now >= s.nextTokenAt) {
             s.tokens++;
-            if (s.tokens < RIPTIDE_TOKENS) s.nextTokenAt += tokenMs(p);
+            if (s.tokens < RIPTIDE_TOKENS.i()) s.nextTokenAt += tokenMs(p);
         }
     }
 
@@ -310,8 +313,8 @@ public class Ability77_Fish implements Ability, Listener {
             return;
         }
         s.dolphins.removeIf(d -> !d.isValid());
-        if (s.dolphins.size() >= MAX_DOLPHINS) {
-            manager.flashError(p, "돌고래는 " + MAX_DOLPHINS + "마리까지 — 좌클릭으로 날리기");
+        if (s.dolphins.size() >= MAX_DOLPHINS.i()) {
+            manager.flashError(p, "돌고래는 " + MAX_DOLPHINS.i() + "마리까지 — 좌클릭으로 날리기");
             return;
         }
         Location at = p.getLocation().clone();
@@ -328,7 +331,7 @@ public class Ability77_Fish implements Ability, Listener {
             e.setRotation(yaw, pitch);
             e.setBodyYaw(yaw);
         });
-        if (s.dolphins.isEmpty()) s.dolphinsUntil = System.currentTimeMillis() + DOLPHIN_LIFE_MS;
+        if (s.dolphins.isEmpty()) s.dolphinsUntil = System.currentTimeMillis() + DOLPHIN_LIFE_MS.l();
         s.dolphins.add(d);
         p.getWorld().playSound(at, Sound.ENTITY_PLAYER_SPLASH, 1.0f, 1.1f);
         p.getWorld().spawnParticle(Particle.SPLASH, at.clone().add(0, 0.8, 0), 25, 0.4, 0.3, 0.4, 0.1);
@@ -342,12 +345,12 @@ public class Ability77_Fish implements Ability, Listener {
             f.d = d;
             Location l = d.getLocation();
             f.dir = l.getDirection().normalize();
-            f.range = DOLPHIN_RANGE + DOLPHIN_RANGE_PER_AP * StatBridge.getMagic(p);
+            f.range = DOLPHIN_RANGE.d() + DOLPHIN_RANGE_PER_AP.d() * StatBridge.getMagic(p);
             s.flying.add(f);
             d.getWorld().playSound(l, Sound.ENTITY_PLAYER_SPLASH_HIGH_SPEED, 1.0f, 1.0f);
         }
         s.dolphins.clear();
-        manager.setCooldown(p, Cool.AB, DOLPHIN_COOLDOWN);
+        manager.setCooldown(p, Cool.AB, DOLPHIN_COOLDOWN.d());
         manager.showActionBar(p);
     }
 
@@ -362,17 +365,17 @@ public class Ability77_Fish implements Ability, Listener {
             }
             World w = d.getWorld();
             Location l = d.getLocation();
-            RayTraceResult wall = w.rayTraceBlocks(l.clone().add(0, 0.3, 0), f.dir, DOLPHIN_SPEED, FluidCollisionMode.NEVER, true);
-            Location next = l.clone().add(f.dir.clone().multiply(DOLPHIN_SPEED));
+            RayTraceResult wall = w.rayTraceBlocks(l.clone().add(0, 0.3, 0), f.dir, DOLPHIN_SPEED.d(), FluidCollisionMode.NEVER, true);
+            Location next = l.clone().add(f.dir.clone().multiply(DOLPHIN_SPEED.d()));
             d.teleport(next);
-            f.travelled += DOLPHIN_SPEED;
+            f.travelled += DOLPHIN_SPEED.d();
             boolean hitSomething = false;
             for (Entity e : w.getNearbyEntities(next.clone().add(0, 0.3, 0), 1.2, 1.2, 1.2)) {
                 if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le) || e.getPersistentDataContainer().has(tagKey, PersistentDataType.BYTE)) continue;
                 if (!d.getBoundingBox().clone().expand(0.3).overlaps(le.getBoundingBox()) || f.hit.contains(le.getUniqueId())) continue;
                 f.hit.add(le.getUniqueId());
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(p) * DOLPHIN_RATIO, p);
+                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(p) * DOLPHIN_RATIO.d(), p);
                 hitSomething = true;
             }
             if (hitSomething || wall != null || f.travelled >= f.range) {
@@ -381,7 +384,7 @@ public class Ability77_Fish implements Ability, Listener {
                 w.playSound(d.getLocation(), Sound.ENTITY_GENERIC_SPLASH, 1.0f, hitSomething ? 0.8f : 1.1f);
                 d.remove();
                 it.remove();
-            } else if (f.travelled % 3 < DOLPHIN_SPEED) {
+            } else if (f.travelled % 3 < DOLPHIN_SPEED.d()) {
                 w.spawnParticle(Particle.SPLASH, d.getLocation().add(0, 0.4, 0), 4, 0.2, 0.2, 0.2, 0.05);
             }
         }
@@ -423,11 +426,11 @@ public class Ability77_Fish implements Ability, Listener {
                         d.remove();
                     }
                     s.dolphins.clear();
-                    m.setCooldown(p, Cool.AB, DOLPHIN_COOLDOWN);
+                    m.setCooldown(p, Cool.AB, DOLPHIN_COOLDOWN.d());
                 }
             }
             if (!s.flying.isEmpty()) tickFlying(p, s);
-            if (s.swim != null || !s.dolphins.isEmpty() || s.tokens < RIPTIDE_TOKENS) m.showActionBar(p);
+            if (s.swim != null || !s.dolphins.isEmpty() || s.tokens < RIPTIDE_TOKENS.i()) m.showActionBar(p);
         }
     }
 
@@ -437,18 +440,18 @@ public class Ability77_Fish implements Ability, Listener {
         long now = System.currentTimeMillis();
         List<Component> parts = new ArrayList<>();
         if (s != null && s.swim != null) {
-            double left = (SWIM_TICKS - s.swim.ticks) / 20.0;
+            double left = (SWIM_TICKS.i() - s.swim.ticks) / 20.0;
             parts.add(Component.text("헤엄 " + Cool.format(left) + "s" + (s.swim.grounded ? " (20m 넘음)" : ""), NamedTextColor.AQUA));
         } else if (manager.get(player, Cool.AC) > 0) {
             parts.add(Component.text("헤엄 " + Cool.format(manager.get(player, Cool.AC)) + "s", NamedTextColor.GRAY));
         }
-        if (s != null && s.tokens < RIPTIDE_TOKENS) {
-            String dots = "●".repeat(s.tokens) + "○".repeat(RIPTIDE_TOKENS - s.tokens);
+        if (s != null && s.tokens < RIPTIDE_TOKENS.i()) {
+            String dots = "●".repeat(s.tokens) + "○".repeat(RIPTIDE_TOKENS.i() - s.tokens);
             parts.add(Component.text("급류 " + dots + " (" + Cool.format(Math.max(0, (s.nextTokenAt - now) / 1000.0)) + "s)",
                     s.tokens > 0 ? NamedTextColor.WHITE : NamedTextColor.GRAY));
         }
         if (s != null && !s.dolphins.isEmpty()) {
-            parts.add(Component.text("돌고래 " + s.dolphins.size() + "/" + MAX_DOLPHINS + " (" + Cool.format(Math.max(0, (s.dolphinsUntil - now) / 1000.0))
+            parts.add(Component.text("돌고래 " + s.dolphins.size() + "/" + MAX_DOLPHINS.i() + " (" + Cool.format(Math.max(0, (s.dolphinsUntil - now) / 1000.0))
                     + "s) 좌클릭 - 날리기", NamedTextColor.AQUA));
         } else if (manager.get(player, Cool.AB) > 0) {
             parts.add(Component.text("돌고래 " + Cool.format(manager.get(player, Cool.AB)) + "s", NamedTextColor.GRAY));
@@ -490,7 +493,7 @@ public class Ability77_Fish implements Ability, Listener {
     @Override
     public void onRejoin(Player player, long offlineMs) {
         State s = states.get(player.getUniqueId());
-        if (s != null && s.tokens < RIPTIDE_TOKENS) s.nextTokenAt += offlineMs;
+        if (s != null && s.tokens < RIPTIDE_TOKENS.i()) s.nextTokenAt += offlineMs;
     }
 
     @EventHandler
