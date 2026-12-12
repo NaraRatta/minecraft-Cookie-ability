@@ -28,6 +28,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.CombatStance;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -61,46 +62,53 @@ import java.util.UUID;
 public class Ability69_HeavyGunner extends CombatStance {
 
     // ===== 1번 점사총 =====
-    private static final int AMMO_BASE = 24;
-    private static final double SHOT_DAMAGE = 0.20;
-    private static final int BURST = 3;
-    private static final int BURST_GAP_TICKS = 2;             // 0.1초
-    private static final long BURST_GAP_MS = 400;
-    private static final double FALLOFF_START = 20, FALLOFF_PER_2M = 0.04;           // 20m 넘으면 2m 당 4%
-    private static final double ZOOM_FALLOFF_START = 45, ZOOM_FALLOFF_PER_2M = 0.01; // 줌 : 45m 넘으면 2m 당 1%
-    private static final double GUN_RANGE = 70, ZOOM_GUN_RANGE = 160;   // 피해가 0 이 되는 거리 (줌은 최대 사거리로 자름)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val AMMO_BASE = Patch.ofInt(69, "1 burst gun", "ammo_base", 24, "AMMO_BASE");
+    private static final Patch.Val SHOT_DAMAGE = Patch.of(69, "1 burst gun", "shot_damage", 0.20, "SHOT_DAMAGE");
+    private static final Patch.Val BURST = Patch.ofInt(69, "1 burst gun", "burst", 3, "BURST");
+    private static final Patch.Val BURST_GAP_TICKS = Patch.ofInt(69, "1 burst gun", "burst_gap_ticks", 2, "0.1초");
+    private static final Patch.Val BURST_GAP_MS = Patch.ofInt(69, "1 burst gun", "burst_gap_ms", 400, "BURST_GAP_MS");
+    private static final Patch.Val FALLOFF_START = Patch.of(69, "1 burst gun", "falloff_start", 20, "20m 넘으면 2m 당 4%");
+    private static final Patch.Val FALLOFF_PER_2M = Patch.of(69, "1 burst gun", "falloff_per_2m", 0.04, "20m 넘으면 2m 당 4%");
+    private static final Patch.Val ZOOM_FALLOFF_START = Patch.of(69, "1 burst gun", "zoom_falloff_start", 45, "줌 : 45m 넘으면 2m 당 1%");
+    private static final Patch.Val ZOOM_FALLOFF_PER_2M = Patch.of(69, "1 burst gun", "zoom_falloff_per_2m", 0.01, "줌 : 45m 넘으면 2m 당 1%");
+    private static final Patch.Val GUN_RANGE = Patch.of(69, "1 burst gun", "gun_range", 70, "피해가 0 이 되는 거리 (줌은 최대 사거리로 자름)");
+    private static final Patch.Val ZOOM_GUN_RANGE = Patch.of(69, "1 burst gun", "zoom_gun_range", 160, "피해가 0 이 되는 거리 (줌은 최대 사거리로 자름)");
+    private static final Patch.Val GRENADE_COOLDOWN = Patch.of(69, "2 grenade", "grenade_cooldown", 16.0, "GRENADE_COOLDOWN");
+    private static final Patch.Val GRENADE_DAMAGE = Patch.of(69, "2 grenade", "grenade_damage", 2.0, "GRENADE_DAMAGE");
+    private static final Patch.Val GRENADE_RADIUS = Patch.of(69, "2 grenade", "grenade_radius", 3.5, "GRENADE_RADIUS");
+    private static final Patch.Val GRENADE_PIN_TICKS = Patch.ofInt(69, "2 grenade", "grenade_pin_ticks", 20, "GRENADE_PIN_TICKS");
+    private static final Patch.Val GRENADE_FUSE_TICKS = Patch.ofInt(69, "2 grenade", "grenade_fuse_ticks", 80, "GRENADE_FUSE_TICKS");
+    private static final Patch.Val GRENADE_SPEED = Patch.of(69, "2 grenade", "grenade_speed", 1.35, "블록/틱 (초당 27m) — 임의로 정한 값");
+    private static final Patch.Val BAZOOKA_COOLDOWN = Patch.of(69, "3 bazooka", "bazooka_cooldown", 20.0, "임의로 정한 값 (기획에 없음)");
+    private static final Patch.Val BAZOOKA_DAMAGE = Patch.of(69, "3 bazooka", "bazooka_damage", 0.5, "BAZOOKA_DAMAGE");
+    private static final Patch.Val BAZOOKA_MAXHP = Patch.of(69, "3 bazooka", "bazooka_maxhp", 0.2, "BAZOOKA_MAXHP");
+    private static final Patch.Val BAZOOKA_RADIUS = Patch.of(69, "3 bazooka", "bazooka_radius", 8, "BAZOOKA_RADIUS");
+    private static final Patch.Val BAZOOKA_SPEED = Patch.of(69, "3 bazooka", "bazooka_speed", 30.0 / 20.0, "BAZOOKA_SPEED");
+    private static final Patch.Val BAZOOKA_RANGE = Patch.of(69, "3 bazooka", "bazooka_range", 150, "BAZOOKA_RANGE");
+    private static final Patch.Val RECOIL_SPEED = Patch.of(69, "3 bazooka", "recoil_speed", 1.25, "뒤로 밀리는 수평 속도 (블록/틱, 약 9m) — 임의로 정한 값");
+    private static final Patch.Val V4_COOLDOWN = Patch.of(69, "4 overdrive", "v4_cooldown", 40.0, "임의로 정한 값 (기획에 없음), 끝난 뒤부터");
+    private static final Patch.Val V4_TICKS = Patch.ofInt(69, "4 overdrive", "v4_ticks", 200, "V4_TICKS");
+    private static final Patch.Val V4_SHOT_GAP_MS = Patch.ofInt(69, "4 overdrive", "v4_shot_gap_ms", 2000, "2초에 한 번");
+    private static final Patch.Val V4_WINDUP = Patch.ofInt(69, "4 overdrive", "v4_windup", 20, "선딜 1초");
+    private static final Patch.Val V4_SLOW = Patch.of(69, "4 overdrive", "v4_slow", 0.20, "V4_SLOW");
+    private static final Patch.Val V4_SPEED = Patch.of(69, "4 overdrive", "v4_speed", 35.0 / 20.0, "V4_SPEED");
+    private static final Patch.Val V4_RANGE = Patch.of(69, "4 overdrive", "v4_range", 80, "구체 최대 거리 — 임의로 정한 값");
+    private static final Patch.Val V4_RADIUS = Patch.of(69, "4 overdrive", "v4_radius", 8, "V4_RADIUS");
+    private static final Patch.Val V4_DAMAGE_CENTER = Patch.of(69, "4 overdrive", "v4_damage_center", 3.0, "V4_DAMAGE_CENTER");
+    private static final Patch.Val V4_DAMAGE_EDGE = Patch.of(69, "4 overdrive", "v4_damage_edge", 0.8, "V4_DAMAGE_EDGE");
+    // ===== 여기까지 =====
 
     // ===== 2번 수류탄 =====
-    private static final double GRENADE_COOLDOWN = 16.0;
-    private static final int GRENADE_PIN_TICKS = 20;
-    private static final int GRENADE_FUSE_TICKS = 80;
-    private static final double GRENADE_RADIUS = 3.5;
-    private static final double GRENADE_DAMAGE = 2.0;
-    private static final double GRENADE_SPEED = 1.35;         // 블록/틱 (초당 27m) — 임의로 정한 값
     private static final double GRENADE_GRAVITY = 0.06;       // — 임의로 정한 값
     private static final double GRENADE_OWNER_UP = 0.12;      // 내 화면에선 이만큼 위 — 임의로 정한 값
     private static final double GRENADE_OTHERS_DOWN = 0.15;   // 다른 사람에게는 이만큼 아래 — 임의로 정한 값
 
     // ===== 3번 바주카 =====
-    private static final double BAZOOKA_COOLDOWN = 20.0;      // 임의로 정한 값 (기획에 없음)
-    private static final double BAZOOKA_SPEED = 30.0 / 20.0;
     private static final double BAZOOKA_GRAVITY = 0.012;      // 곡사 (더 멀리) — 임의로 정한 값
-    private static final double BAZOOKA_RANGE = 150;
-    private static final double BAZOOKA_RADIUS = 8;
-    private static final double BAZOOKA_DAMAGE = 0.5, BAZOOKA_MAXHP = 0.2;
-    private static final double RECOIL_SPEED = 1.25;          // 뒤로 밀리는 수평 속도 (블록/틱, 약 9m) — 임의로 정한 값
     private static final double RECOIL_LIFT = 0.4;            // 살짝 띄워서 땅 마찰 없이 — 임의로 정한 값
 
     // ===== 4번 오버드라이브 프로토콜 (V4) =====
-    private static final double V4_COOLDOWN = 40.0;           // 임의로 정한 값 (기획에 없음), 끝난 뒤부터
-    private static final int V4_TICKS = 200;
-    private static final long V4_SHOT_GAP_MS = 2000;          // 2초에 한 번
-    private static final int V4_WINDUP = 20;                  // 선딜 1초
-    private static final double V4_SLOW = 0.20;
-    private static final double V4_SPEED = 35.0 / 20.0;
-    private static final double V4_RANGE = 80;                // 구체 최대 거리 — 임의로 정한 값
-    private static final double V4_RADIUS = 8;
-    private static final double V4_DAMAGE_CENTER = 3.0, V4_DAMAGE_EDGE = 0.8;
     private static final float EYE_SCALE = 2.6f;              // 바닥 눈 문양 크기 (원본 폭 2.5블록 → 6.5블록) — 임의로 정한 값
     private static final int EYE_TICKS = 50;                  // 눈 문양이 남아 있는 시간 — 임의로 정한 값
     private static final int EYE_DRAW_TICKS = 8;              // 가운데부터 그려지는 시간 — 임의로 정한 값
@@ -190,7 +198,7 @@ public class Ability69_HeavyGunner extends CombatStance {
 
     @Override
     protected int maxAmmo(Player p) {
-        return AMMO_BASE + (int) Math.floor(StatBridge.getMagic(p));
+        return AMMO_BASE.i() + (int) Math.floor(StatBridge.getMagic(p));
     }
 
     private Extra extra(Player p) {
@@ -223,7 +231,7 @@ public class Ability69_HeavyGunner extends CombatStance {
             return;
         }
         markAction(d);
-        x.nextBurst = now + (BURST - 1) * BURST_GAP_TICKS * 50L + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, BURST_GAP_MS);   // 공격속도 (2026-12-01)
+        x.nextBurst = now + (BURST.i() - 1) * BURST_GAP_TICKS.i() * 50L + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, BURST_GAP_MS.l());   // 공격속도 (2026-12-01)
         UUID uuid = p.getUniqueId();
         BukkitRunnable r = new BukkitRunnable() {
             int n;
@@ -231,7 +239,7 @@ public class Ability69_HeavyGunner extends CombatStance {
             @Override
             public void run() {
                 Player q = plugin.getServer().getPlayer(uuid);
-                if (q == null || n >= BURST || !inStance(q) || q.isSprinting() || !useAmmo(q, d)) {
+                if (q == null || n >= BURST.i() || !inStance(q) || q.isSprinting() || !useAmmo(q, d)) {
                     cancel();
                     untrackTask(this);
                     return;
@@ -241,7 +249,7 @@ public class Ability69_HeavyGunner extends CombatStance {
             }
         };
         trackTask(r);
-        r.runTaskTimer(plugin, 0L, BURST_GAP_TICKS);
+        r.runTaskTimer(plugin, 0L, BURST_GAP_TICKS.i());
     }
 
     /** 히트스캔 한 발 */
@@ -249,7 +257,7 @@ public class Ability69_HeavyGunner extends CombatStance {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
         boolean zoom = zoomed(d);
-        double range = zoom ? ZOOM_GUN_RANGE : GUN_RANGE;
+        double range = zoom ? ZOOM_GUN_RANGE.d() : GUN_RANGE.d();
         World w = p.getWorld();
         range = WaterShot.clip(w, eye.toVector(), dir, range);
         RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1,
@@ -271,9 +279,9 @@ public class Ability69_HeavyGunner extends CombatStance {
         if (hit == null) return;
         if (hit.getHitEntity() instanceof LivingEntity le) {
             double dist = eye.toVector().distance(hit.getHitPosition());
-            double mult = zoom ? 1 - Math.max(0, dist - ZOOM_FALLOFF_START) / 2 * ZOOM_FALLOFF_PER_2M
-                    : 1 - Math.max(0, dist - FALLOFF_START) / 2 * FALLOFF_PER_2M;
-            double dmg = atk(p) * SHOT_DAMAGE * Math.max(0, mult);
+            double mult = zoom ? 1 - Math.max(0, dist - ZOOM_FALLOFF_START.d()) / 2 * ZOOM_FALLOFF_PER_2M.d()
+                    : 1 - Math.max(0, dist - FALLOFF_START.d()) / 2 * FALLOFF_PER_2M.d();
+            double dmg = atk(p) * SHOT_DAMAGE.d() * Math.max(0, mult);
             if (dmg > 0) {
                 le.setNoDamageTicks(0);                    // 점사 3발이 무적 시간에 막히지 않게
                 AbilityUtil.abilityDamage(le, dmg, p, AbilityUtil.Kind.HITSCAN);
@@ -305,9 +313,9 @@ public class Ability69_HeavyGunner extends CombatStance {
             Player q = plugin.getServer().getPlayer(uuid);
             if (q == null || !inStance(q)) return;
             markAction(d);
-            plugin.getAbilityManager().setCooldown(q, Cool.AC, GRENADE_COOLDOWN);
+            plugin.getAbilityManager().setCooldown(q, Cool.AC, GRENADE_COOLDOWN.d());
             throwGrenade(q, d);
-        }, Math.max(1, Math.round(GRENADE_PIN_TICKS * org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackIntervalMult(p))));   // 핀 선딜 = 공격속도 비례 (2026-12-01)
+        }, Math.max(1, Math.round(GRENADE_PIN_TICKS.i() * org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackIntervalMult(p))));   // 핀 선딜 = 공격속도 비례 (2026-12-01)
     }
 
     /** 안전핀이 손에서 튕겨 나감 */
@@ -345,7 +353,7 @@ public class Ability69_HeavyGunner extends CombatStance {
     private void throwGrenade(Player p, Data d) {
         Location start = heldLocation(p, grenadeNoPin, d, true);
         final double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
-        Vector vel = p.getEyeLocation().getDirection().normalize().multiply(GRENADE_SPEED).add(new Vector(0, 0.2, 0)).multiply(1 / af);
+        Vector vel = p.getEyeLocation().getDirection().normalize().multiply(GRENADE_SPEED.d()).add(new Vector(0, 0.2, 0)).multiply(1 / af);
         CubeModel.Instance inst = grenadeNoPin.model().spawn(start, new Quaternionf(), 1.0f, grenadeNoPin.pivotPx(), 2.0f);
         trackModel(inst);
         p.getWorld().playSound(start, Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.6f);
@@ -354,7 +362,7 @@ public class Ability69_HeavyGunner extends CombatStance {
             int t;
             Location pos = start.clone();
             final Vector v = vel.clone();
-            final WaterShot water = new WaterShot(GRENADE_FUSE_TICKS * (vel.length() + GRENADE_GRAVITY * af * GRENADE_FUSE_TICKS / 2));
+            final WaterShot water = new WaterShot(GRENADE_FUSE_TICKS.i() * (vel.length() + GRENADE_GRAVITY * af * GRENADE_FUSE_TICKS.i() / 2));
 
             @Override
             public void run() {
@@ -389,7 +397,7 @@ public class Ability69_HeavyGunner extends CombatStance {
                 inst.moveTo(pos);
                 inst.pose(new Quaternionf().rotateY(t * 0.4f).rotateX(t * 0.25f), 1.0f, 1);
                 if (t % 4 == 0) w.spawnParticle(Particle.SMOKE, pos, 1, 0, 0, 0, 0);
-                if (t >= GRENADE_FUSE_TICKS) {
+                if (t >= GRENADE_FUSE_TICKS.i()) {
                     cancel();
                     untrackTask(this);
                     untrackModel(inst);
@@ -403,10 +411,10 @@ public class Ability69_HeavyGunner extends CombatStance {
 
     private void explodeGrenade(UUID owner, Location pos, double damageMult) {
         Player o = plugin.getServer().getPlayer(owner);
-        boom(pos, GRENADE_RADIUS);
+        boom(pos, GRENADE_RADIUS.d());
         if (o != null) {
-            double dmg = atk(o) * GRENADE_DAMAGE * damageMult;
-            damageArea(o, pos, GRENADE_RADIUS, (e, dist) -> dmg);
+            double dmg = atk(o) * GRENADE_DAMAGE.d() * damageMult;
+            damageArea(o, pos, GRENADE_RADIUS.d(), (e, dist) -> dmg);
         }
     }
 
@@ -421,16 +429,16 @@ public class Ability69_HeavyGunner extends CombatStance {
             return;
         }
         markAction(d);
-        m.setCooldown(p, Cool.AB, BAZOOKA_COOLDOWN);
+        m.setCooldown(p, Cool.AB, BAZOOKA_COOLDOWN.d());
         Vector look = p.getEyeLocation().getDirection().normalize();
         Shot s = new Shot();
         s.owner = p;
         s.model = ammoModel;
         s.pos = muzzle(p, weaponAt(2), 0.8);
         double baf = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
-        s.vel = look.clone().multiply(BAZOOKA_SPEED / baf);
+        s.vel = look.clone().multiply(BAZOOKA_SPEED.d() / baf);
         s.gravity = BAZOOKA_GRAVITY * baf;
-        s.maxDist = BAZOOKA_RANGE;
+        s.maxDist = BAZOOKA_RANGE.d();
         s.hitRadius = 0.5;
         s.trail = at -> {
             at.getWorld().spawnParticle(Particle.LARGE_SMOKE, at, 2, 0.1, 0.1, 0.1, 0.01);
@@ -438,20 +446,20 @@ public class Ability69_HeavyGunner extends CombatStance {
         };
         UUID owner = p.getUniqueId();
         s.onEnd = at -> {
-            boom(at, BAZOOKA_RADIUS);
+            boom(at, BAZOOKA_RADIUS.d());
             Player o = plugin.getServer().getPlayer(owner);
             if (o == null) return;
-            double atk = atk(o) * BAZOOKA_DAMAGE;
-            damageArea(o, at, BAZOOKA_RADIUS, (e, dist) -> {
+            double atk = atk(o) * BAZOOKA_DAMAGE.d();
+            damageArea(o, at, BAZOOKA_RADIUS.d(), (e, dist) -> {
                 AttributeInstance max = e.getAttribute(Attribute.MAX_HEALTH);
-                return (atk + (max != null ? max.getValue() : 20) * BAZOOKA_MAXHP) * s.damageMult();
+                return (atk + (max != null ? max.getValue() : 20) * BAZOOKA_MAXHP.d()) * s.damageMult();
             });
         };
         launch(s);
         // 반동 : 바라보는 반대쪽으로 크게 (살짝 띄워서 땅 마찰 없이)
         Vector back = look.clone().setY(0);
         if (back.lengthSquared() < 1e-4) back = AbilityUtil.horizontalForward(p);
-        back.normalize().multiply(-RECOIL_SPEED);
+        back.normalize().multiply(-RECOIL_SPEED.d());
         p.setVelocity(back.setY(RECOIL_LIFT));
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.6f);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1.5f, 0.6f);
@@ -475,7 +483,7 @@ public class Ability69_HeavyGunner extends CombatStance {
         x.windup = -1;
         x.nextV4Shot = 0;
         x.prevAllowFlight = p.getAllowFlight();
-        PlayerSpeed.set(p, "gunner_v4", 1 - V4_SLOW, 1 - V4_SLOW, false);   // 걷기·비행 -20% (시야 변화 X)
+        PlayerSpeed.set(p, "gunner_v4", 1 - V4_SLOW.d(), 1 - V4_SLOW.d(), false);   // 걷기·비행 -20% (시야 변화 X)
         p.getPersistentDataContainer().set(v4Key, PersistentDataType.BYTE, (byte) 1);   // 비행 정리용
         p.setAllowFlight(true);
         p.setFlying(true);
@@ -500,7 +508,7 @@ public class Ability69_HeavyGunner extends CombatStance {
         p.setFallDistance(0);
         x.fallSafeUntil = System.currentTimeMillis() + FALL_SAFE_MS;
         if (inStance(p)) setWeaponItem(p, v4Idle);
-        if (cooldown) plugin.getAbilityManager().setCooldown(p, Cool.PS, V4_COOLDOWN);
+        if (cooldown) plugin.getAbilityManager().setCooldown(p, Cool.PS, V4_COOLDOWN.d());
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BEACON_DEACTIVATE, 1.0f, 1.2f);
     }
 
@@ -513,7 +521,7 @@ public class Ability69_HeavyGunner extends CombatStance {
         if (x.windup >= 0 || now < x.nextV4Shot) return true;
         markAction(d);
         x.windup = 0;
-        x.nextV4Shot = now + V4_SHOT_GAP_MS;
+        x.nextV4Shot = now + V4_SHOT_GAP_MS.l();
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 1.0f, 1.8f);
         return true;
     }
@@ -538,7 +546,7 @@ public class Ability69_HeavyGunner extends CombatStance {
         Extra x = extras.get(p.getUniqueId());
         if (x == null || x.v4Ticks < 0) return;
         int t = x.v4Ticks++;
-        if (t >= V4_TICKS && x.windup < 0) {
+        if (t >= V4_TICKS.i() && x.windup < 0) {
             endV4(p, x, true);
             return;
         }
@@ -552,13 +560,13 @@ public class Ability69_HeavyGunner extends CombatStance {
             int phase = x.windup++;
             // 선딜 : 총구로 빛이 모임
             Location mz = muzzle(p, v4Arm, 0.9);
-            double k = 1 - phase / (double) V4_WINDUP;
+            double k = 1 - phase / (double) V4_WINDUP.i();
             for (int i = 0; i < 4; i++) {
                 Vector off = Vector.getRandom().subtract(new Vector(0.5, 0.5, 0.5)).normalize().multiply(1.2 * k + 0.1);
                 p.getWorld().spawnParticle(Particle.DUST, mz.clone().add(off), 1, 0, 0, 0, 0,
                         new Particle.DustOptions(Color.fromRGB(255, 200, 60), 1.0f));
             }
-            if (phase >= V4_WINDUP) {
+            if (phase >= V4_WINDUP.i()) {
                 x.windup = -1;
                 fireV4(p);
             }
@@ -569,8 +577,8 @@ public class Ability69_HeavyGunner extends CombatStance {
         Location eye = p.getEyeLocation();
         Vector look = eye.getDirection().normalize();
         // 조준점 (화면 가운데가 가리키는 곳) 을 향해 총구에서
-        RayTraceResult aim = p.getWorld().rayTrace(eye, look, V4_RANGE, FluidCollisionMode.NEVER, true, 0.2, e -> AbilityUtil.canHit(p, e));
-        Vector target = aim != null ? aim.getHitPosition() : eye.toVector().add(look.clone().multiply(V4_RANGE));
+        RayTraceResult aim = p.getWorld().rayTrace(eye, look, V4_RANGE.d(), FluidCollisionMode.NEVER, true, 0.2, e -> AbilityUtil.canHit(p, e));
+        Vector target = aim != null ? aim.getHitPosition() : eye.toVector().add(look.clone().multiply(V4_RANGE.d()));
         Location mz = muzzle(p, v4Arm, 0.9);
         Vector dir = target.clone().subtract(mz.toVector());
         if (dir.lengthSquared() < 1e-4) dir = look.clone();
@@ -581,9 +589,9 @@ public class Ability69_HeavyGunner extends CombatStance {
         s.scale = 1.2f;
         s.pivotPx = new Vector3f(-30f, 0, 0);       // 궤적 머리 (모델 +X 끝) 가 구체 자리에 오게
         s.pos = mz;
-        s.vel = dir.multiply(V4_SPEED);
+        s.vel = dir.multiply(V4_SPEED.d());
         s.gravity = 0;
-        s.maxDist = V4_RANGE;
+        s.maxDist = V4_RANGE.d();
         s.hitRadius = 0.5;
         Particle.DustOptions core = new Particle.DustOptions(Color.fromRGB(255, 240, 150), 1.6f);
         s.trail = at -> {
@@ -661,9 +669,9 @@ public class Ability69_HeavyGunner extends CombatStance {
         w.playSound(c, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 2.0f, 0.6f);
         if (owner == null) return;
         double atk = atk(owner);
-        damageArea(owner, at, V4_RADIUS, (e, dist) -> {
-            double k = Math.min(1, dist / V4_RADIUS);
-            return atk * (V4_DAMAGE_CENTER + (V4_DAMAGE_EDGE - V4_DAMAGE_CENTER) * k) * damageMult;
+        damageArea(owner, at, V4_RADIUS.d(), (e, dist) -> {
+            double k = Math.min(1, dist / V4_RADIUS.d());
+            return atk * (V4_DAMAGE_CENTER.d() + (V4_DAMAGE_EDGE.d() - V4_DAMAGE_CENTER.d()) * k) * damageMult;
         });
     }
 
@@ -736,7 +744,7 @@ public class Ability69_HeavyGunner extends CombatStance {
         Extra x = extras.get(p.getUniqueId());
         if (x != null && x.v4Ticks >= 0) {
             String state = x.windup >= 0 ? "충전 중" : (System.currentTimeMillis() < x.nextV4Shot ? "대기" : "좌클릭 발사");
-            return Component.text("오버드라이브 " + Cool.format(Math.max(0, V4_TICKS - x.v4Ticks) / 20.0) + "s · " + state, NamedTextColor.RED);
+            return Component.text("오버드라이브 " + Cool.format(Math.max(0, V4_TICKS.i() - x.v4Ticks) / 20.0) + "s · " + state, NamedTextColor.RED);
         }
         return switch (slot) {
             case 1 -> cdText("수류탄", m.get(p, Cool.AC));

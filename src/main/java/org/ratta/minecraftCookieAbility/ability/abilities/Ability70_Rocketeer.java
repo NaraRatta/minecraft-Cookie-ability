@@ -9,6 +9,7 @@ import org.bukkit.util.Vector;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.CombatStance;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -33,12 +34,14 @@ import java.util.UUID;
  */
 public class Ability70_Rocketeer extends CombatStance {
 
-    private static final int AMMO = 12;
-    private static final long FIRE_GAP_MS = 1200;
-    private static final double SPEED = 25.0 / 20.0;
-    private static final double RANGE = 50;
-    private static final double RADIUS = 1.5;
-    private static final double DAMAGE = 1.6;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val AMMO = Patch.ofInt(70, "1 rocket", "ammo", 12, "AMMO");
+    private static final Patch.Val FIRE_GAP_MS = Patch.ofInt(70, "1 rocket", "fire_gap_ms", 1200, "FIRE_GAP_MS");
+    private static final Patch.Val DAMAGE = Patch.of(70, "1 rocket", "damage", 1.6, "DAMAGE");
+    private static final Patch.Val RADIUS = Patch.of(70, "1 rocket", "radius", 1.5, "RADIUS");
+    private static final Patch.Val SPEED = Patch.of(70, "1 rocket", "speed", 25.0 / 20.0, "SPEED");
+    private static final Patch.Val RANGE = Patch.of(70, "1 rocket", "range", 50, "RANGE");
+    // ===== 여기까지 =====
 
     private final List<Weapon> weapons;
     private final CubeModel rocketModel;
@@ -75,7 +78,7 @@ public class Ability70_Rocketeer extends CombatStance {
 
     @Override
     protected int maxAmmo(Player p) {
-        return AMMO;
+        return AMMO.i();
     }
 
     /** 로켓병은 줌 없음 */
@@ -100,15 +103,15 @@ public class Ability70_Rocketeer extends CombatStance {
             return;
         }
         markAction(d);
-        nextFire.put(p.getUniqueId(), now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, FIRE_GAP_MS));   // 공격속도 (2026-12-01)
+        nextFire.put(p.getUniqueId(), now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, FIRE_GAP_MS.l()));   // 공격속도 (2026-12-01)
         Vector look = p.getEyeLocation().getDirection().normalize();
         Shot s = new Shot();
         s.owner = p;
         s.model = rocketModel;
         s.pos = muzzle(p, weaponAt(0), 0.8);
-        s.vel = look.clone().multiply(SPEED);
+        s.vel = look.clone().multiply(SPEED.d());
         s.gravity = 0;
-        s.maxDist = RANGE;
+        s.maxDist = RANGE.d();
         s.hitRadius = 0.4;
         s.trail = at -> {
             at.getWorld().spawnParticle(Particle.FLAME, at, 2, 0.05, 0.05, 0.05, 0.01);
@@ -168,11 +171,11 @@ public class Ability70_Rocketeer extends CombatStance {
     }
 
     private void explode(UUID ownerId, Location at, double damageMult) {
-        boom(at, RADIUS);
+        boom(at, RADIUS.d());
         Player o = plugin.getServer().getPlayer(ownerId);
         if (o == null) return;
-        double dmg = atk(o) * DAMAGE * damageMult;
-        damageArea(o, at, RADIUS, (e, dist) -> dmg);
+        double dmg = atk(o) * DAMAGE.d() * damageMult;
+        damageArea(o, at, RADIUS.d(), (e, dist) -> dmg);
     }
 
     @Override

@@ -24,6 +24,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.CombatStance;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -58,27 +59,46 @@ import java.util.UUID;
 public class Ability72_Auric extends CombatStance {
 
     // ===== 공통 =====
-    private static final double MOVE_SPREAD_DEG = 35;           // 움직이며 쏠 때 흔들림 (전체 각도)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MOVE_SPREAD_DEG = Patch.of(72, "sit F", "move_spread_deg", 35, "움직이며 쏠 때 흔들림 (전체 각도)");
+    private static final Patch.Val SHOT_BASE = Patch.ofInt(72, "1 shorty", "shot_base", 2, "SHOT_BASE");
+    private static final Patch.Val SHOT_PER_AP = Patch.ofInt(72, "1 shorty", "shot_per_ap", 20, "SHOT_PER_AP");
+    private static final Patch.Val PELLETS = Patch.ofInt(72, "1 shorty", "pellets", 6, "PELLETS");
+    private static final Patch.Val PELLET_DMG = Patch.of(72, "1 shorty", "pellet_dmg", 0.30, "PELLET_DMG");
+    private static final Patch.Val PELLET_SPREAD = Patch.of(72, "1 shorty", "pellet_spread", 0.30, "산탄율 30% = 앞으로 1 갈 때 옆으로 최대 0.3 (약 17도) — 해석");
+    private static final Patch.Val SHOT_FALL_START = Patch.of(72, "1 shorty", "shot_fall_start", 4, "SHOT_FALL_START");
+    private static final Patch.Val SHOT_FALL_PER_M = Patch.of(72, "1 shorty", "shot_fall_per_m", 0.02, "SHOT_FALL_PER_M");
+    private static final Patch.Val SHOT_RANGE = Patch.of(72, "1 shorty", "shot_range", 40, "SHOT_RANGE");
+    private static final Patch.Val SHOT_GAP_MS = Patch.ofInt(72, "1 shorty", "shot_gap_ms", 300, "SHOT_GAP_MS");
+    private static final Patch.Val SHOT_RELOAD_MS = Patch.ofInt(72, "1 shorty", "shot_reload_ms", 15000, "SHOT_RELOAD_MS");
+    private static final Patch.Val PISTOL_BASE = Patch.ofInt(72, "2 headhunter", "pistol_base", 8, "PISTOL_BASE");
+    private static final Patch.Val PISTOL_PER_AP = Patch.ofInt(72, "2 headhunter", "pistol_per_ap", 15, "PISTOL_PER_AP");
+    private static final Patch.Val PISTOL_DMG = Patch.of(72, "2 headhunter", "pistol_dmg", 1.1, "PISTOL_DMG");
+    private static final Patch.Val PISTOL_FALL_START = Patch.of(72, "2 headhunter", "pistol_fall_start", 30, "PISTOL_FALL_START");
+    private static final Patch.Val PISTOL_FALL_PER_M = Patch.of(72, "2 headhunter", "pistol_fall_per_m", 0.02, "PISTOL_FALL_PER_M");
+    private static final Patch.Val PISTOL_RANGE = Patch.of(72, "2 headhunter", "pistol_range", 80, "PISTOL_RANGE");
+    private static final Patch.Val PISTOL_GAP_MS = Patch.ofInt(72, "2 headhunter", "pistol_gap_ms", 400, "PISTOL_GAP_MS");
+    private static final Patch.Val PISTOL_CHARGE_MS = Patch.ofInt(72, "2 headhunter", "pistol_charge_ms", 15000, "PISTOL_CHARGE_MS");
+    private static final Patch.Val RIFLE_BASE = Patch.ofInt(72, "3 masterpiece", "rifle_base", 5, "RIFLE_BASE");
+    private static final Patch.Val RIFLE_PER_AP = Patch.ofInt(72, "3 masterpiece", "rifle_per_ap", 30, "RIFLE_PER_AP");
+    private static final Patch.Val RIFLE_DMG = Patch.of(72, "3 masterpiece", "rifle_dmg", 2.2, "RIFLE_DMG");
+    private static final Patch.Val RIFLE_RANGE = Patch.of(72, "3 masterpiece", "rifle_range", 200, "RIFLE_RANGE");
+    private static final Patch.Val RIFLE_GAP_MS = Patch.ofInt(72, "3 masterpiece", "rifle_gap_ms", 2000, "RIFLE_GAP_MS");
+    private static final Patch.Val RIFLE_COOLDOWN = Patch.of(72, "3 masterpiece", "rifle_cooldown", 120, "RIFLE_COOLDOWN");
+    private static final Patch.Val DEVICE_PLACE_CD = Patch.of(72, "4 teleporter", "device_place_cd", 30, "DEVICE_PLACE_CD");
+    private static final Patch.Val DEVICE_TP_CD = Patch.of(72, "4 teleporter", "device_tp_cd", 90, "DEVICE_TP_CD");
+    private static final Patch.Val DEVICE_HITS = Patch.ofInt(72, "4 teleporter", "device_hits", 3, "부서지는 타격 수 — 임의로 정한 값");
+    private static final Patch.Val DEVICE_RANGE = Patch.of(72, "4 teleporter", "device_range", 50, "텔레포트기와 50m 안에서만 순간이동 (2026-12-04 메모)");
+    // ===== 여기까지 =====
 
     // ===== 쇼티 =====
-    private static final int SHOT_BASE = 2, SHOT_PER_AP = 20, PELLETS = 6;
-    private static final double PELLET_SPREAD = 0.30;           // 산탄율 30% = 앞으로 1 갈 때 옆으로 최대 0.3 (약 17도) — 해석
-    private static final double PELLET_DMG = 0.30, SHOT_FALL_START = 4, SHOT_FALL_PER_M = 0.02, SHOT_RANGE = 40;
-    private static final long SHOT_GAP_MS = 300, SHOT_RELOAD_MS = 15000;
     private static final double SHOT_KICK = 4;                  // 쇼티 반동 (도) — 사용자 요청으로 크게 줄임 (25 → 4)
 
     // ===== 헤드헌터 =====
-    private static final int PISTOL_BASE = 8, PISTOL_PER_AP = 15;
-    private static final double PISTOL_DMG = 1.1, PISTOL_FALL_START = 30, PISTOL_FALL_PER_M = 0.02, PISTOL_RANGE = 80;
-    private static final long PISTOL_GAP_MS = 400, PISTOL_CHARGE_MS = 15000;
     private static final double PISTOL_KICK = 50, PISTOL_KICK_ZOOM = 10, CAMERA_KICK = 5;
     private static final long PISTOL_RECOIL_MS = 300;
 
     // ===== 역작 =====
-    private static final int RIFLE_BASE = 5, RIFLE_PER_AP = 30;
-    private static final double RIFLE_DMG = 2.2, RIFLE_RANGE = 200;
-    private static final long RIFLE_GAP_MS = 2000;
-    private static final double RIFLE_COOLDOWN = 120;
     private static final long RIFLE_UP_MS = 300, RIFLE_DOWN_MS = 600, RIFLE_BACK_MS = 300;   // 마지막 0.3초 (원래대로) — 임의로 정한 값
     private static final double RIFLE_UP_DEG = 35, RIFLE_DOWN_DEG = 10;
     private static final long REVEAL_MS = 1000, HIDE_MS = 600;  // 나타나는 · 사라지는 시간 — 임의로 정한 값
@@ -86,9 +106,6 @@ public class Ability72_Auric extends CombatStance {
     private static final double RIFLE_MIN_X = -7.5, RIFLE_MAX_X = 21.1;   // 모델 x 범위 (총구 -X, 뒤 = +X)
 
     // ===== 텔레포트기 =====
-    private static final double DEVICE_PLACE_CD = 30, DEVICE_TP_CD = 90;
-    private static final int DEVICE_HITS = 3;                   // 부서지는 타격 수 — 임의로 정한 값
-    private static final double DEVICE_RANGE = 50;              // 텔레포트기와 50m 안에서만 순간이동 (2026-12-04 메모)
 
     private static final class Extra {
         int shotAmmo = -1;
@@ -182,15 +199,15 @@ public class Ability72_Auric extends CombatStance {
     }
 
     private static int shotMax(Player p) {
-        return SHOT_BASE + (int) Math.floor(StatBridge.getMagic(p) / SHOT_PER_AP);
+        return SHOT_BASE.i() + (int) Math.floor(StatBridge.getMagic(p) / SHOT_PER_AP.i());
     }
 
     private static int pistolMax(Player p) {
-        return PISTOL_BASE + (int) Math.floor(StatBridge.getMagic(p) / PISTOL_PER_AP);
+        return PISTOL_BASE.i() + (int) Math.floor(StatBridge.getMagic(p) / PISTOL_PER_AP.i());
     }
 
     private static int rifleMax(Player p) {
-        return RIFLE_BASE + (int) Math.floor(StatBridge.getMagic(p) / RIFLE_PER_AP);
+        return RIFLE_BASE.i() + (int) Math.floor(StatBridge.getMagic(p) / RIFLE_PER_AP.i());
     }
 
     /** 시간에 따른 충전 (쇼티 15초 미사용 → 꽉 참, 헤드헌터 15초마다 1발) */
@@ -199,14 +216,14 @@ public class Ability72_Auric extends CombatStance {
         double h = haste(p);
         int sm = shotMax(p);
         if (x.shotAmmo < 0) x.shotAmmo = sm;
-        if (x.shotAmmo < sm && now - x.shotLast >= SHOT_RELOAD_MS * (1 - h)) {
+        if (x.shotAmmo < sm && now - x.shotLast >= SHOT_RELOAD_MS.l() * (1 - h)) {
             x.shotAmmo = sm;
             p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.6f, 1.4f);
         }
         x.shotAmmo = Math.min(x.shotAmmo, sm);
         int pm = pistolMax(p);
         if (x.pistolAmmo < 0) x.pistolAmmo = pm;
-        long charge = (long) (PISTOL_CHARGE_MS * (1 - h));
+        long charge = (long) (PISTOL_CHARGE_MS.l() * (1 - h));
         while (x.pistolAmmo < pm && x.pistolNext != 0 && now >= x.pistolNext) {
             x.pistolAmmo++;
             x.pistolNext = x.pistolAmmo < pm ? x.pistolNext + charge : 0;
@@ -285,7 +302,7 @@ public class Ability72_Auric extends CombatStance {
             manager.flashError(player, "설치된 텔레포트기가 없습니다");
             return true;
         }
-        if (!x.deviceAt.getWorld().equals(player.getWorld()) || x.deviceAt.distance(player.getLocation()) > DEVICE_RANGE) {
+        if (!x.deviceAt.getWorld().equals(player.getWorld()) || x.deviceAt.distance(player.getLocation()) > DEVICE_RANGE.d()) {
             manager.flashError(player, "텔레포트기가 50m 보다 멀리 있습니다");
             return true;
         }
@@ -303,7 +320,7 @@ public class Ability72_Auric extends CombatStance {
         player.teleport(to);
         to.getWorld().spawnParticle(Particle.END_ROD, to.clone().add(0, 1, 0), 30, 0.3, 0.6, 0.3, 0.05);
         tpSound(player, from, to);
-        manager.setCooldown(player, Cool.AB, DEVICE_TP_CD);
+        manager.setCooldown(player, Cool.AB, DEVICE_TP_CD.d());
         Data d = data.get(player.getUniqueId());
         if (d != null) exit(player, d);                // 순간이동 뒤 무장 강제 종료
         return true;
@@ -318,7 +335,7 @@ public class Ability72_Auric extends CombatStance {
         Vector look = p.getEyeLocation().getDirection().normalize();
         Input in = p.getCurrentInput();
         boolean moving = in.isForward() || in.isBackward() || in.isLeft() || in.isRight();
-        return moving ? jitter(look, Math.toRadians(MOVE_SPREAD_DEG / 2)) : look;
+        return moving ? jitter(look, Math.toRadians(MOVE_SPREAD_DEG.d() / 2)) : look;
     }
 
     /** dir 을 반각 half 안에서 무작위로 */
@@ -462,13 +479,13 @@ public class Ability72_Auric extends CombatStance {
         markAction(d);
         x.shotAmmo--;
         x.shotLast = now;
-        x.nextFire[0] = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, SHOT_GAP_MS);
+        x.nextFire[0] = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, SHOT_GAP_MS.l());
         Vector center = aim(p);
         Location from = muzzle(p, weaponAt(0), 0.85);
-        double half = Math.atan(PELLET_SPREAD);
+        double half = Math.atan(PELLET_SPREAD.d());
         Map<LivingEntity, Double> pending = new HashMap<>();
-        for (int i = 0; i < PELLETS; i++) {
-            hitscan(p, from, jitter(center, half), SHOT_RANGE, PELLET_DMG, SHOT_FALL_START, SHOT_FALL_PER_M, Color.fromRGB(255, 120, 90), pending, false);
+        for (int i = 0; i < PELLETS.i(); i++) {
+            hitscan(p, from, jitter(center, half), SHOT_RANGE.d(), PELLET_DMG.d(), SHOT_FALL_START.d(), SHOT_FALL_PER_M.d(), Color.fromRGB(255, 120, 90), pending, false);
         }
         applyPending(p, pending);                       // 같은 대상에 맞은 알은 합쳐서 한 번 (무적 시간에 막히던 버그)
         World w = p.getWorld();
@@ -481,7 +498,7 @@ public class Ability72_Auric extends CombatStance {
 
     private double shotReloadLeft(Player p, Extra x) {
         if (x.shotAmmo >= shotMax(p)) return 0;
-        return Math.max(0, (x.shotLast + SHOT_RELOAD_MS * (1 - haste(p)) - System.currentTimeMillis()) / 1000.0);
+        return Math.max(0, (x.shotLast + SHOT_RELOAD_MS.l() * (1 - haste(p)) - System.currentTimeMillis()) / 1000.0);
     }
 
     // ===== 2 헤드헌터 =====
@@ -494,10 +511,10 @@ public class Ability72_Auric extends CombatStance {
         markAction(d);
         boolean full = x.pistolAmmo >= pistolMax(p);
         x.pistolAmmo--;
-        if (full) x.pistolNext = now + (long) (PISTOL_CHARGE_MS * (1 - haste(p)));
-        x.nextFire[1] = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, PISTOL_GAP_MS);
+        if (full) x.pistolNext = now + (long) (PISTOL_CHARGE_MS.l() * (1 - haste(p)));
+        x.nextFire[1] = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, PISTOL_GAP_MS.l());
         Location from = muzzle(p, weaponAt(1), 0.75);
-        hitscan(p, from, aim(p), PISTOL_RANGE, PISTOL_DMG, PISTOL_FALL_START, PISTOL_FALL_PER_M, Color.fromRGB(255, 210, 90), null, false);
+        hitscan(p, from, aim(p), PISTOL_RANGE.d(), PISTOL_DMG.d(), PISTOL_FALL_START.d(), PISTOL_FALL_PER_M.d(), Color.fromRGB(255, 210, 90), null, false);
         World w = p.getWorld();
         w.spawnParticle(Particle.SMOKE, from, 3, 0.03, 0.03, 0.03, 0.02);
         p.stopSound(SND_HH_EQUIP, SoundCategory.PLAYERS);          // 쏘면 장착 소리 끊김
@@ -542,9 +559,9 @@ public class Ability72_Auric extends CombatStance {
         if (x.hideStart != 0 || x.rifleAmmo <= 0) return;
         markAction(d);
         x.rifleAmmo--;
-        x.nextFire[2] = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, RIFLE_GAP_MS);   // 공격속도 (2026-12-01)
+        x.nextFire[2] = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, RIFLE_GAP_MS.l());   // 공격속도 (2026-12-01)
         Location from = muzzle(p, rifleWeapon, 1.4);
-        hitscan(p, from, aim(p), RIFLE_RANGE, RIFLE_DMG, Double.MAX_VALUE, 0, Color.fromRGB(255, 150, 40), null, true);
+        hitscan(p, from, aim(p), RIFLE_RANGE.d(), RIFLE_DMG.d(), Double.MAX_VALUE, 0, Color.fromRGB(255, 150, 40), null, true);
         World w = p.getWorld();
         p.stopSound(SND_RF_EQUIP, SoundCategory.PLAYERS);          // 쏘면 장착 소리 끊김
         fireSound(p, from, lastShotEnd, SND_RF_FIRE, SND_RF_FAR);
@@ -570,7 +587,7 @@ public class Ability72_Auric extends CombatStance {
         x.revealStart = 0;
         x.rifleAmmo = 0;
         removeHolo(x);
-        if (was) plugin.getAbilityManager().setCooldown(p, Cool.AC, RIFLE_COOLDOWN);
+        if (was) plugin.getAbilityManager().setCooldown(p, Cool.AC, RIFLE_COOLDOWN.d());
     }
 
     // ===== 반동 · 모델 회전 =====
@@ -729,7 +746,7 @@ public class Ability72_Auric extends CombatStance {
             e.setPersistent(false);
             e.setResponsive(true);
         });
-        m.setCooldown(p, Cool.AB, DEVICE_PLACE_CD);
+        m.setCooldown(p, Cool.AB, DEVICE_PLACE_CD.d());
         at.getWorld().playSound(at, Sound.BLOCK_ANVIL_PLACE, 0.6f, 1.6f);
         at.getWorld().spawnParticle(Particle.END_ROD, at.clone().add(0, 0.5, 0), 15, 0.3, 0.4, 0.3, 0.02);
     }
@@ -754,7 +771,7 @@ public class Ability72_Auric extends CombatStance {
             Location at = it.getLocation();
             at.getWorld().spawnParticle(Particle.BLOCK, at.clone().add(0, 0.4, 0), 10, 0.2, 0.2, 0.2, 0, Material.GOLD_BLOCK.createBlockData());
             at.getWorld().playSound(at, Sound.BLOCK_METAL_HIT, 1.0f, 1.2f);
-            if (x.deviceHits >= DEVICE_HITS) {
+            if (x.deviceHits >= DEVICE_HITS.i()) {
                 at.getWorld().playSound(at, Sound.BLOCK_ANVIL_BREAK, 1.0f, 1.4f);
                 at.getWorld().spawnParticle(Particle.EXPLOSION, at.clone().add(0, 0.4, 0), 1, 0, 0, 0, 0);
                 removeDevice(x);
@@ -792,7 +809,7 @@ public class Ability72_Auric extends CombatStance {
             case 3 -> {
                 double cd = manager.get(player, Cool.AB);
                 String state = x.device == null ? "좌클릭 = 설치"
-                        : x.deviceAt != null && x.deviceAt.getWorld().equals(player.getWorld()) && x.deviceAt.distance(player.getLocation()) <= DEVICE_RANGE
+                        : x.deviceAt != null && x.deviceAt.getWorld().equals(player.getWorld()) && x.deviceAt.distance(player.getLocation()) <= DEVICE_RANGE.d()
                         ? "설치됨 · F = 순간이동 · 우클릭 = 회수" : "50m 밖 · 우클릭 = 회수";
                 yield Component.text("텔레포트기 : " + state, NamedTextColor.WHITE)
                         .append(sep).append(Component.text(Cool.format(Math.max(0, cd)) + "s", NamedTextColor.GRAY));
