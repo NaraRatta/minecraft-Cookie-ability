@@ -33,6 +33,7 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffectType;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -66,22 +67,24 @@ import java.util.UUID;
 public class Ability15_Necromancer implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final int SUMMON_COUNT = 3;              // 소환 수
-    private static final double BASE_DURATION = 15.0;       // 지속시간
-    private static final double DURATION_PER_AP = 0.1;      // 마법 1당 +0.1초
-    private static final double ATTACK_RATIO = 0.2;         // 추가 공격력: 내 공격력 × 20%
-    private static final double AP_RATIO = 0.2;             // 추가 공격력: 마법 × 20%
-    private static final double HEALTH_PER_3AP = 1.0;       // 마법 3당 체력 +0.5칸 (= 1)
-    private static final double COOLDOWN = 40.0;            // 사령술 쿨타임 (cool_ab)
-    private static final long REVIVE_WINDOW_MS = 30_000;    // 되살릴 수 있는 시체: 최근 30초
-    private static final double REVIVE_RANGE = 20.0;        // 되살릴 수 있는 시체: 20m 안
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(15, "right F", "cooldown", 40.0, "사령술 쿨타임 (cool_ab)");
+    private static final Patch.Val SUMMON_COUNT = Patch.ofInt(15, "right F", "summon_count", 3, "소환 수");
+    private static final Patch.Val BASE_DURATION = Patch.of(15, "right F", "base_duration", 15.0, "지속시간");
+    private static final Patch.Val DURATION_PER_AP = Patch.of(15, "right F", "duration_per_ap", 0.1, "마법 1당 +0.1초");
+    private static final Patch.Val ATTACK_RATIO = Patch.of(15, "right F", "attack_ratio", 0.2, "추가 공격력: 내 공격력 × 20%");
+    private static final Patch.Val AP_RATIO = Patch.of(15, "right F", "ap_ratio", 0.2, "추가 공격력: 마법 × 20%");
+    private static final Patch.Val HEALTH_PER_3AP = Patch.of(15, "right F", "health_per_3ap", 1.0, "마법 3당 체력 +0.5칸 (= 1)");
+    private static final Patch.Val REVIVE_WINDOW_MS = Patch.ofInt(15, "right F", "revive_window_ms", 30_000, "되살릴 수 있는 시체: 최근 30초");
+    private static final Patch.Val REVIVE_RANGE = Patch.of(15, "right F", "revive_range", 20.0, "되살릴 수 있는 시체: 20m 안");
+    private static final Patch.Val AIM_RANGE = Patch.of(15, "left", "aim_range", 9.0, "좌클릭 자동 지정 : 조준점 9m (2026-12-04 메모)");
+    private static final Patch.Val HARVEST_COOLDOWN = Patch.of(15, "sit F", "harvest_cooldown", 10.0, "수확 쿨타임 (cool_ac)");
+    private static final Patch.Val HARVEST_WINDOW_MS = Patch.ofInt(15, "sit F", "harvest_window_ms", 5000, "수확: 최근 5초");
+    private static final Patch.Val HARVEST_RANGE = Patch.of(15, "sit F", "harvest_range", 30.0, "수확: 30m 안");
+    // ===== 여기까지 =====
     private static final double FOLLOW_DISTANCE = 5.0;      // 이보다 멀어지면 따라옴
     private static final double TELEPORT_DISTANCE = 24.0;   // 이보다 멀어지면 주인 옆으로 순간이동
-    private static final double AIM_RANGE = 9.0;            // 좌클릭 자동 지정 : 조준점 9m (2026-12-04 메모)
     private static final double AIM_COS = Math.cos(Math.toRadians(10));   // 조준점 10도 안
-    private static final long HARVEST_WINDOW_MS = 5000;     // 수확: 최근 5초
-    private static final double HARVEST_RANGE = 30.0;       // 수확: 30m 안
-    private static final double HARVEST_COOLDOWN = 10.0;    // 수확 쿨타임 (cool_ac)
 
     private static final Set<EntityType> FORBIDDEN = EnumSet.of(EntityType.SLIME, EntityType.MAGMA_CUBE,
             EntityType.ENDER_DRAGON, EntityType.WITHER, EntityType.WARDEN, EntityType.PLAYER);
@@ -131,7 +134,7 @@ public class Ability15_Necromancer implements Ability, Listener {
         if (AbilityUtil.isAttackCombo(manager, player)) {
             if (!manager.isReady(player, Cool.AB)) return true;
             summon(player);
-            manager.setCooldown(player, Cool.AB, COOLDOWN);
+            manager.setCooldown(player, Cool.AB, COOLDOWN.d());
             return true;
         }
         return false;
@@ -151,9 +154,9 @@ public class Ability15_Necromancer implements Ability, Listener {
 
         // 1) 근처 시체부터 되살림 (최근 것부터)
         Iterator<Corpse> it = corpses.descendingIterator();
-        while (it.hasNext() && list.size() < SUMMON_COUNT) {
+        while (it.hasNext() && list.size() < SUMMON_COUNT.i()) {
             Corpse c = it.next();
-            if (!c.location.getWorld().equals(world) || c.location.distance(base) > REVIVE_RANGE) continue;
+            if (!c.location.getWorld().equals(world) || c.location.distance(base) > REVIVE_RANGE.d()) continue;
             Entity revived;
             try {
                 revived = c.snapshot.createEntity(c.location);
@@ -171,8 +174,8 @@ public class Ability15_Necromancer implements Ability, Listener {
         }
 
         // 2) 모자란 만큼 스켈레톤
-        for (int i = list.size(); i < SUMMON_COUNT; i++) {
-            double a = Math.PI * 2 * i / SUMMON_COUNT;
+        for (int i = list.size(); i < SUMMON_COUNT.i(); i++) {
+            double a = Math.PI * 2 * i / SUMMON_COUNT.i();
             Location at = base.clone().add(Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5);
             Skeleton skeleton = world.spawn(at, Skeleton.class);
             list.add(setup(skeleton, owner, ap));
@@ -184,7 +187,7 @@ public class Ability15_Necromancer implements Ability, Listener {
         world.playSound(base, Sound.ENTITY_WITHER_SKELETON_AMBIENT, 1.0f, 0.7f);
         summons.put(owner.getUniqueId(), list);
         summonUntil.put(owner.getUniqueId(),
-                System.currentTimeMillis() + (long) ((BASE_DURATION + ap * DURATION_PER_AP) * 1000));
+                System.currentTimeMillis() + (long) ((BASE_DURATION.d() + ap * DURATION_PER_AP.d()) * 1000));
     }
 
     private Mob setup(Mob mob, Player owner, double ap) {
@@ -206,7 +209,7 @@ public class Ability15_Necromancer implements Ability, Listener {
             }
         }
         AttributeInstance maxHealth = mob.getAttribute(Attribute.MAX_HEALTH);
-        double bonus = Math.floor(ap / 3) * HEALTH_PER_3AP;
+        double bonus = Math.floor(ap / 3) * HEALTH_PER_3AP.d();
         if (maxHealth != null) {
             maxHealth.removeModifier(healthKey);
             if (bonus > 0) maxHealth.addModifier(new AttributeModifier(healthKey, bonus, AttributeModifier.Operation.ADD_NUMBER));
@@ -328,7 +331,7 @@ public class Ability15_Necromancer implements Ability, Listener {
             Player owner = plugin.getServer().getPlayer(ownerId);
             if (owner != null) {
                 event.setDamage(event.getDamage()
-                        + StatBridge.getAttackDamage(owner) * ATTACK_RATIO + StatBridge.getMagic(owner) * AP_RATIO);
+                        + StatBridge.getAttackDamage(owner) * ATTACK_RATIO.d() + StatBridge.getMagic(owner) * AP_RATIO.d());
             }
         }
     }
@@ -341,11 +344,11 @@ public class Ability15_Necromancer implements Ability, Listener {
         org.bukkit.util.Vector dir = owner.getEyeLocation().getDirection();
         LivingEntity best = null;
         double bestCos = AIM_COS;
-        for (LivingEntity e : owner.getWorld().getNearbyLivingEntities(owner.getEyeLocation(), AIM_RANGE + 2)) {
+        for (LivingEntity e : owner.getWorld().getNearbyLivingEntities(owner.getEyeLocation(), AIM_RANGE.d() + 2)) {
             if (!AbilityUtil.canHit(owner, e) || owner.getUniqueId().equals(ownerOf(e))) continue;
             org.bukkit.util.Vector to = e.getBoundingBox().getCenter().subtract(eye);
             double dist = to.length();
-            if (dist < 1e-3 || AbilityUtil.distanceToBody(eye, e) > AIM_RANGE) continue;
+            if (dist < 1e-3 || AbilityUtil.distanceToBody(eye, e) > AIM_RANGE.d()) continue;
             double cos = to.multiply(1 / dist).dot(dir);
             if (cos < bestCos) continue;
             if (!owner.hasLineOfSight(e)) continue;
@@ -398,7 +401,7 @@ public class Ability15_Necromancer implements Ability, Listener {
 
     private void pruneCorpses() {
         long now = System.currentTimeMillis();
-        while (!corpses.isEmpty() && now - corpses.peekFirst().time > REVIVE_WINDOW_MS) corpses.removeFirst();
+        while (!corpses.isEmpty() && now - corpses.peekFirst().time > REVIVE_WINDOW_MS.l()) corpses.removeFirst();
         while (corpses.size() > 200) corpses.removeFirst();
     }
 
@@ -419,8 +422,8 @@ public class Ability15_Necromancer implements Ability, Listener {
         Iterator<Corpse> it = corpses.descendingIterator();
         while (it.hasNext()) {
             Corpse c = it.next();
-            if (now - c.time > HARVEST_WINDOW_MS) break;
-            if (c.location.getWorld().equals(here.getWorld()) && c.location.distance(here) <= HARVEST_RANGE) {
+            if (now - c.time > HARVEST_WINDOW_MS.l()) break;
+            if (c.location.getWorld().equals(here.getWorld()) && c.location.distance(here) <= HARVEST_RANGE.d()) {
                 found = c;
                 break;
             }
@@ -436,7 +439,7 @@ public class Ability15_Necromancer implements Ability, Listener {
         player.teleport(to);
         player.getWorld().playSound(to, Sound.PARTICLE_SOUL_ESCAPE, 1.5f, 0.8f);
         player.getWorld().spawnParticle(Particle.SOUL, to.clone().add(0, 1, 0), 20, 0.3, 0.6, 0.3, 0.02);
-        manager.setCooldown(player, Cool.AC, HARVEST_COOLDOWN);
+        manager.setCooldown(player, Cool.AC, HARVEST_COOLDOWN.d());
     }
 
     // =========================================================================

@@ -22,6 +22,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -55,15 +56,17 @@ import java.util.UUID;
 public class Ability07_Rope implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double MAX_RANGE = 25.0;           // 표식 최대 거리 (m)
-    private static final double PLACE_COOLDOWN = 10.0;      // 설치 쿨타임 (cool_ab)
-    private static final double MARKER_TIME = 6.0;          // 표식 유지 시간 (cool_ac)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val PLACE_COOLDOWN = Patch.of(7, "right F", "place_cooldown", 10.0, "설치 쿨타임 (cool_ab)");
+    private static final Patch.Val MAX_RANGE = Patch.of(7, "right F", "max_range", 25.0, "표식 최대 거리 (m)");
+    private static final Patch.Val MARKER_TIME = Patch.of(7, "right F", "marker_time", 6.0, "표식 유지 시간 (cool_ac)");
+    private static final Patch.Val DAMAGE_ATTACK_RATIO = Patch.of(7, "F connect", "damage_attack_ratio", 0.20, "공격력의 20%");
+    private static final Patch.Val DAMAGE_AP_RATIO = Patch.of(7, "F connect", "damage_ap_ratio", 0.80, "마법의 80%");
+    private static final Patch.Val HIT_RADIUS = Patch.of(7, "F connect", "hit_radius", 0.8, "줄 판정 두께 (m)");
+    private static final Patch.Val ROPE_TICKS = Patch.ofInt(7, "F connect", "rope_ticks", 30 * 20, "줄 유지 시간 (30초)");
+    // ===== 여기까지 =====
     private static final double CONNECT_LOCK = 0.5;         // 설치 직후 연결이 안 되는 시간
     private static final long COMBO_WINDOW_MS = 300;        // 우클릭 후 이 시간 안에 F 를 누르면 "우클릭 + F"
-    private static final double DAMAGE_ATTACK_RATIO = 0.20; // 공격력의 20%
-    private static final double DAMAGE_AP_RATIO = 0.80;     // 마법의 80%
-    private static final double HIT_RADIUS = 0.8;           // 줄 판정 두께 (m)
-    private static final int ROPE_TICKS = 30 * 20;          // 줄 유지 시간 (30초)
     private static final int RESEND_TICKS = 20;             // 투명 블록 다시 보내는 간격 (화면에서 사라지는 것 방지)
     /** 줄 색: 남은 시간에 따라 초록 → 노랑 → 주황 → 빨강 으로 서서히 변함 */
     private static final Color[] ROPE_COLORS = {
@@ -117,7 +120,7 @@ public class Ability07_Rope implements Ability, Listener {
 
         // 표식이 있는 동안: F = 연결
         if (markerLeft > 0 && marker != null) {
-            if (markerLeft > MARKER_TIME - CONNECT_LOCK) return true; // 설치 직후 0.5초는 무시
+            if (markerLeft > MARKER_TIME.d() - CONNECT_LOCK) return true; // 설치 직후 0.5초는 무시
             connect(player, marker);
             markers.remove(player.getUniqueId());
             manager.set(player, Cool.AC, 0);
@@ -142,10 +145,10 @@ public class Ability07_Rope implements Ability, Listener {
         Vector dir = eye.getDirection();
         World world = eye.getWorld();
 
-        RayTraceResult hit = world.rayTraceBlocks(eye, dir, MAX_RANGE, FluidCollisionMode.NEVER, true);
+        RayTraceResult hit = world.rayTraceBlocks(eye, dir, MAX_RANGE.d(), FluidCollisionMode.NEVER, true);
         Vector point = hit != null
                 ? hit.getHitPosition().subtract(dir.clone().multiply(0.3)) // 벽에 막히면 벽 바로 앞
-                : eye.toVector().add(dir.clone().multiply(MAX_RANGE));
+                : eye.toVector().add(dir.clone().multiply(MAX_RANGE.d()));
         Location marker = point.toLocation(world);
 
         // "팡!" — 쏘는 경로 이펙트
@@ -157,8 +160,8 @@ public class Ability07_Rope implements Ability, Listener {
         world.playSound(eye, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.0f, 1.2f);
 
         markers.put(player.getUniqueId(), marker);
-        manager.setCooldown(player, Cool.AB, PLACE_COOLDOWN);
-        manager.set(player, Cool.AC, MARKER_TIME);
+        manager.setCooldown(player, Cool.AB, PLACE_COOLDOWN.d());
+        manager.set(player, Cool.AC, MARKER_TIME.d());
 
         // 표식이 남아 있는 동안 반짝이게 표시
         UUID uuid = player.getUniqueId();
@@ -187,14 +190,14 @@ public class Ability07_Rope implements Ability, Listener {
 
         Vector a = marker.toVector();
         Vector b = player.getLocation().toVector().add(new Vector(0, 0.1, 0)); // 내 발밑 높이
-        double damage = StatBridge.getAttackDamage(player) * DAMAGE_ATTACK_RATIO
-                + StatBridge.getMagic(player) * DAMAGE_AP_RATIO;
+        double damage = StatBridge.getAttackDamage(player) * DAMAGE_ATTACK_RATIO.d()
+                + StatBridge.getMagic(player) * DAMAGE_AP_RATIO.d();
 
         // 생성 순간 1회: 줄 위에 있던 엔티티 모두 공격
-        BoundingBox area = BoundingBox.of(a, b).expand(HIT_RADIUS + 1.0);
+        BoundingBox area = BoundingBox.of(a, b).expand(HIT_RADIUS.d() + 1.0);
         for (var entity : world.getNearbyEntities(area)) {
             if (!(entity instanceof LivingEntity target) || !AbilityUtil.canHit(player, entity)) continue;
-            if (AbilityUtil.distanceToSegment(a, b, target) > HIT_RADIUS) continue;
+            if (AbilityUtil.distanceToSegment(a, b, target) > HIT_RADIUS.d()) continue;
             AbilityUtil.abilityDamage(target, damage, player);
             world.spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0), 10, 0.3, 0.4, 0.3, 0.1);
         }
@@ -259,13 +262,13 @@ public class Ability07_Rope implements Ability, Listener {
             @Override
             public void run() {
                 Player player = plugin.getServer().getPlayer(owner);
-                if (ticks >= ROPE_TICKS || player == null) {
+                if (ticks >= ROPE_TICKS.i() || player == null) {
                     removeRope(owner, rope, true);
                     return;
                 }
 
                 // 줄 (모두에게 보임) — 지난 시간에 따라 초록 → 노랑 → 주황 → 빨강
-                Particle.DustOptions color = new Particle.DustOptions(ropeColor((double) ticks / ROPE_TICKS), 1.0f);
+                Particle.DustOptions color = new Particle.DustOptions(ropeColor((double) ticks / ROPE_TICKS.i()), 1.0f);
                 Vector p = rope.a.clone();
                 for (int i = 0; i <= points; i++) {
                     rope.world.spawnParticle(Particle.DUST, p.getX(), p.getY(), p.getZ(), 1, 0, 0, 0, 0, color);

@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -33,21 +34,24 @@ import org.ratta.minecraftCookieAbility.ability.Tokens;
 public class Ability08_GoAway implements Ability {
 
     // ===== 수치 설정 =====
-    private static final double COOLDOWN = 6.0;              // 토큰 1개 충전 시간 (cool_ab)
-    private static final int TOKENS = 2;                     // 토큰 2개 (2026-12-04 메모)
-    private static final double RANGE = 3.0;                 // 전방 감지 거리 (m)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(8, "sit F", "cooldown", 6.0, "토큰 1개 충전 시간 (cool_ab)");
+    private static final Patch.Val TOKENS = Patch.ofInt(8, "sit F", "tokens", 2, "토큰 2개 (2026-12-04 메모)");
+    private static final Patch.Val RANGE = Patch.of(8, "sit F", "range", 3.0, "전방 감지 거리 (m)");
+    private static final Patch.Val RANGE_AP_PER_M = Patch.of(8, "sit F", "range_ap_per_m", 30, "마법 30당 범위 +1m (사용자)");
+    private static final Patch.Val PUSH_BASE = Patch.of(8, "sit F", "push_base", 9.0, "넉백 거리 (m) (2026-12-04 메모 : 3 → 9m)");
+    private static final Patch.Val PUSH_PER_AP = Patch.of(8, "sit F", "push_per_ap", 0.1, "마법 1당 넉백 +0.1m");
+    private static final Patch.Val HIT_RATIO = Patch.of(8, "sit F", "hit_ratio", 0.5, "밀칠 때 피해 50% (사용자)");
+    private static final Patch.Val SLOW_TICKS = Patch.ofInt(8, "sit F", "slow_ticks", 40, "구속 II 2초 (사용자)");
+    private static final Patch.Val SLOW_AMP = Patch.ofInt(8, "sit F", "slow_amp", 1, "구속 II 2초 (사용자)");
+    private static final Patch.Val WALL_DAMAGE_RATIO = Patch.of(8, "sit F", "wall_damage_ratio", 1.3, "벽 충돌 피해 = 공격력 × 130%");
+    private static final Patch.Val SELF_WALL_RANGE = Patch.of(8, "self push", "self_wall_range", 2.0, "내 앞 이 거리 안에 벽이 있으면 나도 밀려남");
+    private static final Patch.Val SELF_PUSH_BASE = Patch.of(8, "self push", "self_push_base", 4.0, "자가 넉백 거리 (m)");
+    private static final Patch.Val SELF_PUSH_PER_AP = Patch.of(8, "self push", "self_push_per_ap", 0.05, "마법 1당 자가 넉백 +0.05m");
+    // ===== 여기까지 =====
     private static final double CONE_COS = Math.cos(Math.toRadians(60)); // 전방 판정 각도 (좌우 60도)
-    private static final double PUSH_BASE = 9.0;             // 넉백 거리 (m) (2026-12-04 메모 : 3 → 9m)
-    private static final double PUSH_PER_AP = 0.1;           // 마법 1당 넉백 +0.1m
     private static final double PUSH_LIFT = 0.3;             // 밀 때 살짝 띄우는 세기
-    private static final double RANGE_AP_PER_M = 30;         // 마법 30당 범위 +1m (사용자)
-    private static final double HIT_RATIO = 0.5;             // 밀칠 때 피해 50% (사용자)
-    private static final int SLOW_TICKS = 40, SLOW_AMP = 1;  // 구속 II 2초 (사용자)
-    private static final double WALL_DAMAGE_RATIO = 1.3;     // 벽 충돌 피해 = 공격력 × 130%
     private static final int WALL_CHECK_TICKS = 20;          // 밀린 뒤 벽 충돌을 확인하는 시간 (1초)
-    private static final double SELF_WALL_RANGE = 2.0;       // 내 앞 이 거리 안에 벽이 있으면 나도 밀려남
-    private static final double SELF_PUSH_BASE = 4.0;        // 자가 넉백 거리 (m)
-    private static final double SELF_PUSH_PER_AP = 0.05;     // 마법 1당 자가 넉백 +0.05m
 
     private final MinecraftCookieAbility plugin;
 
@@ -99,7 +103,7 @@ public class Ability08_GoAway implements Ability {
         World world = player.getWorld();
 
         // 1) 전방 엔티티 밀쳐내기
-        double range = RANGE + Math.floor(ap / RANGE_AP_PER_M);
+        double range = RANGE.d() + Math.floor(ap / RANGE_AP_PER_M.d());
         for (LivingEntity target : world.getNearbyLivingEntities(origin, range + 1.5)) {
             if (!AbilityUtil.canHit(player, target)) continue;
             Vector to = target.getLocation().toVector().subtract(origin.toVector()).setY(0);
@@ -108,18 +112,18 @@ public class Ability08_GoAway implements Ability {
 
             Vector pushDir = to.lengthSquared() > 1e-4 ? to.normalize() : forward.clone();
             target.setNoDamageTicks(0);
-            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(target, attack * HIT_RATIO, player));   // 넉백은 아래 밀치기로
-            if (!AbilityUtil.isCcImmune(target)) target.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOWNESS, SLOW_TICKS, SLOW_AMP));
-            Cc.push(target, Cc.Type.KNOCKBACK, AbilityUtil.knockback(pushDir, PUSH_BASE + ap * PUSH_PER_AP, PUSH_LIFT));
-            watchWallHit(player, target, pushDir, attack * WALL_DAMAGE_RATIO);
+            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(target, attack * HIT_RATIO.d(), player));   // 넉백은 아래 밀치기로
+            if (!AbilityUtil.isCcImmune(target)) target.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOWNESS, SLOW_TICKS.i(), SLOW_AMP.i()));
+            Cc.push(target, Cc.Type.KNOCKBACK, AbilityUtil.knockback(pushDir, PUSH_BASE.d() + ap * PUSH_PER_AP.d(), PUSH_LIFT));
+            watchWallHit(player, target, pushDir, attack * WALL_DAMAGE_RATIO.d());
         }
 
         // 2) 내 앞 2m 안에 벽이 있으면 나도 반대로
         Location chest = origin.clone().add(0, 1.0, 0);
-        boolean wallAhead = world.rayTraceBlocks(chest, forward, SELF_WALL_RANGE, FluidCollisionMode.NEVER, true) != null
-                || world.rayTraceBlocks(origin.clone().add(0, 0.3, 0), forward, SELF_WALL_RANGE, FluidCollisionMode.NEVER, true) != null;
+        boolean wallAhead = world.rayTraceBlocks(chest, forward, SELF_WALL_RANGE.d(), FluidCollisionMode.NEVER, true) != null
+                || world.rayTraceBlocks(origin.clone().add(0, 0.3, 0), forward, SELF_WALL_RANGE.d(), FluidCollisionMode.NEVER, true) != null;
         if (wallAhead) {
-            player.setVelocity(AbilityUtil.knockback(forward.clone().multiply(-1), SELF_PUSH_BASE + ap * SELF_PUSH_PER_AP, PUSH_LIFT));
+            player.setVelocity(AbilityUtil.knockback(forward.clone().multiply(-1), SELF_PUSH_BASE.d() + ap * SELF_PUSH_PER_AP.d(), PUSH_LIFT));
         }
 
         // 연출

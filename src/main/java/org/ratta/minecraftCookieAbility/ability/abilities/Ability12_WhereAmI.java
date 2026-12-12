@@ -19,6 +19,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -47,16 +48,18 @@ import java.util.UUID;
 public class Ability12_WhereAmI implements Ability {
 
     // ===== 수치 설정 =====
-    private static final double BASE_RANGE = 6.0;          // 바닥 지정 최대 사거리 (m)
-    private static final double RANGE_PER_2AP = 0.3;       // 마법 2당 +0.3m
-    private static final int RETURN_TICKS = 50;            // 돌아오기까지 2.5초
-    private static final int STRENGTH_TICKS = 50;          // 힘 2.5초
-    private static final int STRENGTH_LEVEL = 2;           // 힘 III (0 = I)
-    private static final double COOLDOWN = 6.0;            // 고유 쿨타임 (cool_ab)
-    private static final double BURROW_DETECT = 2.0;       // 토끼굴 블록 감지 거리 (항상 2m)
-    private static final int BURROW_BASE = 2;              // 기본 뚫을 수 있는 두께 (칸)
-    private static final int BURROW_PER_AP = 6;            // 마법 6당 +1칸
-    private static final double BURROW_COOLDOWN = 25.0;    // 보조 쿨타임 (cool_ac)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(12, "sit F", "cooldown", 6.0, "고유 쿨타임 (cool_ab)");
+    private static final Patch.Val BASE_RANGE = Patch.of(12, "sit F", "base_range", 6.0, "바닥 지정 최대 사거리 (m)");
+    private static final Patch.Val RANGE_PER_2AP = Patch.of(12, "sit F", "range_per_2ap", 0.3, "마법 2당 +0.3m");
+    private static final Patch.Val RETURN_TICKS = Patch.ofInt(12, "sit F", "return_ticks", 50, "돌아오기까지 2.5초");
+    private static final Patch.Val STRENGTH_TICKS = Patch.ofInt(12, "sit F", "strength_ticks", 50, "힘 2.5초");
+    private static final Patch.Val STRENGTH_LEVEL = Patch.ofInt(12, "sit F", "strength_level", 2, "힘 III (0 = I)");
+    private static final Patch.Val BURROW_COOLDOWN = Patch.of(12, "right F", "burrow_cooldown", 25.0, "보조 쿨타임 (cool_ac)");
+    private static final Patch.Val BURROW_DETECT = Patch.of(12, "right F", "burrow_detect", 2.0, "토끼굴 블록 감지 거리 (항상 2m)");
+    private static final Patch.Val BURROW_BASE = Patch.ofInt(12, "right F", "burrow_base", 2, "기본 뚫을 수 있는 두께 (칸)");
+    private static final Patch.Val BURROW_PER_AP = Patch.ofInt(12, "right F", "burrow_per_ap", 6, "마법 6당 +1칸");
+    // ===== 여기까지 =====
     private static final int EFFECT_TICKS = 50;            // 원·네모 이펙트가 남는 시간 (2.5초)
     private static final Particle.DustOptions PINK = new Particle.DustOptions(Color.fromRGB(0xFF69B4), 1.2f);
     private static final Particle.DustOptions BURROW = new Particle.DustOptions(Color.fromRGB(0xC77DFF), 0.9f);
@@ -99,7 +102,7 @@ public class Ability12_WhereAmI implements Ability {
     private void whereAmI(Player player, AbilityManager manager) {
         if (away.contains(player.getUniqueId()) || !manager.isReady(player, Cool.AB)) return;
 
-        double range = BASE_RANGE + Math.floor(StatBridge.getMagic(player) / 2) * RANGE_PER_2AP;
+        double range = BASE_RANGE.d() + Math.floor(StatBridge.getMagic(player) / 2) * RANGE_PER_2AP.d();
         Location target = AbilityUtil.findFloor(player, range);
         if (target == null) {
             manager.flashError(player, "바닥 지정 불가");
@@ -112,7 +115,7 @@ public class Ability12_WhereAmI implements Ability {
         player.teleport(target);
         player.getWorld().playSound(target, Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1.6f);
         giveStrength(player);
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        manager.setCooldown(player, Cool.AB, COOLDOWN.d());
 
         UUID uuid = player.getUniqueId();
         away.add(uuid);
@@ -130,14 +133,14 @@ public class Ability12_WhereAmI implements Ability {
                 p.teleport(back);
                 p.getWorld().playSound(back, Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1.2f);
             }
-        }.runTaskLater(plugin, RETURN_TICKS);
+        }.runTaskLater(plugin, RETURN_TICKS.i());
     }
 
     /** 힘 III 2.5초. 이미 힘이 있으면 남은 시간에 2.5초를 더함 */
     private void giveStrength(Player player) {
         PotionEffect current = player.getPotionEffect(PotionEffectType.STRENGTH);
-        int duration = STRENGTH_TICKS;
-        int level = STRENGTH_LEVEL;
+        int duration = STRENGTH_TICKS.i();
+        int level = STRENGTH_LEVEL.i();
         if (current != null) {
             duration += current.getDuration();
             level = Math.max(level, current.getAmplifier());
@@ -171,13 +174,13 @@ public class Ability12_WhereAmI implements Ability {
 
         World world = player.getWorld();
         RayTraceResult hit = world.rayTraceBlocks(player.getEyeLocation(), player.getEyeLocation().getDirection(),
-                BURROW_DETECT, FluidCollisionMode.NEVER, true);
+                BURROW_DETECT.d(), FluidCollisionMode.NEVER, true);
         if (hit == null || hit.getHitBlock() == null || hit.getHitBlockFace() == null) {
             manager.flashError(player, "2m 안에 블록이 없습니다");
             return;
         }
 
-        int maxThickness = BURROW_BASE + (int) Math.floor(StatBridge.getMagic(player) / BURROW_PER_AP);
+        int maxThickness = BURROW_BASE.i() + (int) Math.floor(StatBridge.getMagic(player) / BURROW_PER_AP.i());
         BlockFace into = hit.getHitBlockFace().getOppositeFace(); // 맞은 면을 뚫고 들어가는 방향
         BoundingBox body = player.getBoundingBox();
         Vector feet = player.getLocation().toVector();
@@ -207,7 +210,7 @@ public class Ability12_WhereAmI implements Ability {
                     outline(passed);
                     player.teleport(to);
                     world.playSound(to, Sound.BLOCK_GRAVEL_BREAK, 1.0f, 0.8f);
-                    manager.setCooldown(player, Cool.AC, BURROW_COOLDOWN);
+                    manager.setCooldown(player, Cool.AC, BURROW_COOLDOWN.d());
                     return;
                 }
             }

@@ -23,6 +23,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -55,25 +56,27 @@ import java.util.UUID;
 public class Ability16_Destruction implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double BASE_RANGE = 13.0;           // 지정 거리
-    private static final double RANGE_PER_3AP = 1.0;         // 마법 3당 +1m
-    private static final double PILLAR_HEIGHT = 7.0;         // 불기둥 높이
-    private static final double PILLAR_RADIUS = 0.9;         // 불기둥 반지름
-    private static final double BASE_RATIO = 0.5;            // 피해 = 공격력 50%
-    private static final double EMPOWER_RATIO = 1.0;         // 강화 중 피해 +100%
-    private static final long TRY_WINDOW_MS = 10_000;        // 첫 적중 후 이 시간 안에 한 번 더 맞추면 강화
-    private static final long EMPOWER_MS = 30_000;           // 강화 지속시간 (고정)
-    private static final int TELEGRAPH_TICKS = 15;           // 바닥에 원이 그려지는 시간 (0.75초)
-    private static final double COOLDOWN = 2.0;              // 파괴 쿨타임 (기술가속 무시)
-    private static final int WINDUP_TICKS = 20;              // 언더게이트 선딜 1초
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(16, "right F", "cooldown", 2.0, "파괴 쿨타임 (기술가속 무시)");
+    private static final Patch.Val BASE_RANGE = Patch.of(16, "right F", "base_range", 13.0, "지정 거리");
+    private static final Patch.Val RANGE_PER_3AP = Patch.of(16, "right F", "range_per_3ap", 1.0, "마법 3당 +1m");
+    private static final Patch.Val BASE_RATIO = Patch.of(16, "right F", "base_ratio", 0.5, "피해 = 공격력 50%");
+    private static final Patch.Val EMPOWER_RATIO = Patch.of(16, "right F", "empower_ratio", 1.0, "강화 중 피해 +100%");
+    private static final Patch.Val TRY_WINDOW_MS = Patch.ofInt(16, "right F", "try_window_ms", 10_000, "첫 적중 후 이 시간 안에 한 번 더 맞추면 강화");
+    private static final Patch.Val EMPOWER_MS = Patch.ofInt(16, "right F", "empower_ms", 30_000, "강화 지속시간 (고정)");
+    private static final Patch.Val PILLAR_HEIGHT = Patch.of(16, "right F", "pillar_height", 7.0, "불기둥 높이");
+    private static final Patch.Val PILLAR_RADIUS = Patch.of(16, "right F", "pillar_radius", 0.9, "불기둥 반지름");
+    private static final Patch.Val TELEGRAPH_TICKS = Patch.ofInt(16, "right F", "telegraph_ticks", 15, "바닥에 원이 그려지는 시간 (0.75초)");
+    private static final Patch.Val UNDERGATE_COOLDOWN = Patch.of(16, "sit F", "undergate_cooldown", 80.0, "언더게이트 쿨타임 (cool_ac)");
+    private static final Patch.Val WINDUP_TICKS = Patch.ofInt(16, "sit F", "windup_ticks", 20, "언더게이트 선딜 1초");
+    private static final Patch.Val MAX_TICKS = Patch.ofInt(16, "sit F", "max_ticks", 30 * 20, "최대 30초");
+    private static final Patch.Val MAX_RADIUS = Patch.of(16, "sit F", "max_radius", 5.0, "영역 최대 반지름");
+    private static final Patch.Val GROW_TICKS = Patch.ofInt(16, "sit F", "grow_ticks", 30, "영역이 다 커지는 시간 (1.5초)");
+    private static final Patch.Val AFTER_IMMUNE_TICKS = Patch.ofInt(16, "sit F", "after_immune_ticks", 60, "나온 뒤 3초 피해 무시");
+    private static final Patch.Val HOVER_FLY_SPEED = Patch.of(16, "sit F", "hover_fly_speed", 0.1, "비행 속도 = 기본(0.1)의 100% (2026-11-28 : 너무 빨라 절반으로)");
+    // ===== 여기까지 =====
     private static final double HOVER_HEIGHT = 4.0;          // 지면 위 높이
-    private static final float HOVER_FLY_SPEED = 0.1f;       // 비행 속도 = 기본(0.1)의 100% (2026-11-28 : 너무 빨라 절반으로)
     private static final float CHANNEL_FLY_SPEED = 0.01f;    // 영역 넓히는 중 비행 속도
-    private static final int MAX_TICKS = 30 * 20;            // 최대 30초
-    private static final double MAX_RADIUS = 5.0;            // 영역 최대 반지름
-    private static final int GROW_TICKS = 30;                // 영역이 다 커지는 시간 (1.5초)
-    private static final int AFTER_IMMUNE_TICKS = 60;        // 나온 뒤 3초 피해 무시
-    private static final double UNDERGATE_COOLDOWN = 80.0;   // 언더게이트 쿨타임 (cool_ac)
     private static final Particle.DustOptions EMBER = new Particle.DustOptions(Color.fromRGB(0xFF4500), 1.3f);
 
     private enum Phase { WINDUP, HOVER, CHANNEL }
@@ -163,13 +166,13 @@ public class Ability16_Destruction implements Ability, Listener {
 
     private void destruction(Player player, AbilityManager manager) {
         if (!manager.isReady(player, Cool.AB)) return;
-        double range = BASE_RANGE + Math.floor(StatBridge.getMagic(player) / 3) * RANGE_PER_3AP;
+        double range = BASE_RANGE.d() + Math.floor(StatBridge.getMagic(player) / 3) * RANGE_PER_3AP.d();
         Location target = AbilityUtil.findFloor(player, range);
         if (target == null) {
             manager.flashError(player, "바닥 지정 불가");
             return;
         }
-        manager.set(player, Cool.AB, COOLDOWN); // 기술가속 무시
+        manager.set(player, Cool.AB, COOLDOWN.d()); // 기술가속 무시
 
         // 0.75초 동안 바닥에 원이 서서히 그려진 뒤 불기둥
         World world = target.getWorld();
@@ -181,16 +184,16 @@ public class Ability16_Destruction implements Ability, Listener {
             @Override
             public void run() {
                 t++;
-                double progress = Math.min(1.0, t / (double) TELEGRAPH_TICKS);
+                double progress = Math.min(1.0, t / (double) TELEGRAPH_TICKS.i());
                 int points = 24;
                 for (int i = 0; i <= (int) (points * progress); i++) {
                     double a = Math.PI * 2 * i / points;
-                    world.spawnParticle(Particle.FLAME, target.getX() + Math.cos(a) * PILLAR_RADIUS, target.getY() + 0.1,
-                            target.getZ() + Math.sin(a) * PILLAR_RADIUS, 1, 0, 0, 0, 0);
+                    world.spawnParticle(Particle.FLAME, target.getX() + Math.cos(a) * PILLAR_RADIUS.d(), target.getY() + 0.1,
+                            target.getZ() + Math.sin(a) * PILLAR_RADIUS.d(), 1, 0, 0, 0, 0);
                 }
                 if (t % 3 == 0) world.spawnParticle(Particle.SMALL_FLAME, target.clone().add(0, 0.1, 0), 3,
-                        PILLAR_RADIUS * 0.4, 0, PILLAR_RADIUS * 0.4, 0.01);
-                if (t < TELEGRAPH_TICKS) return;
+                        PILLAR_RADIUS.d() * 0.4, 0, PILLAR_RADIUS.d() * 0.4, 0.01);
+                if (t < TELEGRAPH_TICKS.i()) return;
                 cancel();
                 Player p = plugin.getServer().getPlayer(uuid);
                 if (p == null) return;
@@ -205,13 +208,13 @@ public class Ability16_Destruction implements Ability, Listener {
         double damage = damageFor(player, level);
         World world = target.getWorld();
         boolean hitAny = false;
-        for (LivingEntity e : world.getNearbyLivingEntities(target.clone().add(0, PILLAR_HEIGHT / 2, 0),
-                PILLAR_RADIUS + 1, PILLAR_HEIGHT / 2 + 0.5, PILLAR_RADIUS + 1)) {
+        for (LivingEntity e : world.getNearbyLivingEntities(target.clone().add(0, PILLAR_HEIGHT.d() / 2, 0),
+                PILLAR_RADIUS.d() + 1, PILLAR_HEIGHT.d() / 2 + 0.5, PILLAR_RADIUS.d() + 1)) {
             if (!AbilityUtil.canHit(player, e)) continue;
             double dx = e.getLocation().getX() - target.getX(), dz = e.getLocation().getZ() - target.getZ();
-            if (Math.sqrt(dx * dx + dz * dz) > PILLAR_RADIUS + e.getWidth() / 2) continue;
+            if (Math.sqrt(dx * dx + dz * dz) > PILLAR_RADIUS.d() + e.getWidth() / 2) continue;
             double y = e.getLocation().getY();
-            if (y + e.getHeight() < target.getY() || y > target.getY() + PILLAR_HEIGHT) continue;
+            if (y + e.getHeight() < target.getY() || y > target.getY() + PILLAR_HEIGHT.d()) continue;
             AbilityUtil.abilityDamage(e, damage, player);
             e.setFireTicks(Math.max(e.getFireTicks(), 60));
             hitAny = true;
@@ -234,17 +237,17 @@ public class Ability16_Destruction implements Ability, Listener {
         Long window = tryUntil.get(uuid);
         if (window != null && window > now) {
             tryUntil.remove(uuid);
-            empoweredUntil.put(uuid, now + EMPOWER_MS);
+            empoweredUntil.put(uuid, now + EMPOWER_MS.l());
             player.playSound(player.getLocation(), Sound.ITEM_FIRECHARGE_USE, 1.0f, 1.6f);
             player.playSound(player.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 0.8f, 1.4f);
         } else {
-            tryUntil.put(uuid, now + TRY_WINDOW_MS);
+            tryUntil.put(uuid, now + TRY_WINDOW_MS.l());
         }
         plugin.getAbilityManager().showActionBar(player);
     }
 
     private double damageFor(Player player, int level) {
-        return StatBridge.getAttackDamage(player) * (BASE_RATIO + EMPOWER_RATIO * level);
+        return StatBridge.getAttackDamage(player) * (BASE_RATIO.d() + EMPOWER_RATIO.d() * level);
     }
 
     private static final Particle.DustTransition EMBER_FADE =
@@ -256,7 +259,7 @@ public class Ability16_Destruction implements Ability, Listener {
         world.playSound(base, Sound.ENTITY_BLAZE_SHOOT, 1.0f, 0.8f);
         world.playSound(base, Sound.BLOCK_FIRE_AMBIENT, 1.0f, 1.0f);
         // 바닥에서 한 번 확 퍼지는 불꽃
-        world.spawnParticle(Particle.FLAME, base.clone().add(0, 0.1, 0), 25, PILLAR_RADIUS * 0.6, 0.05, PILLAR_RADIUS * 0.6, 0.08);
+        world.spawnParticle(Particle.FLAME, base.clone().add(0, 0.1, 0), 25, PILLAR_RADIUS.d() * 0.6, 0.05, PILLAR_RADIUS.d() * 0.6, 0.08);
         world.spawnParticle(Particle.LAVA, base, 6, 0.4, 0.1, 0.4, 0);
         new BukkitRunnable() {
             private int t = 0;
@@ -267,9 +270,9 @@ public class Ability16_Destruction implements Ability, Listener {
                     cancel();
                     return;
                 }
-                double top = Math.min(PILLAR_HEIGHT, PILLAR_HEIGHT * t / 3.0); // 처음 3틱 동안 위로 푹 솟아오름
+                double top = Math.min(PILLAR_HEIGHT.d(), PILLAR_HEIGHT.d() * t / 3.0); // 처음 3틱 동안 위로 푹 솟아오름
                 for (double y = 0; y <= top; y += 0.35) {
-                    double r = PILLAR_RADIUS * (1 - y / (PILLAR_HEIGHT * 1.6));
+                    double r = PILLAR_RADIUS.d() * (1 - y / (PILLAR_HEIGHT.d() * 1.6));
                     double a = t * 0.8 + y * 1.3;
                     for (int k = 0; k < 3; k++) {                       // 바깥 나선: 큰 불꽃
                         double ang = a + k * Math.PI * 2 / 3;
@@ -284,7 +287,7 @@ public class Ability16_Destruction implements Ability, Listener {
                                 2, r * 0.4, 0.1, r * 0.4, 0, EMBER_FADE);
                     }
                 }
-                world.spawnParticle(Particle.LARGE_SMOKE, base.clone().add(0, PILLAR_HEIGHT, 0), 2, 0.3, 0.2, 0.3, 0.02);
+                world.spawnParticle(Particle.LARGE_SMOKE, base.clone().add(0, PILLAR_HEIGHT.d(), 0), 2, 0.3, 0.2, 0.3, 0.02);
                 world.spawnParticle(Particle.LAVA, base, 1, 0.3, 0.1, 0.3, 0);
                 if (level > 0) {
                     world.spawnParticle(Particle.SOUL_FIRE_FLAME, base.clone().add(0, 0.2, 0), 8 * level, 0.5, 0.1, 0.5, 0.05);
@@ -353,7 +356,7 @@ public class Ability16_Destruction implements Ability, Listener {
 
                 if (gate.phase == Phase.WINDUP) {
                     p.getWorld().spawnParticle(Particle.FLAME, p.getLocation(), 6, 0.5, 0.1, 0.5, 0.02);
-                    if (gate.ticks >= WINDUP_TICKS) {
+                    if (gate.ticks >= WINDUP_TICKS.i()) {
                         clone = AbilityUtil.spawnClone(p);
                         sinkClone(clone);
                         clone = null;
@@ -383,16 +386,16 @@ public class Ability16_Destruction implements Ability, Listener {
                 gate.last = loc;
                 if (!p.isFlying()) p.setFlying(true);
 
-                if (gate.phase == Phase.HOVER && gate.ticks >= WINDUP_TICKS + MAX_TICKS) startChannel(gate, p);
+                if (gate.phase == Phase.HOVER && gate.ticks >= WINDUP_TICKS.i() + MAX_TICKS.i()) startChannel(gate, p);
 
                 if (gate.phase == Phase.CHANNEL) {
                     gate.channelTicks++;
-                    double radius = MAX_RADIUS * Math.min(1.0, gate.channelTicks / (double) GROW_TICKS);
+                    double radius = MAX_RADIUS.d() * Math.min(1.0, gate.channelTicks / (double) GROW_TICKS.i());
                     Location center = ground != null ? ground : loc;
                     AbilityUtil.ring(center, radius, EMBER, (int) (12 + radius * 8));
                     p.getWorld().spawnParticle(Particle.FLAME, center.clone().add(0, 0.1, 0), (int) (radius * 6),
                             radius * 0.6, 0, radius * 0.6, 0.01);
-                    if (gate.channelTicks >= GROW_TICKS) emerge(p, center);
+                    if (gate.channelTicks >= GROW_TICKS.i()) emerge(p, center);
                 }
                 manager.showActionBar(p);
             }
@@ -428,12 +431,12 @@ public class Ability16_Destruction implements Ability, Listener {
             gate.flightGranted = true;
         }
         p.setFlying(true);
-        p.setFlySpeed(HOVER_FLY_SPEED);
+        p.setFlySpeed((float) HOVER_FLY_SPEED.d());
         p.setInvulnerable(true);
         for (Player other : plugin.getServer().getOnlinePlayers()) {
             if (other != p) other.hidePlayer(plugin, p);
         }
-        p.addPotionEffect(new org.bukkit.potion.PotionEffect(PotionEffectType.INVISIBILITY, MAX_TICKS + 100, 0, false, false));
+        p.addPotionEffect(new org.bukkit.potion.PotionEffect(PotionEffectType.INVISIBILITY, MAX_TICKS.i() + 100, 0, false, false));
     }
 
     private void startChannel(Gate gate, Player p) {
@@ -449,16 +452,16 @@ public class Ability16_Destruction implements Ability, Listener {
         int level = empowerLevel(p);
         double damage = damageFor(p, level);
         boolean hitAny = false;
-        for (LivingEntity e : center.getWorld().getNearbyLivingEntities(center, MAX_RADIUS, 3, MAX_RADIUS)) {
+        for (LivingEntity e : center.getWorld().getNearbyLivingEntities(center, MAX_RADIUS.d(), 3, MAX_RADIUS.d())) {
             if (!AbilityUtil.canHit(p, e)) continue;
             double dx = e.getLocation().getX() - center.getX(), dz = e.getLocation().getZ() - center.getZ();
-            if (Math.sqrt(dx * dx + dz * dz) > MAX_RADIUS) continue;
+            if (Math.sqrt(dx * dx + dz * dz) > MAX_RADIUS.d()) continue;
             AbilityUtil.abilityDamage(e, damage, p);
             e.setFireTicks(Math.max(e.getFireTicks(), 60));
             hitAny = true;
         }
         registerHit(p, hitAny);
-        eruption(center, MAX_RADIUS, level);
+        eruption(center, MAX_RADIUS.d(), level);
         center.getWorld().spawnParticle(Particle.EXPLOSION, center.clone().add(0, 0.5, 0), 3, 1, 0.2, 1, 0);
 
         Location out = center.clone();
@@ -486,11 +489,11 @@ public class Ability16_Destruction implements Ability, Listener {
                 p.setInvulnerable(false);
                 for (Player other : plugin.getServer().getOnlinePlayers()) other.showPlayer(plugin, p);
             }
-            plugin.getAbilityManager().setCooldown(p, Cool.AC, UNDERGATE_COOLDOWN);
+            plugin.getAbilityManager().setCooldown(p, Cool.AC, UNDERGATE_COOLDOWN.d());
         }
         if (afterImmunity) {
             immune.add(uuid);
-            plugin.getServer().getScheduler().runTaskLater(plugin, () -> immune.remove(uuid), AFTER_IMMUNE_TICKS);
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> immune.remove(uuid), AFTER_IMMUNE_TICKS.i());
         }
     }
 
@@ -558,7 +561,7 @@ public class Ability16_Destruction implements Ability, Listener {
         if (gate != null) {
             if (gate.phase == Phase.WINDUP) return Component.text("언더게이트 준비 중...", NamedTextColor.RED);
             if (gate.phase == Phase.CHANNEL) return Component.text("분출 중...", NamedTextColor.GOLD);
-            double left = Math.max(0, (WINDUP_TICKS + MAX_TICKS - gate.ticks) / 20.0);
+            double left = Math.max(0, (WINDUP_TICKS.i() + MAX_TICKS.i() - gate.ticks) / 20.0);
             return Component.text("언더게이트 " + Cool.format(left) + "s  좌클릭 / 우클릭 / F 로 분출", NamedTextColor.RED);
         }
         double ab = manager.get(player, Cool.AB), ac = manager.get(player, Cool.AC);

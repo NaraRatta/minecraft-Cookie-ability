@@ -13,6 +13,7 @@ import org.bukkit.entity.Snowball;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -38,12 +39,14 @@ public class Ability04_StoneCarving implements Ability {
     private final Map<Entity, Object[]> thrown = new java.util.WeakHashMap<>();   // 돌 → {던질 때 공격력, 그 무기}
 
     // ===== 수치 설정 =====
-    private static final int BASE_STONES = 4;            // 최대 돌맹이 개수 (기본)
-    private static final double STONES_PER_MAGIC = 10.0; // 마법 10당 +1개
-    private static final double RECHARGE = 10.0;         // 돌맹이 1개 충전 시간 (cool_ab)
-    private static final double READY_TIME = 10.0;       // Ctrl + F 후 던질 수 있는 시간 (cool_ac)
-    private static final double DAMAGE_RATIO = 0.40;     // 피해 = 공격력 × 40% (2026-12-04 메모 : 25% → 40%)
-    private static final double THROW_SPEED = 1.6;       // 던지는 속도 (눈덩이 기본 ≈ 1.5)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val READY_TIME = Patch.of(4, "sit F", "ready_time", 10.0, "Ctrl + F 후 던질 수 있는 시간 (cool_ac)");
+    private static final Patch.Val BASE_STONES = Patch.ofInt(4, "sit F", "base_stones", 4, "최대 돌맹이 개수 (기본)");
+    private static final Patch.Val STONES_PER_MAGIC = Patch.of(4, "sit F", "stones_per_magic", 10.0, "마법 10당 +1개");
+    private static final Patch.Val RECHARGE = Patch.of(4, "sit F", "recharge", 10.0, "돌맹이 1개 충전 시간 (cool_ab)");
+    private static final Patch.Val DAMAGE_RATIO = Patch.of(4, "right", "damage_ratio", 0.40, "피해 = 공격력 × 40% (2026-12-04 메모 : 25% → 40%)");
+    private static final Patch.Val THROW_SPEED = Patch.of(4, "right", "throw_speed", 1.6, "던지는 속도 (눈덩이 기본 ≈ 1.5)");
+    // ===== 여기까지 =====
 
     /** 플레이어별 남은 돌맹이 수 (처음엔 가득 찬 상태) */
     private final Map<UUID, Integer> stones = new HashMap<>();
@@ -61,7 +64,7 @@ public class Ability04_StoneCarving implements Ability {
     }
 
     private static int maxStones(Player player) {
-        return BASE_STONES + (int) Math.floor(StatBridge.getMagic(player) / STONES_PER_MAGIC);
+        return BASE_STONES.i() + (int) Math.floor(StatBridge.getMagic(player) / STONES_PER_MAGIC.d());
     }
 
     private int count(Player player) {
@@ -89,7 +92,7 @@ public class Ability04_StoneCarving implements Ability {
     public boolean onSwapHand(Player player, AbilityManager manager) {
         if (!AbilityUtil.isCtrl(player)) return false; // 그냥 F 는 원래대로
 
-        manager.set(player, Cool.AC, READY_TIME);
+        manager.set(player, Cool.AC, READY_TIME.d());
         player.playSound(player.getLocation(), Sound.BLOCK_GRINDSTONE_USE, 0.6f, 1.4f);
         return true;
     }
@@ -108,13 +111,13 @@ public class Ability04_StoneCarving implements Ability {
             return true;
         }
 
-        if (count >= maxStones(player)) manager.setCooldown(player, Cool.AB, RECHARGE); // 가득 차 있었으면 지금부터 충전 시작
+        if (count >= maxStones(player)) manager.setCooldown(player, Cool.AB, RECHARGE.d()); // 가득 차 있었으면 지금부터 충전 시작
         stones.put(player.getUniqueId(), count - 1);
         lastThrow.put(player.getUniqueId(), now);
 
         Snowball stone = player.launchProjectile(Snowball.class);
         stone.setItem(new ItemStack(Material.COBBLESTONE)); // 조약돌 모양
-        stone.setVelocity(player.getLocation().getDirection().multiply(THROW_SPEED));
+        stone.setVelocity(player.getLocation().getDirection().multiply(THROW_SPEED.d()));
         manager.tagProjectile(stone, this);
         thrown.put(stone, new Object[]{StatBridge.getAttackDamage(player), AbilityUtil.mainHand(player).clone()});
 
@@ -133,8 +136,8 @@ public class Ability04_StoneCarving implements Ability {
 
         Object[] t = thrown.remove(event.getEntity());
         double atk = t != null ? (Double) t[0] : StatBridge.getAttackDamage(shooter);   // 던질 때의 전체 공격력 (무기 포함)
-        if (t != null) AbilityUtil.abilityDamage(target, atk * DAMAGE_RATIO, shooter, (ItemStack) t[1], AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(event.getEntity().getVelocity()));
-        else AbilityUtil.abilityDamage(target, atk * DAMAGE_RATIO, shooter, AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(event.getEntity().getVelocity()));
+        if (t != null) AbilityUtil.abilityDamage(target, atk * DAMAGE_RATIO.d(), shooter, (ItemStack) t[1], AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(event.getEntity().getVelocity()));
+        else AbilityUtil.abilityDamage(target, atk * DAMAGE_RATIO.d(), shooter, AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(event.getEntity().getVelocity()));
         at.getWorld().playSound(at, Sound.BLOCK_STONE_BREAK, 0.8f, 1.2f);
     }
 
@@ -156,7 +159,7 @@ public class Ability04_StoneCarving implements Ability {
 
         count++;
         stones.put(player.getUniqueId(), count);
-        if (count < max) manager.setCooldown(player, Cool.AB, RECHARGE); // 아직 덜 찼으면 다음 충전
+        if (count < max) manager.setCooldown(player, Cool.AB, RECHARGE.d()); // 아직 덜 찼으면 다음 충전
     }
 
     // =========================================================================

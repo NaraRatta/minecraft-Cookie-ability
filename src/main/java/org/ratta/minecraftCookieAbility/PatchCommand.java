@@ -27,6 +27,7 @@ import java.util.Map;
  * /rk-patch <번호> <이름>          : 수치 하나 (기본값 · 설명)
  * /rk-patch <번호> <이름> <수치>   : 바꾸고 patch.yml 에 저장 → 다음 사용부터 적용
  * /rk-patch <번호> <이름> reset    : 기본값으로
+ * 목록 수치는 /rk-patch 14 shots 0.35, 0.7, 0.92, 1.25, 1.6 (개수는 그대로)
  * /rk-patch reload                 : patch.yml 을 직접 고친 뒤 다시 읽기
  * 권한: cookieability.admin (기본값 OP)
  */
@@ -54,7 +55,7 @@ public class PatchCommand {
                                     return b.buildFuture();
                                 })
                                 .executes(this::showOne)
-                                .then(Commands.argument("수치", StringArgumentType.word())
+                                .then(Commands.argument("수치", StringArgumentType.greedyString())
                                         .suggests((ctx, b) -> {
                                             b.suggest("reset");
                                             return b.buildFuture();
@@ -97,11 +98,12 @@ public class PatchCommand {
     /** "  * cooldown : 20.0" — 마우스를 올리면 설명 · 기본값, 누르면 /rk-patch 번호 이름 채움 */
     private Component line(Patch.Val v) {
         Component c = Component.text("    * " + v.key + " : ", NamedTextColor.WHITE)
-                .append(Component.text(v.show(v.d()), v.changed() ? NamedTextColor.YELLOW : NamedTextColor.GREEN));
-        if (v.changed()) c = c.append(Component.text("  (기본 " + v.show(v.def) + ")", NamedTextColor.GRAY));
+                .append(Component.text(v.showValue(), v.changed() ? NamedTextColor.YELLOW : NamedTextColor.GREEN));
+        if (v.changed()) c = c.append(Component.text("  (기본 " + v.showDefault() + ")", NamedTextColor.GRAY));
         Component hover = Component.text(v.note, NamedTextColor.WHITE)
                 .append(Component.newline())
-                .append(Component.text("기본 " + v.show(v.def) + (v.integer ? " (정수)" : ""), NamedTextColor.GRAY));
+                .append(Component.text("기본 " + v.showDefault() + (v.integer ? " (정수)" : "")
+                        + (v.list ? " — " + v.len() + "개를 쉼표로" : ""), NamedTextColor.GRAY));
         return c.hoverEvent(HoverEvent.showText(hover))
                 .clickEvent(ClickEvent.suggestCommand("/rk-patch " + v.ability + " " + v.key + " "));
     }
@@ -131,30 +133,38 @@ public class PatchCommand {
         Patch.Val v = find(ctx);
         if (v == null) return 0;
         CommandSender s = ctx.getSource().getSender();
-        String raw = StringArgumentType.getString(ctx, "수치");
-        String before = v.show(v.d());
+        String raw = StringArgumentType.getString(ctx, "수치").trim();
+        String before = v.showValue();
         if (raw.equalsIgnoreCase("reset")) {
             Patch.set(v, null);
         } else {
-            double x;
-            try {
-                x = Double.parseDouble(raw);
-            } catch (NumberFormatException e) {
-                s.sendMessage(Component.text("'" + raw + "' 은 숫자가 아닙니다. (기본값으로 = reset)", NamedTextColor.RED));
+            // 목록은 "0.35, 0.7, 0.92" 처럼 쉼표 (또는 띄어쓰기) 로
+            String[] parts = raw.split("[,\\s]+");
+            if (parts.length != v.len()) {
+                s.sendMessage(Component.text(v.key + " 는 숫자 " + v.len() + "개여야 합니다. (지금 " + v.showValue() + ")", NamedTextColor.RED));
                 return 0;
             }
-            if (Double.isNaN(x) || Double.isInfinite(x)) {
-                s.sendMessage(Component.text("쓸 수 없는 숫자입니다.", NamedTextColor.RED));
-                return 0;
-            }
-            if (v.integer && x != Math.rint(x)) {
-                s.sendMessage(Component.text(v.key + " 는 정수만 됩니다. (" + Math.round(x) + " 로 저장)", NamedTextColor.GRAY));
+            double[] x = new double[parts.length];
+            for (int n = 0; n < parts.length; n++) {
+                try {
+                    x[n] = Double.parseDouble(parts[n]);
+                } catch (NumberFormatException e) {
+                    s.sendMessage(Component.text("'" + parts[n] + "' 은 숫자가 아닙니다. (기본값으로 = reset)", NamedTextColor.RED));
+                    return 0;
+                }
+                if (Double.isNaN(x[n]) || Double.isInfinite(x[n])) {
+                    s.sendMessage(Component.text("쓸 수 없는 숫자입니다.", NamedTextColor.RED));
+                    return 0;
+                }
+                if (v.integer && x[n] != Math.rint(x[n])) {
+                    s.sendMessage(Component.text(v.key + " 는 정수만 됩니다. (" + Math.round(x[n]) + " 로 저장)", NamedTextColor.GRAY));
+                }
             }
             Patch.set(v, x);
         }
         s.sendMessage(Component.text("[" + v.ability + "] " + nameOf(v.ability) + " • " + v.category + " • " + v.key + " : "
                         + before + " → ", NamedTextColor.YELLOW)
-                .append(Component.text(v.show(v.d()), NamedTextColor.GREEN))
+                .append(Component.text(v.showValue(), NamedTextColor.GREEN))
                 .append(Component.text(v.changed() ? "  (다음 사용부터 적용)" : "  (기본값)", NamedTextColor.GRAY)));
         return Command.SINGLE_SUCCESS;
     }

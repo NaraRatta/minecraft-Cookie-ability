@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -42,17 +43,19 @@ import java.util.UUID;
 public class Ability01_Brave implements Ability {
 
     // ===== 수치 설정 (여기만 바꾸면 밸런스 조절 가능) =====
-    private static final double COOLDOWN = 15.0;          // 도발 쿨타임 (cool_ab)
-    private static final double DASH_WINDOW = 8.0;        // 돌진 재시전 가능 시간 (cool_ac)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(1, "sit F", "cooldown", 15.0, "도발 쿨타임 (cool_ab)");
+    private static final Patch.Val TAUNT_RADIUS = Patch.of(1, "sit F", "taunt_radius", 15.0, "도발 범위 (m) + 마법 5당 1m");
+    private static final Patch.Val TAUNT_MAGIC_PER_M = Patch.of(1, "sit F", "taunt_magic_per_m", 5.0, "TAUNT_MAGIC_PER_M");
+    private static final Patch.Val WEAKNESS_TICKS = Patch.ofInt(1, "sit F", "weakness_ticks", 3 * 20, "나약함 지속 (3초) + 마법 10당 1초");
+    private static final Patch.Val WEAKNESS_MAGIC_PER_SEC = Patch.of(1, "sit F", "weakness_magic_per_sec", 10.0, "WEAKNESS_MAGIC_PER_SEC");
+    private static final Patch.Val DASH_WINDOW = Patch.of(1, "sit F", "dash_window", 8.0, "돌진 재시전 가능 시간 (cool_ac)");
+    private static final Patch.Val DASH_BASE = Patch.of(1, "F dash", "dash_base", 6.0, "기본 돌진 거리 (m)");
+    private static final Patch.Val MAGIC_PER_METER = Patch.of(1, "F dash", "magic_per_meter", 1.5, "마법 1.5당 돌진 거리 +1m");
+    private static final Patch.Val DASH_DAMAGE_RATIO = Patch.of(1, "F dash", "dash_damage_ratio", 1.5, "돌진 피해 = 공격력 × 150%");
+    private static final Patch.Val HEAL_RATIO = Patch.of(1, "F dash", "heal_ratio", 0.30, "돌진으로 들어간 피해량의 30% 만큼 자가 회복");
+    // ===== 여기까지 =====
     private static final double RECAST_LOCK = 0.5;        // 도발 직후 이 시간 동안은 돌진 불가 (F 연타로 바로 나가는 것 방지)
-    private static final double TAUNT_RADIUS = 15.0;      // 도발 범위 (m) + 마법 5당 1m
-    private static final double TAUNT_MAGIC_PER_M = 5.0;
-    private static final int WEAKNESS_TICKS = 3 * 20;     // 나약함 지속 (3초) + 마법 10당 1초
-    private static final double WEAKNESS_MAGIC_PER_SEC = 10.0;
-    private static final double DASH_BASE = 6.0;          // 기본 돌진 거리 (m)
-    private static final double MAGIC_PER_METER = 1.5;    // 마법 1.5당 돌진 거리 +1m
-    private static final double DASH_DAMAGE_RATIO = 1.5;  // 돌진 피해 = 공격력 × 150%
-    private static final double HEAL_RATIO = 0.30;        // 돌진으로 들어간 피해량의 30% 만큼 자가 회복
     private static final int DASH_TICKS = 6;              // 돌진에 걸리는 시간 (6틱 = 0.3초)
     private static final double DASH_HIT_EXPAND = 0.4;    // 돌진 판정 여유 폭 (m)
 
@@ -83,10 +86,10 @@ public class Ability01_Brave implements Ability {
         // 돌진 가능 시간 중이면 F 는 돌진 전용 (앉기 여부 상관없음)
         double ac = manager.get(player, Cool.AC);
         if (ac > 0) {
-            if (ac <= DASH_WINDOW - RECAST_LOCK) {
+            if (ac <= DASH_WINDOW.d() - RECAST_LOCK) {
                 dash(player);
                 manager.set(player, Cool.AC, 0);
-                manager.setCooldown(player, Cool.AB, COOLDOWN);
+                manager.setCooldown(player, Cool.AB, COOLDOWN.d());
             }
             return true;
         }
@@ -96,8 +99,8 @@ public class Ability01_Brave implements Ability {
         if (!manager.isReady(player, Cool.AB)) return true; // 쿨타임 중: 손 바꾸기만 막음
 
         taunt(player);
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
-        manager.set(player, Cool.AC, DASH_WINDOW);
+        manager.setCooldown(player, Cool.AB, COOLDOWN.d());
+        manager.set(player, Cool.AC, DASH_WINDOW.d());
         return true;
     }
 
@@ -109,7 +112,7 @@ public class Ability01_Brave implements Ability {
     public Component actionBar(Player player, AbilityManager manager) {
         double ac = manager.get(player, Cool.AC);
         if (ac > 0) {
-            return Component.text("돌진 " + (int) DASH_WINDOW + "초내 시전 : " + Cool.format(ac) + "s", NamedTextColor.GOLD);
+            return Component.text("돌진 " + (int) DASH_WINDOW.d() + "초내 시전 : " + Cool.format(ac) + "s", NamedTextColor.GOLD);
         }
         double ab = manager.get(player, Cool.AB);
         if (ab > 0) {
@@ -125,8 +128,8 @@ public class Ability01_Brave implements Ability {
     private void taunt(Player player) {
         Location center = player.getLocation();
         double magic = StatBridge.getMagic(player);
-        double radius = TAUNT_RADIUS + Math.floor(magic / TAUNT_MAGIC_PER_M);
-        int weaknessTicks = WEAKNESS_TICKS + (int) Math.floor(magic / WEAKNESS_MAGIC_PER_SEC) * 20;
+        double radius = TAUNT_RADIUS.d() + Math.floor(magic / TAUNT_MAGIC_PER_M.d());
+        int weaknessTicks = WEAKNESS_TICKS.i() + (int) Math.floor(magic / WEAKNESS_MAGIC_PER_SEC.d()) * 20;
         double radiusSq = radius * radius;
 
         for (LivingEntity entity : player.getWorld().getNearbyLivingEntities(center, radius)) {
@@ -147,8 +150,8 @@ public class Ability01_Brave implements Ability {
     // =========================================================================
 
     private void dash(Player player) {
-        double distance = DASH_BASE + StatBridge.getMagic(player) / MAGIC_PER_METER;
-        double damage = StatBridge.getAttackDamage(player) * DASH_DAMAGE_RATIO;
+        double distance = DASH_BASE.d() + StatBridge.getMagic(player) / MAGIC_PER_METER.d();
+        double damage = StatBridge.getAttackDamage(player) * DASH_DAMAGE_RATIO.d();
 
         // 바라보는 방향의 수평 성분 (위·아래를 봐도 수평으로만 이동)
         double yaw = Math.toRadians(player.getLocation().getYaw());
@@ -191,7 +194,7 @@ public class Ability01_Brave implements Ability {
 
                 if (advanced > 0) {
                     double dealt = hitAlongPath(player, from, to, damage, hit);
-                    if (dealt > 0) heal(player, dealt * HEAL_RATIO);
+                    if (dealt > 0) heal(player, dealt * HEAL_RATIO.d());
                     to.setYaw(player.getLocation().getYaw());
                     to.setPitch(player.getLocation().getPitch());
                     player.teleport(to);

@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -43,21 +44,23 @@ import org.ratta.minecraftCookieAbility.ability.Tokens;
 public class Ability06_Bomb implements Ability {
 
     // ===== 수치 설정 =====
-    private static final double COOLDOWN = 8.0;            // 토큰 1개 충전 시간 (cool_ab)
-    private static final int TOKENS = 2;                   // 토큰 2개 (2026-12-04 메모)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(6, "right F", "cooldown", 8.0, "토큰 1개 충전 시간 (cool_ab)");
+    private static final Patch.Val TOKENS = Patch.ofInt(6, "right F", "tokens", 2, "토큰 2개 (2026-12-04 메모)");
+    private static final Patch.Val DAMAGE_RATIO = Patch.of(6, "right F", "damage_ratio", 1.2, "피해 = 공격력 × 120%");
+    private static final Patch.Val BURN_TICKS = Patch.ofInt(6, "right F", "burn_ticks", 3 * 20, "화상 지속 (3초)");
+    private static final Patch.Val BASE_RADIUS = Patch.of(6, "right F", "base_radius", 1.5, "기본 폭발 반지름 (m)");
+    private static final Patch.Val RADIUS_PER_MAGIC = Patch.of(6, "right F", "radius_per_magic", 0.3, "마법 1당 반지름 +0.3m");
+    private static final Patch.Val THROW_SPEED = Patch.of(6, "right F", "throw_speed", 1.1, "던지는 속도 (느릴수록 곡선이 커짐)");
+    private static final Patch.Val KNOCKBACK = Patch.of(6, "right F", "knockback", 0.6, "수평 넉백 세기");
+    private static final Patch.Val KNOCKBACK_UP = Patch.of(6, "right F", "knockback_up", 0.35, "위로 띄우는 세기");
+    private static final Patch.Val SELF_UP_BASE = Patch.of(6, "self knockback", "self_up_base", 1.0, "자가 수직 넉백 높이 (m)");
+    private static final Patch.Val SELF_UP_PER_AP = Patch.of(6, "self knockback", "self_up_per_ap", 0.005, "마법 1당 수직 넉백 +0.005m");
+    private static final Patch.Val SELF_SIDE_PER_AP = Patch.of(6, "self knockback", "self_side_per_ap", 0.05, "마법 1당 수평 넉백 +0.05m (마법 0 이면 수평으로는 안 밀림)");
+    // ===== 여기까지 =====
     private static final long DETONATE_AFTER_MS = 150;     // 던진 뒤 이 시간부터 우클릭 · F 로 터뜨림 (던질 때 누른 우클릭과 구분) — 임의로 정한 값
     private static final long COMBO_WINDOW_MS = 300;       // 우클릭 후 이 시간 안에 F 를 누르면 "우클릭 + F" 로 인정
-    private static final double DAMAGE_RATIO = 1.2;        // 피해 = 공격력 × 120%
-    private static final int BURN_TICKS = 3 * 20;          // 화상 지속 (3초)
-    private static final double BASE_RADIUS = 1.5;         // 기본 폭발 반지름 (m)
-    private static final double RADIUS_PER_MAGIC = 0.3;    // 마법 1당 반지름 +0.3m
-    private static final double THROW_SPEED = 1.1;         // 던지는 속도 (느릴수록 곡선이 커짐)
-    private static final double KNOCKBACK = 0.6;           // 수평 넉백 세기
-    private static final double KNOCKBACK_UP = 0.35;       // 위로 띄우는 세기
     // 범위 안에 "나"도 있으면 나만 따로 넉백 (피해·화상 없음)
-    private static final double SELF_UP_BASE = 1.0;        // 자가 수직 넉백 높이 (m)
-    private static final double SELF_UP_PER_AP = 0.005;    // 마법 1당 수직 넉백 +0.005m
-    private static final double SELF_SIDE_PER_AP = 0.05;   // 마법 1당 수평 넉백 +0.05m (마법 0 이면 수평으로는 안 밀림)
     private static final Particle.DustOptions TRAIL =
             new Particle.DustOptions(Color.fromRGB(0xFF8C00), 1.2f); // 주황색 경로
 
@@ -145,7 +148,7 @@ public class Ability06_Bomb implements Ability {
     private void throwBomb(Player player, AbilityManager manager) {
         Snowball bomb = player.launchProjectile(Snowball.class);
         bomb.setItem(new ItemStack(Material.TNT)); // TNT 모양
-        bomb.setVelocity(player.getLocation().getDirection().multiply(THROW_SPEED));
+        bomb.setVelocity(player.getLocation().getDirection().multiply(THROW_SPEED.d()));
         manager.tagProjectile(bomb, this);
         flying.put(player.getUniqueId(), bomb);
         thrownAt.put(player.getUniqueId(), System.currentTimeMillis());
@@ -183,15 +186,15 @@ public class Ability06_Bomb implements Ability {
         World world = center.getWorld();
 
         double ap = StatBridge.getMagic(shooter);
-        double radius = BASE_RADIUS + ap * RADIUS_PER_MAGIC;
-        double damage = StatBridge.getAttackDamage(shooter) * DAMAGE_RATIO;
+        double radius = BASE_RADIUS.d() + ap * RADIUS_PER_MAGIC.d();
+        double damage = StatBridge.getAttackDamage(shooter) * DAMAGE_RATIO.d();
         Vector c = center.toVector();
 
         // 나도 범위 안이면 자가 넉백 (폭발 중심 반대 방향 + 위로)
         if (shooter.getWorld().equals(world) && AbilityUtil.distanceToBody(c, shooter) <= radius) {
             Vector away = shooter.getLocation().toVector().subtract(c);
-            double up = AbilityUtil.upwardSpeedForHeight(SELF_UP_BASE + ap * SELF_UP_PER_AP);
-            Vector push = AbilityUtil.knockback(away, ap * SELF_SIDE_PER_AP, up);
+            double up = AbilityUtil.upwardSpeedForHeight(SELF_UP_BASE.d() + ap * SELF_UP_PER_AP.d());
+            Vector push = AbilityUtil.knockback(away, ap * SELF_SIDE_PER_AP.d(), up);
             shooter.setVelocity(shooter.getVelocity().setY(0).add(push));
         }
 
@@ -200,11 +203,11 @@ public class Ability06_Bomb implements Ability {
             if (AbilityUtil.distanceToBody(c, target) > radius) continue;
 
             AbilityUtil.abilityDamage(target, damage, shooter, AbilityUtil.Kind.ATTACK, c);   // 방패 = 폭발 중심을 봐야 막음 (2026-12-09)
-            target.setFireTicks(Math.max(target.getFireTicks(), BURN_TICKS));
+            target.setFireTicks(Math.max(target.getFireTicks(), BURN_TICKS.i()));
 
             Vector push = target.getLocation().toVector().subtract(c).setY(0);
             if (push.lengthSquared() < 1e-4) push = new Vector(Math.random() - 0.5, 0, Math.random() - 0.5);
-            push.normalize().multiply(KNOCKBACK).setY(KNOCKBACK_UP);
+            push.normalize().multiply(KNOCKBACK.d()).setY(KNOCKBACK_UP.d());
             Cc.push(target, Cc.Type.KNOCKBACK, target.getVelocity().add(push));
         }
 

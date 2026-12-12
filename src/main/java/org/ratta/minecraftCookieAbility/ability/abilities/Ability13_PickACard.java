@@ -34,6 +34,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -69,26 +70,30 @@ import java.util.UUID;
 public class Ability13_PickACard implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final long CYCLE_MS = 600;               // 카드 바뀌는 간격 (0.6초)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(13, "right F", "cooldown", 8.0, "쿨타임 (cool_ab)");
+    private static final Patch.Val CYCLE_MS = Patch.ofInt(13, "right F", "cycle_ms", 600, "카드 바뀌는 간격 (0.6초)");
+    private static final Patch.Val HOLD_MS = Patch.ofInt(13, "right F", "hold_ms", 6000, "확정한 카드 들고 있는 시간");
+    private static final Patch.Val CARD_RATIO = Patch.of(13, "left card", "card_ratio", 1.0, "카드 피해 = 공격력 × 100% (4색 공통)");
+    private static final Patch.Val RED_RADIUS = Patch.of(13, "left card", "red_radius", 3.5, "레드 광역 반경");
+    private static final Patch.Val RED_PER_AP = Patch.of(13, "left card", "red_per_ap", 0.2, "레드: 마법 1당 +0.2");
+    private static final Patch.Val RED_SLOW_TICKS = Patch.ofInt(13, "left card", "red_slow_ticks", 5 * 20, "레드: 구속 II 5초");
+    private static final Patch.Val GOLD_STAGGER = Patch.of(13, "left card", "gold_stagger", 1.0, "골드: 경직 1초 + 마법 1당 0.1초");
+    private static final Patch.Val GOLD_STAGGER_PER_AP = Patch.of(13, "left card", "gold_stagger_per_ap", 0.1, "골드: 경직 1초 + 마법 1당 0.1초");
+    private static final Patch.Val GREEN_HEAL_PER_AP = Patch.of(13, "left card", "green_heal_per_ap", 0.01, "그린: 마법 1당 가한 피해의 1% 회복");
+    private static final Patch.Val BLUE_PER_AP = Patch.of(13, "left card", "blue_per_ap", 1.0, "블루: 마법 1당 +1");
+    private static final Patch.Val BLUE_COOLDOWN_CUT = Patch.of(13, "left card", "blue_cooldown_cut", 2.0, "블루: 적중 시 쿨타임 -2초");
+    private static final Patch.Val CARD_SPEED = Patch.of(13, "left card", "card_speed", 0.6, "카드 속도 (블록/틱) — 느린 유도탄");
+    private static final Patch.Val CARD_RANGE = Patch.of(13, "left card", "card_range", 40.0, "최대 비행 거리");
+    private static final Patch.Val TRICK_COOLDOWN = Patch.of(13, "sit F", "trick_cooldown", 120.0, "속임수 쿨타임 (cool_ac)");
+    private static final Patch.Val TRICK_BASE = Patch.of(13, "sit F", "trick_base", 3.0, "속임수 비행 시간 (강제 비행)");
+    private static final Patch.Val TRICK_PER_AP = Patch.of(13, "sit F", "trick_per_ap", 0.1, "마법 1당 +0.1초");
+    private static final Patch.Val TRICK_GLOW_RANGE = Patch.of(13, "sit F", "trick_glow_range", 100.0, "속임수 중 이 거리 안 모든 엔티티 발광");
+    // ===== 여기까지 =====
     private static final long MAX_CYCLE_MS = 6000;          // 6초 동안 안 고르면 그때 카드로 자동 확정
-    private static final long HOLD_MS = 6000;               // 확정한 카드 들고 있는 시간
-    private static final double COOLDOWN = 8.0;             // 쿨타임 (cool_ab)
-    private static final double RED_RADIUS = 3.5;           // 레드 광역 반경
-    private static final double RED_PER_AP = 0.2;           // 레드: 마법 1당 +0.2
-    private static final int RED_SLOW_TICKS = 5 * 20;       // 레드: 구속 II 5초
-    private static final double GOLD_STAGGER = 1.0, GOLD_STAGGER_PER_AP = 0.1;     // 골드: 경직 1초 + 마법 1당 0.1초
-    private static final double GREEN_HEAL_PER_AP = 0.01;   // 그린: 마법 1당 가한 피해의 1% 회복
-    private static final double BLUE_PER_AP = 1.0;          // 블루: 마법 1당 +1
-    private static final double BLUE_COOLDOWN_CUT = 2.0;    // 블루: 적중 시 쿨타임 -2초
-    private static final double CARD_SPEED = 0.6;           // 카드 속도 (블록/틱) — 느린 유도탄
     private static final double CARD_TURN = 0.15;           // 유도 세기 (0~1, 클수록 급하게 꺾임)
-    private static final double CARD_RANGE = 40.0;          // 최대 비행 거리
     private static final double TARGET_CONE_DEG = 30.0;     // 조준점에서 이 각도 안의 엔티티만 유도 대상
     private static final int TRAIL_TICKS = 12;              // 경로 이펙트 유지 (0.6초)
-    private static final double TRICK_BASE = 3.0;           // 속임수 비행 시간 (강제 비행)
-    private static final double TRICK_PER_AP = 0.1;         // 마법 1당 +0.1초
-    private static final double TRICK_COOLDOWN = 120.0;     // 속임수 쿨타임 (cool_ac)
-    private static final double TRICK_GLOW_RANGE = 100.0;   // 속임수 중 이 거리 안 모든 엔티티 발광
 
     private enum Card {
         RED("레드", Material.RED_WOOL, 0xFF3030),
@@ -206,7 +211,7 @@ public class Ability13_PickACard implements Ability, Listener {
     }
 
     private static Card cycledCard(State s) {
-        int index = (int) ((System.currentTimeMillis() - s.cycleStart) / CYCLE_MS) % Card.values().length;
+        int index = (int) ((System.currentTimeMillis() - s.cycleStart) / CYCLE_MS.l()) % Card.values().length;
         return Card.values()[index];
     }
 
@@ -244,7 +249,7 @@ public class Ability13_PickACard implements Ability, Listener {
     private void lock(Player player, State s) {
         s.card = cycledCard(s);
         s.phase = Phase.HOLDING;
-        s.holdUntil = System.currentTimeMillis() + HOLD_MS;
+        s.holdUntil = System.currentTimeMillis() + HOLD_MS.l();
         player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 1.0f, 1.6f);
         syncVisual(player, s);
     }
@@ -257,7 +262,7 @@ public class Ability13_PickACard implements Ability, Listener {
         Card card = s.card;
         s.phase = Phase.NONE;
         hideVisual(player, player.getUniqueId());
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        manager.setCooldown(player, Cool.AB, COOLDOWN.d());
         throwCard(player, card, manager);
         return true;
     }
@@ -280,7 +285,7 @@ public class Ability13_PickACard implements Ability, Listener {
             if (now >= s.holdUntil) {
                 s.phase = Phase.NONE;
                 hideVisual(player, player.getUniqueId());
-                manager.setCooldown(player, Cool.AB, COOLDOWN);
+                manager.setCooldown(player, Cool.AB, COOLDOWN.d());
             }
             manager.showActionBar(player);
         }
@@ -310,7 +315,7 @@ public class Ability13_PickACard implements Ability, Listener {
         new BukkitRunnable() {
             private final Vector pos = eye.toVector();
             private final Vector velocity = dir.clone();
-            private final WaterShot water = new WaterShot(CARD_RANGE);
+            private final WaterShot water = new WaterShot(CARD_RANGE.d());
             private final Deque<double[]> trail = new ArrayDeque<>(); // x, y, z, 생긴 틱
             private double travelled = 0;
             private int tick = 0;
@@ -319,7 +324,7 @@ public class Ability13_PickACard implements Ability, Listener {
             @Override
             public void run() {
                 tick++;
-                if (!owner.isOnline() || !display.isValid() || travelled > CARD_RANGE) {
+                if (!owner.isOnline() || !display.isValid() || travelled > CARD_RANGE.d()) {
                     finish();
                     return;
                 }
@@ -329,14 +334,14 @@ public class Ability13_PickACard implements Ability, Listener {
                     Vector want = target.getBoundingBox().getCenter().subtract(pos).normalize();
                     velocity.multiply(1 - CARD_TURN).add(want.multiply(CARD_TURN)).normalize();
                 }
-                double step = CARD_SPEED * water.speed();
+                double step = CARD_SPEED.d() * water.speed();
                 Vector move = velocity.clone().multiply(step);
 
                 // 벽에 막힘
                 RayTraceResult wall = world.rayTraceBlocks(pos.toLocation(world), velocity, step,
                         FluidCollisionMode.NEVER, true);
                 Vector next = wall != null ? wall.getHitPosition() : pos.clone().add(move);
-                if (!water.advance(world, pos, next) && (water.range() < CARD_RANGE || water.speed() < WaterShot.MIN_SPEED)) {
+                if (!water.advance(world, pos, next) && (water.range() < CARD_RANGE.d() || water.speed() < WaterShot.MIN_SPEED)) {
                     finish();
                     return;
                 }
@@ -385,7 +390,7 @@ public class Ability13_PickACard implements Ability, Listener {
         Vector look = eye.getDirection();
         double bestAngle = Math.toRadians(TARGET_CONE_DEG);
         LivingEntity best = null;
-        for (LivingEntity e : owner.getWorld().getNearbyLivingEntities(eye, CARD_RANGE)) {
+        for (LivingEntity e : owner.getWorld().getNearbyLivingEntities(eye, CARD_RANGE.d())) {
             if (!AbilityUtil.canHit(owner, e)) continue;
             Vector to = e.getBoundingBox().getCenter().subtract(eye.toVector());
             double angle = look.angle(to);
@@ -398,24 +403,24 @@ public class Ability13_PickACard implements Ability, Listener {
     }
 
     private void applyCard(Player owner, Card card, LivingEntity hit, AbilityManager manager, double damageMult, org.bukkit.util.Vector from) {
-        double attack = StatBridge.getAttackDamage(owner);
+        double attack = StatBridge.getAttackDamage(owner) * CARD_RATIO.d();
         double ap = StatBridge.getMagic(owner);
         World world = hit.getWorld();
 
         switch (card) {
             case RED -> {
                 Location c = hit.getLocation();
-                for (LivingEntity e : world.getNearbyLivingEntities(c, RED_RADIUS)) {
-                    if (!AbilityUtil.canHit(owner, e) || AbilityUtil.distanceToBody(c.toVector(), e) > RED_RADIUS) continue;
-                    AbilityUtil.abilityDamage(e, (attack + ap * RED_PER_AP) * damageMult, owner);
-                    e.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, RED_SLOW_TICKS, 1));
+                for (LivingEntity e : world.getNearbyLivingEntities(c, RED_RADIUS.d())) {
+                    if (!AbilityUtil.canHit(owner, e) || AbilityUtil.distanceToBody(c.toVector(), e) > RED_RADIUS.d()) continue;
+                    AbilityUtil.abilityDamage(e, (attack + ap * RED_PER_AP.d()) * damageMult, owner);
+                    e.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, RED_SLOW_TICKS.i(), 1));
                 }
                 world.spawnParticle(Particle.EXPLOSION, c.clone().add(0, 1, 0), 1);
                 world.playSound(c, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.5f);
             }
             case GOLD -> {
                 AbilityUtil.abilityDamage(hit, attack * damageMult, owner, AbilityUtil.Kind.PROJECTILE, from);
-                Root.stagger(hit, Math.round((GOLD_STAGGER + ap * GOLD_STAGGER_PER_AP) * 1000));
+                Root.stagger(hit, Math.round((GOLD_STAGGER.d() + ap * GOLD_STAGGER_PER_AP.d()) * 1000));
                 world.spawnParticle(Particle.WAX_OFF, hit.getLocation().add(0, hit.getHeight() + 0.3, 0), 10, 0.3, 0.1, 0.3, 0);
                 world.playSound(hit.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.6f, 1.8f);
             }
@@ -423,13 +428,13 @@ public class Ability13_PickACard implements Ability, Listener {
                 double before = hit.getHealth() + hit.getAbsorptionAmount();
                 AbilityUtil.abilityDamage(hit, attack * damageMult, owner, AbilityUtil.Kind.PROJECTILE, from);
                 double after = hit.isDead() ? 0 : hit.getHealth() + hit.getAbsorptionAmount();
-                double heal = Math.max(0, before - after) * ap * GREEN_HEAL_PER_AP;
+                double heal = Math.max(0, before - after) * ap * GREEN_HEAL_PER_AP.d();
                 if (heal > 0) owner.heal(heal);
                 world.playSound(hit.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.5f, 2.0f);
             }
             case BLUE -> {
-                AbilityUtil.abilityDamage(hit, (attack + ap * BLUE_PER_AP) * damageMult, owner, AbilityUtil.Kind.PROJECTILE, from);
-                manager.set(owner, Cool.AB, Math.max(0, manager.get(owner, Cool.AB) - BLUE_COOLDOWN_CUT));
+                AbilityUtil.abilityDamage(hit, (attack + ap * BLUE_PER_AP.d()) * damageMult, owner, AbilityUtil.Kind.PROJECTILE, from);
+                manager.set(owner, Cool.AB, Math.max(0, manager.get(owner, Cool.AB) - BLUE_COOLDOWN_CUT.d()));
                 world.playSound(hit.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, 1.2f);
             }
         }
@@ -452,9 +457,9 @@ public class Ability13_PickACard implements Ability, Listener {
         }
         player.setFlying(true);
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ILLUSIONER_CAST_SPELL, 1.0f, 1.2f);
-        manager.setCooldown(player, Cool.AC, TRICK_COOLDOWN);
+        manager.setCooldown(player, Cool.AC, TRICK_COOLDOWN.d());
 
-        long ticks = Math.round((TRICK_BASE + StatBridge.getMagic(player) * TRICK_PER_AP) * 20);
+        long ticks = Math.round((TRICK_BASE.d() + StatBridge.getMagic(player) * TRICK_PER_AP.d()) * 20);
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> endTrick(uuid, true), ticks);
 
         // 속임수 중 : 강제 비행 + 100m 안의 나를 뺀 모든 엔티티 발광 (끝날 때까지)
@@ -475,9 +480,9 @@ public class Ability13_PickACard implements Ability, Listener {
                 if (!p.isFlying()) p.setFlying(true);
                 if (t % 5 == 0) {
                     int left = (int) Math.max(1, ticks - t);
-                    for (LivingEntity e : p.getWorld().getNearbyLivingEntities(p.getLocation(), TRICK_GLOW_RANGE)) {
+                    for (LivingEntity e : p.getWorld().getNearbyLivingEntities(p.getLocation(), TRICK_GLOW_RANGE.d())) {
                         if (e == p || e.isDead()) continue;
-                        if (e.getLocation().distanceSquared(p.getLocation()) > TRICK_GLOW_RANGE * TRICK_GLOW_RANGE) continue;
+                        if (e.getLocation().distanceSquared(p.getLocation()) > TRICK_GLOW_RANGE.d() * TRICK_GLOW_RANGE.d()) continue;
                         PotionEffect cur = e.getPotionEffect(PotionEffectType.GLOWING);
                         if (cur != null && cur.getDuration() >= left) continue;
                         e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, left, 0, false, false, false));

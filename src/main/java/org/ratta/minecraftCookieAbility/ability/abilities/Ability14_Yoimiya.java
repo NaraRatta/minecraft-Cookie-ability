@@ -40,6 +40,7 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -70,32 +71,39 @@ import java.util.UUID;
 public class Ability14_Yoimiya implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final long DURATION_MS = 9000;           // 염화 지속시간
-    private static final double ATTACK_BONUS = 0.35;        // 공격력 +35%
-    private static final double COOLDOWN = 12.0;            // 염화 쿨타임 (끝난 뒤, cool_ab)
-    private static final double ARROW_SPEED = 3.0;          // 좌클릭 화살 속도 (풀차징 활과 같음)
-    private static final double[] SHOTS = {0.35, 0.68, 0.92, 1.25, 1.60};   // 사격 순서별 공격력 비율 (마지막 = 히트스캔)
-    private static final int MAX_CLICKS = 10;               // 이만큼 쏘면 바로 끝
-    private static final double SHOT_GAP = 0.3, LAST_GAP = 0.6, DOUBLE_GAP = 0.15;   // 초
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(14, "sit F", "cooldown", 12.0, "염화 쿨타임 (끝난 뒤, cool_ab)");
+    private static final Patch.Val DURATION_MS = Patch.ofInt(14, "sit F", "duration_ms", 9000, "염화 지속시간");
+    private static final Patch.Val ATTACK_BONUS = Patch.of(14, "sit F", "attack_bonus", 0.35, "공격력 +35%");
+    private static final Patch.Val MAX_CLICKS = Patch.ofInt(14, "sit F", "max_clicks", 10, "이만큼 쏘면 바로 끝");
+    private static final Patch.Val SHOTS = Patch.ofList(14, "sit F", "shots", new double[]{0.35, 0.68, 0.92, 1.25, 1.60}, "사격 순서별 공격력 비율 (마지막 = 히트스캔)");
+    private static final Patch.Val SHOT_GAP = Patch.of(14, "sit F", "shot_gap", 0.3, "초");
+    private static final Patch.Val LAST_GAP = Patch.of(14, "sit F", "last_gap", 0.6, "초");
+    private static final Patch.Val DOUBLE_GAP = Patch.of(14, "sit F", "double_gap", 0.15, "초");
+    private static final Patch.Val SCAN_RANGE = Patch.of(14, "sit F", "scan_range", 60, "히트스캔 사거리 — 임의로 정한 값");
+    private static final Patch.Val BURN_RATIO = Patch.of(14, "sit F", "burn_ratio", 0.25, "1초마다");
+    private static final Patch.Val BURN_SECONDS = Patch.ofInt(14, "sit F", "burn_seconds", 5, "예전 불화살과 같은 시간 — 임의로 정한 값");
+    private static final Patch.Val ARROW_SPEED = Patch.of(14, "sit F", "arrow_speed", 3.0, "좌클릭 화살 속도 (풀차징 활과 같음)");
+    private static final Patch.Val MAGIC_PER_STEP = Patch.of(14, "sit F", "magic_per_step", 3.0, "마법 3당 1단계");
+    private static final Patch.Val SPEED_PER_STEP = Patch.of(14, "sit F", "speed_per_step", 1.0 / 20.0, "화살 속도 +1m/s (블록/틱)");
+    private static final Patch.Val GRAVITY_CUT_PER_STEP = Patch.of(14, "sit F", "gravity_cut_per_step", 0.1 / 400.0, "중력 -0.1m/s² (블록/틱²)");
+    private static final Patch.Val ROCKET_RATIO = Patch.of(14, "right bow", "rocket_ratio", 0.25, "ROCKET_RATIO");
+    private static final Patch.Val STAGE_TICKS = Patch.ofInt(14, "right bow", "stage_ticks", 8, "0.4초마다 1단");
+    private static final Patch.Val MAX_STAGE = Patch.ofInt(14, "right bow", "max_stage", 3, "0.4초마다 1단");
+    private static final Patch.Val LOCK_RANGE = Patch.of(14, "right bow", "lock_range", 40, "조준점에서 30도 안 — 임의로 정한 값");
+    private static final Patch.Val ROCKET_SPEED = Patch.of(14, "right bow", "rocket_speed", 1.1, "블록/틱 — 임의로 정한 값");
+    private static final Patch.Val ROCKET_LIFE = Patch.ofInt(14, "right bow", "rocket_life", 100, "5초 — 임의로 정한 값");
+    private static final Patch.Val FIREWORK_COOLDOWN = Patch.of(14, "Q", "firework_cooldown", 30.0, "폭죽 쿨타임 (cool_ac)");
+    private static final Patch.Val BURST_RATIO = Patch.of(14, "Q", "burst_ratio", 0.5, "폭죽 피해 = 공격력 50%");
+    private static final Patch.Val BURST_RADIUS = Patch.of(14, "Q", "burst_radius", 3.5, "폭죽 범위");
+    private static final Patch.Val BURN_SECONDS_BURST = Patch.ofInt(14, "Q", "burn_seconds_burst", 2, "폭죽 (Q) — 예전과 같은 시간");
+    private static final Patch.Val JUMP_HEIGHT = Patch.of(14, "Q", "jump_height", 3.5, "폭죽 점프 높이");
+    // ===== 여기까지 =====
     private static final double BOW_SPEED = 4.0;            // 간격 기준 공격속도 (활 = 맨손과 같은 4)
-    private static final double SCAN_RANGE = 60;            // 히트스캔 사거리 — 임의로 정한 값
-    private static final double BURN_RATIO = 0.25;          // 1초마다
-    private static final int BURN_SECONDS = 5;              // 예전 불화살과 같은 시간 — 임의로 정한 값
-    private static final int BURN_SECONDS_BURST = 2;        // 폭죽 (Q) — 예전과 같은 시간
-    private static final int FULL_DRAW = 20, STAGE_TICKS = 8, MAX_STAGE = 3;         // 0.4초마다 1단
-    private static final double ROCKET_RATIO = 0.25;
-    private static final double LOCK_RANGE = 40, LOCK_ANGLE = 30;                    // 조준점에서 30도 안 — 임의로 정한 값
-    private static final double ROCKET_SPEED = 1.1;         // 블록/틱 — 임의로 정한 값
-    private static final int ROCKET_LIFE = 100;             // 5초 — 임의로 정한 값
-    private static final double JUMP_HEIGHT = 3.5;          // 폭죽 점프 높이
+    private static final int FULL_DRAW = 20;   // 0.4초마다 1단
+    private static final double LOCK_ANGLE = 30;   // 조준점에서 30도 안 — 임의로 정한 값
     private static final int APEX_TICKS = 8;                // 꼭대기까지 걸리는 틱
     private static final int SLOW_FALL_TICKS = 20;          // 느린 낙하 1초
-    private static final double BURST_RATIO = 0.5;          // 폭죽 피해 = 공격력 50%
-    private static final double BURST_RADIUS = 3.5;         // 폭죽 범위
-    private static final double FIREWORK_COOLDOWN = 30.0;   // 폭죽 쿨타임 (cool_ac)
-    private static final double MAGIC_PER_STEP = 3.0;       // 마법 3당 1단계
-    private static final double SPEED_PER_STEP = 1.0 / 20.0;        // 화살 속도 +1m/s (블록/틱)
-    private static final double GRAVITY_CUT_PER_STEP = 0.1 / 400.0; // 중력 -0.1m/s² (블록/틱²)
     private static final double ARROW_GRAVITY = 0.05;       // 바닐라 화살 중력 (블록/틱²)
     private static final long GUI_DROP_WINDOW_MS = 100;     // 인벤토리에서 버리는 건 Q 로 안 봄
 
@@ -132,7 +140,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
     }
 
     private static final class Rocket {
-        final WaterShot water = new WaterShot(ROCKET_SPEED * ROCKET_LIFE);
+        final WaterShot water = new WaterShot(ROCKET_SPEED.d() * ROCKET_LIFE.i());
         UUID owner;
         LivingEntity target;
         Location pos;
@@ -178,11 +186,11 @@ public class Ability14_Yoimiya implements Ability, Listener {
             if (activeUntil.containsKey(player.getUniqueId()) || !manager.isReady(player, Cool.AB)) return true;
             clicks.remove(player.getUniqueId());
             nextShot.remove(player.getUniqueId());
-            activeUntil.put(player.getUniqueId(), System.currentTimeMillis() + DURATION_MS);
+            activeUntil.put(player.getUniqueId(), System.currentTimeMillis() + DURATION_MS.l());
             AttributeInstance attack = player.getAttribute(Attribute.ATTACK_DAMAGE);
             if (attack != null) {
                 attack.removeModifier(modKey);
-                attack.addModifier(new AttributeModifier(modKey, ATTACK_BONUS, AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+                attack.addModifier(new AttributeModifier(modKey, ATTACK_BONUS.d(), AttributeModifier.Operation.MULTIPLY_SCALAR_1));
             }
             player.getWorld().playSound(player.getLocation(), Sound.ITEM_FIRECHARGE_USE, 1.0f, 1.3f);
             manager.showActionBar(player);
@@ -209,29 +217,29 @@ public class Ability14_Yoimiya implements Ability, Listener {
         long now = System.currentTimeMillis();
         if (now < nextShot.getOrDefault(id, 0L)) return true;
         int n = clicks.merge(id, 1, Integer::sum);
-        int step = (n - 1) % SHOTS.length;
+        int step = (n - 1) % SHOTS.len();
         double mult = gapMult(player);
-        boolean last = step == SHOTS.length - 1;
-        nextShot.put(id, now + (long) ((last ? LAST_GAP : SHOT_GAP) * mult * 1000));
-        if (last) scan(player, SHOTS[step]);
-        else shoot(player, SHOTS[step]);
+        boolean last = step == SHOTS.len() - 1;
+        nextShot.put(id, now + (long) ((last ? LAST_GAP.d() : SHOT_GAP.d()) * mult * 1000));
+        if (last) scan(player, SHOTS.d(step));
+        else shoot(player, SHOTS.d(step));
         if (step == 0) {                                    // 첫 사격 : 0.15초 뒤 한 발 더
             plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-                if (player.isOnline() && !player.isDead() && isActive(player) && bow(AbilityUtil.mainHand(player))) shoot(player, SHOTS[0]);
-            }, Math.max(1, Math.round(DOUBLE_GAP * 20 * mult)));
+                if (player.isOnline() && !player.isDead() && isActive(player) && bow(AbilityUtil.mainHand(player))) shoot(player, SHOTS.d(0));
+            }, Math.max(1, Math.round(DOUBLE_GAP.d() * 20 * mult)));
         }
-        if (n >= MAX_CLICKS) {
+        if (n >= MAX_CLICKS.i()) {
             end(player);
-            manager.setCooldown(player, Cool.AB, COOLDOWN);
+            manager.setCooldown(player, Cool.AB, COOLDOWN.d());
         }
         return true;
     }
 
     private void shoot(Player player, double ratio) {
-        double steps = Math.floor(StatBridge.getMagic(player) / MAGIC_PER_STEP);
-        double speed = ARROW_SPEED + steps * SPEED_PER_STEP;
+        double steps = Math.floor(StatBridge.getMagic(player) / MAGIC_PER_STEP.d());
+        double speed = ARROW_SPEED.d() + steps * SPEED_PER_STEP.d();
         Arrow arrow = player.launchProjectile(Arrow.class, player.getEyeLocation().getDirection().multiply(speed));
-        double lift = Math.min(ARROW_GRAVITY, steps * GRAVITY_CUT_PER_STEP);   // 매 틱 위로 보정 = 중력이 그만큼 약함
+        double lift = Math.min(ARROW_GRAVITY, steps * GRAVITY_CUT_PER_STEP.d());   // 매 틱 위로 보정 = 중력이 그만큼 약함
         if (lift > 0) {
             new org.bukkit.scheduler.BukkitRunnable() {
                 @Override
@@ -258,7 +266,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection();
         double atk = StatBridge.getBowAttack(p);
-        double range = WaterShot.clip(w, eye.toVector(), dir, SCAN_RANGE);
+        double range = WaterShot.clip(w, eye.toVector(), dir, SCAN_RANGE.d());
         RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.2, e -> target(p, e));
         double len = hit == null ? range : hit.getHitPosition().distance(eye.toVector());
         Particle.DustOptions gold = new Particle.DustOptions(Color.fromRGB(0xFFB000), 1.3f);
@@ -272,7 +280,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         if (hit != null && hit.getHitEntity() instanceof LivingEntity le) {
             w.spawnParticle(Particle.FIREWORK, hit.getHitPosition().toLocation(w), 20, 0.1, 0.1, 0.1, 0.12);
             AbilityUtil.bowDamage(le, atk * ratio, p, AbilityUtil.mainHand(p).clone(), AbilityUtil.Kind.HITSCAN);
-            burn(le, p, atk, BURN_SECONDS);
+            burn(le, p, atk, BURN_SECONDS.i());
         }
     }
 
@@ -326,7 +334,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         le.getWorld().playSound(le.getLocation(), Sound.ENTITY_ARROW_HIT, 1.0f, 1.2f);
         owner.playSound(owner.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);
         AbilityUtil.bowDamage(le, shot.damage(), owner, shot.weapon(), AbilityUtil.Kind.PROJECTILE, arrow.getLocation().toVector().subtract(arrow.getVelocity()));
-        burn(le, owner, shot.atk(), BURN_SECONDS);
+        burn(le, owner, shot.atk(), BURN_SECONDS.i());
     }
 
     /** 염화 중 당겨 쏜 화살 (피해는 바닐라 그대로) → 지속 피해 */
@@ -336,7 +344,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
                 || !(event.getEntity() instanceof LivingEntity le) || le == p) return;
         Double atk = arrow.getPersistentDataContainer().get(arrowKey, PersistentDataType.DOUBLE);
         if (atk == null) return;
-        burn(le, p, atk, BURN_SECONDS);
+        burn(le, p, atk, BURN_SECONDS.i());
         plugin.getServer().getScheduler().runTask(plugin, () -> le.setNoDamageTicks(0));
     }
 
@@ -349,7 +357,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         Burn b = burns.computeIfAbsent(le.getUniqueId(), k -> new Burn());
         b.target = le;
         b.owner = owner.getUniqueId();
-        b.damage = atk * BURN_RATIO;
+        b.damage = atk * BURN_RATIO.d();
         b.left = Math.max(b.left, seconds);                 // 다시 맞으면 시간만 다시 (1초 시계는 그대로)
     }
 
@@ -411,11 +419,11 @@ public class Ability14_Yoimiya implements Ability, Listener {
             if (c != null) removeLabel(c);
             return;
         }
-        double gap = STAGE_TICKS * gapMult(p);
+        double gap = STAGE_TICKS.i() * gapMult(p);
         int over = p.getActiveItemUsedTime() - FULL_DRAW;
         if (over < 0) return;
         Charge c = charges.computeIfAbsent(id, k -> new Charge());
-        int stage = Math.min(MAX_STAGE, (int) (over / gap));
+        int stage = Math.min(MAX_STAGE.i(), (int) (over / gap));
         if (stage > c.stage) {
             c.stage = stage;
             p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.8f, 0.9f + 0.3f * stage);
@@ -456,10 +464,10 @@ public class Ability14_Yoimiya implements Ability, Listener {
         Vector look = eye.getDirection();
         LivingEntity best = null;
         double bestAngle = Math.toRadians(LOCK_ANGLE);
-        for (LivingEntity e : eye.getWorld().getNearbyLivingEntities(eye, LOCK_RANGE)) {
+        for (LivingEntity e : eye.getWorld().getNearbyLivingEntities(eye, LOCK_RANGE.d())) {
             if (!target(p, e) || e instanceof Player o && !p.canSee(o)) continue;
             Vector to = e.getBoundingBox().getCenter().subtract(eye.toVector());
-            if (to.lengthSquared() < 1e-4 || to.lengthSquared() > LOCK_RANGE * LOCK_RANGE) continue;
+            if (to.lengthSquared() < 1e-4 || to.lengthSquared() > LOCK_RANGE.d() * LOCK_RANGE.d()) continue;
             double a = look.angle(to);
             if (a < bestAngle && p.hasLineOfSight(e)) {
                 bestAngle = a;
@@ -473,7 +481,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector right = AbilityUtil.horizontalRight(p);
-        double damage = StatBridge.getBowAttack(p) * ROCKET_RATIO;
+        double damage = StatBridge.getBowAttack(p) * ROCKET_RATIO.d();
         for (int i = 0; i < count; i++) {
             Rocket r = new Rocket();
             r.owner = p.getUniqueId();
@@ -500,7 +508,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
     private void tickRocket(Rocket r) {
         Player owner = plugin.getServer().getPlayer(r.owner);
         boolean alive = r.target.isValid() && !r.target.isDead() && r.target.getWorld() == r.pos.getWorld();
-        if (owner == null || !alive || ++r.age > ROCKET_LIFE) {
+        if (owner == null || !alive || ++r.age > ROCKET_LIFE.i()) {
             pop(r);
             return;
         }
@@ -510,11 +518,11 @@ public class Ability14_Yoimiya implements Ability, Listener {
         if (r.dir.lengthSquared() < 1e-6) r.dir = new Vector(0, 1, 0);
         r.dir.normalize();
         World w = r.pos.getWorld();
-        double step = ROCKET_SPEED * r.water.speed();
+        double step = ROCKET_SPEED.d() * r.water.speed();
         RayTraceResult hit = w.rayTrace(r.pos, r.dir, step, FluidCollisionMode.NEVER, true, 0.3, e -> e == r.target);
         Vector from = r.pos.toVector();
         Vector next = hit != null ? hit.getHitPosition() : from.clone().add(r.dir.clone().multiply(step));
-        if (!r.water.advance(w, from, next) && (r.water.range() < ROCKET_SPEED * ROCKET_LIFE || r.water.speed() < WaterShot.MIN_SPEED)) {
+        if (!r.water.advance(w, from, next) && (r.water.range() < ROCKET_SPEED.d() * ROCKET_LIFE.i() || r.water.speed() < WaterShot.MIN_SPEED)) {
             r.pos = next.toLocation(w);
             pop(r);
             return;
@@ -561,7 +569,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         if (until == null) return;
         if (until <= System.currentTimeMillis()) {
             end(player);
-            manager.setCooldown(player, Cool.AB, COOLDOWN);
+            manager.setCooldown(player, Cool.AB, COOLDOWN.d());
             return;
         }
         if (Math.random() < 0.5) {
@@ -601,10 +609,10 @@ public class Ability14_Yoimiya implements Ability, Listener {
 
     private void firework(Player player, AbilityManager manager) {
         if (!manager.isReady(player, Cool.AC)) return;
-        manager.setCooldown(player, Cool.AC, FIREWORK_COOLDOWN);
+        manager.setCooldown(player, Cool.AC, FIREWORK_COOLDOWN.d());
 
         Vector v = player.getVelocity();
-        v.setY(AbilityUtil.upwardSpeedForHeight(JUMP_HEIGHT));
+        v.setY(AbilityUtil.upwardSpeedForHeight(JUMP_HEIGHT.d()));
         player.setVelocity(v);
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1.0f, 1.0f);
 
@@ -620,11 +628,11 @@ public class Ability14_Yoimiya implements Ability, Listener {
     private void burst(Player player) {
         Location at = player.getLocation().add(0, 1, 0);
         World world = at.getWorld();
-        double damage = StatBridge.getBowAttack(player) * BURST_RATIO;
-        for (LivingEntity e : world.getNearbyLivingEntities(at, BURST_RADIUS)) {
-            if (!AbilityUtil.canHit(player, e) || AbilityUtil.distanceToBody(at.toVector(), e) > BURST_RADIUS) continue;
+        double damage = StatBridge.getBowAttack(player) * BURST_RATIO.d();
+        for (LivingEntity e : world.getNearbyLivingEntities(at, BURST_RADIUS.d())) {
+            if (!AbilityUtil.canHit(player, e) || AbilityUtil.distanceToBody(at.toVector(), e) > BURST_RADIUS.d()) continue;
             AbilityUtil.abilityDamage(e, damage, player);
-            burn(e, player, damage / BURST_RATIO, BURN_SECONDS_BURST);
+            burn(e, player, damage / BURST_RATIO.d(), BURN_SECONDS_BURST.i());
         }
         int[] colors = {0xFF5050, 0xFFB000, 0xFFE14D, 0xFF7AC8};
         for (int c : colors) {
@@ -642,7 +650,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         Long until = activeUntil.get(player.getUniqueId());
         if (until != null) {
             double left = Math.max(0, (until - System.currentTimeMillis()) / 1000.0);
-            return Component.text("염화 : " + Cool.format(left) + "s  |  " + clicks.getOrDefault(player.getUniqueId(), 0) + "/" + MAX_CLICKS, NamedTextColor.GOLD);
+            return Component.text("염화 : " + Cool.format(left) + "s  |  " + clicks.getOrDefault(player.getUniqueId(), 0) + "/" + MAX_CLICKS.i(), NamedTextColor.GOLD);
         }
         double ab = manager.get(player, Cool.AB), ac = manager.get(player, Cool.AC);
         if (ab <= 0 && ac <= 0) return null;

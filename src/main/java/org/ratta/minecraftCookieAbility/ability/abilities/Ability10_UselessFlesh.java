@@ -12,6 +12,7 @@ import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.Player;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -35,14 +36,16 @@ import java.util.UUID;
 public class Ability10_UselessFlesh implements Ability {
 
     // ===== 수치 설정 =====
-    private static final double COST_RATIO = 0.10;        // 최대 체력의 10% 소모
-    private static final double BASE_DURATION = 3.0;      // 기본 지속시간 (초)
-    private static final double DURATION_PER_AP = 0.1;    // 마법 1당 +0.1초
-    private static final double SPEED_BONUS = 0.30;       // 이동속도 +30%
-    private static final double REACH_BONUS = 1.0;        // 사정거리 +1m
-    private static final double SHIELD_RATIO = 1.0;       // 보호막 = 최대 체력 × 100%
-    private static final double SHIELD_PER_AP = 1.0;      // 마법 1당 보호막 +0.5칸 (= 체력 1)
-    private static final double COOLDOWN = 2.0;           // 쿨타임 (cool_ab) — 2026-12-04 메모 : 20 → 2초, 기술가속 적용 X
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(10, "sit F", "cooldown", 2.0, "쿨타임 (cool_ab) — 2026-12-04 메모 : 20 → 2초, 기술가속 적용 X");
+    private static final Patch.Val COST_RATIO = Patch.of(10, "sit F", "cost_ratio", 0.10, "최대 체력의 10% 소모");
+    private static final Patch.Val BASE_DURATION = Patch.of(10, "sit F", "base_duration", 3.0, "기본 지속시간 (초)");
+    private static final Patch.Val DURATION_PER_AP = Patch.of(10, "sit F", "duration_per_ap", 0.1, "마법 1당 +0.1초");
+    private static final Patch.Val SPEED_BONUS = Patch.of(10, "sit F", "speed_bonus", 0.30, "이동속도 +30%");
+    private static final Patch.Val REACH_BONUS = Patch.of(10, "sit F", "reach_bonus", 1.0, "사정거리 +1m");
+    private static final Patch.Val SHIELD_RATIO = Patch.of(10, "sit F", "shield_ratio", 1.0, "보호막 = 최대 체력 × 100%");
+    private static final Patch.Val SHIELD_PER_AP = Patch.of(10, "sit F", "shield_per_ap", 1.0, "마법 1당 보호막 +0.5칸 (= 체력 1)");
+    // ===== 여기까지 =====
 
     private final MinecraftCookieAbility plugin;
     private final NamespacedKey modKey;
@@ -74,18 +77,18 @@ public class Ability10_UselessFlesh implements Ability {
         double ap = StatBridge.getMagic(player);
 
         // 체력 소모 (이걸로 죽지는 않게 최소 1 남김)
-        player.setHealth(Math.max(1.0, player.getHealth() - maxHealth * COST_RATIO));
+        player.setHealth(Math.max(1.0, player.getHealth() - maxHealth * COST_RATIO.d()));
 
         // 효과 적용
-        addMod(player, Attribute.MOVEMENT_SPEED, SPEED_BONUS, AttributeModifier.Operation.ADD_SCALAR);
-        addMod(player, Attribute.ENTITY_INTERACTION_RANGE, REACH_BONUS, AttributeModifier.Operation.ADD_NUMBER);
-        addMod(player, Attribute.BLOCK_INTERACTION_RANGE, REACH_BONUS, AttributeModifier.Operation.ADD_NUMBER);
-        double shield = maxHealth * SHIELD_RATIO + ap * SHIELD_PER_AP;
+        addMod(player, Attribute.MOVEMENT_SPEED, SPEED_BONUS.d(), AttributeModifier.Operation.ADD_SCALAR);
+        addMod(player, Attribute.ENTITY_INTERACTION_RANGE, REACH_BONUS.d(), AttributeModifier.Operation.ADD_NUMBER);
+        addMod(player, Attribute.BLOCK_INTERACTION_RANGE, REACH_BONUS.d(), AttributeModifier.Operation.ADD_NUMBER);
+        double shield = maxHealth * SHIELD_RATIO.d() + ap * SHIELD_PER_AP.d();
         addMod(player, Attribute.MAX_ABSORPTION, shield, AttributeModifier.Operation.ADD_NUMBER); // 흡수 한도부터 열어 줌
         player.setAbsorptionAmount(shield);
 
         active.add(player.getUniqueId());
-        manager.set(player, Cool.AC, BASE_DURATION + ap * DURATION_PER_AP); // 지속시간 (쿨타임 아님)
+        manager.set(player, Cool.AC, BASE_DURATION.d() + ap * DURATION_PER_AP.d()); // 지속시간 (쿨타임 아님)
 
         player.getWorld().spawnParticle(Particle.DUST, player.getLocation().add(0, 1, 0), 40, 0.4, 0.6, 0.4, 0,
                 new Particle.DustOptions(Color.fromRGB(0x8B0000), 1.4f));
@@ -103,7 +106,7 @@ public class Ability10_UselessFlesh implements Ability {
         if (!active.contains(player.getUniqueId())) return;
         if (manager.isReady(player, Cool.AC)) {
             end(player);
-            manager.set(player, Cool.AB, COOLDOWN);   // 기술가속 X
+            manager.set(player, Cool.AB, COOLDOWN.d());   // 기술가속 X
         }
     }
 

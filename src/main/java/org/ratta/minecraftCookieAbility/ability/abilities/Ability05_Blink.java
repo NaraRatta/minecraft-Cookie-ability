@@ -19,6 +19,7 @@ import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.HealBan;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
@@ -39,10 +40,12 @@ import org.ratta.minecraftCookieAbility.ability.Cool;
 public class Ability05_Blink implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double DISTANCE = 7.0;     // 점멸 거리 (m)
-    private static final double COOLDOWN = 11.0;    // 쿨타임 (cool_ab)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(5, "F", "cooldown", 11.0, "쿨타임 (cool_ab)");
+    private static final Patch.Val DISTANCE = Patch.of(5, "F", "distance", 7.0, "점멸 거리 (m)");
+    private static final Patch.Val REWIND_MS = Patch.ofInt(5, "F", "rewind_ms", 2000, "점멸 뒤 받은 피해를 모으는 시간 (사용자)");
+    // ===== 여기까지 =====
     private static final double STEP = 0.25;        // 경로 검사 간격 (m) — 작을수록 얇은 벽도 정확히 막음
-    private static final long REWIND_MS = 2000;     // 점멸 뒤 받은 피해를 모으는 시간 (사용자)
 
     private static final class Guard {
         long until;
@@ -93,7 +96,7 @@ public class Ability05_Blink implements Ability, Listener {
         world.spawnParticle(Particle.PORTAL, to.clone().add(0, 1, 0), 30, 0.3, 0.6, 0.3, 0.1);
         world.playSound(to, Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1.3f);
 
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        manager.setCooldown(player, Cool.AB, COOLDOWN.d());
         startGuard(player);
         return true;
     }
@@ -101,7 +104,7 @@ public class Ability05_Blink implements Ability, Listener {
     /** 점멸 뒤 2초 : 받은 피해를 모았다가 끝나면 회복 */
     private void startGuard(Player player) {
         Guard g = new Guard();
-        g.until = System.currentTimeMillis() + REWIND_MS;
+        g.until = System.currentTimeMillis() + REWIND_MS.l();
         java.util.UUID id = player.getUniqueId();
         guards.put(id, g);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -113,7 +116,7 @@ public class Ability05_Blink implements Ability, Listener {
             p.setHealth(Math.min(max, p.getHealth() + g.taken));
             p.getWorld().spawnParticle(Particle.REVERSE_PORTAL, p.getLocation().add(0, 1, 0), 30, 0.3, 0.6, 0.3, 0.05);
             p.getWorld().playSound(p.getLocation(), Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 0.6f, 1.6f);
-        }, REWIND_MS / 50);
+        }, REWIND_MS.l() / 50);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -154,8 +157,8 @@ public class Ability05_Blink implements Ability, Listener {
         BoundingBox body = player.getBoundingBox();
         Vector last = new Vector();
 
-        for (double d = STEP; d <= DISTANCE + 1e-6; d += STEP) {
-            Vector offset = direction.clone().multiply(Math.min(d, DISTANCE));
+        for (double d = STEP; d <= DISTANCE.d() + 1e-6; d += STEP) {
+            Vector offset = direction.clone().multiply(Math.min(d, DISTANCE.d()));
             if (!AbilityUtil.canFit(world, body, offset)) break;
             last = offset;
         }

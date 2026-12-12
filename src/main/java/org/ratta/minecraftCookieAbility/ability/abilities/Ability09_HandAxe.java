@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -53,29 +54,31 @@ public class Ability09_HandAxe implements Ability {
 
     // ===== 수치 설정 =====
     private static final double MIN_CHARGE = 0.0;            // 최소 차징 (초)
-    private static final double MAX_CHARGE = 5.0;            // 최대 차징 (초)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MAX_CHARGE = Patch.of(9, "right charge · left throw", "max_charge", 5.0, "최대 차징 (초)");
+    private static final Patch.Val DAMAGE_PER_SECOND = Patch.of(9, "right charge · left throw", "damage_per_second", 0.15, "차징 1초마다 공격력의 15%");
+    private static final Patch.Val PURE_SPEED_RATIO = Patch.of(9, "right charge · left throw", "pure_speed_ratio", 0.3, "던지는 속도: 순수 공격력의 30%");
+    private static final Patch.Val WEAPON_SPEED_RATIO = Patch.of(9, "right charge · left throw", "weapon_speed_ratio", 0.2, "던지는 속도: 무기 공격력의 20%");
+    private static final Patch.Val MIN_SPEED = Patch.of(9, "right charge · left throw", "min_speed", 0.5, "던지는 속도 하한 (블록/틱)");
+    private static final Patch.Val MAX_SPEED = Patch.of(9, "right charge · left throw", "max_speed", 3.5, "던지는 속도 상한 (블록/틱)");
+    private static final Patch.Val BONUS_SPEED = Patch.of(9, "right charge · left throw", "bonus_speed", 7.0 / 20, "초속 +7m (2026-12-04, 빨라진 만큼 덜 휘어짐)");
+    private static final Patch.Val MAX_TRAVEL = Patch.of(9, "right charge · left throw", "max_travel", 150.0, "최대 비행 거리 (m)");
+    private static final Patch.Val STICK_TIME_MS = Patch.ofInt(9, "right charge · left throw", "stick_time_ms", 5000, "꽂힌 뒤 남아 있는 최대 시간");
+    private static final Patch.Val HIT_KNOCKBACK = Patch.of(9, "right charge · left throw", "hit_knockback", 5.0, "맞은 대상 넉백 (m)");
+    private static final Patch.Val KNOCKBACK_PER_AP = Patch.ofInt(9, "right charge · left throw", "knockback_per_ap", 10, "마법 10당 +1m");
+    private static final Patch.Val COOLDOWN = Patch.of(9, "right recall", "cooldown", 3.0, "회수 후 쿨타임 (cool_ab)");
+    private static final Patch.Val RECALL_PULL = Patch.of(9, "right recall", "recall_pull", 4.0, "회수 시 맞은 대상을 끌어오는 거리 (m)");
+    private static final Patch.Val RETURN_SPEED = Patch.of(9, "right recall", "return_speed", 1.6, "돌아오는 속도 (블록/틱)");
+    private static final Patch.Val RETURN_HIT_RADIUS = Patch.of(9, "right recall", "return_hit_radius", 0.8, "돌아오는 도끼 피해 판정 굵기");
+    private static final Patch.Val RETURN_SLOW_TICKS = Patch.ofInt(9, "right recall", "return_slow_ticks", 60, "돌아오는 도끼에 맞으면 구속 II 3초");
+    private static final Patch.Val HOP_COOLDOWN = Patch.of(9, "sit F hop", "hop_cooldown", 25.0, "깜짝폴짝 쿨타임 (cool_ac)");
+    private static final Patch.Val HOP_BASE = Patch.of(9, "sit F hop", "hop_base", 10.0, "깜짝폴짝 거리");
+    private static final Patch.Val HOP_PER_AP = Patch.ofInt(9, "sit F hop", "hop_per_ap", 15, "마법 15당 +1m");
+    private static final Patch.Val HOP_WINDUP_TICKS = Patch.ofInt(9, "sit F hop", "hop_windup_ticks", 10, "선딜 0.5초");
+    // ===== 여기까지 =====
     private static final double MIN_CHARGE_SPEED = 0.4;      // 최소 차징일 때 던지는 속도 비율 (5초 = 100%)
-    private static final double DAMAGE_PER_SECOND = 0.15;    // 차징 1초마다 공격력의 15%
-    private static final double PURE_SPEED_RATIO = 0.3;      // 던지는 속도: 순수 공격력의 30%
-    private static final double WEAPON_SPEED_RATIO = 0.2;    // 던지는 속도: 무기 공격력의 20%
-    private static final double MIN_SPEED = 0.5;             // 던지는 속도 하한 (블록/틱)
-    private static final double MAX_SPEED = 3.5;             // 던지는 속도 상한 (블록/틱)
-    private static final double BONUS_SPEED = 7.0 / 20;      // 초속 +7m (2026-12-04, 빨라진 만큼 덜 휘어짐)
     private static final double GRAVITY = 0.05;              // 곡선 (틱당 아래로 당기는 힘)
     private static final double DRAG = 0.99;                 // 공기저항
-    private static final double MAX_TRAVEL = 150.0;          // 최대 비행 거리 (m)
-    private static final long STICK_TIME_MS = 5000;          // 꽂힌 뒤 남아 있는 최대 시간
-    private static final double HIT_KNOCKBACK = 5.0;         // 맞은 대상 넉백 (m)
-    private static final int KNOCKBACK_PER_AP = 10;          // 마법 10당 +1m
-    private static final double RECALL_PULL = 4.0;           // 회수 시 맞은 대상을 끌어오는 거리 (m)
-    private static final double RETURN_SPEED = 1.6;          // 돌아오는 속도 (블록/틱)
-    private static final double COOLDOWN = 3.0;              // 회수 후 쿨타임 (cool_ab)
-    private static final double RETURN_HIT_RADIUS = 0.8;     // 돌아오는 도끼 피해 판정 굵기
-    private static final int RETURN_SLOW_TICKS = 60;         // 돌아오는 도끼에 맞으면 구속 II 3초
-    private static final double HOP_BASE = 10.0;             // 깜짝폴짝 거리
-    private static final int HOP_PER_AP = 15;                // 마법 15당 +1m
-    private static final int HOP_WINDUP_TICKS = 10;          // 선딜 0.5초
-    private static final double HOP_COOLDOWN = 25.0;         // 깜짝폴짝 쿨타임 (cool_ac)
     private static final long RECALL_LOCK_MS = 300;          // 던진 직후 회수가 안 되는 시간
     private static final float SPIN_PER_TICK = 0.7f;         // 회전 속도 (라디안/틱)
     private static final float SPIN_DIRECTION = 1f;          // 회전 방향 (반대로 돌리려면 -1f)
@@ -85,7 +88,7 @@ public class Ability09_HandAxe implements Ability {
 
     /** 날아가는 도끼 1개 */
     private static final class Thrown {
-        final WaterShot water = new WaterShot(MAX_TRAVEL);
+        final WaterShot water = new WaterShot(MAX_TRAVEL.d());
         WaterShot returnWater;
         ItemDisplay display;
         World world;
@@ -137,7 +140,7 @@ public class Ability09_HandAxe implements Ability {
     }
 
     private static double chargeSeconds(State s) {
-        return Math.min(MAX_CHARGE, (System.currentTimeMillis() - s.chargeStart) / 1000.0);
+        return Math.min(MAX_CHARGE.d(), (System.currentTimeMillis() - s.chargeStart) / 1000.0);
     }
 
     // =========================================================================
@@ -207,7 +210,7 @@ public class Ability09_HandAxe implements Ability {
                     && manager.isHoldingRightClick(player);
             if (!stillCharging) {
                 s.chargeStart = 0; // 우클릭을 놓으면 차징이 풀림
-            } else if (!s.dinged && chargeSeconds(s) >= MAX_CHARGE) {
+            } else if (!s.dinged && chargeSeconds(s) >= MAX_CHARGE.d()) {
                 s.dinged = true;
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1.0f, 2.0f); // 띵!
             }
@@ -223,10 +226,10 @@ public class Ability09_HandAxe implements Ability {
         Location eye = player.getEyeLocation();
         World world = eye.getWorld();
 
-        double chargeRatio = MIN_CHARGE_SPEED + (1 - MIN_CHARGE_SPEED) * Math.max(0, charge - MIN_CHARGE) / (MAX_CHARGE - MIN_CHARGE);
-        double baseSpeed = StatBridge.getPureAttack(player) * PURE_SPEED_RATIO
-                + StatBridge.getWeaponAttack(player) * WEAPON_SPEED_RATIO;
-        double speed = Math.max(MIN_SPEED, Math.min(MAX_SPEED, baseSpeed * chargeRatio)) + BONUS_SPEED;
+        double chargeRatio = MIN_CHARGE_SPEED + (1 - MIN_CHARGE_SPEED) * Math.max(0, charge - MIN_CHARGE) / (MAX_CHARGE.d() - MIN_CHARGE);
+        double baseSpeed = StatBridge.getPureAttack(player) * PURE_SPEED_RATIO.d()
+                + StatBridge.getWeaponAttack(player) * WEAPON_SPEED_RATIO.d();
+        double speed = Math.max(MIN_SPEED.d(), Math.min(MAX_SPEED.d(), baseSpeed * chargeRatio)) + BONUS_SPEED.d();
 
         ItemStack look = AbilityUtil.mainHand(player).clone();
         look.setAmount(1);
@@ -239,8 +242,8 @@ public class Ability09_HandAxe implements Ability {
         t.vel = eye.getDirection().multiply(speed / af);
         // 기본 모양(인벤토리 아이콘처럼 정면을 보는 상태)에서 좌로 90도 돌려, 납작한 면이 옆을 보게 함
         t.yaw = player.getLocation().getYaw() + BASE_TURN_DEGREES;
-        t.damage = StatBridge.getAttackDamage(player) * DAMAGE_PER_SECOND * Math.floor(charge);
-        t.knockback = HIT_KNOCKBACK + Math.floor(StatBridge.getMagic(player) / KNOCKBACK_PER_AP);
+        t.damage = StatBridge.getAttackDamage(player) * DAMAGE_PER_SECOND.d() * Math.floor(charge);
+        t.knockback = HIT_KNOCKBACK.d() + Math.floor(StatBridge.getMagic(player) / KNOCKBACK_PER_AP.i());
         t.look = look;
         t.thrownAt = System.currentTimeMillis();
         t.display = world.spawn(eye, ItemDisplay.class, d -> {
@@ -280,7 +283,7 @@ public class Ability09_HandAxe implements Ability {
                 return;
             }
             Vector from = t.pos.clone();
-            Vector next = from.clone().add(to.normalize().multiply(Math.min(RETURN_SPEED * t.water.speed() * t.returnWater.speed(), dist)));
+            Vector next = from.clone().add(to.normalize().multiply(Math.min(RETURN_SPEED.d() * t.water.speed() * t.returnWater.speed(), dist)));
             if (!t.returnWater.advance(t.world, from, next) || t.water.speed() * t.returnWater.speed() < WaterShot.MIN_SPEED) {
                 finishReturn(player, s, t);
                 return;
@@ -299,7 +302,7 @@ public class Ability09_HandAxe implements Ability {
                 else t.stuckEntity = null;
             }
             render(t, false);
-            if (now - t.stuckAt > STICK_TIME_MS) startReturn(player, t, false); // 5초 지나면 자동 회수
+            if (now - t.stuckAt > STICK_TIME_MS.l()) startReturn(player, t, false); // 5초 지나면 자동 회수
             return;
         }
 
@@ -315,7 +318,7 @@ public class Ability09_HandAxe implements Ability {
                 finishReturn(player, s, t);
                 return;
             }
-            if (t.water.range() < MAX_TRAVEL) {
+            if (t.water.range() < MAX_TRAVEL.d()) {
                 t.pos = next;
                 t.stuck = true;
                 t.stuckAt = now;
@@ -347,7 +350,7 @@ public class Ability09_HandAxe implements Ability {
         trail(t, before, t.pos);
         t.travelled += len;
         t.vel.multiply(DRAG).setY(t.vel.getY() - GRAVITY * AbilityUtil.arcOf(t));
-        if (t.travelled >= MAX_TRAVEL || t.pos.getY() < t.world.getMinHeight()) {
+        if (t.travelled >= MAX_TRAVEL.d() || t.pos.getY() < t.world.getMinHeight()) {
             t.stuck = true; // 150m 를 넘으면 그 자리에 멈춤 (5초 뒤 자동 회수)
             t.stuckAt = now;
         }
@@ -357,13 +360,13 @@ public class Ability09_HandAxe implements Ability {
     /** 회수 시작 (byPlayer = 직접 회수한 경우에만 맞은 대상을 끌어옴) */
     private void startReturn(Player player, Thrown t, boolean byPlayer) {
         t.returning = true;
-        t.returnWater = new WaterShot(MAX_TRAVEL + player.getEyeLocation().toVector().distance(t.pos));
+        t.returnWater = new WaterShot(MAX_TRAVEL.d() + player.getEyeLocation().toVector().distance(t.pos));
         t.stuck = false;
         t.returnHits.clear();
 
         if (byPlayer && t.hitTarget != null && t.hitTarget.isValid() && t.hitTarget.getWorld().equals(player.getWorld())) {
             Vector toMe = player.getLocation().toVector().subtract(t.hitTarget.getLocation().toVector());
-            Cc.push(t.hitTarget, Cc.Type.PULL, AbilityUtil.knockback(toMe, RECALL_PULL, 0.35));
+            Cc.push(t.hitTarget, Cc.Type.PULL, AbilityUtil.knockback(toMe, RECALL_PULL.d(), 0.35));
         }
         t.stuckEntity = null;
         t.world.playSound(t.pos.toLocation(t.world), Sound.ITEM_TRIDENT_RETURN, 1.0f, 1.0f);
@@ -372,7 +375,7 @@ public class Ability09_HandAxe implements Ability {
     private void finishReturn(Player player, State s, Thrown t) {
         discard(s, t);
         player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 1.0f, 1.2f);
-        plugin.getAbilityManager().setCooldown(player, Cool.AB, COOLDOWN);
+        plugin.getAbilityManager().setCooldown(player, Cool.AB, COOLDOWN.d());
     }
 
     private void discard(State s, Thrown t) {
@@ -384,14 +387,14 @@ public class Ability09_HandAxe implements Ability {
     /** 돌아오는 도끼: 경로 위 엔티티에게 같은 피해 + 구속 II 3초 (엔티티당 1번) */
     private void returnHits(Player owner, Thrown t, Vector from, Vector to) {
         Vector mid = from.clone().add(to).multiply(0.5);
-        double reach = from.distance(to) / 2 + RETURN_HIT_RADIUS + 1;
+        double reach = from.distance(to) / 2 + RETURN_HIT_RADIUS.d() + 1;
         for (LivingEntity e : t.world.getNearbyLivingEntities(mid.toLocation(t.world), reach)) {
             if (!AbilityUtil.canHit(owner, e)) continue;
-            if (AbilityUtil.distanceToSegment(from, to, e) > RETURN_HIT_RADIUS) continue;
+            if (AbilityUtil.distanceToSegment(from, to, e) > RETURN_HIT_RADIUS.d()) continue;
             if (!t.returnHits.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0);
             if (t.damage > 0) AbilityUtil.throwDamage(e, t.damage * t.water.damage() * t.returnWater.damage(), owner, t.look, from);
-            e.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOWNESS, RETURN_SLOW_TICKS, 1));
+            e.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOWNESS, RETURN_SLOW_TICKS.i(), 1));
             t.world.playSound(e.getLocation(), Sound.ITEM_TRIDENT_HIT, 0.8f, 1.3f);
         }
     }
@@ -440,13 +443,13 @@ public class Ability09_HandAxe implements Ability {
     public boolean onSwapHand(Player player, AbilityManager manager) {
         if (!AbilityUtil.isCtrl(player)) return false;
         if (!manager.isReady(player, Cool.AC)) return true;
-        int range = (int) (HOP_BASE + Math.floor(StatBridge.getMagic(player) / HOP_PER_AP));
+        int range = (int) (HOP_BASE.d() + Math.floor(StatBridge.getMagic(player) / HOP_PER_AP.i()));
         Location dest = findDoor(player, range);
         if (dest == null) {
             manager.flash(player, Component.text(range + "m 내에 문이나 다락문이 없습니다.", NamedTextColor.RED), 1.0);
             return true;
         }
-        manager.setCooldown(player, Cool.AC, HOP_COOLDOWN);
+        manager.setCooldown(player, Cool.AC, HOP_COOLDOWN.d());
         World world = player.getWorld();
         world.spawnParticle(Particle.PORTAL, player.getLocation().add(0, 1, 0), 30, 0.3, 0.6, 0.3, 0.3);
         world.spawnParticle(Particle.PORTAL, dest.clone().add(0, 1, 0), 30, 0.3, 0.6, 0.3, 0.3);
@@ -462,7 +465,7 @@ public class Ability09_HandAxe implements Ability {
             p.setFallDistance(0);
             p.getWorld().playSound(to, Sound.BLOCK_WOODEN_DOOR_CLOSE, 1.0f, 1.4f);
             p.getWorld().spawnParticle(Particle.CLOUD, to.clone().add(0, 0.5, 0), 10, 0.3, 0.3, 0.3, 0.02);
-        }, HOP_WINDUP_TICKS);
+        }, HOP_WINDUP_TICKS.i());
         return true;
     }
 
@@ -533,8 +536,8 @@ public class Ability09_HandAxe implements Ability {
         State s = states.get(player.getUniqueId());
         if (s != null && s.chargeStart > 0 && s.axe == null) {
             double charge = chargeSeconds(s);
-            if (charge >= MAX_CHARGE) return Component.text("차징 완료! 좌클릭으로 던지기", NamedTextColor.GOLD);
-            return Component.text("차징 : " + Cool.format(charge) + " / " + Cool.format(MAX_CHARGE) + "s", NamedTextColor.YELLOW);
+            if (charge >= MAX_CHARGE.d()) return Component.text("차징 완료! 좌클릭으로 던지기", NamedTextColor.GOLD);
+            return Component.text("차징 : " + Cool.format(charge) + " / " + Cool.format(MAX_CHARGE.d()) + "s", NamedTextColor.YELLOW);
         }
         // 손도끼 : n.ns / 깜짝폴짝 : n.ns  (둘 다 쿨타임이 아니면 표시 안 함)
         double ab = manager.get(player, Cool.AB), ac = manager.get(player, Cool.AC);

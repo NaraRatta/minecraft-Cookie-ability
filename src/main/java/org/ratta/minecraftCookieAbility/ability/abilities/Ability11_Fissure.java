@@ -20,6 +20,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -46,17 +47,19 @@ import java.util.UUID;
 public class Ability11_Fissure implements Ability, Listener {
 
     // ===== 수치 설정 =====
-    private static final double BASE_RANGE = 10.0;          // 기본 거리 (m) (2026-12-04 메모 : 5 → 10m)
-    private static final double RANGE_PER_3AP = 0.5;        // 마법 3당 +0.5m
-    private static final double BASE_DAMAGE = 4.0;          // 기본 피해 (고정)
-    private static final double DAMAGE_PER_2AP = 0.5;       // 마법 2당 +0.5
-    private static final double BASE_CLIMB = 1.5;           // 넘을 수 있는 높이차 (1.5칸 OK, 2칸 X)
-    private static final int CLIMB_PER_AP = 5;              // 마법 5당 +1칸
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(11, "right F", "cooldown", 8.0, "절개 쿨타임 (cool_ab)");
+    private static final Patch.Val BASE_RANGE = Patch.of(11, "right F", "base_range", 10.0, "기본 거리 (m) (2026-12-04 메모 : 5 → 10m)");
+    private static final Patch.Val RANGE_PER_3AP = Patch.of(11, "right F", "range_per_3ap", 0.5, "마법 3당 +0.5m");
+    private static final Patch.Val BASE_DAMAGE = Patch.of(11, "right F", "base_damage", 4.0, "기본 피해 (고정)");
+    private static final Patch.Val DAMAGE_PER_2AP = Patch.of(11, "right F", "damage_per_2ap", 0.5, "마법 2당 +0.5");
+    private static final Patch.Val BASE_CLIMB = Patch.of(11, "right F", "base_climb", 1.5, "넘을 수 있는 높이차 (1.5칸 OK, 2칸 X)");
+    private static final Patch.Val CLIMB_PER_AP = Patch.ofInt(11, "right F", "climb_per_ap", 5, "마법 5당 +1칸");
+    private static final Patch.Val HIT_RADIUS = Patch.of(11, "right F", "hit_radius", 1.0, "송곳니 피해 범위 (m)");
+    private static final Patch.Val FISSURE_LIFETIME_MS = Patch.ofInt(11, "right F", "fissure_lifetime_ms", 6000, "절개가 남아 있는(순간이동 가능한) 시간");
+    private static final Patch.Val TELEPORT_COOLDOWN = Patch.of(11, "sit F", "teleport_cooldown", 20.0, "순간이동 쿨타임 (cool_ac)");
+    // ===== 여기까지 =====
     private static final double STEP = 1.0;                 // 송곳니 간격 (m)
-    private static final double HIT_RADIUS = 1.0;           // 송곳니 피해 범위 (m)
-    private static final double COOLDOWN = 8.0;             // 절개 쿨타임 (cool_ab)
-    private static final double TELEPORT_COOLDOWN = 20.0;   // 순간이동 쿨타임 (cool_ac)
-    private static final long FISSURE_LIFETIME_MS = 6000;   // 절개가 남아 있는(순간이동 가능한) 시간
 
     private final MinecraftCookieAbility plugin;
     private final NamespacedKey fangKey;
@@ -91,7 +94,7 @@ public class Ability11_Fissure implements Ability, Listener {
             if (!manager.isReady(player, Cool.AC)) return true;
             Location target = lastFissure.get(player.getUniqueId());
             long at = lastFissureAt.getOrDefault(player.getUniqueId(), 0L);
-            if (target == null || System.currentTimeMillis() - at > FISSURE_LIFETIME_MS
+            if (target == null || System.currentTimeMillis() - at > FISSURE_LIFETIME_MS.l()
                     || !target.getWorld().equals(player.getWorld())) {
                 manager.flashError(player, "절개가 없습니다");
                 return true;
@@ -102,7 +105,7 @@ public class Ability11_Fissure implements Ability, Listener {
             player.getWorld().spawnParticle(Particle.PORTAL, player.getLocation().add(0, 1, 0), 30, 0.3, 0.6, 0.3, 0.2);
             player.teleport(to);
             player.getWorld().playSound(to, Sound.ENTITY_EVOKER_CAST_SPELL, 1.0f, 1.4f);
-            manager.setCooldown(player, Cool.AC, TELEPORT_COOLDOWN);
+            manager.setCooldown(player, Cool.AC, TELEPORT_COOLDOWN.d());
             return true;
         }
 
@@ -110,7 +113,7 @@ public class Ability11_Fissure implements Ability, Listener {
         if (!AbilityUtil.isAttackCombo(manager, player)) return false;
         if (!manager.isReady(player, Cool.AB)) return true;
         castFissure(player);
-        manager.setCooldown(player, Cool.AB, COOLDOWN);
+        manager.setCooldown(player, Cool.AB, COOLDOWN.d());
         return true;
     }
 
@@ -120,9 +123,9 @@ public class Ability11_Fissure implements Ability, Listener {
 
     private void castFissure(Player player) {
         double ap = StatBridge.getMagic(player);
-        double range = BASE_RANGE + Math.floor(ap / 3) * RANGE_PER_3AP;
-        double damage = BASE_DAMAGE + Math.floor(ap / 2) * DAMAGE_PER_2AP;
-        double climb = BASE_CLIMB + Math.floor(ap / CLIMB_PER_AP);
+        double range = BASE_RANGE.d() + Math.floor(ap / 3) * RANGE_PER_3AP.d();
+        double damage = BASE_DAMAGE.d() + Math.floor(ap / 2) * DAMAGE_PER_2AP.d();
+        double climb = BASE_CLIMB.d() + Math.floor(ap / CLIMB_PER_AP.i());
         int count = (int) Math.ceil(range / STEP);
 
         Vector dir = AbilityUtil.horizontalForward(player);
@@ -158,7 +161,7 @@ public class Ability11_Fissure implements Ability, Listener {
                     f.setOwner(p);
                     f.getPersistentDataContainer().set(fangKey, PersistentDataType.BYTE, (byte) 1);
                 });
-                for (LivingEntity target : world.getNearbyLivingEntities(at, HIT_RADIUS, 2.0, HIT_RADIUS)) {
+                for (LivingEntity target : world.getNearbyLivingEntities(at, HIT_RADIUS.d(), 2.0, HIT_RADIUS.d())) {
                     if (!AbilityUtil.canHit(p, target) || !hit.add(target.getUniqueId())) continue;
                     AbilityUtil.abilityDamage(target, damage, p);
                 }
