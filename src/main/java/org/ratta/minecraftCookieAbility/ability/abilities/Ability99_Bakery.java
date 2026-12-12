@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -85,30 +86,35 @@ import java.util.concurrent.ThreadLocalRandom;
 public class Ability99_Bakery extends WingFlight {
 
     private static final long SWORD_SWING_MS = 625;                 // 검 공격 간격 (1 ÷ 1.6)
-    private static final double THROW_GAP_MULT = 1.2;               // 던지는 간격 = 공격 간격 × 1.2
-    private static final int THROW_BASE = 2;                        // 우클릭 한 번에 2개 (2026-12-06 상향 : 1 → 2)
-    private static final double AP_PER_EXTRA = 30;                  // ap 30 당
-    private static final int THROW_PER_EXTRA = 2;                   // 2개 더 (2026-12-06 : 1 → 2), 0.05초 = 1틱 간격
-    private static final int AMMO_BASE = 60;
-    private static final double AP_PER_AMMO = 5;
-    private static final double REGEN_SEC = 3;                      // 3초마다 1개 (기술가속 O)
-    private static final long IDLE_MS = 15_000;                     // 15초 안 쓰면 (2026-12-05 : 30 → 15)
-    private static final double IDLE_PER_SEC = 6;                   // 초당 6개 (2026-12-05 : 5 → 6)
-    private static final long SELF_FEED_MS = 8000;                  // 패시브 : 포화가 꽉 찬 대상을 맞히면 내 배고픔 +1, 8초마다
-    private static final double DMG_MULT = 0.75;                    // 넘친 1 당 공격력 75%
-    private static final long PLAYER_RESET_MS = 30_000;             // 스코어보드 30초 변동 없으면 0
-    private static final long MOB_RESET_MS = 20_000;                // 몹 내부 값 20초 변동 없으면 처음으로
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val THROW_GAP_MULT = Patch.of(99, "right throw", "throw_gap_mult", 1.2, "던지는 간격 = 공격 간격 × 1.2");
+    private static final Patch.Val THROW_BASE = Patch.ofInt(99, "right throw", "throw_base", 2, "우클릭 한 번에 2개 (2026-12-06 상향 : 1 → 2)");
+    private static final Patch.Val AP_PER_EXTRA = Patch.of(99, "right throw", "ap_per_extra", 30, "ap 30 당");
+    private static final Patch.Val THROW_PER_EXTRA = Patch.ofInt(99, "right throw", "throw_per_extra", 2, "2개 더 (2026-12-06 : 1 → 2), 0.05초 = 1틱 간격");
+    private static final Patch.Val DMG_MULT = Patch.of(99, "right throw", "dmg_mult", 0.75, "넘친 1 당 공격력 75%");
+    private static final Patch.Val FOOD_SPEED = Patch.of(99, "right throw", "food_speed", 1.4, "— 임의로 정한 값");
+    private static final Patch.Val AMMO_BASE = Patch.ofInt(99, "ammo", "ammo_base", 60, "AMMO_BASE");
+    private static final Patch.Val AP_PER_AMMO = Patch.of(99, "ammo", "ap_per_ammo", 5, "AP_PER_AMMO");
+    private static final Patch.Val REGEN_SEC = Patch.of(99, "ammo", "regen_sec", 3, "3초마다 1개 (기술가속 O)");
+    private static final Patch.Val IDLE_MS = Patch.ofInt(99, "ammo", "idle_ms", 15_000, "15초 안 쓰면 (2026-12-05 : 30 → 15)");
+    private static final Patch.Val IDLE_PER_SEC = Patch.of(99, "ammo", "idle_per_sec", 6, "초당 6개 (2026-12-05 : 5 → 6)");
+    private static final Patch.Val SELF_FEED_MS = Patch.ofInt(99, "passive", "self_feed_ms", 8000, "패시브 : 포화가 꽉 찬 대상을 맞히면 내 배고픔 +1, 8초마다");
+    private static final Patch.Val PLAYER_RESET_MS = Patch.ofInt(99, "passive", "player_reset_ms", 30_000, "스코어보드 30초 변동 없으면 0");
+    private static final Patch.Val MOB_RESET_MS = Patch.ofInt(99, "passive", "mob_reset_ms", 20_000, "몹 내부 값 20초 변동 없으면 처음으로");
+    private static final Patch.Val VOLLEY = Patch.ofInt(99, "Q volley", "volley", 5, "Q : 5개");
+    private static final Patch.Val VOLLEY_COOLDOWN = Patch.of(99, "Q volley", "volley_cooldown", 15, "Q 쿨타임 (PS, AB 는 날개 다시 꺼내기) — 임의로 정한 값");
+    private static final Patch.Val PEACE_MS = Patch.ofInt(99, "Q volley", "peace_ms", 20_000, "플레이어 테이밍 : 20초 동안 나에게 피해 0");
+    private static final Patch.Val ALLY_LIFE_MS = Patch.ofInt(99, "Q volley", "ally_life_ms", 20 * 60_000L, "20분");
+    private static final Patch.Val CAKE_COOLDOWN = Patch.of(99, "F cake", "cake_cooldown", 20, "F (AC) — 사용자 확인 (기본 20초)");
+    private static final Patch.Val CAKE_HUNGER = Patch.ofInt(99, "F cake", "cake_hunger", 10, "CAKE_HUNGER");
+    private static final Patch.Val CAKE_STAY_TICKS = Patch.ofInt(99, "F cake", "cake_stay_ticks", 20, "CAKE_STAY_TICKS");
+    // ===== 여기까지 =====
     private static final int FOOD_MAX = 20;
     private static final float SAT_MAX = 20f;
     private static final float MOB_SAT_START = 5f;                  // 몹의 처음 포화 (플레이어 처음 접속 값) — 임의로 정한 값
-    private static final int VOLLEY = 5;                            // Q : 5개
-    private static final double VOLLEY_COOLDOWN = 15;               // Q 쿨타임 (PS, AB 는 날개 다시 꺼내기) — 임의로 정한 값
-    private static final long PEACE_MS = 20_000;                    // 플레이어 테이밍 : 20초 동안 나에게 피해 0
     private static final double ALLY_FOLLOW = 30, ALLY_TP = 50;
-    private static final long ALLY_LIFE_MS = 20 * 60_000L;          // 20분
     private static final double ALLY_GROUND_DEPTH = 128;            // 주인 아래 땅을 찾는 깊이 (없으면 주인 위치) — 임의로 정한 값
     private static final long CAKE_PREP_MS = SWORD_SWING_MS * 2;    // 케이크 준비 = 검 공격 간격 × 2
-    private static final double CAKE_COOLDOWN = 20;                 // F (AC) — 사용자 확인 (기본 20초)
     private static final float CAKE_SCALE = 6f;                     // 케이크 크기 (지름 약 4.9m · 높이 약 3.1m) — 임의로 정한 값
     private static final double CAKE_RADIUS = 13.0 / 16 * CAKE_SCALE / 2, CAKE_HEIGHT = 8.3 / 16 * CAKE_SCALE;
     private static final double CAKE_FRONT = CAKE_RADIUS + 0.6;     // 내려칠 때 케이크 가운데 = 내 앞 약 3m — 임의로 정한 값
@@ -116,9 +122,7 @@ public class Ability99_Bakery extends WingFlight {
     private static final int SWING_DOWN_TICKS = 3;                  // 머리 위 → 앞으로 내리는 시간 — 임의로 정한 값
     private static final double SLAM_FALL = 1.6;                    // 공중에서 들고 떨어지는 속도 (블록/틱) — 임의로 정한 값
     private static final int SLAM_MAX_TICKS = 100;                  // 5초 넘게 떨어지면 그 자리에서 — 임의로 정한 값
-    private static final int CAKE_STAY_TICKS = 20;
-    private static final int CAKE_HUNGER = 10;
-    private static final double FOOD_SPEED = 1.4, FOOD_GRAVITY = 0.03;   // — 임의로 정한 값
+    private static final double FOOD_GRAVITY = 0.03;   // — 임의로 정한 값
     private static final int FOOD_LIFE = 40;                        // 2초 — 임의로 정한 값
     private static final double FOOD_HIT = 0.45;                    // 맞는 거리 — 임의로 정한 값
     private static final float FOOD_SCALE = 0.7f;
@@ -155,7 +159,7 @@ public class Ability99_Bakery extends WingFlight {
     }
 
     private static final class Food {
-        final WaterShot water = new WaterShot(FOOD_LIFE * (FOOD_SPEED + FOOD_GRAVITY * FOOD_LIFE / 2));
+        final WaterShot water = new WaterShot(FOOD_LIFE * (FOOD_SPEED.d() + FOOD_GRAVITY * FOOD_LIFE / 2));
         ItemDisplay d;
         Location pos;
         Vector vel;
@@ -223,7 +227,7 @@ public class Ability99_Bakery extends WingFlight {
     // =========================================================================
 
     private static int maxAmmo(Player p) {
-        return AMMO_BASE + (int) Math.floor(StatBridge.getMagic(p) / AP_PER_AMMO);
+        return AMMO_BASE.i() + (int) Math.floor(StatBridge.getMagic(p) / AP_PER_AMMO.d());
     }
 
     private static double ammo(Player p, State s) {
@@ -266,7 +270,7 @@ public class Ability99_Bakery extends WingFlight {
             return;
         }
         double have = ammo(p, s);
-        int need = volley ? VOLLEY : 1;
+        int need = volley ? VOLLEY.i() : 1;
         if (have < need) {
             if (volley || m.isFreshRightClick(p)) m.flashError(p, volley ? "음식이 부족해요 (5개 필요)" : "음식이 없어요");
             return;
@@ -276,15 +280,15 @@ public class Ability99_Bakery extends WingFlight {
         int count;
         if (volley) {
             id = ++volleySeq;
-            count = VOLLEY;
-            s.ammo = have - VOLLEY;                         // 미리 5개
-            m.setCooldown(p, Cool.PS, VOLLEY_COOLDOWN);
+            count = VOLLEY.i();
+            s.ammo = have - VOLLEY.i();                         // 미리 5개
+            m.setCooldown(p, Cool.PS, VOLLEY_COOLDOWN.d());
         } else {
-            count = THROW_BASE + THROW_PER_EXTRA * (int) Math.floor(StatBridge.getMagic(p) / AP_PER_EXTRA);
+            count = THROW_BASE.i() + THROW_PER_EXTRA.i() * (int) Math.floor(StatBridge.getMagic(p) / AP_PER_EXTRA.d());
         }
         for (int i = 0; i < count; i++) s.pending.add(new int[]{tick + i, id});
         s.pendingAtk = StatBridge.getAttackDamage(p);
-        s.nextThrow = now + Math.round(AbilityUtil.attackInterval(p, SWORD_SWING_MS) * THROW_GAP_MULT);
+        s.nextThrow = now + Math.round(AbilityUtil.attackInterval(p, SWORD_SWING_MS) * THROW_GAP_MULT.d());
         s.lastUse = now;
         p.swingMainHand();
         m.showActionBar(p);
@@ -303,7 +307,7 @@ public class Ability99_Bakery extends WingFlight {
         it.setItemMeta(meta);
         Food f = new Food();
         f.pos = at;
-        f.vel = look.multiply(FOOD_SPEED);
+        f.vel = look.multiply(FOOD_SPEED.d());
         f.volley = volley;
         f.owner = p.getUniqueId();
         f.atk = s.pendingAtk;
@@ -383,7 +387,7 @@ public class Ability99_Bakery extends WingFlight {
         State s = state(p);
         long now = System.currentTimeMillis();
         if (over > 0 && now >= s.selfFeedAt && p.getFoodLevel() < FOOD_MAX) {     // 패시브 : 나도 한입
-            s.selfFeedAt = now + SELF_FEED_MS;
+            s.selfFeedAt = now + SELF_FEED_MS.l();
             p.setFoodLevel(p.getFoodLevel() + 1);
             p.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EAT, 0.6f, 1.4f);
         }
@@ -395,7 +399,7 @@ public class Ability99_Bakery extends WingFlight {
         } else {
             Map<UUID, Integer> hits = s.volleyHits.computeIfAbsent(f.volley, k -> new HashMap<>());
             int n = hits.merge(e.getUniqueId(), 1, Integer::sum);
-            if (n >= VOLLEY) {
+            if (n >= VOLLEY.i()) {
                 s.volleyHits.remove(f.volley);
                 tame(p, e);
             }
@@ -476,7 +480,7 @@ public class Ability99_Bakery extends WingFlight {
         }
         if (dmgUnits > 0) {
             e.setNoDamageTicks(0);
-            AbilityUtil.pierceDamage(e, dmgUnits * atk * DMG_MULT, owner);
+            AbilityUtil.pierceDamage(e, dmgUnits * atk * DMG_MULT.d(), owner);
             e.getWorld().spawnParticle(Particle.DUST, e.getBoundingBox().getCenter().toLocation(e.getWorld()), 10, 0.3, 0.4, 0.3, 0,
                     new Particle.DustOptions(Color.fromRGB(0xFF6FA8), 1.2f));
         }
@@ -485,7 +489,7 @@ public class Ability99_Bakery extends WingFlight {
 
     private Belly belly(LivingEntity e, long now) {
         Belly b = bellies.get(e.getUniqueId());
-        if (b == null || now - b.last > MOB_RESET_MS) {
+        if (b == null || now - b.last > MOB_RESET_MS.l()) {
             b = new Belly();
             bellies.put(e.getUniqueId(), b);
         }
@@ -493,10 +497,10 @@ public class Ability99_Bakery extends WingFlight {
     }
 
     private void resetStale(long now) {
-        bellies.values().removeIf(b -> now - b.last > MOB_RESET_MS);
+        bellies.values().removeIf(b -> now - b.last > MOB_RESET_MS.l());
         for (Iterator<Map.Entry<UUID, Long>> it = scoreChanged.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<UUID, Long> en = it.next();
-            if (now - en.getValue() < PLAYER_RESET_MS) continue;
+            if (now - en.getValue() < PLAYER_RESET_MS.l()) continue;
             it.remove();
             Player t = Bukkit.getPlayer(en.getKey());
             String name = t != null ? t.getName() : Bukkit.getOfflinePlayer(en.getKey()).getName();
@@ -521,7 +525,7 @@ public class Ability99_Bakery extends WingFlight {
         World w = e.getWorld();
         Location c = e.getBoundingBox().getCenter().toLocation(w);
         if (e instanceof Player t) {
-            peace.computeIfAbsent(t.getUniqueId(), k -> new HashMap<>()).put(p.getUniqueId(), System.currentTimeMillis() + PEACE_MS);
+            peace.computeIfAbsent(t.getUniqueId(), k -> new HashMap<>()).put(p.getUniqueId(), System.currentTimeMillis() + PEACE_MS.l());
             Bukkit.broadcast(Component.text(p.getName() + " 님이 푸짐한 선물을 주어 20초간 " + t.getName() + " 님이 " + p.getName()
                     + " 님에게 가하는 피해가 0이 됩니다.", PINK));
             w.spawnParticle(Particle.HEART, c.add(0, 0.6, 0), 6, 0.4, 0.3, 0.4, 0);
@@ -536,7 +540,7 @@ public class Ability99_Bakery extends WingFlight {
         if (!(e instanceof Mob mob) || untamable(e) || allies.containsKey(e.getUniqueId()) || Cc.blocked(e, Cc.Type.TAME)) return;
         Ally a = new Ally();
         a.owner = p.getUniqueId();
-        a.until = System.currentTimeMillis() + ALLY_LIFE_MS;
+        a.until = System.currentTimeMillis() + ALLY_LIFE_MS.l();
         allies.put(e.getUniqueId(), a);
         AbilityUtil.own(mob, p);
         mob.setTarget(null);
@@ -752,7 +756,7 @@ public class Ability99_Bakery extends WingFlight {
                 }
             }
             case LANDED -> {
-                if (++c.ticks >= CAKE_STAY_TICKS) {
+                if (++c.ticks >= CAKE_STAY_TICKS.i()) {
                     c.ground.getWorld().spawnParticle(Particle.BLOCK, c.ground.clone().add(0, 1, 0), 40, CAKE_RADIUS * 0.6, 1, CAKE_RADIUS * 0.6, 0,
                             Material.CAKE.createBlockData());
                     c.d.remove();
@@ -796,7 +800,7 @@ public class Ability99_Bakery extends WingFlight {
         crossbowPose(p, false);
         p.setVelocity(new Vector());
         p.setFallDistance(0);
-        plugin.getAbilityManager().setCooldown(p, Cool.AC, CAKE_COOLDOWN);
+        plugin.getAbilityManager().setCooldown(p, Cool.AC, CAKE_COOLDOWN.d());
         cakeSlam(p, c);
     }
 
@@ -813,7 +817,7 @@ public class Ability99_Bakery extends WingFlight {
             if (box.getMaxY() < gy - 0.5 || box.getMinY() > gy + CAKE_HEIGHT) continue;
             double dx = box.getCenterX() - c.ground.getX(), dz = box.getCenterZ() - c.ground.getZ();
             if (Math.sqrt(dx * dx + dz * dz) > CAKE_RADIUS + box.getWidthX() / 2) continue;
-            feed(p, e, CAKE_HUNGER, c.atk);
+            feed(p, e, CAKE_HUNGER.i(), c.atk);
             w.playSound(e.getLocation(), Sound.ENTITY_GENERIC_EAT, 1f, 0.8f);
             last = e;
         }
@@ -911,10 +915,10 @@ public class Ability99_Bakery extends WingFlight {
         double have = ammo(p, s);
         if (have < max) {
             double per;
-            if (s.lastUse != 0 && now - s.lastUse >= IDLE_MS) per = IDLE_PER_SEC * 0.1;
+            if (s.lastUse != 0 && now - s.lastUse >= IDLE_MS.l()) per = IDLE_PER_SEC.d() * 0.1;
             else {
                 double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(p)));
-                per = 0.1 / (REGEN_SEC * (1 - haste / 100.0));
+                per = 0.1 / (REGEN_SEC.d() * (1 - haste / 100.0));
             }
             s.regen += per;
             if (s.regen >= 1) {
@@ -1007,7 +1011,7 @@ public class Ability99_Bakery extends WingFlight {
             name = t.getName();
         } else {
             Belly b = bellies.get(id);
-            if (b == null || now - b.last > MOB_RESET_MS) b = new Belly();
+            if (b == null || now - b.last > MOB_RESET_MS.l()) b = new Belly();
             food = b.food;
             sat = b.sat;
             stack = b.stack;

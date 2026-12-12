@@ -53,6 +53,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -82,14 +83,24 @@ import java.util.UUID;
 public class Ability97_Walker implements Ability, Listener {
 
     // ----- 권총 -----
-    private static final int AMMO_BASE = 8;
-    private static final double AMMO_PER_AP = 10;
-    private static final double SHOT_RATIO = 0.75;
-    private static final double INTERVAL_MULT = 1.2;
-    private static final long AIM_MS = 1000;
-    private static final double AIM_WALK = 0.7;
-    private static final double RELOAD_SEC = 8;
-    private static final double RANGE = 40;                      // — 임의로 정한 값
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val AMMO_BASE = Patch.ofInt(97, "sit F gun", "ammo_base", 8, "AMMO_BASE");
+    private static final Patch.Val AMMO_PER_AP = Patch.of(97, "sit F gun", "ammo_per_ap", 10, "AMMO_PER_AP");
+    private static final Patch.Val SHOT_RATIO = Patch.of(97, "sit F gun", "shot_ratio", 0.75, "SHOT_RATIO");
+    private static final Patch.Val INTERVAL_MULT = Patch.of(97, "sit F gun", "interval_mult", 1.2, "INTERVAL_MULT");
+    private static final Patch.Val RELOAD_SEC = Patch.of(97, "sit F gun", "reload_sec", 8, "RELOAD_SEC");
+    private static final Patch.Val RANGE = Patch.of(97, "sit F gun", "range", 40, "— 임의로 정한 값");
+    private static final Patch.Val AIM_MS = Patch.ofInt(97, "sit F gun", "aim_ms", 1000, "AIM_MS");
+    private static final Patch.Val AIM_WALK = Patch.of(97, "sit F gun", "aim_walk", 0.7, "AIM_WALK");
+    private static final Patch.Val HELI_ARM_MS = Patch.ofInt(97, "F heli", "heli_arm_ms", 5000, "HELI_ARM_MS");
+    private static final Patch.Val HELI_HP_MULT = Patch.of(97, "F heli", "heli_hp_mult", 5.0, "HELI_HP_MULT");
+    private static final Patch.Val DESTROYED_COOLDOWN = Patch.of(97, "F heli", "destroyed_cooldown", 600, "치우기 · 연료 0 뒤 다시 부르기 10초 (사용자 2026-12-05), 부서지면 10분 그대로");
+    private static final Patch.Val DISMISS_COOLDOWN = Patch.of(97, "F heli", "dismiss_cooldown", 10, "치우기 · 연료 0 뒤 다시 부르기 10초 (사용자 2026-12-05), 부서지면 10분 그대로");
+    private static final Patch.Val SPEED_OF_PLAYER = Patch.of(97, "F heli", "speed_of_player", 1.6 * 1.3, "기본 속도 +30% (사용자 2026-12-05 \"너무 느리다\")");
+    private static final Patch.Val FUEL_DRAIN = Patch.of(97, "fuel", "fuel_drain", 0.5, "초당 %");
+    private static final Patch.Val FUEL_REGEN = Patch.of(97, "fuel", "fuel_regen", 0.5, "초당 %");
+    private static final Patch.Val FUEL_IDLE_SEC = Patch.ofInt(97, "fuel", "fuel_idle_sec", 30, "FUEL_IDLE_SEC");
+    // ===== 여기까지 =====
     private static final double RAY = 0.15;
     private static final NamespacedKey PISTOL_MODEL = new NamespacedKey("nightmark", "sidearm");
     private static final TextColor RED = TextColor.color(0xB0202A);
@@ -102,19 +113,14 @@ public class Ability97_Walker implements Ability, Listener {
     private static final double RECOIL_DEG = 14, RECOIL_UP = 0.05, RECOIL_DECAY = 0.55; // 쏠 때 총이 들렸다 내려옴
 
     // ----- 헬리콥터 -----
-    private static final long HELI_ARM_MS = 5000;
-    private static final double HELI_HP_MULT = 5.0;
     // 연료 (사용자 2026-12-05) : 공중에 떠 있을 때만 2초당 1%. 안 쓴 (공중에 안 뜬) 시간이 30초 쌓이면 초당 0.5% 충전 시작
-    private static final double FUEL_DRAIN = 0.5, FUEL_REGEN = 0.5;           // 초당 %
-    private static final int FUEL_IDLE_SEC = 30;
-    private static final double DESTROYED_COOLDOWN = 600, DISMISS_COOLDOWN = 10;   // 치우기 · 연료 0 뒤 다시 부르기 10초 (사용자 2026-12-05), 부서지면 10분 그대로
     private static final double LAND_AHEAD = 7;                  // 착지 지점 = 앞 7m — 임의로 정한 값
     private static final int ARRIVE_TICKS = 60;                  // 하늘 (40m 위) 에서 3초 동안 내려옴 — 임의로 정한 값
     private static final double ARRIVE_HEIGHT = 40;
     // 관성 (2026-12-04) : 누르면 속도가 붙고, 떼면 서서히 멈춤. 최고 속도 = 가속 ÷ (1 − 감쇠) — 임의로 정한 값
     // 수평 (사용자 2026-12-05) : 기본 속도 (100%) = 조종사 이동 속도의 160%. W 를 누르는 동안 출력이 0 → 50% 는 빠르게 (0.5초), 50 → 150% 는 서서히 (4초)
     //   실제 속도는 출력을 천천히 따라감 (관성) → S 를 눌러도 한동안 앞으로 미끄러짐. 손을 떼면 출력이 서서히 줄어듦
-    private static final double SPEED_OF_PLAYER = 1.6 * 1.3, THROTTLE_MAX = 1.5, THROTTLE_MIN = -0.3;   // 기본 속도 +30% (사용자 2026-12-05 "너무 느리다")
+    private static final double THROTTLE_MAX = 1.5, THROTTLE_MIN = -0.3;   // 기본 속도 +30% (사용자 2026-12-05 "너무 느리다")
     private static final double THROTTLE_FAST = 0.05, THROTTLE_SLOW = 0.0125;   // 틱당 : 0~50% 10틱, 50~150% 80틱 — 임의로 정한 값
     private static final double THROTTLE_BRAKE = 0.03, THROTTLE_IDLE = 0.985;   // S = 틱당 -3%, 손 뗌 = 틱당 ×0.985 — 임의로 정한 값
     private static final double MOMENTUM = 0.07;                                 // 실제 속도가 목표를 따라가는 비율 (틱당) — 임의로 정한 값
@@ -212,7 +218,7 @@ public class Ability97_Walker implements Ability, Listener {
     }
 
     private static int maxAmmo(Player p) {
-        return AMMO_BASE + (int) Math.floor(StatBridge.getMagic(p) / AMMO_PER_AP);
+        return AMMO_BASE.i() + (int) Math.floor(StatBridge.getMagic(p) / AMMO_PER_AP.d());
     }
 
     private static double hasteMult(Player p) {
@@ -233,13 +239,13 @@ public class Ability97_Walker implements Ability, Listener {
         }
         if (s.heli != null) {                                       // 내린 상태 F = 헬기 치움
             if (riding(p, s.heli)) return true;
-            dismiss(p, s, DISMISS_COOLDOWN, true);
+            dismiss(p, s, DISMISS_COOLDOWN.d(), true);
             return true;
         }
         if (!s.on) return false;
         long armed = System.currentTimeMillis() - s.equippedAt;
-        if (armed < HELI_ARM_MS) {
-            m.flashError(p, String.format("권총을 %.1f초 더 들어야 헬리콥터를 부를 수 있습니다", (HELI_ARM_MS - armed) / 1000.0));
+        if (armed < HELI_ARM_MS.l()) {
+            m.flashError(p, String.format("권총을 %.1f초 더 들어야 헬리콥터를 부를 수 있습니다", (HELI_ARM_MS.l() - armed) / 1000.0));
             return true;
         }
         if (!m.isReady(p, Cool.AB)) {
@@ -276,7 +282,7 @@ public class Ability97_Walker implements Ability, Listener {
         s.aim = on;
         if (on) {
             s.aimAt = System.currentTimeMillis();
-            PlayerSpeed.set(p, SRC_AIM, AIM_WALK, 1, true);
+            PlayerSpeed.set(p, SRC_AIM, AIM_WALK.d(), 1, true);
             setBowItem(p, s, true);
             p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 0.7f, 1.4f);
         } else {
@@ -459,11 +465,11 @@ public class Ability97_Walker implements Ability, Listener {
         }
         s.ammo--;
         s.recoil = 1;
-        s.nextShot = now + Math.round(1000.0 / Math.max(0.1, AbilityUtil.weaponAttackSpeed(p)) * INTERVAL_MULT);
+        s.nextShot = now + Math.round(1000.0 / Math.max(0.1, AbilityUtil.weaponAttackSpeed(p)) * INTERVAL_MULT.d());
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection();
-        double range = WaterShot.clip(w, eye.toVector(), dir, RANGE);
+        double range = WaterShot.clip(w, eye.toVector(), dir, RANGE.d());
         RayTraceResult rt = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, RAY,
                 e -> e instanceof LivingEntity le && e != p && AbilityUtil.canHit(p, le) || isHeliPart(e) && !mine(p, e));
         Vector end = rt != null ? rt.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
@@ -476,7 +482,7 @@ public class Ability97_Walker implements Ability, Listener {
         w.playSound(eye, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1f, 1.5f);
         w.playSound(eye, Sound.ITEM_CROSSBOW_SHOOT, 0.6f, 1.8f);
         if (rt != null && rt.getHitEntity() instanceof LivingEntity le) {
-            AbilityUtil.abilityDamage(le, s.atk * SHOT_RATIO, p, s.main, AbilityUtil.Kind.HITSCAN);
+            AbilityUtil.abilityDamage(le, s.atk * SHOT_RATIO.d(), p, s.main, AbilityUtil.Kind.HITSCAN);
             w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 6, 0.1, 0.1, 0.1, 0.2);
         } else if (rt != null && rt.getHitBlock() != null) {
             w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 5, 0.05, 0.05, 0.05, 0, rt.getHitBlock().getBlockData());
@@ -496,7 +502,7 @@ public class Ability97_Walker implements Ability, Listener {
         State s = states.get(p.getUniqueId());
         if (s == null || !s.on || s.reloadUntil > 0) return;
         if (s.ammo >= maxAmmo(p)) return;
-        s.reloadUntil = System.currentTimeMillis() + Math.round(RELOAD_SEC * 1000 * hasteMult(p));
+        s.reloadUntil = System.currentTimeMillis() + Math.round(RELOAD_SEC.d() * 1000 * hasteMult(p));
         setAim(p, s, false);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_MIDDLE, 0.8f, 0.9f);
         plugin.getAbilityManager().showActionBar(p);
@@ -527,7 +533,7 @@ public class Ability97_Walker implements Ability, Listener {
         h.arrive = ARRIVE_TICKS;
         h.pos = h.from.toLocation(w);
         AttributeInstance mh = p.getAttribute(Attribute.MAX_HEALTH);
-        h.maxHp = h.hp = (mh == null ? 20 : mh.getValue()) * HELI_HP_MULT;
+        h.maxHp = h.hp = (mh == null ? 20 : mh.getValue()) * HELI_HP_MULT.d();
         Location at = h.pos.clone();
         at.setYaw(0);
         at.setPitch(0);
@@ -678,7 +684,7 @@ public class Ability97_Walker implements Ability, Listener {
     private void tickHeli(Player owner, State s, Heli h) {
         World w = h.pos.getWorld();
         if (!h.body.isValid() || !h.hit.isValid() || !h.rotorUp.isValid() || !h.rotorLow.isValid()) {
-            dismiss(owner, s, DISMISS_COOLDOWN, false);
+            dismiss(owner, s, DISMISS_COOLDOWN.d(), false);
             return;
         }
         h.tick++;
@@ -784,7 +790,7 @@ public class Ability97_Walker implements Ability, Listener {
             }
             boolean onGround = !h.pos.clone().add(0, -0.1, 0).getBlock().isPassable();
             if (noFuel && onGround) {
-                dismiss(owner, s, DISMISS_COOLDOWN, true);
+                dismiss(owner, s, DISMISS_COOLDOWN.d(), true);
                 return;
             }
         }
@@ -798,7 +804,7 @@ public class Ability97_Walker implements Ability, Listener {
     private static double baseSpeed(Player owner) {
         AttributeInstance a = owner.getAttribute(Attribute.MOVEMENT_SPEED);
         double attr = a == null ? 0.1 : Math.max(0.05, Math.min(0.3, a.getValue()));
-        return attr * 2.1585 * SPEED_OF_PLAYER;
+        return attr * 2.1585 * SPEED_OF_PLAYER.d();
     }
 
     /** 바닥에서 AIR_GAP 이상 떠 있는지 (기체 바닥 아래 몇 칸이 비어 있는지) */
@@ -873,7 +879,7 @@ public class Ability97_Walker implements Ability, Listener {
         Heli h = s.heli;
         if (h == null) return;
         Location at = h.pos.clone().add(0, 1.5, 0);
-        dismiss(owner, s, DESTROYED_COOLDOWN, false);
+        dismiss(owner, s, DESTROYED_COOLDOWN.d(), false);
         World w = at.getWorld();
         w.spawnParticle(Particle.EXPLOSION_EMITTER, at, 2, 1.5, 0.5, 1.5, 0);
         w.spawnParticle(Particle.FLAME, at, 80, 3, 1, 3, 0.08);
@@ -975,15 +981,15 @@ public class Ability97_Walker implements Ability, Listener {
             if (Bukkit.getCurrentTick() % 20 == 0) {
                 boolean flying = s.heli != null && s.heli.arrive == 0 && airborne(s.heli.pos);
                 if (flying) {
-                    s.fuel = Math.max(0, s.fuel - FUEL_DRAIN);
+                    s.fuel = Math.max(0, s.fuel - FUEL_DRAIN.d());
                     s.idleSec = 0;
-                } else if (++s.idleSec >= FUEL_IDLE_SEC) {
-                    s.idleSec = FUEL_IDLE_SEC;
-                    s.fuel = Math.min(100, s.fuel + FUEL_REGEN);
+                } else if (++s.idleSec >= FUEL_IDLE_SEC.i()) {
+                    s.idleSec = FUEL_IDLE_SEC.i();
+                    s.fuel = Math.min(100, s.fuel + FUEL_REGEN.d());
                 }
             }
             if (s.heli != null) {
-                if (!p.getWorld().equals(s.heli.pos.getWorld())) dismiss(p, s, DISMISS_COOLDOWN, false);
+                if (!p.getWorld().equals(s.heli.pos.getWorld())) dismiss(p, s, DISMISS_COOLDOWN.d(), false);
                 else tickHeli(p, s, s.heli);
             }
             if (s.on) updateAim(p, s);
@@ -1020,7 +1026,7 @@ public class Ability97_Walker implements Ability, Listener {
         event.getDrops().removeIf(this::ours);
         State s = states.get(p.getUniqueId());
         if (s == null) return;
-        if (s.heli != null) dismiss(p, s, DISMISS_COOLDOWN, false);
+        if (s.heli != null) dismiss(p, s, DISMISS_COOLDOWN.d(), false);
         if (!s.on) return;
         if (event.getKeepInventory()) {
             s.restoreOnRespawn = true;
@@ -1110,9 +1116,9 @@ public class Ability97_Walker implements Ability, Listener {
         } else {
             double cd = m.get(p, Cool.AB);
             if (cd > 0) parts.add(Component.text("헬기 " + Cool.format(cd) + "s", NamedTextColor.GRAY));
-            else if (s.on && now - s.equippedAt >= HELI_ARM_MS) parts.add(Component.text("F - 헬기", NamedTextColor.WHITE));
+            else if (s.on && now - s.equippedAt >= HELI_ARM_MS.l()) parts.add(Component.text("F - 헬기", NamedTextColor.WHITE));
             if (s.on && s.fuel < 100) parts.add(Component.text(String.format("연료 %d%%", Math.round(s.fuel))
-                    + (s.idleSec < FUEL_IDLE_SEC ? String.format(" (충전까지 %d초)", FUEL_IDLE_SEC - s.idleSec) : " 충전 중"), NamedTextColor.GRAY));
+                    + (s.idleSec < FUEL_IDLE_SEC.i() ? String.format(" (충전까지 %d초)", FUEL_IDLE_SEC.i() - s.idleSec) : " 충전 중"), NamedTextColor.GRAY));
         }
         if (parts.isEmpty()) return null;
         Component out = parts.get(0);

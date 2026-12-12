@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -74,46 +75,53 @@ import java.util.function.DoubleFunction;
  */
 public class Ability98_Bamboo implements Ability, Listener {
 
-    private static final int AIR_JUMPS = 8;                     // 9단 = 땅 + 8
-    private static final double JUMP_VY = 0.42;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val AIR_JUMPS = Patch.ofInt(98, "passive", "air_jumps", 8, "9단 = 땅 + 8");
+    private static final Patch.Val JUMP_VY = Patch.of(98, "passive", "jump_vy", 0.42, "JUMP_VY");
+    private static final Patch.Val COOLDOWN = Patch.of(98, "sit F arm", "cooldown", 30, "COOLDOWN");
+    private static final Patch.Val ARM_MS = Patch.ofInt(98, "sit F arm", "arm_ms", 18000, "기본 18초 + 마법 5당 1초 (사용자 2026-12-05)");
+    private static final Patch.Val ARM_MS_PER_AP = Patch.of(98, "sit F arm", "arm_ms_per_ap", 1000.0 / 5, "ARM_MS_PER_AP");
+    private static final Patch.Val WINDUP_MS = Patch.ofInt(98, "sit F arm", "windup_ms", 1000, "켤 때 선딜 1초 (그동안 평타 X)");
+    private static final Patch.Val HIT_EXTEND_MS = Patch.ofInt(98, "sit F arm", "hit_extend_ms", 1000, "능력으로 피해를 주면 +1초, 1.1초마다 한 번 (사용자 2026-12-05, 최대치 없음)");
+    private static final Patch.Val HIT_EXTEND_ICD_MS = Patch.ofInt(98, "sit F arm", "hit_extend_icd_ms", 1100, "능력으로 피해를 주면 +1초, 1.1초마다 한 번 (사용자 2026-12-05, 최대치 없음)");
+    private static final Patch.Val MOVE_MULT = Patch.of(98, "sit F arm", "move_mult", 1.4, "MOVE_MULT");
+    private static final Patch.Val RATIO = Patch.of(98, "left combo", "ratio", 0.25, "RATIO");
+    private static final Patch.Val ATK_SPEED_MULT = Patch.of(98, "left combo", "atk_speed_mult", 3.45, "평타 간격 = 무기 공격 간격 ÷ 3.45 (공격 속도 230% × 1.5 = 345%, 사용자 2026-12-05 \"지금에서 50% 더\")");
+    private static final Patch.Val REACH_MULT = Patch.of(98, "left combo", "reach_mult", 1.1, "REACH_MULT");
+    private static final Patch.Val THRUST_REACH_MULT = Patch.of(98, "left combo", "thrust_reach_mult", 1.4, "THRUST_REACH_MULT");
+    private static final Patch.Val THRUST_DMG_MULT = Patch.of(98, "left combo", "thrust_dmg_mult", 1.2, "찌르기 피해 +20% (사용자 2026-12-05)");
+    private static final Patch.Val THRUST_KNOCK = Patch.of(98, "left combo", "thrust_knock", 4.8, "4m × 1.2 (사용자 2026-12-05)");
+    private static final Patch.Val THRUST_WIDTH = Patch.of(98, "left combo", "thrust_width", 0.5, "THRUST_WIDTH");
+    private static final Patch.Val THRUST_DELAY_MS = Patch.ofInt(98, "left combo", "thrust_delay_ms", 1200, "4타 뒤 딜레이 (사용자)");
+    private static final Patch.Val COMBO_RESET_MS = Patch.ofInt(98, "left combo", "combo_reset_ms", 600, "COMBO_RESET_MS");
+    private static final Patch.Val ARC_DEG = Patch.of(98, "left combo", "arc_deg", 60, "휘두르기 좌우 ±60도 — 임의로 정한 값");
+    private static final Patch.Val SPIN_COOLDOWN = Patch.of(98, "spin", "spin_cooldown", 30, "SPIN_COOLDOWN");
+    private static final Patch.Val SPIN_MS = Patch.ofInt(98, "spin", "spin_ms", 1500, "SPIN_MS");
+    private static final Patch.Val SPIN_EXTEND_MS = Patch.ofInt(98, "spin", "spin_extend_ms", 2000, "SPIN_EXTEND_MS");
+    private static final Patch.Val SPIN_RADIUS = Patch.of(98, "spin", "spin_radius", 3.0, "SPIN_RADIUS");
+    private static final Patch.Val SPIN_RATIO = Patch.of(98, "spin", "spin_ratio", 0.15, "SPIN_RATIO");
+    private static final Patch.Val SPIN_HIT_TICKS = Patch.ofInt(98, "spin", "spin_hit_ticks", 2, "SPIN_HIT_TICKS");
+    private static final Patch.Val SPIN_HEIGHT = Patch.of(98, "spin", "spin_height", 3.0, "판정 높이 (발밑부터)");
+    // ===== 여기까지 =====
     private static final int GROUND_GRACE = 3;                  // 땅을 떠난 뒤 3틱이 지나야 공중 점프 — 임의로 정한 값
 
-    private static final long ARM_MS = 18000;                    // 기본 18초 + 마법 5당 1초 (사용자 2026-12-05)
-    private static final double ARM_MS_PER_AP = 1000.0 / 5;
-    private static final long WINDUP_MS = 1000;                 // 켤 때 선딜 1초 (그동안 평타 X)
-    private static final long HIT_EXTEND_MS = 1000, HIT_EXTEND_ICD_MS = 1100;   // 능력으로 피해를 주면 +1초, 1.1초마다 한 번 (사용자 2026-12-05, 최대치 없음)
     // F 회전 베기 (사용자 2026-12-05) : 1.5초, 반경 3m 0.1초마다 공격력 15%, 그동안 평타 X · 새 CC 무시 · 들어오는 피해 무시, 시전 때 지속 +2초, 쿨타임 30초
-    private static final long SPIN_MS = 1500, SPIN_EXTEND_MS = 2000;
-    private static final double SPIN_COOLDOWN = 30, SPIN_RADIUS = 3.0, SPIN_RATIO = 0.15;
-    private static final int SPIN_HIT_TICKS = 2;
     private static final float SPIN_DEG = 48f;                 // 틱당 회전 (1.5초에 4바퀴) — 임의로 정한 값
     private static final float SPIN_SCALE = 1.2f;              // 회전할 때 대나무 크기 배율 (길이 약 1.9 블록, 세로로 돌아도 땅에 안 닿게) — 임의로 정한 값
     // 회전 모습 (사용자 2026-12-05) : 오른쪽에서 세로로 돌리다가 → 왼쪽 → 다시 오른쪽. 대나무 가운데를 축으로 (봉 돌리기)
     private static final double SPIN_SIDE = 0.55;              // 몸 옆으로 떨어진 거리 — 임의로 정한 값
     private static final double SPIN_DOWN = 0.6, SPIN_FWD = 0.25;   // 회전 중심 (눈 기준 아래 · 앞)
-    private static final double SPIN_HEIGHT = 3.0;             // 판정 높이 (발밑부터)
     private static final float PROP_CENTER = 4.8f / 16f;       // 전용 모델에서 잡는 곳 → 대나무 가운데 (크기 1 기준, 블록)
-    private static final double COOLDOWN = 30;
-    private static final double MOVE_MULT = 1.4;
-    private static final double REACH_MULT = 1.1, THRUST_REACH_MULT = 1.4;
     private static final int SWING_TICKS = 3;                   // 0.15초 (공격 간격이 더 짧으면 그만큼, 사용자 2026-12-05)
-    private static final double ATK_SPEED_MULT = 3.45;          // 평타 간격 = 무기 공격 간격 ÷ 3.45 (공격 속도 230% × 1.5 = 345%, 사용자 2026-12-05 "지금에서 50% 더")
     private static final int THRUST = 4;                        // 찌르기 = 5타
     private static final int[] SEQ = {0, 1, 2, 3, 0, 1, 2, 3, THRUST};   // 1 2 3 4 1 2 3 4 5 타 (사용자 2026-12-05, 4타 = 아래 → 위 올려치기)
     private static final int FX_TICKS = 4;                      // 휘두르기 이펙트 하나 = 0.2초
-    private static final long THRUST_DELAY_MS = 1200;           // 4타 뒤 딜레이 (사용자)
     private static final float PROP_SCALE = 0.65f;              // 대나무 디스플레이 크기 (손에 든 크기와 같음)
     // 휘두를 때 쥐는 곳 (눈 기준 오른쪽 · 아래 · 앞) : 얼굴 · 가슴 한가운데 → 오른손 쪽 명치 앞 (2026-12-05 사진 : 얼굴에서 튀어나오고 몸을 뚫음) — 임의로 정한 값
     private static final double GRIP_RIGHT = 0.3, GRIP_DOWN = 0.6, GRIP_FWD = 0.4;
     // 휘두르기 전용 모델 (tools/bamboo_rp.py) : 잡는 곳 = 모델 가운데, 크기 1/2 → 디스플레이에서 2배. 회전 축이 손이라 끝이 흔들리지 않음
     private static final NamespacedKey PROP_MODEL = new NamespacedKey("bamboo_stalk", "stalk_prop");
     private static final NamespacedKey AIR = NamespacedKey.minecraft("air");
-    private static final long COMBO_RESET_MS = 600;
-    private static final double RATIO = 0.25;
-    private static final double ARC_DEG = 60;                   // 휘두르기 좌우 ±60도 — 임의로 정한 값
-    private static final double THRUST_WIDTH = 0.5;
-    private static final double THRUST_KNOCK = 4.8;            // 4m × 1.2 (사용자 2026-12-05)
-    private static final double THRUST_DMG_MULT = 1.2;         // 찌르기 피해 +20% (사용자 2026-12-05)
     private static final double SAMPLE_STEP = 0.3, HIT_PAD = 0.25;
     private static final double FX_MIN_R = 0.4, FX_STEP = 0.18;
     private static final Color FX_IN = Color.fromRGB(0xD8F7A8), FX_MID = Color.fromRGB(0x9BE35C), FX_EDGE = Color.fromRGB(0x2E9E2E);
@@ -198,10 +206,10 @@ public class Ability98_Bamboo implements Ability, Listener {
         // 땅에서 누른 보통 점프는 건드리지 않음 : 땅을 떠난 지 GROUND_GRACE 틱 넘고, 발밑이 비어 있을 때만 공중 점프 (2026-12-04 일반 점프 씹힘 수정)
         if (!pressed || Bukkit.getCurrentTick() - s.groundTick < GROUND_GRACE || !AbilityUtil.isAirborne(p) || p.isFlying() || p.isGliding()
                 || p.isSwimming() || p.getGameMode() == GameMode.SPECTATOR) return;
-        if (s.airJumps >= AIR_JUMPS || AbilityUtil.isSilenced(p)) return;
+        if (s.airJumps >= AIR_JUMPS.i() || AbilityUtil.isSilenced(p)) return;
         s.airJumps++;
         // 위로만 밀어 올림 : 수평 = 지금 실제로 움직이는 만큼 그대로 (서버의 getVelocity 는 플레이어 수평 속도가 0 이라 쓰면 멈춤)
-        p.setVelocity(new Vector(s.mx, JUMP_VY, s.mz));
+        p.setVelocity(new Vector(s.mx, JUMP_VY.d(), s.mz));
         p.setFallDistance(0);
         Location at = p.getLocation();
         p.getWorld().spawnParticle(Particle.DUST, at, 6, 0.25, 0.05, 0.25, 0, LIME);
@@ -252,14 +260,14 @@ public class Ability98_Bamboo implements Ability, Listener {
         s.handHidden = false;
         s.slot = inv.getHeldItemSlot();
         long now0 = System.currentTimeMillis();
-        s.readyAt = now0 + WINDUP_MS;
-        s.until = s.readyAt + ARM_MS + Math.round(StatBridge.getMagic(p) * ARM_MS_PER_AP);
+        s.readyAt = now0 + WINDUP_MS.l();
+        s.until = s.readyAt + ARM_MS.l() + Math.round(StatBridge.getMagic(p) * ARM_MS_PER_AP.d());
         s.lastExtend = 0;
         s.spinUntil = 0;
         s.combo = 0;
         s.swing = -1;
         s.lastSwing = -1;
-        PlayerSpeed.set(p, SRC, MOVE_MULT, 1, false);
+        PlayerSpeed.set(p, SRC, MOVE_MULT.d(), 1, false);
         World w = p.getWorld();
         w.spawnParticle(Particle.DUST, p.getLocation().add(0, 1, 0), 20, 0.4, 0.6, 0.4, 0, LIME);
         w.playSound(p.getLocation(), Sound.BLOCK_BAMBOO_PLACE, 1f, 0.8f);
@@ -275,7 +283,7 @@ public class Ability98_Bamboo implements Ability, Listener {
         removeProp(s);
         restoreInventory(p);
         PlayerSpeed.clear(p, SRC);
-        if (cooldown && p.isOnline()) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
+        if (cooldown && p.isOnline()) plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN.d());
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BAMBOO_BREAK, 0.8f, 1.0f);
     }
 
@@ -316,8 +324,8 @@ public class Ability98_Bamboo implements Ability, Listener {
         if (s == null || !s.on) return false;
         long now = System.currentTimeMillis();
         if (s.swing >= 0 || now < s.nextAttack || now < s.readyAt || spinning(s)) return true;   // 선딜 · 회전 베기 동안 X
-        if (now - s.lastEnd > COMBO_RESET_MS) s.combo = 0;
-        long interval = Math.round(1000.0 / (Math.max(0.1, AbilityUtil.weaponAttackSpeed(p)) * ATK_SPEED_MULT));
+        if (now - s.lastEnd > COMBO_RESET_MS.l()) s.combo = 0;
+        long interval = Math.round(1000.0 / (Math.max(0.1, AbilityUtil.weaponAttackSpeed(p)) * ATK_SPEED_MULT.d()));
         s.swingTicks = (int) Math.max(2, Math.min(SWING_TICKS, Math.round(interval / 50.0)));
         s.nextAttack = now + interval;
         s.swing = SEQ[s.combo];
@@ -326,8 +334,8 @@ public class Ability98_Bamboo implements Ability, Listener {
         s.hit.clear();
         AttributeInstance ri = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
         double reach = ri == null ? 3.0 : ri.getValue();
-        s.reach = reach * (s.swing == THRUST ? THRUST_REACH_MULT : REACH_MULT);
-        s.dmg = StatBridge.getAttackDamage(p) * RATIO * (s.swing == THRUST ? THRUST_DMG_MULT : 1);
+        s.reach = reach * (s.swing == THRUST ? THRUST_REACH_MULT.d() : REACH_MULT.d());
+        s.dmg = StatBridge.getAttackDamage(p) * RATIO.d() * (s.swing == THRUST ? THRUST_DMG_MULT.d() : 1);
         World w = p.getWorld();
         if (s.swing == THRUST) w.playSound(p.getLocation(), Sound.ITEM_TRIDENT_THROW, 0.8f, 1.6f);
         else w.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.6f, 1.5f + s.swing * 0.1f);
@@ -346,10 +354,10 @@ public class Ability98_Bamboo implements Ability, Listener {
     private static DoubleFunction<Vector3f> path(int swing) {
         return switch (swing) {
             case 0 -> k -> {                                       // 오른쪽 아래 → 왼쪽 위 (왼쪽으로 15도 올라감)
-                double a = ARC_DEG - 2 * ARC_DEG * k;
+                double a = ARC_DEG.d() - 2 * ARC_DEG.d() * k;
                 return sph(a, a * TAN15);
             };
-            case 1 -> k -> sph(-ARC_DEG + 2 * ARC_DEG * k, 0);    // 왼쪽 → 오른쪽 수평
+            case 1 -> k -> sph(-ARC_DEG.d() + 2 * ARC_DEG.d() * k, 0);    // 왼쪽 → 오른쪽 수평
             case 3 -> k -> {                                       // 4타 : 아래 → 위 올려치기, 3타와 반대로 아래가 왼쪽 · 위가 오른쪽 25도
                 double dip = 60 - 120 * k;
                 return sph(-dip * TAN25, dip);
@@ -420,7 +428,7 @@ public class Ability98_Bamboo implements Ability, Listener {
             long now = System.currentTimeMillis();
             s.lastEnd = now;
             s.lastSwing = s.swing;
-            if (s.swing == THRUST) s.nextAttack = now + THRUST_DELAY_MS;     // 5타 (찌르기) 만 딜레이
+            if (s.swing == THRUST) s.nextAttack = now + THRUST_DELAY_MS.l();     // 5타 (찌르기) 만 딜레이
             s.swing = -1;
         }
     }
@@ -428,14 +436,14 @@ public class Ability98_Bamboo implements Ability, Listener {
     /** 능력으로 피해를 주면 지속시간 +1초 (1.1초마다 한 번) */
     private static void extend(State s) {
         long now = System.currentTimeMillis();
-        if (now - s.lastExtend < HIT_EXTEND_ICD_MS) return;
+        if (now - s.lastExtend < HIT_EXTEND_ICD_MS.l()) return;
         s.lastExtend = now;
-        s.until += HIT_EXTEND_MS;
+        s.until += HIT_EXTEND_MS.l();
     }
 
     /** 회전 중 대나무가 몸 옆 어디에 있는지 (+ = 오른쪽) : 오른쪽 → 왼쪽 → 오른쪽, 양 끝에서 잠깐씩 머묾 */
     private static double spinSide(int tick) {
-        double ph = Math.cos(2 * Math.PI * tick / (SPIN_MS / 50.0));
+        double ph = Math.cos(2 * Math.PI * tick / (SPIN_MS.l() / 50.0));
         return SPIN_SIDE * Math.max(-1, Math.min(1, ph * 2.2));
     }
 
@@ -457,11 +465,11 @@ public class Ability98_Bamboo implements Ability, Listener {
             return true;
         }
         s.swing = -1;
-        s.spinUntil = now + SPIN_MS;
+        s.spinUntil = now + SPIN_MS.l();
         s.spinTick = 0;
         s.spinAngle = 0;
-        s.until += SPIN_EXTEND_MS;
-        m.setCooldown(p, Cool.AC, SPIN_COOLDOWN);
+        s.until += SPIN_EXTEND_MS.l();
+        m.setCooldown(p, Cool.AC, SPIN_COOLDOWN.d());
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 1f, 1.3f);
         return true;
     }
@@ -499,19 +507,19 @@ public class Ability98_Bamboo implements Ability, Listener {
             }
         }
         if (s.spinTick % 4 == 1) w.playSound(c, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.7f, 1.2f + (s.spinTick % 8) * 0.03f);
-        if (s.spinTick % SPIN_HIT_TICKS != 0) return;
-        double dmg = StatBridge.getAttackDamage(p) * SPIN_RATIO;
+        if (s.spinTick % SPIN_HIT_TICKS.i() != 0) return;
+        double dmg = StatBridge.getAttackDamage(p) * SPIN_RATIO.d();
         // 판정 : 내 둘레 반경 3m (수평) × 발밑부터 높이 3m 원기둥 — 몸이 조금이라도 걸치면
         Location feet = p.getLocation();
-        BoundingBox zone = new BoundingBox(feet.getX() - SPIN_RADIUS, feet.getY(), feet.getZ() - SPIN_RADIUS,
-                feet.getX() + SPIN_RADIUS, feet.getY() + SPIN_HEIGHT, feet.getZ() + SPIN_RADIUS);
-        for (LivingEntity e : w.getNearbyLivingEntities(c, SPIN_RADIUS + 2)) {
+        BoundingBox zone = new BoundingBox(feet.getX() - SPIN_RADIUS.d(), feet.getY(), feet.getZ() - SPIN_RADIUS.d(),
+                feet.getX() + SPIN_RADIUS.d(), feet.getY() + SPIN_HEIGHT.d(), feet.getZ() + SPIN_RADIUS.d());
+        for (LivingEntity e : w.getNearbyLivingEntities(c, SPIN_RADIUS.d() + 2)) {
             if (!AbilityUtil.canHit(p, e)) continue;
             BoundingBox b = e.getBoundingBox();
             if (!b.overlaps(zone)) continue;
             double dx = Math.max(b.getMinX() - feet.getX(), Math.max(0, feet.getX() - b.getMaxX()));
             double dz = Math.max(b.getMinZ() - feet.getZ(), Math.max(0, feet.getZ() - b.getMaxZ()));
-            if (dx * dx + dz * dz > SPIN_RADIUS * SPIN_RADIUS) continue;
+            if (dx * dx + dz * dz > SPIN_RADIUS.d() * SPIN_RADIUS.d()) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(e, dmg, p));
             extend(s);
@@ -559,13 +567,13 @@ public class Ability98_Bamboo implements Ability, Listener {
         }
         for (LivingEntity e : w.getNearbyLivingEntities(a.clone().midpoint(b).toLocation(w), len / 2 + 2)) {
             if (!AbilityUtil.canHit(p, e) || s.hit.contains(e.getUniqueId())) continue;
-            if (AbilityUtil.distanceToSegment(a, b, e) > THRUST_WIDTH / 2) continue;
+            if (AbilityUtil.distanceToSegment(a, b, e) > THRUST_WIDTH.d() / 2) continue;
             s.hit.add(e.getUniqueId());
             extend(s);
             e.setNoDamageTicks(0);
             AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(e, s.dmg, p));
             Vector rel = e.getLocation().toVector().subtract(p.getLocation().toVector());
-            Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(rel.lengthSquared() < 1e-4 ? dir : rel, THRUST_KNOCK, 0.25));
+            Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(rel.lengthSquared() < 1e-4 ? dir : rel, THRUST_KNOCK.d(), 0.25));
             w.spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() / 2, 0), 8, 0.2, 0.3, 0.2, 0.3);
             w.playSound(e.getLocation(), Sound.BLOCK_BAMBOO_BREAK, 1f, 0.8f);
         }
@@ -649,7 +657,7 @@ public class Ability98_Bamboo implements Ability, Listener {
             }
             tickSwing(p, s);
             if (s.spinUntil != 0) tickSpin(p, s, now);
-            boolean attacking = s.swing >= 0 || s.spinUntil != 0 || now - s.lastEnd < COMBO_RESET_MS;
+            boolean attacking = s.swing >= 0 || s.spinUntil != 0 || now - s.lastEnd < COMBO_RESET_MS.l();
             if (attacking != s.handHidden) {
                 s.handHidden = attacking;
                 ItemMeta meta = main.getItemMeta();

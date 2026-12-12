@@ -55,6 +55,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -87,33 +88,36 @@ import java.util.UUID;
 public class Ability96_Bald implements Ability, Listener {
 
     // ----- 패시브 -----
-    private static final long CONVERT_MS = 3000;
-    private static final double ATK_SPEED_BONUS = 0.3;          // × 1.3
-    private static final double MOVE_MULT = 1.2;                // +20%
-    private static final double BURN_BONUS = 1.25;              // 불타는 대상 +25%
-    private static final int BURN_EXTEND_TICKS = 30;            // 불타는 대상을 부채꼴로 때릴 때마다 화상 +1.5초 (사용자)
-    private static final double REACH_MULT = 1.2;
-    private static final double FAN_HALF_DEG = 60;              // 부채꼴 120도 — 임의로 정한 값
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val CONVERT_MS = Patch.ofInt(96, "passive convert", "convert_ms", 3000, "CONVERT_MS");
+    private static final Patch.Val ATK_SPEED_BONUS = Patch.of(96, "passive convert", "atk_speed_bonus", 0.3, "× 1.3");
+    private static final Patch.Val MOVE_MULT = Patch.of(96, "passive convert", "move_mult", 1.2, "+20%");
+    private static final Patch.Val BURN_BONUS = Patch.of(96, "passive convert", "burn_bonus", 1.25, "불타는 대상 +25%");
+    private static final Patch.Val BURN_EXTEND_TICKS = Patch.ofInt(96, "passive convert", "burn_extend_ticks", 30, "불타는 대상을 부채꼴로 때릴 때마다 화상 +1.5초 (사용자)");
+    private static final Patch.Val REACH_MULT = Patch.of(96, "passive convert", "reach_mult", 1.2, "REACH_MULT");
+    private static final Patch.Val FAN_HALF_DEG = Patch.of(96, "passive convert", "fan_half_deg", 60, "부채꼴 120도 — 임의로 정한 값");
+    private static final Patch.Val CHARGE_NEED = Patch.of(96, "passive convert", "charge_need", 0.95, "공격 쿨타임 95% 이상 (네트워크 지연 여유) — 임의로 정한 값");
+    private static final Patch.Val BEAM_COOLDOWN = Patch.of(96, "sit F beam", "beam_cooldown", 14, "BEAM_COOLDOWN");
+    private static final Patch.Val BEAM_MS = Patch.ofInt(96, "sit F beam", "beam_ms", 9000, "BEAM_MS");
+    private static final Patch.Val BEAM_WIDTH = Patch.of(96, "sit F beam", "beam_width", 1.0, "BEAM_WIDTH");
+    private static final Patch.Val BEAM_RANGE = Patch.of(96, "sit F beam", "beam_range", 30, "BEAM_RANGE");
+    private static final Patch.Val FACE_DEG = Patch.of(96, "sit F beam", "face_deg", 60, "나를 바라본다 = 시선과 나 쪽 방향 사이 60도 안 — 임의로 정한 값");
+    private static final Patch.Val BLIND_TICKS = Patch.ofInt(96, "sit F beam", "blind_ticks", 100, "BLIND_TICKS");
+    private static final Patch.Val BURN_TICKS = Patch.ofInt(96, "sit F beam", "burn_ticks", 160, "BURN_TICKS");
+    private static final Patch.Val TORCH_BURN_TICKS = Patch.ofInt(96, "sit F beam", "torch_burn_ticks", 60, "TORCH_BURN_TICKS");
+    // ===== 여기까지 =====
     private static final double FAN_STEP_DEG = 7.5;
     private static final double SAMPLE_STEP = 0.3;
     private static final double HIT_PAD = 0.3;                  // 판정 점이 몸에서 이만큼 떨어져도 맞음 — 임의로 정한 값
     private static final double[] TRAIL_R = {0.45, 0.65, 0.85, 1.0};
     private static final int TRAIL_TICKS = 3;
-    private static final double CHARGE_NEED = 0.95;             // 공격 쿨타임 95% 이상 (네트워크 지연 여유) — 임의로 정한 값
     private static final int HELD_LIGHT = 15;                   // 변환 중 내 주변 빛 세기
     private static final NamespacedKey MODEL = new NamespacedKey("ashwake", "torch_staff");
     private static final Particle.DustTransition TRAIL = new Particle.DustTransition(Color.fromRGB(0xFF9A2E), Color.fromRGB(0xD8401A), 1.1f);
 
     // ----- 대머리 빛 -----
-    private static final long BEAM_MS = 9000;
-    private static final double BEAM_COOLDOWN = 14;
-    private static final double BEAM_WIDTH = 1.0;
-    private static final double BEAM_RANGE = 30;
     private static final double CROWN_UP = 0.3;                 // 눈 → 정수리
     private static final double OWNER_SKIP = 1.6;               // 내 화면에선 이만큼 떨어진 곳부터 그림 (시야 가림 방지) — 임의로 정한 값
-    private static final double FACE_DEG = 60;                  // 나를 바라본다 = 시선과 나 쪽 방향 사이 60도 안 — 임의로 정한 값
-    private static final int BLIND_TICKS = 100;
-    private static final int BURN_TICKS = 160, TORCH_BURN_TICKS = 60;
     private static final int LIGHT_LEVEL = 12;                  // 불탄 대상 주변 빛 세기 — 임의로 정한 값
 
     private static final class State {
@@ -210,7 +214,7 @@ public class Ability96_Bald implements Ability, Listener {
             s.slot = slot;
             s.type = main.getType();
             s.holdSince = now;
-        } else if (now - s.holdSince >= CONVERT_MS) {
+        } else if (now - s.holdSince >= CONVERT_MS.l()) {
             convert(p, s);
         }
     }
@@ -242,9 +246,9 @@ public class Ability96_Bald implements Ability, Listener {
         AttributeInstance as = p.getAttribute(Attribute.ATTACK_SPEED);
         if (as != null) {
             as.removeModifier(kAtkSpeed);
-            as.addModifier(new AttributeModifier(kAtkSpeed, ATK_SPEED_BONUS, AttributeModifier.Operation.MULTIPLY_SCALAR_1, EquipmentSlotGroup.ANY));
+            as.addModifier(new AttributeModifier(kAtkSpeed, ATK_SPEED_BONUS.d(), AttributeModifier.Operation.MULTIPLY_SCALAR_1, EquipmentSlotGroup.ANY));
         }
-        PlayerSpeed.set(p, "bald", MOVE_MULT, 1.0, false);
+        PlayerSpeed.set(p, "bald", MOVE_MULT.d(), 1.0, false);
         s.converted = true;
         s.lastSwing = 0;
         World w = p.getWorld();
@@ -350,7 +354,7 @@ public class Ability96_Bald implements Ability, Listener {
         AttributeInstance asAttr = p.getAttribute(Attribute.ATTACK_SPEED);
         double speed = asAttr == null ? 1.6 : Math.max(0.1, asAttr.getValue());
         double charge = s.lastSwing == 0 ? 1 : Math.min(1, (now - s.lastSwing) / (1000.0 / speed));
-        if (charge < CHARGE_NEED) return;                          // 공격 쿨타임이 다 차기 전 = 휘두르기 X (기다리던 시간도 그대로, 2026-12-04)
+        if (charge < CHARGE_NEED.d()) return;                          // 공격 쿨타임이 다 차기 전 = 휘두르기 X (기다리던 시간도 그대로, 2026-12-04)
         s.lastSwing = now;
         double mult = 1.0;
         ItemStack weapon = p.getInventory().getItemInMainHand();
@@ -358,18 +362,18 @@ public class Ability96_Bald implements Ability, Listener {
         int fire = weapon.getEnchantmentLevel(Enchantment.FIRE_ASPECT);
         double dmg = StatBridge.getAttackDamage(p) * mult + (sharp > 0 ? (0.5 * sharp + 0.5) * charge : 0);
         AttributeInstance ri = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
-        double reach = (ri == null ? 3.0 : ri.getValue()) * REACH_MULT;
+        double reach = (ri == null ? 3.0 : ri.getValue()) * REACH_MULT.d();
 
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Quaternionf look = CubeModel.look(eye.getYaw(), eye.getPitch());
         Vector ev = eye.toVector();
-        int n = (int) Math.round(2 * FAN_HALF_DEG / FAN_STEP_DEG);
+        int n = (int) Math.round(2 * FAN_HALF_DEG.d() / FAN_STEP_DEG);
         List<Vector> pts = new ArrayList<>();
         double[] maxR = new double[n + 1];
         Vector[] dirs = new Vector[n + 1];
         for (int j = 0; j <= n; j++) {
-            double a = FAN_HALF_DEG - j * FAN_STEP_DEG;            // 오른쪽 → 왼쪽
+            double a = FAN_HALF_DEG.d() - j * FAN_STEP_DEG;            // 오른쪽 → 왼쪽
             Vector d = dir(look, a);
             dirs[j] = d;
             double max = reach;
@@ -416,11 +420,11 @@ public class Ability96_Bald implements Ability, Listener {
             }
             if (!touched) continue;
             boolean burning = e.getFireTicks() > 0;
-            double d = burning ? dmg * BURN_BONUS : dmg;
+            double d = burning ? dmg * BURN_BONUS.d() : dmg;
             e.setNoDamageTicks(0);
             AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(e, d, p));
             if (fire > 0) e.setFireTicks(Math.max(e.getFireTicks(), 80 * fire));
-            if (burning && e.isValid() && !e.isDead()) e.setFireTicks(e.getFireTicks() + BURN_EXTEND_TICKS);   // 불타는 대상을 때릴 때마다 화상 +1.5초 (2026-12-06 사용자)
+            if (burning && e.isValid() && !e.isDead()) e.setFireTicks(e.getFireTicks() + BURN_EXTEND_TICKS.i());   // 불타는 대상을 때릴 때마다 화상 +1.5초 (2026-12-06 사용자)
             Location at = e.getLocation().add(0, e.getHeight() / 2, 0);
             w.spawnParticle(Particle.FLAME, at, 6, 0.2, 0.3, 0.2, 0.02);
             if (!any) {
@@ -526,7 +530,7 @@ public class Ability96_Bald implements Ability, Listener {
             m.flashError(p, "낮에 하늘이 보이는 곳에서만 쓸 수 있습니다 (횃불 · 랜턴을 들면 어디서나)");
             return true;
         }
-        m.setCooldown(p, Cool.AB, BEAM_COOLDOWN);
+        m.setCooldown(p, Cool.AB, BEAM_COOLDOWN.d());
         startBeam(p, s, torch);
         return true;
     }
@@ -555,7 +559,7 @@ public class Ability96_Bald implements Ability, Listener {
 
     private void startBeam(Player p, State s, boolean torch) {
         Beam b = new Beam();
-        b.until = System.currentTimeMillis() + BEAM_MS;
+        b.until = System.currentTimeMillis() + BEAM_MS.l();
         b.torch = torch;
         s.beam = b;
         World w = p.getWorld();
@@ -609,7 +613,7 @@ public class Ability96_Bald implements Ability, Listener {
         Vector fwd = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
         Vector dir = fwd.multiply(Math.sin(pitch)).add(new Vector(0, Math.cos(pitch), 0)).normalize();   // 머리의 위쪽 (숙이면 앞으로)
         Location crown = p.getEyeLocation().add(dir.clone().multiply(CROWN_UP));
-        double len = WaterShot.clip(w, crown.toVector(), dir, BEAM_RANGE);
+        double len = WaterShot.clip(w, crown.toVector(), dir, BEAM_RANGE.d());
         RayTraceResult rt = w.rayTraceBlocks(crown, dir, len, FluidCollisionMode.NEVER, true);
         if (rt != null) len = rt.getHitPosition().distance(crown.toVector());
         Quaternionf q = CubeModel.lookAlong(dir);
@@ -627,7 +631,7 @@ public class Ability96_Bald implements Ability, Listener {
             }
             for (LivingEntity e : w.getNearbyLivingEntities(a.clone().midpoint(end).toLocation(w), len / 2 + 2)) {
                 if (!AbilityUtil.canHit(p, e) || b.hit.contains(e.getUniqueId())) continue;
-                if (AbilityUtil.distanceToSegment(a, end, e) > BEAM_WIDTH / 2) continue;
+                if (AbilityUtil.distanceToSegment(a, end, e) > BEAM_WIDTH.d() / 2) continue;
                 if (!facing(e, p)) continue;
                 b.hit.add(e.getUniqueId());
                 dazzle(e, b.torch);
@@ -640,7 +644,7 @@ public class Ability96_Bald implements Ability, Listener {
         double l = Math.max(0.01, len - start);
         for (int i = 0; i < ds.size(); i++) {
             BlockDisplay d = ds.get(i);
-            float wdt = (float) (i == 0 ? BEAM_WIDTH : BEAM_WIDTH * 0.45);
+            float wdt = (float) (i == 0 ? BEAM_WIDTH.d() : BEAM_WIDTH.d() * 0.45);
             Vector3f tr = new Quaternionf(q).transform(new Vector3f(-wdt / 2, -wdt / 2, (float) start));
             d.teleport(at);
             d.setInterpolationDelay(0);
@@ -655,15 +659,15 @@ public class Ability96_Bald implements Ability, Listener {
         Vector look = eye.getDirection();
         Vector to = p.getEyeLocation().toVector().subtract(eye.toVector());
         if (to.lengthSquared() < 1e-6) return true;
-        return look.angle(to) <= Math.toRadians(FACE_DEG);
+        return look.angle(to) <= Math.toRadians(FACE_DEG.d());
     }
 
     private void dazzle(LivingEntity e, boolean torch) {
-        int burn = torch ? TORCH_BURN_TICKS : BURN_TICKS;
-        e.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, BLIND_TICKS, 0, false, true, true));
+        int burn = torch ? TORCH_BURN_TICKS.i() : BURN_TICKS.i();
+        e.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, BLIND_TICKS.i(), 0, false, true, true));
         e.setFireTicks(Math.max(e.getFireTicks(), burn));
         Burned bd = burned.computeIfAbsent(e.getUniqueId(), k -> new Burned());
-        bd.until = Math.max(bd.until, System.currentTimeMillis() + Math.max(BLIND_TICKS, burn) * 50L);
+        bd.until = Math.max(bd.until, System.currentTimeMillis() + Math.max(BLIND_TICKS.i(), burn) * 50L);
         World w = e.getWorld();
         Location at = e.getEyeLocation();
         w.spawnParticle(Particle.FLASH, at, 1, 0, 0, 0, 0, Color.WHITE);
@@ -736,7 +740,7 @@ public class Ability96_Bald implements Ability, Listener {
             if (s.converted) {
                 parts.add(Component.text("불꽃 무기", NamedTextColor.GOLD));
             } else if (s.holdSince > 0) {
-                double left = Math.max(0, (CONVERT_MS - (now - s.holdSince)) / 1000.0);
+                double left = Math.max(0, (CONVERT_MS.l() - (now - s.holdSince)) / 1000.0);
                 parts.add(Component.text(String.format("변환 %.1fs", left), NamedTextColor.GRAY));
             }
             if (s.beam != null) {
