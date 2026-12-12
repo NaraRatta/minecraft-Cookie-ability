@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -61,36 +62,62 @@ import java.util.UUID;
  */
 public class Ability89_LightWings extends WingFlight {
 
-    private static final long HUNGER_PAUSE_MS = 10_000;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val HUNGER_PAUSE_MS = Patch.ofInt(89, "passive", "hunger_pause_ms", 10_000, "HUNGER_PAUSE_MS");
+    private static final Patch.Val COOLDOWN = Patch.of(89, "wing right", "cooldown", 12, "2026-12-05 : 최대 체력 5% + 마법 10당 1");
+    private static final Patch.Val DURATION_MS = Patch.ofInt(89, "wing right", "duration_ms", 7000, "DURATION_MS");
+    private static final Patch.Val EXTEND_BELOW_MS = Patch.ofInt(89, "wing right", "extend_below_ms", 3000, "EXTEND_BELOW_MS");
+    private static final Patch.Val EXTEND_MS = Patch.ofInt(89, "wing right", "extend_ms", 500, "EXTEND_MS");
+    private static final Patch.Val GAP_MS = Patch.ofInt(89, "wing right", "gap_ms", 300, "GAP_MS");
+    private static final Patch.Val HEAL = Patch.of(89, "wing right", "heal", 0.05, "2026-12-05 : 최대 체력 5% + 마법 10당 1");
+    private static final Patch.Val HEAL_PER_AP = Patch.of(89, "wing right", "heal_per_ap", 10, "2026-12-05 : 최대 체력 5% + 마법 10당 1");
+    private static final Patch.Val RANGE_MULT = Patch.of(89, "wing right", "range_mult", 1.25, "2026-12-05 : 사거리 = 마법 대신 기본의 +25% (지금은 성흔 지름만)");
+    private static final Patch.Val GUARD_MS = Patch.ofInt(89, "wing right", "guard_ms", 300, "2번 (간파 찌르기) 말고 기술을 쓰면 0.3초 동안 받는 피해 −50%");
+    private static final Patch.Val GUARD_MULT = Patch.of(89, "wing right", "guard_mult", 0.5, "GUARD_MULT");
+    private static final Patch.Val SLASH_RATIO = Patch.of(89, "1 slash", "slash_ratio", 1.1, "2026-12-04 메모 : 기술 1 ~ 6 = 110 · 160 · 70 · 13.5 · 175 · 225%, 사거리 모두 +1m");
+    private static final Patch.Val SLASH_PLUS = Patch.of(89, "1 slash", "slash_plus", 5.75, "SLASH_PLUS");
+    private static final Patch.Val SLASH_RANGE = Patch.of(89, "1 slash", "slash_range", 7, "두께 ±1.5m — 임의로 정한 값");
+    private static final Patch.Val SLASH_PER_AP = Patch.of(89, "1 slash", "slash_per_ap", 30, "두께 ±1.5m — 임의로 정한 값");
+    private static final Patch.Val SLASH_HALF_DEG = Patch.of(89, "1 slash", "slash_half_deg", 60, "두께 ±1.5m — 임의로 정한 값");
+    private static final Patch.Val SLASH_THICK = Patch.of(89, "1 slash", "slash_thick", 1.5, "두께 ±1.5m — 임의로 정한 값");
+    private static final Patch.Val DASH_RATIO = Patch.of(89, "2 dash", "dash_ratio", 1.6, "속도 — 임의로 정한 값");
+    private static final Patch.Val DASH_PLUS = Patch.of(89, "2 dash", "dash_plus", 9.5, "DASH_PLUS");
+    private static final Patch.Val DASH = Patch.of(89, "2 dash", "dash", 10, "속도 — 임의로 정한 값");
+    private static final Patch.Val DASH_PER_AP = Patch.of(89, "2 dash", "dash_per_ap", 5, "속도 — 임의로 정한 값");
+    private static final Patch.Val DASH_SPEED = Patch.of(89, "2 dash", "dash_speed", 1.2, "속도 — 임의로 정한 값");
+    private static final Patch.Val DASH_REACH = Patch.of(89, "2 dash", "dash_reach", 0.6, "지나가며 맞는 여유 — 임의로 정한 값");
+    private static final Patch.Val IMMUNE_MS = Patch.ofInt(89, "2 dash", "immune_ms", 300, "IMMUNE_MS");
+    private static final Patch.Val RISE_RATIO = Patch.of(89, "3 meteor rise", "rise_ratio", 0.7, "RISE_RATIO");
+    private static final Patch.Val RISE_HEIGHT = Patch.of(89, "3 meteor rise", "rise_height", 6, "RISE_HEIGHT");
+    private static final Patch.Val METEOR_PLUS = Patch.of(89, "3 meteor rise", "meteor_plus", 3.25, "METEOR_PLUS");
+    private static final Patch.Val METEOR_LEN = Patch.of(89, "3 meteor rise", "meteor_len", 5, "위아래 ±2m — 임의로 정한 값");
+    private static final Patch.Val METEOR_PER_AP = Patch.of(89, "3 meteor rise", "meteor_per_ap", 30, "위아래 ±2m — 임의로 정한 값");
+    private static final Patch.Val METEOR_HALF = Patch.of(89, "3 meteor rise", "meteor_half", 0.75, "위아래 ±2m — 임의로 정한 값");
+    private static final Patch.Val METEOR_TALL = Patch.of(89, "3 meteor rise", "meteor_tall", 2, "위아래 ±2m — 임의로 정한 값");
+    private static final Patch.Val THRUST_RATIO = Patch.of(89, "4 thrust", "thrust_ratio", 0.135, "THRUST_RATIO");
+    private static final Patch.Val THRUST_TICKS = Patch.ofInt(89, "4 thrust", "thrust_ticks", 20, "THRUST_TICKS");
+    private static final Patch.Val THRUST_EVERY = Patch.of(89, "4 thrust", "thrust_every", 2, "THRUST_EVERY");
+    private static final Patch.Val THRUST_REACH = Patch.of(89, "4 thrust", "thrust_reach", 1.5, "THRUST_REACH");
+    private static final Patch.Val THRUST_PLUS = Patch.of(89, "4 thrust", "thrust_plus", 1, "THRUST_PLUS");
+    private static final Patch.Val JUDGE_RATIO = Patch.of(89, "5 judge", "judge_ratio", 1.75, "JUDGE_RATIO");
+    private static final Patch.Val JUDGE_AIR = Patch.of(89, "5 judge", "judge_air", 1.5, "JUDGE_AIR");
+    private static final Patch.Val JUDGE_DROP = Patch.of(89, "5 judge", "judge_drop", 2.0, "JUDGE_DROP");
+    private static final Patch.Val STIGMA_RATIO = Patch.of(89, "6 stigma", "stigma_ratio", 2.25, "STIGMA_RATIO");
+    private static final Patch.Val STIGMA_BASE = Patch.of(89, "6 stigma", "stigma_base", 9, "순간이동 거리 = 9m + 내 공격 사거리 (2026-12-05, 기본 3 → 12m)");
+    private static final Patch.Val STIGMA_WIDTH = Patch.of(89, "6 stigma", "stigma_width", 2.5, "STIGMA_WIDTH");
+    private static final Patch.Val STIGMA_PER_AP = Patch.of(89, "6 stigma", "stigma_per_ap", 28, "STIGMA_PER_AP");
+    // ===== 여기까지 =====
 
     /** 능력 피해를 주면 배고픔 카운트 10초 멈춤 */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onAbilityHit(EntityDamageByEntityEvent event) {
         if (!(event.getDamager() instanceof Player p) || event.getEntity() == p || !AbilityUtil.isDealingAbilityDamage()) return;
         if (plugin.getAbilityManager() == null || plugin.getAbilityManager().getAbility(p) != this) return;
-        pauseHunger(p, HUNGER_PAUSE_MS);
+        pauseHunger(p, HUNGER_PAUSE_MS.l());
     }
 
     private static final String[] NAMES = {"간파 베기", "간파 찌르기", "유성 올리기", "유성 찌르기", "단죄", "단죄의 성흔"};
-    private static final long DURATION_MS = 7000, EXTEND_BELOW_MS = 3000, EXTEND_MS = 500, GAP_MS = 300;
-    private static final double COOLDOWN = 12, HEAL = 0.05, HEAL_PER_AP = 10;   // 2026-12-05 : 최대 체력 5% + 마법 10당 1
-    private static final double RANGE_MULT = 1.25;               // 2026-12-05 : 사거리 = 마법 대신 기본의 +25% (지금은 성흔 지름만)
     // 2026-12-06 사용자 : 사거리 = 기본 + 내 공격 사거리 (공격 사거리 3m 일 때 예전과 같은 8.75 · 12.5 · 6.25m)
-    private static final double SLASH_PLUS = 5.75, DASH_PLUS = 9.5, METEOR_PLUS = 3.25;
-    private static final double SLASH_RANGE = 7, SLASH_PER_AP = 30, SLASH_HALF_DEG = 60, SLASH_THICK = 1.5;     // 두께 ±1.5m — 임의로 정한 값
-    private static final double DASH = 10, DASH_PER_AP = 5, DASH_SPEED = 1.2, DASH_RATIO = 1.6;               // 속도 — 임의로 정한 값
-    private static final double DASH_REACH = 0.6;                // 지나가며 맞는 여유 — 임의로 정한 값
-    private static final long IMMUNE_MS = 300;
-    private static final double METEOR_LEN = 5, METEOR_PER_AP = 30, METEOR_HALF = 0.75, METEOR_TALL = 2;       // 위아래 ±2m — 임의로 정한 값
-    private static final double RISE_RATIO = 0.7, RISE_HEIGHT = 6;
-    private static final int THRUST_TICKS = 20;
-    private static final double THRUST_EVERY = 2, THRUST_RATIO = 0.135, THRUST_REACH = 1.5, THRUST_PLUS = 1;
-    private static final double JUDGE_RATIO = 1.75, JUDGE_AIR = 1.5, JUDGE_DROP = 2.0;
-    private static final double STIGMA_BASE = 9;                 // 순간이동 거리 = 9m + 내 공격 사거리 (2026-12-05, 기본 3 → 12m)
-    private static final double STIGMA_WIDTH = 2.5, STIGMA_PER_AP = 28, STIGMA_RATIO = 2.25;
-    private static final double SLASH_RATIO = 1.1;               // 2026-12-04 메모 : 기술 1 ~ 6 = 110 · 160 · 70 · 13.5 · 175 · 225%, 사거리 모두 +1m
-    private static final long GUARD_MS = 300;                    // 2번 (간파 찌르기) 말고 기술을 쓰면 0.3초 동안 받는 피해 −50%
-    private static final double GUARD_MULT = 0.5;
     private final Map<UUID, Long> guard = new HashMap<>();
     private static final int STIGMA_FALL = 4;                    // 칼이 꽂히는 시간 0.2초 — 임의로 정한 값
     private static final double STIGMA_TALL = 3;                 // 성흔 높이 — 임의로 정한 값
@@ -173,7 +200,7 @@ public class Ability89_LightWings extends WingFlight {
                 return true;
             }
             s = new Skill();
-            s.until = now + DURATION_MS;
+            s.until = now + DURATION_MS.l();
             skills.put(id, s);
         }
         if (now < s.nextUse || s.dash != null || s.thrustLeft > 0) return true;
@@ -184,9 +211,9 @@ public class Ability89_LightWings extends WingFlight {
             return true;
         }
         s.next = step + 1;
-        s.nextUse = now + AbilityUtil.attackInterval(p, GAP_MS);
+        s.nextUse = now + AbilityUtil.attackInterval(p, GAP_MS.l());
         long left = s.until - now;
-        if (left < EXTEND_BELOW_MS) s.until = now + Math.min(EXTEND_BELOW_MS, left + EXTEND_MS);
+        if (left < EXTEND_BELOW_MS.l()) s.until = now + Math.min(EXTEND_BELOW_MS.l(), left + EXTEND_MS.l());
         manager.showActionBar(p);
         return true;
     }
@@ -195,40 +222,40 @@ public class Ability89_LightWings extends WingFlight {
         double atk = StatBridge.getAttackDamage(p);
         ItemStack weapon = AbilityUtil.mainHand(p).clone();
         switch (step) {
-            case 0 -> slash(p, atk, weapon, SLASH_PLUS + reach(p));
+            case 0 -> slash(p, atk, weapon, SLASH_PLUS.d() + reach(p));
             case 1 -> {
                 if (Root.isRooted(p) || !airborne(p)) return false;
                 stopBoost(p);
                 Dash d = new Dash();
                 d.dir = p.getEyeLocation().getDirection().normalize();
-                d.left = DASH_PLUS + reach(p);
+                d.left = DASH_PLUS.d() + reach(p);
                 d.atk = atk;
                 d.weapon = weapon;
                 s.dash = d;
-                immune.put(p.getUniqueId(), System.currentTimeMillis() + IMMUNE_MS);
-                p.startRiptideAttack((int) Math.ceil(d.left / DASH_SPEED) + 1, 0f, new ItemStack(Material.TRIDENT));      // 회전 모습만 (피해 0)
+                immune.put(p.getUniqueId(), System.currentTimeMillis() + IMMUNE_MS.l());
+                p.startRiptideAttack((int) Math.ceil(d.left / DASH_SPEED.d()) + 1, 0f, new ItemStack(Material.TRIDENT));      // 회전 모습만 (피해 0)
                 p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_2, 0.9f, 1.3f);
             }
-            case 2 -> rise(p, atk, weapon, METEOR_PLUS + reach(p));
+            case 2 -> rise(p, atk, weapon, METEOR_PLUS.d() + reach(p));
             case 3 -> {
-                s.thrustLeft = THRUST_TICKS;
-                s.thrustClock = THRUST_EVERY;
+                s.thrustLeft = THRUST_TICKS.i();
+                s.thrustClock = THRUST_EVERY.d();
                 s.thrustAtk = atk;
                 s.thrustWeapon = weapon;
             }
-            case 4 -> judge(p, atk, weapon, METEOR_PLUS + reach(p));
+            case 4 -> judge(p, atk, weapon, METEOR_PLUS.d() + reach(p));
             default -> {
                 Location at = Root.isRooted(p) ? null : AbilityUtil.findFloor(p, stigmaRange(p));
                 if (at == null) {
                     if (manager.isFreshRightClick(p)) manager.flashError(p, "바닥 지정 불가");
                     return false;
                 }
-                stigma(p, at, atk, weapon, STIGMA_WIDTH * RANGE_MULT / 2);
+                stigma(p, at, atk, weapon, STIGMA_WIDTH.d() * RANGE_MULT.d() / 2);
             }
         }
         if (step != 1) {
             p.swingMainHand();
-            guard.put(p.getUniqueId(), System.currentTimeMillis() + GUARD_MS);
+            guard.put(p.getUniqueId(), System.currentTimeMillis() + GUARD_MS.l());
         }
         return true;
     }
@@ -255,10 +282,10 @@ public class Ability89_LightWings extends WingFlight {
         if (s.dash != null) stopSpin(p);
         if (heal && !p.isDead()) {
             AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
-            p.heal((max == null ? 20 : max.getValue()) * HEAL + Math.floor(StatBridge.getMagic(p) / HEAL_PER_AP), EntityRegainHealthEvent.RegainReason.CUSTOM);
+            p.heal((max == null ? 20 : max.getValue()) * HEAL.d() + Math.floor(StatBridge.getMagic(p) / HEAL_PER_AP.d()), EntityRegainHealthEvent.RegainReason.CUSTOM);
             p.getWorld().spawnParticle(Particle.HEART, p.getLocation().add(0, 1.2, 0), 5, 0.4, 0.4, 0.4, 0);
         }
-        plugin.getAbilityManager().setCooldown(p, Cool.AC, COOLDOWN);
+        plugin.getAbilityManager().setCooldown(p, Cool.AC, COOLDOWN.d());
         plugin.getAbilityManager().showActionBar(p);
     }
 
@@ -314,13 +341,13 @@ public class Ability89_LightWings extends WingFlight {
         for (LivingEntity e : w.getNearbyLivingEntities(p.getLocation(), range + 3)) {
             if (!target(p, e) || AbilityUtil.distanceToBody(from, e) > range) continue;
             Vector rel = e.getBoundingBox().getCenter().subtract(from);
-            if (Math.abs(rel.dot(up)) > SLASH_THICK + e.getHeight() / 2 || !p.hasLineOfSight(e)) continue;
+            if (Math.abs(rel.dot(up)) > SLASH_THICK.d() + e.getHeight() / 2 || !p.hasLineOfSight(e)) continue;
             double deg = Math.toDegrees(Math.abs(Math.atan2(rel.dot(right), rel.dot(look))));
-            if (deg > SLASH_HALF_DEG && AbilityUtil.distanceToBody(from, e) > 0.8) continue;      // 몸에 붙은 대상은 각도 무시
-            hurt(p, e, atk * SLASH_RATIO, weapon);
+            if (deg > SLASH_HALF_DEG.d() && AbilityUtil.distanceToBody(from, e) > 0.8) continue;      // 몸에 붙은 대상은 각도 무시
+            hurt(p, e, atk * SLASH_RATIO.d(), weapon);
         }
         for (int i = 0; i <= 40; i++) {
-            double a = Math.toRadians(-SLASH_HALF_DEG + i * SLASH_HALF_DEG * 2 / 40);
+            double a = Math.toRadians(-SLASH_HALF_DEG.d() + i * SLASH_HALF_DEG.d() * 2 / 40);
             Vector dir = look.clone().multiply(Math.cos(a)).add(right.clone().multiply(Math.sin(a)));
             Location at = from.clone().add(dir.clone().multiply(range)).toLocation(w);
             w.spawnParticle(Particle.DUST, at, 2, 0.05, 0.05, 0.05, 0, GOLD);
@@ -336,7 +363,7 @@ public class Ability89_LightWings extends WingFlight {
     private void tickDash(Player p, Skill s) {
         Dash d = s.dash;
         World w = p.getWorld();
-        double step = Math.min(DASH_SPEED, d.left);
+        double step = Math.min(DASH_SPEED.d(), d.left);
         if (d.left <= 0.01 || Root.isRooted(p) || p.isInsideVehicle() || !AbilityUtil.canFit(w, p.getBoundingBox(), d.dir.clone().multiply(Math.min(step, 0.4)))) {
             hitDash(p, d, 0);
             s.dash = null;
@@ -345,7 +372,7 @@ public class Ability89_LightWings extends WingFlight {
             return;
         }
         hitDash(p, d, step);
-        if (!p.isRiptiding()) p.startRiptideAttack((int) Math.ceil(d.left / DASH_SPEED) + 1, 0f, new ItemStack(Material.TRIDENT));      // 엔티티에 닿으면 회전이 풀림
+        if (!p.isRiptiding()) p.startRiptideAttack((int) Math.ceil(d.left / DASH_SPEED.d()) + 1, 0f, new ItemStack(Material.TRIDENT));      // 엔티티에 닿으면 회전이 풀림
         d.left -= step;
         p.setVelocity(d.dir.clone().multiply(step));
         w.spawnParticle(Particle.DUST, p.getLocation().add(0, 0.5, 0), 8, 0.4, 0.4, 0.4, 0, GOLD);
@@ -354,9 +381,9 @@ public class Ability89_LightWings extends WingFlight {
 
     private static void hitDash(Player p, Dash d, double step) {
         BoundingBox box = p.getBoundingBox();
-        box = box.clone().union(box.clone().shift(d.dir.clone().multiply(step))).expand(DASH_REACH);
+        box = box.clone().union(box.clone().shift(d.dir.clone().multiply(step))).expand(DASH_REACH.d());
         for (var e : p.getWorld().getNearbyEntities(box)) {
-            if (e instanceof LivingEntity le && target(p, le) && d.hit.add(le.getUniqueId())) hurt(p, le, d.atk * DASH_RATIO, d.weapon);
+            if (e instanceof LivingEntity le && target(p, le) && d.hit.add(le.getUniqueId())) hurt(p, le, d.atk * DASH_RATIO.d(), d.weapon);
         }
     }
 
@@ -374,7 +401,7 @@ public class Ability89_LightWings extends WingFlight {
             return;
         }
         if (event.getCause() == EntityDamageEvent.DamageCause.KILL || event.getCause() == EntityDamageEvent.DamageCause.VOID) return;
-        event.setDamage(event.getDamage() * GUARD_MULT);
+        event.setDamage(event.getDamage() * GUARD_MULT.d());
     }
 
     /** 간파 찌르기를 쓰고 0.3초 동안 받는 피해 X (명령 · 공허 제외) */
@@ -389,9 +416,9 @@ public class Ability89_LightWings extends WingFlight {
     // ----- 3 유성 올리기 · 5 단죄 -----
 
     private void rise(Player p, double atk, ItemStack weapon, double len) {
-        for (LivingEntity e : ahead(p, len, METEOR_HALF, METEOR_TALL)) {
-            hurt(p, e, atk * RISE_RATIO, weapon);
-            push(e, AbilityUtil.upwardSpeedForHeight(RISE_HEIGHT));
+        for (LivingEntity e : ahead(p, len, METEOR_HALF.d(), METEOR_TALL.d())) {
+            hurt(p, e, atk * RISE_RATIO.d(), weapon);
+            push(e, AbilityUtil.upwardSpeedForHeight(RISE_HEIGHT.d()));
         }
         arc(p, len, true);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 1.2f, 1.3f);
@@ -399,10 +426,10 @@ public class Ability89_LightWings extends WingFlight {
     }
 
     private void judge(Player p, double atk, ItemStack weapon, double len) {
-        for (LivingEntity e : ahead(p, len, METEOR_HALF, METEOR_TALL)) {
+        for (LivingEntity e : ahead(p, len, METEOR_HALF.d(), METEOR_TALL.d())) {
             boolean air = AbilityUtil.isAirborne(e);
-            hurt(p, e, atk * JUDGE_RATIO * (air ? JUDGE_AIR : 1), weapon);
-            if (air) push(e, -JUDGE_DROP);
+            hurt(p, e, atk * JUDGE_RATIO.d() * (air ? JUDGE_AIR.d() : 1), weapon);
+            if (air) push(e, -JUDGE_DROP.d());
         }
         arc(p, len, false);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_MACE_SMASH_AIR, 1.2f, 0.9f);
@@ -418,8 +445,8 @@ public class Ability89_LightWings extends WingFlight {
             plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
                 for (int i = 0; i < 10; i++) {
                     double a = Math.toRadians((-70 + (k * 10 + i) * 140 / 29.0) * (rising ? 1 : -1));
-                    Vector at = from.clone().add(look.clone().multiply(Math.cos(a) * len)).add(up.clone().multiply(Math.sin(a) * METEOR_TALL));
-                    for (double side = -METEOR_HALF; side <= METEOR_HALF; side += METEOR_HALF)
+                    Vector at = from.clone().add(look.clone().multiply(Math.cos(a) * len)).add(up.clone().multiply(Math.sin(a) * METEOR_TALL.d()));
+                    for (double side = -METEOR_HALF.d(); side <= METEOR_HALF.d(); side += METEOR_HALF.d())
                         w.spawnParticle(Particle.DUST, at.clone().add(right.clone().multiply(side)).toLocation(w), 1, 0.05, 0.05, 0.05, 0, side == 0 ? WHITE : GOLD);
                 }
             }, k);
@@ -427,7 +454,7 @@ public class Ability89_LightWings extends WingFlight {
     }
 
     private static double stigmaRange(Player p) {
-        return STIGMA_BASE + reach(p);
+        return STIGMA_BASE.d() + reach(p);
     }
 
     /** 내 공격 사거리 (기본 3m) */
@@ -444,14 +471,14 @@ public class Ability89_LightWings extends WingFlight {
             s.thrustLeft = 0;
             return;
         }
-        double every = THRUST_EVERY * AbilityUtil.attackIntervalMult(p);
+        double every = THRUST_EVERY.d() * AbilityUtil.attackIntervalMult(p);
         AttributeInstance r = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
-        double len = (r == null ? 3 : r.getValue()) * THRUST_REACH + THRUST_PLUS;
+        double len = (r == null ? 3 : r.getValue()) * THRUST_REACH.d() + THRUST_PLUS.d();
         s.thrustClock++;
         while (s.thrustClock >= every) {
             s.thrustClock -= every;
             Vector look = p.getEyeLocation().getDirection(), from = p.getEyeLocation().toVector().subtract(new Vector(0, 0.25, 0));
-            for (LivingEntity e : ahead(p, len, METEOR_HALF, METEOR_HALF)) hurt(p, e, s.thrustAtk * THRUST_RATIO, s.thrustWeapon);
+            for (LivingEntity e : ahead(p, len, METEOR_HALF.d(), METEOR_HALF.d())) hurt(p, e, s.thrustAtk * THRUST_RATIO.d(), s.thrustWeapon);
             World w = p.getWorld();
             Vector off = new Vector(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiply(0.9);
             for (double d = 0.8; d <= len; d += 0.35) w.spawnParticle(Particle.DUST, from.clone().add(look.clone().multiply(d)).add(off).toLocation(w), 1, 0, 0, 0, 0, WHITE);
@@ -500,7 +527,7 @@ public class Ability89_LightWings extends WingFlight {
                 double dx = Math.max(0, Math.max(b.getMinX() - ground.getX(), ground.getX() - b.getMaxX()));
                 double dz = Math.max(0, Math.max(b.getMinZ() - ground.getZ(), ground.getZ() - b.getMaxZ()));
                 if (Math.hypot(dx, dz) > radius || b.getMinY() > ground.getY() + STIGMA_TALL || b.getMaxY() < ground.getY() - 1) continue;
-                hurt(src, e, atk * STIGMA_RATIO, weapon);
+                hurt(src, e, atk * STIGMA_RATIO.d(), weapon);
             }
         }, STIGMA_FALL);
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {

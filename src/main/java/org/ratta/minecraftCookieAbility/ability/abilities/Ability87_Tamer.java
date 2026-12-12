@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import com.destroystokyo.paper.entity.Pathfinder;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -71,23 +72,29 @@ import java.util.UUID;
  */
 public class Ability87_Tamer implements Ability, Listener {
 
-    private static final long WINDOW_MS = 10_000;
-    private static final int BONES = 2;
-    private static final double COOLDOWN = 10;                 // 능력 (뼈다귀 핫바) 이 끝날 때부터. 늑대 · 뼈다귀는 쿨타임이 끝날 때까지 남음 (2026-12-01)
-    private static final double THROW_SPEED = 0.9, THROW_LIFT = 0.25;   // — 임의로 정한 값
-    private static final double WOLF_SPEED = 1.6;               // 길찾기 속도 배율 — 임의로 정한 값
-    private static final double EAT_RANGE = 1.3;
-    private static final long FETCH_GIVE_UP_MS = 11000;         // 뼈다귀로 달리기 시작해서 11초 안에 못 닿으면 실망 (2026-12-01)
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(87, "sit F", "cooldown", 10, "능력 (뼈다귀 핫바) 이 끝날 때부터. 늑대 · 뼈다귀는 쿨타임이 끝날 때까지 남음 (2026-12-01)");
+    private static final Patch.Val WINDOW_MS = Patch.ofInt(87, "sit F", "window_ms", 10_000, "WINDOW_MS");
+    private static final Patch.Val BONES = Patch.ofInt(87, "sit F", "bones", 2, "BONES");
+    private static final Patch.Val THROW_SPEED = Patch.of(87, "sit F", "throw_speed", 0.9, "— 임의로 정한 값");
+    private static final Patch.Val WOLF_SPEED = Patch.of(87, "wolf", "wolf_speed", 1.6, "길찾기 속도 배율 — 임의로 정한 값");
+    private static final Patch.Val EAT_RANGE = Patch.of(87, "wolf", "eat_range", 1.3, "EAT_RANGE");
+    private static final Patch.Val FETCH_GIVE_UP_MS = Patch.ofInt(87, "wolf", "fetch_give_up_ms", 11000, "뼈다귀로 달리기 시작해서 11초 안에 못 닿으면 실망 (2026-12-01)");
+    private static final Patch.Val WOLF_HP = Patch.of(87, "wolf", "wolf_hp", 20, "주인 체력을 못 읽을 때 기준 (주인 20 → 15)");
+    private static final Patch.Val WOLF_STAT_MULT = Patch.of(87, "wolf", "wolf_stat_mult", 0.75, "늑대 체력 · 방어력 = 주인의 75% (2026-12-02)");
+    private static final Patch.Val BITE_DMG = Patch.of(87, "bite", "bite_dmg", 0.5, "물 때 공격력 50% — 임의로 정한 값");
+    private static final Patch.Val BITE_GAP_MS = Patch.ofInt(87, "bite", "bite_gap_ms", 2000, "물고 있는 동안 2초마다 피해");
+    private static final Patch.Val DRAG_MS = Patch.ofInt(87, "bite", "drag_ms", 6000, "최대 6초 끌고 옴 (2026-12-01)");
+    private static final Patch.Val SIT_RANGE = Patch.of(87, "bite", "sit_range", 1.0, "앉은 늑대 3×3");
+    private static final Patch.Val SPEED_TICKS = Patch.ofInt(87, "bite", "speed_ticks", 60, "SPEED_TICKS");
+    // ===== 여기까지 =====
+    private static final double THROW_LIFT = 0.25;   // — 임의로 정한 값
     private static final double FOLLOW_RANGE = 96;              // 길찾기 거리 (늑대 기본 16 이라 멀리 던지면 길을 못 찾았음)
     private static final double PATH_END_OK = 2.0;              // 길 끝이 뼈다귀에서 2m 안이면 갈 수 있는 걸로
-    private static final long DRAG_MS = 6000;                   // 최대 6초 끌고 옴 (2026-12-01)
-    private static final double DRAG_SPEED = WOLF_SPEED * 0.5;  // 물고 올 때 속도 50%
-    private static final long BITE_GAP_MS = 2000;               // 물고 있는 동안 2초마다 피해
-    private static final double BITE_DMG = 0.5;                 // 물 때 공격력 50% — 임의로 정한 값
-    private static final double SIT_RANGE = 1.0;                // 앉은 늑대 3×3
-    private static final int SPEED_TICKS = 60;
-    private static final double WOLF_HP = 20;                   // 주인 체력을 못 읽을 때 기준 (주인 20 → 15)
-    private static final double WOLF_STAT_MULT = 0.75;          // 늑대 체력 · 방어력 = 주인의 75% (2026-12-02)
+    /** 물고 올 때 속도 50% — /rk-patch 값으로 매번 계산 */
+    private static double dragSpeed() {
+        return WOLF_SPEED.d() * 0.5;
+    }
 
     private static final class Bone {
         Item item;
@@ -207,7 +214,7 @@ public class Ability87_Tamer implements Ability, Listener {
 
     private void start(Player p, AbilityManager m) {
         Run r = new Run();
-        r.windowUntil = System.currentTimeMillis() + WINDOW_MS;
+        r.windowUntil = System.currentTimeMillis() + WINDOW_MS.l();
         r.atk = StatBridge.getAttackDamage(p);
         Location at = p.getLocation();
         r.wolf = p.getWorld().spawn(at, Wolf.class, w -> {
@@ -217,13 +224,13 @@ public class Ability87_Tamer implements Ability, Listener {
             w.setOwner(p);
             w.setAdult();
             // 체력 · 방어력 · 방어 강도 = 주인의 75% (2026-12-02)
-            double hp = Math.max(1, attr(p, Attribute.MAX_HEALTH, WOLF_HP / WOLF_STAT_MULT) * WOLF_STAT_MULT);
+            double hp = Math.max(1, attr(p, Attribute.MAX_HEALTH, WOLF_HP.d() / WOLF_STAT_MULT.d()) * WOLF_STAT_MULT.d());
             AttributeInstance a = w.getAttribute(Attribute.MAX_HEALTH);
             if (a != null) a.setBaseValue(hp);
             AttributeInstance ar = w.getAttribute(Attribute.ARMOR);
-            if (ar != null) ar.setBaseValue(attr(p, Attribute.ARMOR, 0) * WOLF_STAT_MULT);
+            if (ar != null) ar.setBaseValue(attr(p, Attribute.ARMOR, 0) * WOLF_STAT_MULT.d());
             AttributeInstance tg = w.getAttribute(Attribute.ARMOR_TOUGHNESS);
-            if (tg != null) tg.setBaseValue(attr(p, Attribute.ARMOR_TOUGHNESS, 0) * WOLF_STAT_MULT);
+            if (tg != null) tg.setBaseValue(attr(p, Attribute.ARMOR_TOUGHNESS, 0) * WOLF_STAT_MULT.d());
             AttributeInstance fr = w.getAttribute(Attribute.FOLLOW_RANGE);
             if (fr != null) fr.setBaseValue(FOLLOW_RANGE);
             w.setHealth(hp);
@@ -236,7 +243,7 @@ public class Ability87_Tamer implements Ability, Listener {
         // 핫바 = 뼈다귀
         r.saved = hotbar.save(p);
         r.savedHeld = p.getInventory().getHeldItemSlot();
-        for (int i = 0; i < 9; i++) p.getInventory().setItem(i, boneItem(BONES));
+        for (int i = 0; i < 9; i++) p.getInventory().setItem(i, boneItem(BONES.i()));
         r.hotbar = true;
         runs.put(p.getUniqueId(), r);
         p.getWorld().playSound(at, Sound.ENTITY_WOLF_AMBIENT, 1.2f, 1.0f);
@@ -245,7 +252,7 @@ public class Ability87_Tamer implements Ability, Listener {
     }
 
     private void throwBone(Player p, Run r) {
-        if (r.thrown >= BONES) return;
+        if (r.thrown >= BONES.i()) return;
         r.thrown++;
         Location eye = p.getEyeLocation();
         Item it = p.getWorld().dropItem(eye.clone().add(eye.getDirection().multiply(0.5)), new ItemStack(Material.BONE), e -> {
@@ -256,14 +263,14 @@ public class Ability87_Tamer implements Ability, Listener {
             e.setPersistent(false);
             e.getPersistentDataContainer().set(thrownKey, PersistentDataType.STRING, p.getUniqueId().toString());
         });
-        it.setVelocity(eye.getDirection().normalize().multiply(THROW_SPEED).add(new Vector(0, THROW_LIFT, 0)).multiply(1 / AbilityUtil.arcSlow(p)));   // 곡사 = 공격속도 (2026-12-01)
+        it.setVelocity(eye.getDirection().normalize().multiply(THROW_SPEED.d()).add(new Vector(0, THROW_LIFT, 0)).multiply(1 / AbilityUtil.arcSlow(p)));   // 곡사 = 공격속도 (2026-12-01)
         Bone b = new Bone();
         b.item = it;
         r.bones.addLast(b);
         r.allBones.add(b);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.8f);
-        if (r.thrown >= BONES) endHotbar(p, r);                // 두 번 던지면 능력 (핫바) 끝 — 늑대는 남음
-        else for (int i = 0; i < 9; i++) if (isBoneItem(p.getInventory().getItem(i))) p.getInventory().getItem(i).setAmount(BONES - r.thrown);
+        if (r.thrown >= BONES.i()) endHotbar(p, r);                // 두 번 던지면 능력 (핫바) 끝 — 늑대는 남음
+        else for (int i = 0; i < 9; i++) if (isBoneItem(p.getInventory().getItem(i))) p.getInventory().getItem(i).setAmount(BONES.i() - r.thrown);
     }
 
     /** 능력 끝 (두 번 던짐 · 10초) : 핫바 복구 + 쿨타임 10초 시작, 늑대 · 뼈다귀는 쿨타임이 끝날 때까지 */
@@ -279,9 +286,9 @@ public class Ability87_Tamer implements Ability, Listener {
     private void startCooldown(Player p, Run r) {
         if (r.cdStarted) return;
         r.cdStarted = true;
-        r.until = System.currentTimeMillis() + (long) (COOLDOWN * 1000);
+        r.until = System.currentTimeMillis() + (long) (COOLDOWN.d() * 1000);
         if (p != null && p.isOnline()) {
-            plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN);
+            plugin.getAbilityManager().setCooldown(p, Cool.AB, COOLDOWN.d());
             plugin.getAbilityManager().showActionBar(p);
         }
     }
@@ -386,10 +393,10 @@ public class Ability87_Tamer implements Ability, Listener {
             r.bones.pollFirst();
             r.fetching = next;
             r.fetchSince = now;
-            r.fetchGiveUp = now + FETCH_GIVE_UP_MS;
+            r.fetchGiveUp = now + FETCH_GIVE_UP_MS.l();
             r.wolf.setSitting(false);
             r.sitting = false;
-            pf.moveTo(path, WOLF_SPEED);
+            pf.moveTo(path, WOLF_SPEED.d());
             r.wolf.getWorld().playSound(r.wolf.getLocation(), Sound.ENTITY_WOLF_AMBIENT, 1.0f, 1.3f);
         }
         Bone b = r.fetching;
@@ -398,7 +405,7 @@ public class Ability87_Tamer implements Ability, Listener {
             r.fetching = null;
             return;
         }
-        if (r.wolf.getLocation().distance(b.item.getLocation()) <= EAT_RANGE) {
+        if (r.wolf.getLocation().distance(b.item.getLocation()) <= EAT_RANGE.d()) {
             // 먹음
             r.wolf.getWorld().playSound(r.wolf.getLocation(), Sound.ENTITY_GENERIC_EAT, 1.0f, 1.2f);
             r.wolf.getWorld().spawnParticle(Particle.ITEM, b.item.getLocation().add(0, 0.2, 0), 8, 0.15, 0.1, 0.15, 0.05, new ItemStack(Material.BONE));
@@ -414,7 +421,7 @@ public class Ability87_Tamer implements Ability, Listener {
         // 0.5초마다 길 다시 (먼 거리는 길이 중간에 끊기기도 함)
         if (!r.wolf.getPathfinder().hasPath() || (now - r.fetchSince) % 500 < 50) {
             Pathfinder.PathResult again = r.wolf.getPathfinder().findPath(b.item.getLocation());
-            if (again != null) r.wolf.getPathfinder().moveTo(again, WOLF_SPEED);
+            if (again != null) r.wolf.getPathfinder().moveTo(again, WOLF_SPEED.d());
         }
         // 달리는 길 위 엔티티 = 물기
         LivingEntity hit = firstTouching(p, r, r.wolf.getBoundingBox().expand(0.4, 0.2, 0.4));
@@ -450,11 +457,11 @@ public class Ability87_Tamer implements Ability, Listener {
     /** 앉아 있는 늑대 1m (3×3) : 엔티티 = 물기, 주인 = 신속 II 3초 (한 번) */
     private void tickSitBite(Player p, Run r) {
         Location c = r.wolf.getLocation();
-        BoundingBox area = new BoundingBox(c.getX() - SIT_RANGE - 0.5, c.getY() - 0.5, c.getZ() - SIT_RANGE - 0.5,
-                c.getX() + SIT_RANGE + 0.5, c.getY() + 2.0, c.getZ() + SIT_RANGE + 0.5);
+        BoundingBox area = new BoundingBox(c.getX() - SIT_RANGE.d() - 0.5, c.getY() - 0.5, c.getZ() - SIT_RANGE.d() - 0.5,
+                c.getX() + SIT_RANGE.d() + 0.5, c.getY() + 2.0, c.getZ() + SIT_RANGE.d() + 0.5);
         if (!r.speedGiven && p.getWorld() == r.wolf.getWorld() && p.getBoundingBox().overlaps(area)) {
             r.speedGiven = true;
-            p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, SPEED_TICKS, 1, false, true, true));
+            p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, SPEED_TICKS.i(), 1, false, true, true));
             p.playSound(p.getLocation(), Sound.ENTITY_WOLF_PANT, 1.0f, 1.2f);
         }
         LivingEntity hit = firstTouching(p, r, area);
@@ -465,8 +472,8 @@ public class Ability87_Tamer implements Ability, Listener {
     private void bite(Player p, Run r, LivingEntity le) {
         r.bitten = le;
         r.bitSomething = true;
-        r.dragUntil = System.currentTimeMillis() + DRAG_MS;
-        r.nextBite = System.currentTimeMillis() + BITE_GAP_MS;
+        r.dragUntil = System.currentTimeMillis() + DRAG_MS.l();
+        r.nextBite = System.currentTimeMillis() + BITE_GAP_MS.l();
         if (r.fetching != null) {
             r.bones.addFirst(r.fetching);                       // 물러 가던 뼈다귀는 그대로 둠 (다시 물러 가지 않음)
             r.fetching = null;
@@ -474,7 +481,7 @@ public class Ability87_Tamer implements Ability, Listener {
         r.wolf.setSitting(false);
         r.sitting = false;
         le.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(le, r.atk * BITE_DMG, p);
+        AbilityUtil.abilityDamage(le, r.atk * BITE_DMG.d(), p);
         if (canFight(le)) ((Mob) le).setTarget(r.wolf);       // 공격할 수 있는 몹 = 늑대에게 어그로
         r.wolf.getWorld().playSound(le.getLocation(), Sound.ENTITY_WOLF_GROWL, 1.2f, 1.0f);
         r.wolf.getWorld().spawnParticle(Particle.CRIT, le.getLocation().add(0, le.getHeight() / 2, 0), 10, 0.3, 0.3, 0.3, 0.2);
@@ -495,7 +502,7 @@ public class Ability87_Tamer implements Ability, Listener {
         }
         // 늑대는 주인 쪽으로
         if (p.getWorld() == r.wolf.getWorld() && r.wolf.getLocation().distance(p.getLocation()) > 2.0) {
-            if (now % 500 < 50 || !r.wolf.getPathfinder().hasPath()) r.wolf.getPathfinder().moveTo(p.getLocation(), DRAG_SPEED);
+            if (now % 500 < 50 || !r.wolf.getPathfinder().hasPath()) r.wolf.getPathfinder().moveTo(p.getLocation(), dragSpeed());
         } else {
             r.wolf.getPathfinder().stopPathfinding();
         }
@@ -520,9 +527,9 @@ public class Ability87_Tamer implements Ability, Listener {
         le.setFallDistance(0);
         if (canFight(le) && ((Mob) le).getTarget() != r.wolf) ((Mob) le).setTarget(r.wolf);   // 물린 몹은 늑대를 먼저
         if (now >= r.nextBite) {                                // 2초마다 물기 피해
-            r.nextBite = now + BITE_GAP_MS;
+            r.nextBite = now + BITE_GAP_MS.l();
             le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, r.atk * BITE_DMG, p, AbilityUtil.Kind.EXTRA);
+            AbilityUtil.abilityDamage(le, r.atk * BITE_DMG.d(), p, AbilityUtil.Kind.EXTRA);
             r.wolf.getWorld().playSound(le.getLocation(), Sound.ENTITY_WOLF_GROWL, 1.0f, 1.2f);
         }
         if (now % 500 < 50) r.wolf.getWorld().spawnParticle(Particle.DAMAGE_INDICATOR, le.getLocation().add(0, le.getHeight(), 0), 1, 0.1, 0.1, 0.1, 0);
@@ -631,7 +638,7 @@ public class Ability87_Tamer implements Ability, Listener {
         if (r != null) {
             long end = r.hotbar ? r.windowUntil : r.until;
             Component c = Component.text((r.hotbar ? "뼈다귀 " : "늑대 ") + Cool.format(Math.max(0, (end - now) / 1000.0)) + "s", NamedTextColor.GOLD);
-            if (r.hotbar) c = c.append(sep).append(Component.text("뼈다귀 " + (BONES - r.thrown), NamedTextColor.WHITE));
+            if (r.hotbar) c = c.append(sep).append(Component.text("뼈다귀 " + (BONES.i() - r.thrown), NamedTextColor.WHITE));
             String st = r.bitten != null ? "물고 끌어오는 중" : r.fetching != null ? "뼈다귀로 달리는 중" : "앉아 있음";
             return c.append(sep).append(Component.text(st, r.bitten != null ? NamedTextColor.RED : NamedTextColor.GRAY));
         }

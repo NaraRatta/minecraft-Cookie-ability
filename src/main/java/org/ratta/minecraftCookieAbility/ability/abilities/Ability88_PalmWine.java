@@ -27,6 +27,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.HealBan;
@@ -57,22 +58,27 @@ import java.util.UUID;
 public class Ability88_PalmWine extends WingFlight {
 
     // 술잔
-    private static final long THROW_MS = 625;                    // 검 (공격속도 1.6) 기준 간격 = 1초 ÷ 공격속도
-    private static final int CUPS = 9;                           // 던질 수 있는 횟수 (한 번 = 3개)
-    private static final long REFILL_MS = 2500;                  // 안 던지면 한꺼번에 다 참
-    private static final double SPEED = 2.0, GRAVITY = 0.05;     // 초속 40m, 중력은 임의로 정한 값
-    private static final double SIDE_DEG = 15;                   // 사선 각도 — 임의로 정한 값
-    private static final double HIT_RADIUS = 0.1, RANGE = 60;    // — 임의로 정한 값
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val THROW_MS = Patch.ofInt(88, "wing right cups", "throw_ms", 625, "검 (공격속도 1.6) 기준 간격 = 1초 ÷ 공격속도");
+    private static final Patch.Val CUPS = Patch.ofInt(88, "wing right cups", "cups", 9, "던질 수 있는 횟수 (한 번 = 3개)");
+    private static final Patch.Val REFILL_MS = Patch.ofInt(88, "wing right cups", "refill_ms", 2500, "안 던지면 한꺼번에 다 참");
+    private static final Patch.Val DAMAGE = Patch.of(88, "wing right cups", "damage", 1.2, "치유금지 대상 술잔 피해 (2026-12-04 메모 : 150 → 120%)");
+    private static final Patch.Val SPEED = Patch.of(88, "wing right cups", "speed", 2.0, "초속 40m, 중력은 임의로 정한 값");
+    private static final Patch.Val SIDE_DEG = Patch.of(88, "wing right cups", "side_deg", 15, "사선 각도 — 임의로 정한 값");
+    private static final Patch.Val RANGE = Patch.of(88, "wing right cups", "range", 60, "— 임의로 정한 값");
+    private static final Patch.Val REGEN_TICKS = Patch.ofInt(88, "wing right cups", "regen_ticks", 400, "REGEN_TICKS");
+    private static final Patch.Val REGEN_MAX_AMP = Patch.ofInt(88, "wing right cups", "regen_max_amp", 5, "REGEN_MAX_AMP");
+    private static final Patch.Val REGEN_NO_EXTEND = Patch.ofInt(88, "wing right cups", "regen_no_extend", 1200, "재생이 60초 이상 남았으면 연장 X");
+    private static final Patch.Val REGEN_PAUSE_MS = Patch.ofInt(88, "wing right cups", "regen_pause_ms", 30_000, "맞으면 재생으로 체력이 차는 것을 멈춤");
+    // ===== 여기까지 =====
+    private static final double GRAVITY = 0.05;   // 초속 40m, 중력은 임의로 정한 값
+    private static final double HIT_RADIUS = 0.1;   // — 임의로 정한 값
     private static final float GLASS_SCALE = 0.5f;               // — 임의로 정한 값
-    private static final int REGEN_TICKS = 400, REGEN_MAX_AMP = 5;
-    private static final int REGEN_NO_EXTEND = 1200;             // 재생이 60초 이상 남았으면 연장 X
-    private static final long REGEN_PAUSE_MS = 30_000;           // 맞으면 재생으로 체력이 차는 것을 멈춤
-    private static final double DAMAGE = 1.2;                    // 치유금지 대상 술잔 피해 (2026-12-04 메모 : 150 → 120%)
     private static final Particle.DustOptions WINE = new Particle.DustOptions(Color.fromRGB(240, 110, 160), 1.0f);
 
     private static final class State {
         long nextThrow, lastThrow;
-        int cups = CUPS;
+        int cups = CUPS.i();
     }
 
     /** 한 번에 던진 술잔 3개가 같이 쓰는 기록 */
@@ -84,7 +90,7 @@ public class Ability88_PalmWine extends WingFlight {
     }
 
     private static final class Glass {
-        final WaterShot water = new WaterShot(RANGE);
+        final WaterShot water = new WaterShot(RANGE.d());
         Volley volley;
         Location pos;
         Vector vel;
@@ -131,17 +137,17 @@ public class Ability88_PalmWine extends WingFlight {
         }
         s.cups--;
         s.lastThrow = now;
-        s.nextThrow = now + AbilityUtil.attackInterval(p, THROW_MS);
+        s.nextThrow = now + AbilityUtil.attackInterval(p, THROW_MS.l());
         Volley v = new Volley();
         v.owner = p.getUniqueId();
         v.weapon = AbilityUtil.mainHand(p).clone();
         double atk = StatBridge.getAttackDamage(p);
-        v.damage = atk * DAMAGE;
+        v.damage = atk * DAMAGE.d();
         HealBan.attack(p, atk);
         Location eye = p.getEyeLocation();
         // 좌우 사선 = 내 시선의 위쪽 축을 기준으로 벌림 (위아래를 봐도 좌우로 퍼짐)
         Vector look = eye.getDirection(), up = look.clone().getCrossProduct(AbilityUtil.horizontalRight(p)).multiply(-1).normalize();
-        for (int i = -1; i <= 1; i++) launch(p, v, eye, look.clone().rotateAroundNonUnitAxis(up, Math.toRadians(SIDE_DEG * i)));
+        for (int i = -1; i <= 1; i++) launch(p, v, eye, look.clone().rotateAroundNonUnitAxis(up, Math.toRadians(SIDE_DEG.d() * i)));
         p.swingMainHand();
         p.getWorld().playSound(eye, Sound.ENTITY_SPLASH_POTION_THROW, 0.8f, 0.9f);
         p.getWorld().playSound(eye, Sound.BLOCK_GLASS_HIT, 0.5f, 1.6f);
@@ -149,14 +155,14 @@ public class Ability88_PalmWine extends WingFlight {
     }
 
     private static void refill(State s, long now) {
-        if (s.cups < CUPS && now - s.lastThrow >= REFILL_MS) s.cups = CUPS;
+        if (s.cups < CUPS.i() && now - s.lastThrow >= REFILL_MS.l()) s.cups = CUPS.i();
     }
 
     @Override
     protected Component rightBar(Player p) {
         State s = state(p);
         refill(s, System.currentTimeMillis());
-        return Component.text("마셔라! " + s.cups + "/" + CUPS, s.cups > 0 ? NamedTextColor.WHITE : NamedTextColor.GRAY);
+        return Component.text("마셔라! " + s.cups + "/" + CUPS.i(), s.cups > 0 ? NamedTextColor.WHITE : NamedTextColor.GRAY);
     }
 
     private void launch(Player p, Volley v, Location eye, Vector dir) {
@@ -167,7 +173,7 @@ public class Ability88_PalmWine extends WingFlight {
         g.pos.setPitch(0);
         double f = AbilityUtil.arcSlow(p);                         // 곡사 = 공격속도 (느릴 때만)
         AbilityUtil.setArc(g, f);
-        g.vel = dir.normalize().multiply(SPEED / f);
+        g.vel = dir.normalize().multiply(SPEED.d() / f);
         ItemStack it = new ItemStack(Material.PAPER);
         ItemMeta meta = it.getItemMeta();
         meta.setItemModel(new NamespacedKey("auric", "palm_wine_glass"));
@@ -193,7 +199,7 @@ public class Ability88_PalmWine extends WingFlight {
             Glass g = it.next();
             Player owner = Bukkit.getPlayer(g.volley.owner);
             World w = g.pos.getWorld();
-            if (owner == null || !g.display.isValid() || g.traveled >= RANGE) {
+            if (owner == null || !g.display.isValid() || g.traveled >= RANGE.d()) {
                 g.display.remove();
                 it.remove();
                 continue;
@@ -203,7 +209,7 @@ public class Ability88_PalmWine extends WingFlight {
             RayTraceResult hit = w.rayTrace(g.pos, g.vel.clone().normalize(), len, FluidCollisionMode.NEVER, true, HIT_RADIUS,
                     e -> e.isValid() && AbilityUtil.canHit(owner, e));
             Vector next = hit != null ? hit.getHitPosition() : g.pos.toVector().add(move);
-            if (!g.water.advance(w, g.pos.toVector(), next) && (g.water.range() < RANGE || g.water.speed() < WaterShot.MIN_SPEED)) {
+            if (!g.water.advance(w, g.pos.toVector(), next) && (g.water.range() < RANGE.d() || g.water.speed() < WaterShot.MIN_SPEED)) {
                 g.display.remove();
                 it.remove();
                 continue;
@@ -230,19 +236,19 @@ public class Ability88_PalmWine extends WingFlight {
 
     private void splash(Player owner, Volley v, LivingEntity t, double damageMult) {
         UUID id = t.getUniqueId();
-        HealBan.pauseRegen(t, REGEN_PAUSE_MS);
+        HealBan.pauseRegen(t, REGEN_PAUSE_MS.l());
         if (HealBan.isBanned(t)) {
             if (!v.banned.contains(id)) hurt(owner, v, t, damageMult);         // 방금 건 술잔 묶음은 피해 X
             return;
         }
         PotionEffect cur = t.getPotionEffect(PotionEffectType.REGENERATION);
-        if (cur != null && cur.getAmplifier() >= REGEN_MAX_AMP) {
+        if (cur != null && cur.getAmplifier() >= REGEN_MAX_AMP.i()) {
             if (HealBan.apply(t, owner)) v.banned.add(id);
             return;
         }
-        boolean extend = v.extended.add(id) && (cur == null || cur.getDuration() < REGEN_NO_EXTEND);                       // 한 번 던진 것에서는 시간은 한 번만, 단계는 술잔마다
+        boolean extend = v.extended.add(id) && (cur == null || cur.getDuration() < REGEN_NO_EXTEND.i());                       // 한 번 던진 것에서는 시간은 한 번만, 단계는 술잔마다
         int amp = cur == null ? 0 : cur.getAmplifier() + 1;
-        int ticks = cur == null ? REGEN_TICKS : cur.isInfinite() ? PotionEffect.INFINITE_DURATION : cur.getDuration() + (extend ? REGEN_TICKS : 0);
+        int ticks = cur == null ? REGEN_TICKS.i() : cur.isInfinite() ? PotionEffect.INFINITE_DURATION : cur.getDuration() + (extend ? REGEN_TICKS.i() : 0);
         t.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, ticks, amp));
         if (!t.hasPotionEffect(PotionEffectType.REGENERATION)) {   // 언데드 등 재생이 안 걸리는 대상 = 바로 피해
             hurt(owner, v, t, damageMult);

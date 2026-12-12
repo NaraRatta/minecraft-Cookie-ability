@@ -27,6 +27,7 @@ import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -49,17 +50,23 @@ import java.util.UUID;
  */
 public class Ability90_LightBulb implements Ability, Listener {
 
-    private static final long CHARGE_MS = 750;
-    private static final double LENGTH = 4.0, HALF_WIDTH = 1.5;
-    private static final double HALF_HEIGHT = 1.5;           // 위아래 판정 — 임의로 정한 값 (폭과 같게)
-    private static final double WEAKEN = -0.5;               // 공격력 감소량 — 임의로 정한 값
-    private static final long WEAKEN_MS = 1000;
-    private static final int GLOW_TICKS = 20, GLOW_TICKS_BIG = 80;
-    private static final long RECOVERY_MS = 300;
-    private static final double COOLDOWN = 4.0, BIG_COOLDOWN = 80.0;
-    private static final int BIG_TICKS = 60;
-    private static final double BIG_RANGE = 40.0, BIG_RANGE_PER_AP = 1.0;
-    private static final double BIG_SPEED = 0.8;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(90, "right hold left", "cooldown", 4.0, "COOLDOWN");
+    private static final Patch.Val CHARGE_MS = Patch.ofInt(90, "right hold left", "charge_ms", 750, "CHARGE_MS");
+    private static final Patch.Val LENGTH = Patch.of(90, "right hold left", "length", 4.0, "LENGTH");
+    private static final Patch.Val HALF_WIDTH = Patch.of(90, "right hold left", "half_width", 1.5, "HALF_WIDTH");
+    private static final Patch.Val HALF_HEIGHT = Patch.of(90, "right hold left", "half_height", 1.5, "위아래 판정 — 임의로 정한 값 (폭과 같게)");
+    private static final Patch.Val WEAKEN = Patch.of(90, "right hold left", "weaken", -0.5, "공격력 감소량 — 임의로 정한 값");
+    private static final Patch.Val WEAKEN_MS = Patch.ofInt(90, "right hold left", "weaken_ms", 1000, "WEAKEN_MS");
+    private static final Patch.Val GLOW_TICKS = Patch.ofInt(90, "right hold left", "glow_ticks", 20, "GLOW_TICKS");
+    private static final Patch.Val RECOVERY_MS = Patch.ofInt(90, "right hold left", "recovery_ms", 300, "RECOVERY_MS");
+    private static final Patch.Val BIG_COOLDOWN = Patch.of(90, "sit F", "big_cooldown", 80.0, "BIG_COOLDOWN");
+    private static final Patch.Val BIG_TICKS = Patch.ofInt(90, "sit F", "big_ticks", 60, "BIG_TICKS");
+    private static final Patch.Val BIG_RANGE = Patch.of(90, "sit F", "big_range", 40.0, "BIG_RANGE");
+    private static final Patch.Val BIG_RANGE_PER_AP = Patch.of(90, "sit F", "big_range_per_ap", 1.0, "BIG_RANGE_PER_AP");
+    private static final Patch.Val BIG_SPEED = Patch.of(90, "sit F", "big_speed", 0.8, "BIG_SPEED");
+    private static final Patch.Val GLOW_TICKS_BIG = Patch.ofInt(90, "sit F", "glow_ticks_big", 80, "GLOW_TICKS_BIG");
+    // ===== 여기까지 =====
     private static final String SPEED_SOURCE = "bulb_charge";
     private static final Particle.DustOptions WHITE = new Particle.DustOptions(Color.WHITE, 1.2f);
 
@@ -121,7 +128,7 @@ public class Ability90_LightBulb implements Ability, Listener {
     }
 
     private static long need(Player p) {
-        return AbilityUtil.attackInterval(p, CHARGE_MS);
+        return AbilityUtil.attackInterval(p, CHARGE_MS.l());
     }
 
     @Override
@@ -131,9 +138,9 @@ public class Ability90_LightBulb implements Ability, Listener {
         if (s.chargeStart == 0) return false;
         if (System.currentTimeMillis() - s.chargeStart < need(p) || !manager.isHoldingRightClick(p)) return true;
         s.chargeStart = 0;
-        manager.setCooldown(p, Cool.AB, COOLDOWN);
+        manager.setCooldown(p, Cool.AB, COOLDOWN.d());
         discharge(p);
-        Root.disarm(p, RECOVERY_MS);
+        Root.disarm(p, RECOVERY_MS.l());
         manager.showActionBar(p);
         return true;
     }
@@ -147,12 +154,12 @@ public class Ability90_LightBulb implements Ability, Listener {
             manager.coolSound(p);
             return true;
         }
-        manager.setCooldown(p, Cool.AC, BIG_COOLDOWN);
+        manager.setCooldown(p, Cool.AC, BIG_COOLDOWN.d());
         s.chargeStart = 0;
-        s.big = BIG_TICKS;
+        s.big = BIG_TICKS.i();
         p.clearActiveItem();
-        PlayerSpeed.set(p, SPEED_SOURCE, BIG_SPEED, BIG_SPEED, false);
-        Root.disarm(p, BIG_TICKS * 50L);
+        PlayerSpeed.set(p, SPEED_SOURCE, BIG_SPEED.d(), BIG_SPEED.d(), false);
+        Root.disarm(p, BIG_TICKS.i() * 50L);
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 1.5f, 1.6f);
         manager.showActionBar(p);
         return true;
@@ -166,7 +173,7 @@ public class Ability90_LightBulb implements Ability, Listener {
 
     private static void shock(LivingEntity e, int glow) {
         e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, glow, 0, false, false, true));
-        StatEffects.apply(e, Attribute.ATTACK_DAMAGE, "bulb_weaken", WEAKEN, AttributeModifier.Operation.MULTIPLY_SCALAR_1, WEAKEN_MS);
+        StatEffects.apply(e, Attribute.ATTACK_DAMAGE, "bulb_weaken", WEAKEN.d(), AttributeModifier.Operation.MULTIPLY_SCALAR_1, WEAKEN_MS.l());
         e.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, e.getLocation().add(0, e.getHeight() / 2, 0), 12, 0.3, 0.5, 0.3, 0.2);
     }
 
@@ -179,15 +186,15 @@ public class Ability90_LightBulb implements Ability, Listener {
         Vector from = eye.toVector().subtract(new Vector(0, 0.4, 0));
         // 흰색 직선 5가닥
         for (int i = -2; i <= 2; i++) {
-            for (double d = 0.6; d <= LENGTH; d += 0.15) {
-                Vector at = from.clone().add(f.clone().multiply(d)).add(r.clone().multiply(i * HALF_WIDTH / 2));
+            for (double d = 0.6; d <= LENGTH.d(); d += 0.15) {
+                Vector at = from.clone().add(f.clone().multiply(d)).add(r.clone().multiply(i * HALF_WIDTH.d() / 2));
                 w.spawnParticle(Particle.DUST, at.getX(), at.getY(), at.getZ(), 1, 0, 0, 0, 0, WHITE);
             }
         }
         w.playSound(eye, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.6f, 1.9f);
         w.playSound(eye, Sound.ITEM_TRIDENT_THUNDER, 0.3f, 2.0f);
-        for (LivingEntity e : w.getNearbyLivingEntities(eye, LENGTH + 2)) {
-            if (target(p, e) && inBox(e.getBoundingBox(), from, f, r, u)) shock(e, GLOW_TICKS);
+        for (LivingEntity e : w.getNearbyLivingEntities(eye, LENGTH.d() + 2)) {
+            if (target(p, e) && inBox(e.getBoundingBox(), from, f, r, u)) shock(e, GLOW_TICKS.i());
         }
     }
 
@@ -196,9 +203,9 @@ public class Ability90_LightBulb implements Ability, Listener {
         Vector c = b.getCenter().subtract(from);
         double hx = b.getWidthX() / 2, hy = b.getHeight() / 2, hz = b.getWidthZ() / 2;
         double df = c.dot(f), ef = ext(f, hx, hy, hz);
-        return df + ef >= 0 && df - ef <= LENGTH
-                && Math.abs(c.dot(r)) <= HALF_WIDTH + ext(r, hx, hy, hz)
-                && Math.abs(c.dot(u)) <= HALF_HEIGHT + ext(u, hx, hy, hz);
+        return df + ef >= 0 && df - ef <= LENGTH.d()
+                && Math.abs(c.dot(r)) <= HALF_WIDTH.d() + ext(r, hx, hy, hz)
+                && Math.abs(c.dot(u)) <= HALF_HEIGHT.d() + ext(u, hx, hy, hz);
     }
 
     private static double ext(Vector a, double hx, double hy, double hz) {
@@ -208,9 +215,9 @@ public class Ability90_LightBulb implements Ability, Listener {
     private void burst(Player p) {
         World w = p.getWorld();
         Location at = p.getLocation().add(0, 1, 0);
-        double range = BIG_RANGE + Math.max(0, StatBridge.getMagic(p)) * BIG_RANGE_PER_AP;
+        double range = BIG_RANGE.d() + Math.max(0, StatBridge.getMagic(p)) * BIG_RANGE_PER_AP.d();
         for (LivingEntity e : w.getNearbyLivingEntities(at, range)) {
-            if (target(p, e) && AbilityUtil.distanceToBody(at.toVector(), e) <= range) shock(e, GLOW_TICKS_BIG);
+            if (target(p, e) && AbilityUtil.distanceToBody(at.toVector(), e) <= range) shock(e, GLOW_TICKS_BIG.i());
         }
         w.spawnParticle(Particle.END_ROD, at, 120, 0.3, 0.5, 0.3, 0.6);
         w.spawnParticle(Particle.ELECTRIC_SPARK, at, 150, 0.5, 0.8, 0.5, 1.5);

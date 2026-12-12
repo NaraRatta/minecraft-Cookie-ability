@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import io.papermc.paper.entity.TeleportFlag;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -60,19 +61,25 @@ import java.util.UUID;
  */
 public class Ability86_Barbarian implements Ability, Listener {
 
-    private static final int[] DURATIONS = {120, 90, 60, 30};
-    private static final long TIER_RESET_MS = 5 * 60_000L;
-    private static final double REMOUNT_COOLDOWN = 30;
-    private static final double SPEED_MULT = 1.2;                 // 달리기 속도의 120%
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val REMOUNT_COOLDOWN = Patch.of(86, "sit F pig", "remount_cooldown", 30, "REMOUNT_COOLDOWN");
+    private static final Patch.Val DURATIONS = Patch.ofIntList(86, "sit F pig", "durations", new int[]{120, 90, 60, 30}, "DURATIONS");
+    private static final Patch.Val TIER_RESET_MS = Patch.ofInt(86, "sit F pig", "tier_reset_ms", 5 * 60_000L, "TIER_RESET_MS");
+    private static final Patch.Val MOUNT_WINDOW_MS = Patch.ofInt(86, "sit F pig", "mount_window_ms", 2000, "앉기 + F 뒤 2초 안에 앉기를 떼면 탑승 (2026-12-01)");
+    private static final Patch.Val SPEED_MULT = Patch.of(86, "sit F pig", "speed_mult", 1.2, "달리기 속도의 120%");
+    private static final Patch.Val STEP = Patch.of(86, "sit F pig", "step", 1.5, "STEP");
+    private static final Patch.Val JUMP_HEIGHT = Patch.of(86, "sit F pig", "jump_height", 3.0, "JUMP_HEIGHT");
+    private static final Patch.Val PIG_HP_MULT = Patch.of(86, "sit F pig", "pig_hp_mult", 2.0, "PIG_HP_MULT");
+    private static final Patch.Val DASH_COOLDOWN = Patch.of(86, "riding sprint dash", "dash_cooldown", 10, "DASH_COOLDOWN");
+    private static final Patch.Val DASH_DMG = Patch.of(86, "riding sprint dash", "dash_dmg", 1.0, "DASH_DMG");
+    private static final Patch.Val DASH_BASE = Patch.of(86, "riding sprint dash", "dash_base", 13, "블록/틱 = 초속 20m");
+    private static final Patch.Val DASH_PER_5AP = Patch.of(86, "riding sprint dash", "dash_per_5ap", 1, "블록/틱 = 초속 20m");
+    private static final Patch.Val DASH_SPEED = Patch.of(86, "riding sprint dash", "dash_speed", 1.0, "블록/틱 = 초속 20m");
+    private static final Patch.Val DASH_STAGGER_EXTRA_MS = Patch.ofInt(86, "riding sprint dash", "dash_stagger_extra_ms", 250, "DASH_STAGGER_EXTRA_MS");
+    // ===== 여기까지 =====
     private static final double WALK_MPS_PER_ATTR = 43.17, SPRINT_MULT = 1.3;   // 이동 속도 속성 0.1 = 걷기 4.317m/s
-    private static final double STEP = 1.5;
-    private static final double JUMP_HEIGHT = 3.0;
-    private static final double PIG_HP_MULT = 2.0;
     private static final double GRAVITY = 0.08, DRAG = 0.98;
     // 돌진
-    private static final double DASH_BASE = 13, DASH_PER_5AP = 1, DASH_SPEED = 1.0;   // 블록/틱 = 초속 20m
-    private static final double DASH_DMG = 1.0, DASH_COOLDOWN = 10;
-    private static final long DASH_STAGGER_EXTRA_MS = 250;
     private static final double CARRY_AHEAD = 1.4;
 
     private static final class Ride {
@@ -91,7 +98,6 @@ public class Ability86_Barbarian implements Ability, Listener {
         LivingEntity carried;
     }
 
-    private static final long MOUNT_WINDOW_MS = 2000;              // 앉기 + F 뒤 2초 안에 앉기를 떼면 탑승 (2026-12-01)
 
     private static final class State {
         Ride ride;
@@ -152,7 +158,7 @@ public class Ability86_Barbarian implements Ability, Listener {
             return true;
         }
         // 바로 타면 누르고 있던 앉기 때문에 내려짐 → 2초 안에 앉기를 떼면 탐
-        s.mountPendingUntil = System.currentTimeMillis() + MOUNT_WINDOW_MS;
+        s.mountPendingUntil = System.currentTimeMillis() + MOUNT_WINDOW_MS.l();
         player.playSound(player.getLocation(), Sound.ENTITY_PIG_AMBIENT, 0.6f, 1.4f);
         manager.showActionBar(player);
         return true;
@@ -160,8 +166,8 @@ public class Ability86_Barbarian implements Ability, Listener {
 
     /** 다음 지속시간 단계 : 지난번 끝난 뒤 5분 안이면 한 단계 짧게 */
     private static int nextTier(State s, long now) {
-        if (s.lastTier < 0 || now - s.lastEnd > TIER_RESET_MS) return 0;
-        return Math.min(DURATIONS.length - 1, s.lastTier + 1);
+        if (s.lastTier < 0 || now - s.lastEnd > TIER_RESET_MS.l()) return 0;
+        return Math.min(DURATIONS.len() - 1, s.lastTier + 1);
     }
 
     private void mount(Player p, State s, AbilityManager m) {
@@ -169,17 +175,17 @@ public class Ability86_Barbarian implements Ability, Listener {
         if (p.getVehicle() != null) p.leaveVehicle();
         Ride r = new Ride();
         r.tier = nextTier(s, now);
-        r.until = now + DURATIONS[r.tier] * 1000L;
+        r.until = now + DURATIONS.i(r.tier) * 1000L;
         Location at = p.getLocation();
         r.pos = at.toVector();
         AttributeInstance mh = p.getAttribute(Attribute.MAX_HEALTH);
-        double hp = (mh == null ? 20 : mh.getValue()) * PIG_HP_MULT;
+        double hp = (mh == null ? 20 : mh.getValue()) * PIG_HP_MULT.d();
         r.pig = p.getWorld().spawn(at, Pig.class, pig -> {
             AbilityUtil.own(pig, p);
             pig.setAware(false);                     // 스스로 안 움직임 (물리는 바닐라 → 부드럽게 보임)
             pig.setPersistent(false);
             AttributeInstance st = pig.getAttribute(Attribute.STEP_HEIGHT);
-            if (st != null) st.setBaseValue(STEP);
+            if (st != null) st.setBaseValue(STEP.d());
             pig.setRemoveWhenFarAway(false);
             pig.setAdult();
             AttributeInstance a = pig.getAttribute(Attribute.MAX_HEALTH);
@@ -217,7 +223,7 @@ public class Ability86_Barbarian implements Ability, Listener {
             s.lastEnd = System.currentTimeMillis();
         }
         if (p != null && p.isOnline()) {
-            plugin.getAbilityManager().setCooldown(p, Cool.AB, REMOUNT_COOLDOWN);
+            plugin.getAbilityManager().setCooldown(p, Cool.AB, REMOUNT_COOLDOWN.d());
             p.setFallDistance(0);
             p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PIG_HURT, 1.0f, 0.8f);
             plugin.getAbilityManager().showActionBar(p);
@@ -265,7 +271,7 @@ public class Ability86_Barbarian implements Ability, Listener {
     private static double pigSpeed(Player p) {
         AttributeInstance a = p.getAttribute(Attribute.MOVEMENT_SPEED);
         double attr = a == null ? 0.1 : a.getValue();
-        return attr * WALK_MPS_PER_ATTR * SPRINT_MULT * SPEED_MULT / 20.0;     // 블록/틱
+        return attr * WALK_MPS_PER_ATTR * SPRINT_MULT * SPEED_MULT.d() / 20.0;     // 블록/틱
     }
 
     private void tickRide(Player p, State s, Ride r, long now) {
@@ -281,7 +287,7 @@ public class Ability86_Barbarian implements Ability, Listener {
         r.sprintPrev = sprint;
         Vector move;
         if (r.dashLeft > 0) {
-            move = r.dashDir.clone().multiply(DASH_SPEED);
+            move = r.dashDir.clone().multiply(DASH_SPEED.d());
             r.dashLeft--;
         } else {
             int fwd = (in.isForward() ? 1 : 0) - (in.isBackward() ? 1 : 0);
@@ -295,7 +301,7 @@ public class Ability86_Barbarian implements Ability, Listener {
             // 점프 (땅에서만)
             boolean jump = in.isJump();
             if (jump && !r.jumpPrev && r.onGround) {
-                r.vy = jumpVelocity(JUMP_HEIGHT);
+                r.vy = jumpVelocity(JUMP_HEIGHT.d());
                 r.onGround = false;
                 w.playSound(r.pig.getLocation(), Sound.ENTITY_PIG_SADDLE, 0.8f, 1.4f);
             }
@@ -317,7 +323,7 @@ public class Ability86_Barbarian implements Ability, Listener {
         boolean blocked = false;
         if (r.dashLeft > 0 && r.dashMoving && r.lastPos != null) {
             double dx = cur.getX() - r.lastPos.getX(), dz = cur.getZ() - r.lastPos.getZ();
-            blocked = dx * dx + dz * dz < DASH_SPEED * DASH_SPEED * 0.09;
+            blocked = dx * dx + dz * dz < DASH_SPEED.d() * DASH_SPEED.d() * 0.09;
         }
         r.dashMoving = r.dashLeft > 0;
         r.lastPos = cur;
@@ -354,11 +360,11 @@ public class Ability86_Barbarian implements Ability, Listener {
     // ----- 돌진 -----
 
     private void startDash(Player p, Ride r, AbilityManager m) {
-        double dist = DASH_BASE + Math.floor(StatBridge.getMagic(p) / 5) * DASH_PER_5AP;
+        double dist = DASH_BASE.d() + Math.floor(StatBridge.getMagic(p) / 5) * DASH_PER_5AP.d();
         r.dashDir = AbilityUtil.horizontalForward(p);
-        r.dashLeft = (int) Math.max(1, Math.round(dist / DASH_SPEED));
+        r.dashLeft = (int) Math.max(1, Math.round(dist / DASH_SPEED.d()));
         r.carried = null;
-        m.setCooldown(p, Cool.AC, DASH_COOLDOWN);
+        m.setCooldown(p, Cool.AC, DASH_COOLDOWN.d());
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PIG_AMBIENT, 1.5f, 0.6f);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PIG_HURT, 1.0f, 0.5f);
     }
@@ -374,8 +380,8 @@ public class Ability86_Barbarian implements Ability, Listener {
                 if (le.getPersistentDataContainer().has(pigKey, PersistentDataType.STRING)) continue;
                 r.carried = le;
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(p) * DASH_DMG, p);
-                Root.stagger(le, r.dashLeft * 50L + DASH_STAGGER_EXTRA_MS);
+                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(p) * DASH_DMG.d(), p);
+                Root.stagger(le, r.dashLeft * 50L + DASH_STAGGER_EXTRA_MS.l());
                 w.playSound(le.getLocation(), Sound.ENTITY_PIG_HURT, 1.4f, 0.7f);
                 w.spawnParticle(Particle.CRIT, le.getLocation().add(0, le.getHeight() / 2, 0), 12, 0.3, 0.3, 0.3, 0.2);
                 break;
@@ -522,7 +528,7 @@ public class Ability86_Barbarian implements Ability, Listener {
         if (cd > 0) {
             int next = s == null ? 0 : nextTier(s, now);
             return Component.text("돼지 " + Cool.format(cd) + "s", NamedTextColor.GRAY).append(sep)
-                    .append(Component.text("다음 " + DURATIONS[next] + "초", NamedTextColor.YELLOW));
+                    .append(Component.text("다음 " + DURATIONS.i(next) + "초", NamedTextColor.YELLOW));
         }
         return null;
     }
