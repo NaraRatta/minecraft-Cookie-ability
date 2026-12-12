@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -119,9 +120,74 @@ import java.util.UUID;
 public class Ability58_Seolha implements Ability, Listener {
     // ===== 패시브 빙결 (2026-12-09, 26.4 FREEZING 효과) =====
     /** 얼음 기술에 맞을 때마다 빙결 +7초 (피해 X 인 5 · 6 포함) */
-    private static final int FREEZE_ADD_TICKS = 140;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val COOLDOWN = Patch.of(58, "common", "cooldown", 60.0, "COOLDOWN");
+    private static final Patch.Val AIM_MIN = Patch.of(58, "common", "aim_min", 1.0, "AIM_MIN");
+    private static final Patch.Val AIM_BASE_MAX = Patch.of(58, "common", "aim_base_max", 12.0, "AIM_BASE_MAX");
+    private static final Patch.Val MAGIC_PER_METER = Patch.of(58, "common", "magic_per_meter", 5.0, "MAGIC_PER_METER");
+    private static final Patch.Val MAX_SKILL_HASTE = Patch.of(58, "common", "max_skill_haste", 90.0, "MAX_SKILL_HASTE");
+    private static final Patch.Val WALL_LEN = Patch.ofInt(58, "1 wall", "wall_len", 10, "WALL_LEN");
+    private static final Patch.Val WALL_H = Patch.ofInt(58, "1 wall", "wall_h", 5, "WALL_H");
+    private static final Patch.Val WALL_GAP = Patch.of(58, "1 wall", "wall_gap", 4.0, "가운데에서 벽 중심까지");
+    private static final Patch.Val WALL_SLOW_TICKS = Patch.ofInt(58, "1 wall", "wall_slow_ticks", 12, "다 지어진 뒤 처음 천천히 움직이는 시간 (선딜)");
+    private static final Patch.Val WALL_SLOW_SPEED = Patch.of(58, "1 wall", "wall_slow_speed", 0.035, "블록/틱");
+    private static final Patch.Val WALL_ACCEL = Patch.of(58, "1 wall", "wall_accel", 1.45, "그 뒤 매 틱 속도 × 이만큼");
+    private static final Patch.Val WALL_MAX_SPEED = Patch.of(58, "1 wall", "wall_max_speed", 1.6, "WALL_MAX_SPEED");
+    private static final Patch.Val WALL_HIT = Patch.of(58, "1 wall", "wall_hit", 1.25, "WALL_HIT");
+    private static final Patch.Val WALL_CRUSH = Patch.of(58, "1 wall", "wall_crush", 2.20, "WALL_CRUSH");
+    private static final Patch.Val WALL_CRUSH_RADIUS = Patch.of(58, "1 wall", "wall_crush_radius", 1.0, "WALL_CRUSH_RADIUS");
+    private static final Patch.Val IGLOO_TICKS = Patch.ofInt(58, "2 igloo", "igloo_ticks", 600, "30초 (2026-11-20 : 10초 → 3배)");
+    private static final Patch.Val LAUNCH_DIST = Patch.of(58, "2 igloo", "launch_dist", 8.0, "날아가는 거리 — 임의로 정한 값");
+    private static final Patch.Val LAUNCH_HIT = Patch.of(58, "2 igloo", "launch_hit", 1.50, "LAUNCH_HIT");
+    private static final Patch.Val LAUNCH_KNOCK = Patch.of(58, "2 igloo", "launch_knock", 1.0, "맞은 대상 앞으로 넉백 (속도) — 임의로 정한 값");
+    private static final Patch.Val FLOOR_LEN = Patch.ofInt(58, "3 floor", "floor_len", 19, "기본 15 + 4");
+    private static final Patch.Val FLOOR_MAGIC_PER_M = Patch.of(58, "3 floor", "floor_magic_per_m", 10.0, "마법 10당 1m");
+    private static final Patch.Val FLOOR_PACKED_AT = Patch.ofInt(58, "3 floor", "floor_packed_at", 400, "20초");
+    private static final Patch.Val FLOOR_ICE_AT = Patch.ofInt(58, "3 floor", "floor_ice_at", 640, "32초");
+    private static final Patch.Val FLOOR_TICKS = Patch.ofInt(58, "3 floor", "floor_ticks", 800, "40초");
+    private static final Patch.Val FLOOR_SHATTER = Patch.of(58, "3 floor", "floor_shatter", 0.75, "우클릭으로 끝낼 때 길 위 대상 피해");
+    private static final Patch.Val FLOOR_STEP_BONUS = Patch.of(58, "3 floor", "floor_step_bonus", 0.6, "기본 0.6 → 1.2 (한 칸 걸어서 오름)");
+    private static final Patch.Val SPIKE_WIDTH = Patch.of(58, "4 spike", "spike_width", 7.0, "2026-11-20 : 5 → 7 (양옆 1칸씩)");
+    private static final Patch.Val SPIKE_LEN = Patch.of(58, "4 spike", "spike_len", 14.0, "SPIKE_LEN");
+    private static final Patch.Val SPIKE_FUSE_TICKS = Patch.ofInt(58, "4 spike", "spike_fuse_ticks", 30, "다 솟은 뒤 1.5초에 폭발");
+    private static final Patch.Val SPIKE_DAMAGE = Patch.of(58, "4 spike", "spike_damage", 0.35, "SPIKE_DAMAGE");
+    private static final Patch.Val BALL_R = Patch.of(58, "5 ball", "ball_r", 3.0, "BALL_R");
+    private static final Patch.Val BALL_SPEED = Patch.of(58, "5 ball", "ball_speed", 0.6, "초당 12m (2026-11-19 : 6m → 2배)");
+    private static final Patch.Val BALL_ROLL_TICKS = Patch.ofInt(58, "5 ball", "ball_roll_ticks", 80, "기준점을 지난 뒤 4초 더");
+    private static final Patch.Val BALL_MAX_RISE = Patch.of(58, "5 ball", "ball_max_rise", 3.0, "BALL_MAX_RISE");
+    private static final Patch.Val ROOT_TICKS = Patch.ofInt(58, "5 ball", "root_ticks", 50, "2.5초");
+    private static final Patch.Val WIND_BACK = Patch.of(58, "6 wind", "wind_back", 4.0, "WIND_BACK");
+    private static final Patch.Val WIND_LEN = Patch.of(58, "6 wind", "wind_len", 17.0, "WIND_LEN");
+    private static final Patch.Val WIND_R = Patch.of(58, "6 wind", "wind_r", 3.0, "WIND_R");
+    private static final Patch.Val WIND_GROUND_BLOCKS = Patch.of(58, "6 wind", "wind_ground_blocks", 9.0, "+ 마법 1당 0.1");
+    private static final Patch.Val WIND_SELF_TICKS = Patch.ofInt(58, "6 wind", "wind_self_ticks", 100, "5초 + 마법 1당 0.1초");
+    private static final Patch.Val WIND_SELF_SPEED = Patch.of(58, "6 wind", "wind_self_speed", 0.8, "WIND_SELF_SPEED");
+    private static final Patch.Val STORM_R = Patch.of(58, "7 storm", "storm_r", 5.0, "STORM_R");
+    private static final Patch.Val STORM_H = Patch.of(58, "7 storm", "storm_h", 30.0, "STORM_H");
+    private static final Patch.Val STORM_DAMAGE = Patch.of(58, "7 storm", "storm_damage", 0.40, "물결마다 (2026-11-20 : 20% → 40%)");
+    private static final Patch.Val STORM_WAVES = Patch.ofInt(58, "7 storm", "storm_waves", 3, "한 번 + 1초마다 두 번 더");
+    private static final Patch.Val STORM_WAVE_GAP = Patch.ofInt(58, "7 storm", "storm_wave_gap", 20, "물결 시작 간격 1초");
+    private static final Patch.Val SLOW_TICKS = Patch.ofInt(58, "7 storm", "slow_ticks", 60, "SLOW_TICKS");
+    private static final Patch.Val SLOW_FACTOR = Patch.of(58, "7 storm", "slow_factor", 0.3, "이동속도 -70%");
+    private static final Patch.Val BURST_R = Patch.of(58, "8 burst", "burst_r", 15.0, "사용자");
+    private static final Patch.Val BURST_DAMAGE = Patch.of(58, "8 burst", "burst_damage", 0.50, "사용자");
+    private static final Patch.Val BURST_BALLS = Patch.ofInt(58, "8 burst", "burst_balls", 150, "얼음 덩이 수 — 임의로 정한 값");
+    private static final Patch.Val BURST_SPREAD_TICKS = Patch.ofInt(58, "8 burst", "burst_spread_ticks", 30, "1.5초 동안 솟음 — 임의로 정한 값");
+    private static final Patch.Val BURST_HIT = Patch.of(58, "8 burst", "burst_hit", 0.35, "몸 판정 여유 — 임의로 정한 값");
+    private static final Patch.Val ICICLE_DAMAGE = Patch.of(58, "9 icicle", "icicle_damage", 0.20, "사용자");
+    private static final Patch.Val ICE_BLAST_DAMAGE = Patch.of(58, "9 icicle", "ice_blast_damage", 0.20, "사용자");
+    private static final Patch.Val ICICLE_VOLLEYS = Patch.ofInt(58, "9 icicle", "icicle_volleys", 3, "사용자 (+ 마법 10당 1)");
+    private static final Patch.Val ICICLE_VOLLEY_PER_AP = Patch.of(58, "9 icicle", "icicle_volley_per_ap", 10.0, "ICICLE_VOLLEY_PER_AP");
+    private static final Patch.Val ICICLE_GAP = Patch.ofInt(58, "9 icicle", "icicle_gap", 20, "1초 (사용자)");
+    private static final Patch.Val ICE_FUSE = Patch.ofInt(58, "9 icicle", "ice_fuse", 200, "10초 (사용자)");
+    private static final Patch.Val ICICLE_SPREAD_DEG = Patch.of(58, "9 icicle", "icicle_spread_deg", 8.0, "3개 사이 각도 — 임의로 정한 값");
+    private static final Patch.Val ICICLE_SPEED = Patch.of(58, "9 icicle", "icicle_speed", 1.5, "블록/틱 (초속 30m) — 임의로 정한 값");
+    private static final Patch.Val ICICLE_RANGE = Patch.of(58, "9 icicle", "icicle_range", 32.0, "최대 거리 — 임의로 정한 값");
+    private static final Patch.Val ICE_BLAST_R = Patch.of(58, "9 icicle", "ice_blast_r", 2.5, "얼음 폭발 반지름 — 임의로 정한 값");
+    private static final Patch.Val FREEZE_ADD_TICKS = Patch.ofInt(58, "passive", "freeze_add_ticks", 140, "FREEZE_ADD_TICKS");
+    private static final Patch.Val FREEZE_MAX_TICKS = Patch.ofInt(58, "passive", "freeze_max_ticks", 1200, "FREEZE_MAX_TICKS");
+    // ===== 여기까지 =====
     /** 빙결 최대 지속 (임의로 정한 값 : 60초) */
-    private static final int FREEZE_MAX_TICKS = 1200;
 
     /** 설하 기술 피해 + 빙결 +7초 (방패로 막았거나 죽었으면 X) */
     private static void iceHit(LivingEntity le, double damage, Player p) {
@@ -136,7 +202,7 @@ public class Ability58_Seolha implements Ability, Listener {
         PotionEffect cur = le.getPotionEffect(PotionEffectType.FREEZING);
         if (cur != null && cur.isInfinite()) return;
         int left = cur == null ? 0 : cur.getDuration();
-        le.addPotionEffect(new PotionEffect(PotionEffectType.FREEZING, Math.min(FREEZE_MAX_TICKS, left + FREEZE_ADD_TICKS), 0, false, true, true));
+        le.addPotionEffect(new PotionEffect(PotionEffectType.FREEZING, Math.min(FREEZE_MAX_TICKS.i(), left + FREEZE_ADD_TICKS.i()), 0, false, true, true));
     }
 
     /** 26.4 : ITEM_SNOWBALL 파티클이 없어져서 ITEM 파티클 + 눈덩이로 */
@@ -144,29 +210,13 @@ public class Ability58_Seolha implements Ability, Listener {
 
 
     // ===== 수치 설정 =====
-    private static final double COOLDOWN = 60.0;
-    private static final double AIM_MIN = 1.0;
-    private static final double AIM_BASE_MAX = 12.0;
-    private static final double MAGIC_PER_METER = 5.0;
-    private static final double MAX_SKILL_HASTE = 90.0;
 
     // 1 얼음 벽 충돌
-    private static final int WALL_LEN = 10;
-    private static final int WALL_H = 5;
-    private static final double WALL_GAP = 4.0;            // 가운데에서 벽 중심까지
     private static final int STAGE_TICKS = 4;              // 유리판 → 유리 → 얼음 간격 (2·3·4번 실제 블록)
     private static final int WALL_STAGE_TICKS = 2;         // 1번 벽은 더 빠르게
     private static final int ROW_TICKS = 2;                // 1번 벽 한 줄씩 올라가는 간격
-    private static final int WALL_SLOW_TICKS = 12;         // 다 지어진 뒤 처음 천천히 움직이는 시간 (선딜)
-    private static final double WALL_SLOW_SPEED = 0.035;   // 블록/틱
-    private static final double WALL_ACCEL = 1.45;         // 그 뒤 매 틱 속도 × 이만큼
-    private static final double WALL_MAX_SPEED = 1.6;
-    private static final double WALL_HIT = 1.25;
-    private static final double WALL_CRUSH = 2.20;
-    private static final double WALL_CRUSH_RADIUS = 1.0;
 
     // 2 얼음 방벽
-    private static final int IGLOO_TICKS = 600;            // 30초 (2026-11-20 : 10초 → 3배)
     private static final int IGLOO_H = 4;                  // 높이 (2026-11-20 : 3 → 4)
     private static final int IGLOO_FRONT_C = 3;            // 앞 벽 반폭 : 옆 -3 ~ 3 = 가로 7 (직각 방향)
     private static final int IGLOO_WING_C = 3;             // 날개 가로 3 (직각 방향)
@@ -174,56 +224,24 @@ public class Ability58_Seolha implements Ability, Listener {
     private static final int IGLOO_WING_D = 2;             // 대각선 : 날개 2칸 (≈ 2.8m) — 임의로 정한 값
     private static final int IGLOO_BUILD_GAP = 1;          // 한 칸씩 생기는 간격 (틱) — 임의로 정한 값
     private static final int LAUNCH_TICKS = 4;             // 날아가는 시간 (0.2초) — 임의로 정한 값
-    private static final double LAUNCH_DIST = 8.0;         // 날아가는 거리 — 임의로 정한 값
-    private static final double LAUNCH_HIT = 1.50;
-    private static final double LAUNCH_KNOCK = 1.0;        // 맞은 대상 앞으로 넉백 (속도) — 임의로 정한 값
 
     // 3 얼음 길
-    private static final int FLOOR_LEN = 19;               // 기본 15 + 4
-    private static final double FLOOR_MAGIC_PER_M = 10.0;  // 마법 10당 1m
-    private static final int FLOOR_PACKED_AT = 400;        // 20초
-    private static final int FLOOR_ICE_AT = 640;           // 32초
-    private static final int FLOOR_TICKS = 800;            // 40초
-    private static final double FLOOR_SHATTER = 0.75;      // 우클릭으로 끝낼 때 길 위 대상 피해
-    private static final double FLOOR_STEP_BONUS = 0.6;    // 기본 0.6 → 1.2 (한 칸 걸어서 오름)
 
     // 5 눈덩이
-    private static final double BALL_R = 3.0;
-    private static final double BALL_SPEED = 0.6;          // 초당 12m (2026-11-19 : 6m → 2배)
     private static final int BALL_GROW_TICKS = 8;
-    private static final int BALL_ROLL_TICKS = 80;         // 기준점을 지난 뒤 4초 더
     private static final int BALL_MAX_TICKS = 400;         // 안전장치 (20초)
-    private static final double BALL_MAX_RISE = 3.0;
-    private static final int ROOT_TICKS = 50;              // 2.5초
 
     // 6 눈바람
-    private static final double WIND_BACK = 4.0;
-    private static final double WIND_LEN = 17.0;
-    private static final double WIND_R = 3.0;
-    private static final double WIND_GROUND_BLOCKS = 9.0;   // + 마법 1당 0.1
-    private static final int WIND_SELF_TICKS = 100;         // 5초 + 마법 1당 0.1초
-    private static final double WIND_SELF_SPEED = 0.8;
 
     // 7 눈보라 기둥
-    private static final double STORM_R = 5.0;
-    private static final double STORM_H = 30.0;
     private static final int STORM_TICKS = 20;
-    private static final double STORM_DAMAGE = 0.40;       // 물결마다 (2026-11-20 : 20% → 40%)
-    private static final int STORM_WAVES = 3;              // 한 번 + 1초마다 두 번 더
-    private static final int STORM_WAVE_GAP = 20;          // 물결 시작 간격 1초
-    private static final int SLOW_TICKS = 60;
-    private static final double SLOW_FACTOR = 0.3;         // 이동속도 -70%
 
     private static final int SKILLS = 9;
 
     // 4 빙주 폭발 (2026-12-10 : 8번 → 4번)
-    private static final double SPIKE_WIDTH = 7.0;         // 2026-11-20 : 5 → 7 (양옆 1칸씩)
-    private static final double SPIKE_LEN = 14.0;
     private static final int SPIKE_H = 5;                  // 1×5×1, 아래서부터 한 칸씩 (1틱)
     private static final int SPIKE_SPREAD_TICKS = 10;      // 나 → 끝까지 차례대로 생기는 시간 0.5초 — 임의로 정한 값
-    private static final int SPIKE_FUSE_TICKS = 30;        // 다 솟은 뒤 1.5초에 폭발
     private static final int SPIKE_BLAST_UP = 2;           // 폭발 판정 : 3×3 · 바닥에서 위로 2칸
-    private static final double SPIKE_DAMAGE = 0.35;
 
     private static final float DEFAULT_WALK = 0.2f;
 
@@ -242,7 +260,7 @@ public class Ability58_Seolha implements Ability, Listener {
     private static final class State {
         Menu menu = Menu.NONE;
         int skill = -1;
-        double dist = AIM_BASE_MAX;
+        double dist = AIM_BASE_MAX.d();
         ItemStack[] saved;
         int savedHeld;
         boolean buttonsOn;
@@ -400,7 +418,7 @@ public class Ability58_Seolha implements Ability, Listener {
     }
 
     private double maxDist(Player p) {
-        return AIM_BASE_MAX + StatBridge.getMagic(p) / MAGIC_PER_METER;
+        return AIM_BASE_MAX.d() + StatBridge.getMagic(p) / MAGIC_PER_METER.d();
     }
 
     // =========================================================================
@@ -566,7 +584,7 @@ public class Ability58_Seolha implements Ability, Listener {
         if (s.menu == Menu.AIM) {                              // 조준 중 휠 = 거리
             int steps = HotbarWheel.steps(event);
             double before = s.dist;
-            s.dist = Math.max(AIM_MIN, Math.min(maxDist(p), s.dist + steps));
+            s.dist = Math.max(AIM_MIN.d(), Math.min(maxDist(p), s.dist + steps));
             if (s.dist != before) p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.6f);
         }
         plugin.getAbilityManager().showActionBar(p);
@@ -664,8 +682,8 @@ public class Ability58_Seolha implements Ability, Listener {
     }
 
     private void startCooldown(Player p, State s, int slot) {
-        double haste = Math.max(0, Math.min(MAX_SKILL_HASTE, StatBridge.getSkillHaste(p)));
-        s.cdUntil[slot] = System.currentTimeMillis() + (long) (COOLDOWN * (1 - haste / 100.0) * 1000);
+        double haste = Math.max(0, Math.min(MAX_SKILL_HASTE.d(), StatBridge.getSkillHaste(p)));
+        s.cdUntil[slot] = System.currentTimeMillis() + (long) (COOLDOWN.d() * (1 - haste / 100.0) * 1000);
     }
 
     /** 지속 기술 끝 (early = 우클릭·능력 변경 등으로 강제 종료) → 쿨타임 시작 */
@@ -721,7 +739,7 @@ public class Ability58_Seolha implements Ability, Listener {
     private void setStep(Player p, State s, boolean on) {
         if (on == s.stepOn) return;
         s.stepOn = on;
-        if (on) addMod(p, Attribute.STEP_HEIGHT, stepKey, FLOOR_STEP_BONUS, AttributeModifier.Operation.ADD_NUMBER);
+        if (on) addMod(p, Attribute.STEP_HEIGHT, stepKey, FLOOR_STEP_BONUS.d(), AttributeModifier.Operation.ADD_NUMBER);
         else removeMod(p, Attribute.STEP_HEIGHT, stepKey);
     }
 
@@ -774,8 +792,8 @@ public class Ability58_Seolha implements Ability, Listener {
         switch (s.skill) {
             case 0 -> {
                 for (int side = -1; side <= 1; side += 2) {
-                    Vector base = R.clone().add(r.clone().multiply(side * WALL_GAP));
-                    box(p, base, f, r, 0, WALL_LEN, -0.5, 0.5, 0, WALL_H);
+                    Vector base = R.clone().add(r.clone().multiply(side * WALL_GAP.d()));
+                    box(p, base, f, r, 0, WALL_LEN.i(), -0.5, 0.5, 0, WALL_H.i());
                 }
                 mark(p, R);
             }
@@ -800,32 +818,32 @@ public class Ability58_Seolha implements Ability, Listener {
             case 3 -> spikeAim(p);
             case 4 -> {
                 Vector start = ballStart(p);
-                ringXZ(p, start.clone().add(new Vector(0, -BALL_R + 0.1, 0)), BALL_R, AIM_DUST);
-                ringXZ(p, start, BALL_R, AIM_DUST2);
-                line(p, start.clone().add(new Vector(0, -BALL_R + 0.1, 0)), R.clone().add(new Vector(0, 0.1, 0)), AIM_DUST);
+                ringXZ(p, start.clone().add(new Vector(0, -BALL_R.d() + 0.1, 0)), BALL_R.d(), AIM_DUST);
+                ringXZ(p, start, BALL_R.d(), AIM_DUST2);
+                line(p, start.clone().add(new Vector(0, -BALL_R.d() + 0.1, 0)), R.clone().add(new Vector(0, 0.1, 0)), AIM_DUST);
                 mark(p, R);
             }
             case 5 -> {
                 Vector d = p.getEyeLocation().getDirection().normalize();
-                Vector a = p.getEyeLocation().toVector().subtract(d.clone().multiply(WIND_BACK));
-                Vector b = a.clone().add(d.clone().multiply(WIND_LEN));
+                Vector a = p.getEyeLocation().toVector().subtract(d.clone().multiply(WIND_BACK.d()));
+                Vector b = a.clone().add(d.clone().multiply(WIND_LEN.d()));
                 Vector[] uv = perp(d);
-                ring3(p, a, uv, WIND_R);
-                ring3(p, b, uv, WIND_R);
+                ring3(p, a, uv, WIND_R.d());
+                ring3(p, b, uv, WIND_R.d());
                 for (int k = 0; k < 4; k++) {
                     double ang = k * Math.PI / 2;
-                    Vector off = uv[0].clone().multiply(Math.cos(ang) * WIND_R).add(uv[1].clone().multiply(Math.sin(ang) * WIND_R));
+                    Vector off = uv[0].clone().multiply(Math.cos(ang) * WIND_R.d()).add(uv[1].clone().multiply(Math.sin(ang) * WIND_R.d()));
                     line(p, a.clone().add(off), b.clone().add(off), AIM_DUST);
                 }
             }
             case 6 -> {
                 Vector base = stormBase(ref).toVector();
-                ringXZ(p, base.clone().add(new Vector(0, 0.1, 0)), STORM_R, AIM_DUST);
-                ringXZ(p, base.clone().add(new Vector(0, STORM_H, 0)), STORM_R, AIM_DUST);
+                ringXZ(p, base.clone().add(new Vector(0, 0.1, 0)), STORM_R.d(), AIM_DUST);
+                ringXZ(p, base.clone().add(new Vector(0, STORM_H.d(), 0)), STORM_R.d(), AIM_DUST);
                 for (int k = 0; k < 4; k++) {
                     double ang = k * Math.PI / 2;
-                    Vector off = new Vector(Math.cos(ang) * STORM_R, 0, Math.sin(ang) * STORM_R);
-                    line(p, base.clone().add(off), base.clone().add(off).add(new Vector(0, STORM_H, 0)), AIM_DUST2);
+                    Vector off = new Vector(Math.cos(ang) * STORM_R.d(), 0, Math.sin(ang) * STORM_R.d());
+                    line(p, base.clone().add(off), base.clone().add(off).add(new Vector(0, STORM_H.d(), 0)), AIM_DUST2);
                 }
             }
             case 7 -> burstAim(p, R);
@@ -940,7 +958,7 @@ public class Ability58_Seolha implements Ability, Listener {
     }
 
     private void applyStatus(LivingEntity e, Status st) {
-        double factor = st.slowUntil > serverTick ? SLOW_FACTOR : 1.0;
+        double factor = st.slowUntil > serverTick ? SLOW_FACTOR.d() : 1.0;
         if (factor == st.applied) return;
         st.applied = factor;
         if (e instanceof Player pl) {
@@ -1119,13 +1137,13 @@ public class Ability58_Seolha implements Ability, Listener {
         final World w;
         final Vector R, f, r;
         final Quaternionf q;
-        final BlockDisplay[][] tiles = new BlockDisplay[2][WALL_LEN * WALL_H];
-        final int[][] appear = new int[2][WALL_LEN * WALL_H];
-        final int[][] stage = new int[2][WALL_LEN * WALL_H];
-        final int[][] kind = new int[2][WALL_LEN * WALL_H];
+        final BlockDisplay[][] tiles = new BlockDisplay[2][WALL_LEN.i() * WALL_H.i()];
+        final int[][] appear = new int[2][WALL_LEN.i() * WALL_H.i()];
+        final int[][] stage = new int[2][WALL_LEN.i() * WALL_H.i()];
+        final int[][] kind = new int[2][WALL_LEN.i() * WALL_H.i()];
         final int buildEnd;
         final Set<UUID> hit = new HashSet<>();
-        double off = WALL_GAP;
+        double off = WALL_GAP.d();
         double speed;
         int moveT = -1;
 
@@ -1138,8 +1156,8 @@ public class Ability58_Seolha implements Ability, Listener {
             this.q = yawQuat(this.f);
             int last = 0;
             for (int side = 0; side < 2; side++) {
-                for (int i = 0; i < WALL_LEN * WALL_H; i++) {
-                    int yi = i / WALL_LEN;
+                for (int i = 0; i < WALL_LEN.i() * WALL_H.i(); i++) {
+                    int yi = i / WALL_LEN.i();
                     appear[side][i] = yi * ROW_TICKS + random.nextInt(2);      // 아래 줄부터, 줄 안 순서는 랜덤
                     stage[side][i] = -1;
                     kind[side][i] = random.nextInt(3);
@@ -1151,7 +1169,7 @@ public class Ability58_Seolha implements Ability, Listener {
         }
 
         Location tileLoc(int side, int i) {
-            int fi = i % WALL_LEN, yi = i / WALL_LEN;
+            int fi = i % WALL_LEN.i(), yi = i / WALL_LEN.i();
             double s = side == 0 ? -1 : 1;
             Vector c = R.clone().add(f.clone().multiply(fi + 0.5)).add(r.clone().multiply(s * off)).add(new Vector(0, yi + 0.5, 0));
             return c.toLocation(w);                               // yaw·pitch 0 (회전은 변환으로)
@@ -1167,7 +1185,7 @@ public class Ability58_Seolha implements Ability, Listener {
             // 생성 (유리판 → 유리 → 얼음)
             if (t <= buildEnd) {
                 for (int side = 0; side < 2; side++) {
-                    for (int i = 0; i < WALL_LEN * WALL_H; i++) {
+                    for (int i = 0; i < WALL_LEN.i() * WALL_H.i(); i++) {
                         int age = t - appear[side][i];
                         int want = age < 0 ? -1 : age < WALL_STAGE_TICKS ? 0 : age < WALL_STAGE_TICKS * 2 ? 1 : 2;
                         if (want == stage[side][i]) continue;
@@ -1195,17 +1213,17 @@ public class Ability58_Seolha implements Ability, Listener {
             } else {
                 // 이동 : 처음 천천히 → 확 가속
                 moveT++;
-                speed = moveT < WALL_SLOW_TICKS ? WALL_SLOW_SPEED : Math.min(WALL_MAX_SPEED, Math.max(0.12, speed * WALL_ACCEL));
+                speed = moveT < WALL_SLOW_TICKS.i() ? WALL_SLOW_SPEED.d() : Math.min(WALL_MAX_SPEED.d(), Math.max(0.12, speed * WALL_ACCEL.d()));
                 off -= speed;
                 boolean crash = off <= 0.5;
                 if (crash) off = 0.5;
                 for (int side = 0; side < 2; side++) {
-                    for (int i = 0; i < WALL_LEN * WALL_H; i++) {
+                    for (int i = 0; i < WALL_LEN.i() * WALL_H.i(); i++) {
                         BlockDisplay d = tiles[side][i];
                         if (d != null && d.isValid()) d.teleport(tileLoc(side, i));
                     }
                 }
-                if (moveT == WALL_SLOW_TICKS) w.playSound(R.toLocation(w), Sound.BLOCK_PISTON_EXTEND, 1f, 0.6f);
+                if (moveT == WALL_SLOW_TICKS.i()) w.playSound(R.toLocation(w), Sound.BLOCK_PISTON_EXTEND, 1f, 0.6f);
                 collide(true);
                 pull();
                 if (crash) {
@@ -1220,15 +1238,15 @@ public class Ability58_Seolha implements Ability, Listener {
 
         /** 몸이 벽과 겹치면 밖으로 밀어냄 (움직이는 중이면 가운데 쪽으로 + 125%) */
         void collide(boolean moving) {
-            double builtTop = moving ? WALL_H : Math.min(WALL_H, t / (double) ROW_TICKS + 1);
-            Location center = R.clone().add(f.clone().multiply(WALL_LEN / 2.0)).add(new Vector(0, WALL_H / 2.0, 0)).toLocation(w);
-            for (Entity e : w.getNearbyEntities(center, WALL_LEN, WALL_H + 4, WALL_LEN)) {
+            double builtTop = moving ? WALL_H.i() : Math.min(WALL_H.i(), t / (double) ROW_TICKS + 1);
+            Location center = R.clone().add(f.clone().multiply(WALL_LEN.i() / 2.0)).add(new Vector(0, WALL_H.i() / 2.0, 0)).toLocation(w);
+            for (Entity e : w.getNearbyEntities(center, WALL_LEN.i(), WALL_H.i() + 4, WALL_LEN.i())) {
                 if (!(e instanceof LivingEntity le) || le.isDead()) continue;
                 if (le instanceof Player pl && pl.getGameMode() == GameMode.SPECTATOR) continue;
                 Vector d = le.getLocation().toVector().subtract(R);
                 double lf = d.dot(f), ll = d.dot(r), ly = d.getY();
                 double hw = le.getBoundingBox().getWidthX() / 2, h = le.getHeight();
-                if (lf <= -hw || lf >= WALL_LEN + hw || ly >= builtTop || ly + h <= 0) continue;
+                if (lf <= -hw || lf >= WALL_LEN.i() + hw || ly >= builtTop || ly + h <= 0) continue;
                 for (int s = -1; s <= 1; s += 2) {
                     double c = s * off;
                     if (Math.abs(ll - c) >= 0.5 + hw) continue;
@@ -1244,7 +1262,7 @@ public class Ability58_Seolha implements Ability, Listener {
                     }
                     Cc.push(le, Cc.Type.KNOCKBACK, v);
                     if (moving && le != p && targetable(le, p) && hit.add(le.getUniqueId())) {
-                        iceHit(le, attack(p) * WALL_HIT, p);
+                        iceHit(le, attack(p) * WALL_HIT.d(), p);
                         w.playSound(le.getLocation(), Sound.ENTITY_PLAYER_HURT_FREEZE, 0.8f, 1f);
                     }
                     break;
@@ -1254,13 +1272,13 @@ public class Ability58_Seolha implements Ability, Listener {
 
         /** 벽 사이 엔티티를 가운데로 넉백 (블록에 막힐 수 있음) */
         void pull() {
-            Location center = R.clone().add(f.clone().multiply(WALL_LEN / 2.0)).add(new Vector(0, WALL_H / 2.0, 0)).toLocation(w);
-            for (Entity e : w.getNearbyEntities(center, WALL_LEN, WALL_H + 2, WALL_LEN)) {
+            Location center = R.clone().add(f.clone().multiply(WALL_LEN.i() / 2.0)).add(new Vector(0, WALL_H.i() / 2.0, 0)).toLocation(w);
+            for (Entity e : w.getNearbyEntities(center, WALL_LEN.i(), WALL_H.i() + 2, WALL_LEN.i())) {
                 if (!targetable(e, p)) continue;
                 LivingEntity le = (LivingEntity) e;
                 Vector d = le.getLocation().toVector().subtract(R);
                 double lf = d.dot(f), ll = d.dot(r), ly = d.getY();
-                if (lf < -0.5 || lf > WALL_LEN + 0.5 || ly < -1.5 || ly > WALL_H || Math.abs(ll) >= off - 0.5) continue;
+                if (lf < -0.5 || lf > WALL_LEN.i() + 0.5 || ly < -1.5 || ly > WALL_H.i() || Math.abs(ll) >= off - 0.5) continue;
                 Vector v = le.getVelocity();
                 double vr = v.dot(r);
                 double want = -Math.signum(ll) * Math.min(0.8, 0.15 + Math.abs(ll) * 0.2);
@@ -1270,24 +1288,24 @@ public class Ability58_Seolha implements Ability, Listener {
         }
 
         void shatter() {
-            Location center = R.clone().add(f.clone().multiply(WALL_LEN / 2.0)).add(new Vector(0, WALL_H / 2.0, 0)).toLocation(w);
-            for (Entity e : w.getNearbyEntities(center, WALL_LEN, WALL_H + 2, WALL_LEN)) {
+            Location center = R.clone().add(f.clone().multiply(WALL_LEN.i() / 2.0)).add(new Vector(0, WALL_H.i() / 2.0, 0)).toLocation(w);
+            for (Entity e : w.getNearbyEntities(center, WALL_LEN.i(), WALL_H.i() + 2, WALL_LEN.i())) {
                 if (!targetable(e, p)) continue;
                 LivingEntity le = (LivingEntity) e;
                 Vector d = le.getLocation().toVector().subtract(R);
                 double lf = d.dot(f), ll = d.dot(r), ly = d.getY();
                 double hw = le.getBoundingBox().getWidthX() / 2;
-                if (lf < -hw || lf > WALL_LEN + hw || ly > WALL_H || ly + le.getHeight() < 0) continue;
-                if (Math.abs(ll) > WALL_CRUSH_RADIUS + hw) continue;
+                if (lf < -hw || lf > WALL_LEN.i() + hw || ly > WALL_H.i() || ly + le.getHeight() < 0) continue;
+                if (Math.abs(ll) > WALL_CRUSH_RADIUS.d() + hw) continue;
                 le.setNoDamageTicks(0);
-                iceHit(le, attack(p) * WALL_CRUSH, p);
+                iceHit(le, attack(p) * WALL_CRUSH.d(), p);
             }
             w.playSound(center, Sound.BLOCK_GLASS_BREAK, 1.5f, 0.6f);
             w.playSound(center, Sound.ENTITY_PLAYER_HURT_FREEZE, 1.5f, 0.7f);
             w.playSound(center, Sound.BLOCK_AMETHYST_CLUSTER_BREAK, 1.2f, 0.8f);
             BlockData ice = Material.ICE.createBlockData();
             for (int i = 0; i < 40; i++) {
-                Vector at = R.clone().add(f.clone().multiply(random.nextDouble() * WALL_LEN)).add(new Vector(0, random.nextDouble() * WALL_H, 0));
+                Vector at = R.clone().add(f.clone().multiply(random.nextDouble() * WALL_LEN.i())).add(new Vector(0, random.nextDouble() * WALL_H.i(), 0));
                 w.spawnParticle(Particle.BLOCK, at.toLocation(w), 6, 0.3, 0.3, 0.3, 0.2, ice);
                 if (i % 2 == 0) w.spawnParticle(Particle.SNOWFLAKE, at.toLocation(w), 3, 0.4, 0.4, 0.4, 0.15);
             }
@@ -1314,7 +1332,7 @@ public class Ability58_Seolha implements Ability, Listener {
     private void spawnShards(World w, Vector R, Vector f, Vector r) {
         List<BlockDisplay> shards = new ArrayList<>();
         for (int i = 0; i < 36; i++) {
-            Vector at = R.clone().add(f.clone().multiply(random.nextDouble() * WALL_LEN)).add(new Vector(0, random.nextDouble() * WALL_H, 0));
+            Vector at = R.clone().add(f.clone().multiply(random.nextDouble() * WALL_LEN.i())).add(new Vector(0, random.nextDouble() * WALL_H.i(), 0));
             Material m = random.nextInt(3) == 0 ? Material.LIGHT_BLUE_STAINED_GLASS : Material.ICE;
             float sc = 0.25f + random.nextFloat() * 0.3f;
             BlockDisplay d = w.spawn(at.toLocation(w), BlockDisplay.class, e -> {
@@ -1441,7 +1459,7 @@ public class Ability58_Seolha implements Ability, Listener {
         void launch() {
             if (launched) return;
             launched = true;
-            water = new WaterShot(LAUNCH_DIST);
+            water = new WaterShot(LAUNCH_DIST.d());
             World w = ice.w;
             for (Block b : ice.blocks) {
                 if (!ice.contains(b) || b.getType().isAir() || ice.appear.get(b) > t) continue;
@@ -1462,15 +1480,15 @@ public class Ability58_Seolha implements Ability, Listener {
         boolean tick() {
             if (!launched) {
                 ice.tick(t);
-                return t < IGLOO_TICKS;                      // 시간이 다 되면 그냥 사라짐
+                return t < IGLOO_TICKS.i();                      // 시간이 다 되면 그냥 사라짐
             }
             launchTick++;
-            double step = LAUNCH_DIST / LAUNCH_TICKS * water.speed();
+            double step = LAUNCH_DIST.d() / LAUNCH_TICKS * water.speed();
             double prev = offset;
             Vector from = ref.toVector().add(new Vector(0, 1.2, 0)).add(dir.clone().multiply(prev));
             Vector move = dir.clone().multiply(step);
             if (!water.advance(ice.w, from, from.clone().add(move))
-                    && (water.range() < LAUNCH_DIST || water.speed() < WaterShot.MIN_SPEED)) return false;
+                    && (water.range() < LAUNCH_DIST.d() || water.speed() < WaterShot.MIN_SPEED)) return false;
             offset += step;
             for (BlockDisplay d : parts) if (d.isValid()) d.teleport(d.getLocation().add(move));
             World w = ice.w;
@@ -1486,8 +1504,8 @@ public class Ability58_Seolha implements Ability, Listener {
                 if (fw < prev - 1.8 || fw > offset + 1.0 || lat > halfWidth || y < -1.5 || y > IGLOO_H + 0.2) continue;
                 hit.add(le.getUniqueId());
                 le.setNoDamageTicks(0);
-                iceHit(le, attack(p) * LAUNCH_HIT * water.damage(), p);
-                Cc.push(le, Cc.Type.KNOCKBACK, dir.clone().multiply(LAUNCH_KNOCK).setY(0.3));
+                iceHit(le, attack(p) * LAUNCH_HIT.d() * water.damage(), p);
+                Cc.push(le, Cc.Type.KNOCKBACK, dir.clone().multiply(LAUNCH_KNOCK.d()).setY(0.3));
                 w.spawnParticle(Particle.BLOCK, le.getLocation().add(0, 1, 0), 15, 0.3, 0.4, 0.3, 0, Material.ICE.createBlockData());
                 w.playSound(le.getLocation(), Sound.BLOCK_GLASS_BREAK, 0.8f, 1.2f);
             }
@@ -1517,7 +1535,7 @@ public class Ability58_Seolha implements Ability, Listener {
 
         @Override
         int remaining() {
-            return launched ? -1 : IGLOO_TICKS - t;
+            return launched ? -1 : IGLOO_TICKS.i() - t;
         }
     }
 
@@ -1541,7 +1559,7 @@ public class Ability58_Seolha implements Ability, Listener {
     }
 
     private static double floorLen(Player p) {
-        return FLOOR_LEN + Math.floor(StatBridge.getMagic(p) / FLOOR_MAGIC_PER_M);
+        return FLOOR_LEN.i() + Math.floor(StatBridge.getMagic(p) / FLOOR_MAGIC_PER_M.d());
     }
 
     private final class FloorFx extends Fx {
@@ -1602,7 +1620,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 }
                 if (!on) continue;
                 le.setNoDamageTicks(0);
-                iceHit(le, attack(p) * FLOOR_SHATTER, p);
+                iceHit(le, attack(p) * FLOOR_SHATTER.d(), p);
                 w.spawnParticle(Particle.BLOCK, le.getLocation().add(0, 0.5, 0), 12, 0.3, 0.3, 0.3, 0, Material.BLUE_ICE.createBlockData());
             }
         }
@@ -1615,12 +1633,12 @@ public class Ability58_Seolha implements Ability, Listener {
         @Override
         boolean tick() {
             ice.tick(t);
-            if (t == FLOOR_PACKED_AT) ice.setAll(Material.PACKED_ICE);
-            if (t == FLOOR_ICE_AT) {
+            if (t == FLOOR_PACKED_AT.i()) ice.setAll(Material.PACKED_ICE);
+            if (t == FLOOR_ICE_AT.i()) {
                 ice.setAll(Material.ICE);
                 p.getWorld().playSound(p.getLocation(), Sound.BLOCK_GLASS_BREAK, 0.4f, 1.8f);
             }
-            return t < FLOOR_TICKS;
+            return t < FLOOR_TICKS.i();
         }
 
         @Override
@@ -1630,7 +1648,7 @@ public class Ability58_Seolha implements Ability, Listener {
 
         @Override
         int remaining() {
-            return FLOOR_TICKS - t;
+            return FLOOR_TICKS.i() - t;
         }
     }
 
@@ -1655,10 +1673,10 @@ public class Ability58_Seolha implements Ability, Listener {
     private Vector ballStart(Player p) {
         Location feet = p.getLocation();
         Vector f = AbilityUtil.horizontalForward(p);
-        Location at = feet.clone().add(f.multiply(BALL_R + 1.2));
+        Location at = feet.clone().add(f.multiply(BALL_R.d() + 1.2));
         Location g = AbilityUtil.groundBelow(at.clone().add(0, 2, 0), 8);
         double gy = g != null ? g.getY() : feet.getY();
-        return new Vector(at.getX(), gy + BALL_R, at.getZ());
+        return new Vector(at.getX(), gy + BALL_R.d(), at.getZ());
     }
 
     /** x, z 에서 fromY 부터 내려가며 처음 만나는 단단한 블록 윗면 (minY 까지). 없으면 NaN */
@@ -1720,33 +1738,33 @@ public class Ability58_Seolha implements Ability, Listener {
             if (heading == null) {                               // 기준점으로
                 Vector to = target.clone().setY(0).subtract(c.clone().setY(0));
                 double hd = to.length();
-                if (hd <= BALL_SPEED) {                          // 기준점 통과 → 그 방향으로 4초 더
+                if (hd <= BALL_SPEED.d()) {                          // 기준점 통과 → 그 방향으로 4초 더
                     heading = hd > 1e-3 ? to.clone().normalize() : startDir.clone();
-                    step = heading.clone().multiply(BALL_SPEED);
+                    step = heading.clone().multiply(BALL_SPEED.d());
                 } else {
-                    step = to.normalize().multiply(BALL_SPEED);
+                    step = to.normalize().multiply(BALL_SPEED.d());
                 }
             } else {
-                step = heading.clone().multiply(BALL_SPEED);
-                if (++after >= BALL_ROLL_TICKS) {
+                step = heading.clone().multiply(BALL_SPEED.d());
+                if (++after >= BALL_ROLL_TICKS.i()) {
                     pop(true);
                     return false;
                 }
             }
-            double curGround = c.getY() - BALL_R;
-            double g = groundAt(w, c.getX() + step.getX(), c.getZ() + step.getZ(), curGround + BALL_MAX_RISE + 0.9, curGround - 40);
-            if (!Double.isNaN(g) && g - curGround >= BALL_MAX_RISE) {   // 앞이 3블록 이상 높음 → 부서짐
+            double curGround = c.getY() - BALL_R.d();
+            double g = groundAt(w, c.getX() + step.getX(), c.getZ() + step.getZ(), curGround + BALL_MAX_RISE.d() + 0.9, curGround - 40);
+            if (!Double.isNaN(g) && g - curGround >= BALL_MAX_RISE.d()) {   // 앞이 3블록 이상 높음 → 부서짐
                 pop(true);
                 return false;
             }
             c.add(step);
-            double wantY = Double.isNaN(g) ? c.getY() - 0.8 : g + BALL_R;
+            double wantY = Double.isNaN(g) ? c.getY() - 0.8 : g + BALL_R.d();
             if (wantY > c.getY()) c.setY(wantY);
             else c.setY(Math.max(wantY, c.getY() - 0.8));
             // 굴러가는 회전 : 축 = 위 × 진행방향
             Vector m = step.clone().normalize();
             Vector3f axis = new Vector3f((float) m.getZ(), 0f, (float) -m.getX());
-            rot = new Quaternionf().rotateAxis((float) (BALL_SPEED / BALL_R), axis).mul(rot).normalize();
+            rot = new Quaternionf().rotateAxis((float) (BALL_SPEED.d() / BALL_R.d()), axis).mul(rot).normalize();
             Location at = c.toLocation(w);
             for (int i = 0; i < parts.size(); i++) {
                 BlockDisplay d = parts.get(i);
@@ -1758,10 +1776,10 @@ public class Ability58_Seolha implements Ability, Listener {
             }
             if (rolled % 4 == 0) {
                 w.playSound(at, Sound.BLOCK_SNOW_STEP, 1f, 0.6f);
-                w.spawnParticle(Particle.BLOCK, at.clone().add(0, -BALL_R + 0.2, 0), 6, 1.2, 0.1, 1.2, 0, Material.SNOW_BLOCK.createBlockData());
+                w.spawnParticle(Particle.BLOCK, at.clone().add(0, -BALL_R.d() + 0.2, 0), 6, 1.2, 0.1, 1.2, 0, Material.SNOW_BLOCK.createBlockData());
             }
-            for (Entity e : w.getNearbyEntities(at, BALL_R + 2, BALL_R + 2, BALL_R + 2)) {
-                if (targetable(e, p) && AbilityUtil.distanceToBody(c, (LivingEntity) e) <= BALL_R) {
+            for (Entity e : w.getNearbyEntities(at, BALL_R.d() + 2, BALL_R.d() + 2, BALL_R.d() + 2)) {
+                if (targetable(e, p) && AbilityUtil.distanceToBody(c, (LivingEntity) e) <= BALL_R.d()) {
                     pop(true);
                     return false;
                 }
@@ -1779,14 +1797,14 @@ public class Ability58_Seolha implements Ability, Listener {
             for (BlockDisplay d : parts) d.remove();
             parts.clear();
             Location at = c.toLocation(w);
-            w.spawnParticle(Particle.BLOCK, at, 80, BALL_R * 0.6, BALL_R * 0.6, BALL_R * 0.6, 0.1, Material.SNOW_BLOCK.createBlockData());
-            w.spawnParticle(Particle.SNOWFLAKE, at, 60, BALL_R * 0.6, BALL_R * 0.6, BALL_R * 0.6, 0.2);
+            w.spawnParticle(Particle.BLOCK, at, 80, BALL_R.d() * 0.6, BALL_R.d() * 0.6, BALL_R.d() * 0.6, 0.1, Material.SNOW_BLOCK.createBlockData());
+            w.spawnParticle(Particle.SNOWFLAKE, at, 60, BALL_R.d() * 0.6, BALL_R.d() * 0.6, BALL_R.d() * 0.6, 0.2);
             w.playSound(at, Sound.BLOCK_SNOW_BREAK, 1.5f, 0.6f);
             w.playSound(at, Sound.ENTITY_PLAYER_HURT_FREEZE, 1.2f, 0.8f);
             if (!effect) return;
-            for (Entity e : w.getNearbyEntities(at, BALL_R + 2, BALL_R + 2, BALL_R + 2)) {
-                if (targetable(e, p) && AbilityUtil.distanceToBody(c, (LivingEntity) e) <= BALL_R + 0.5) {
-                    root((LivingEntity) e, ROOT_TICKS);
+            for (Entity e : w.getNearbyEntities(at, BALL_R.d() + 2, BALL_R.d() + 2, BALL_R.d() + 2)) {
+                if (targetable(e, p) && AbilityUtil.distanceToBody(c, (LivingEntity) e) <= BALL_R.d() + 0.5) {
+                    root((LivingEntity) e, ROOT_TICKS.i());
                     freeze((LivingEntity) e, p);
                 }
             }
@@ -1799,7 +1817,7 @@ public class Ability58_Seolha implements Ability, Listener {
 
         @Override
         int remaining() {
-            return heading == null ? -1 : BALL_ROLL_TICKS - after;
+            return heading == null ? -1 : BALL_ROLL_TICKS.i() - after;
         }
     }
 
@@ -1816,25 +1834,25 @@ public class Ability58_Seolha implements Ability, Listener {
             s.noFall = true;
             return new WindSelfFx(p, d, s);
         }
-        Vector a = p.getEyeLocation().toVector().subtract(d.clone().multiply(WIND_BACK));
-        Vector b = a.clone().add(d.clone().multiply(WIND_LEN));
+        Vector a = p.getEyeLocation().toVector().subtract(d.clone().multiply(WIND_BACK.d()));
+        Vector b = a.clone().add(d.clone().multiply(WIND_LEN.d()));
         Location mid = a.clone().add(b).multiply(0.5).toLocation(w);
-        double reach = WIND_LEN / 2 + WIND_R;
+        double reach = WIND_LEN.d() / 2 + WIND_R.d();
         for (Entity e : w.getNearbyEntities(mid, reach, reach, reach)) {
             if (!targetable(e, p)) continue;
             LivingEntity le = (LivingEntity) e;
-            if (AbilityUtil.distanceToSegment(a, b, le) > WIND_R) continue;
+            if (AbilityUtil.distanceToSegment(a, b, le) > WIND_R.d()) continue;
             boolean ground = le.isOnGround();
-            double blocks = WIND_GROUND_BLOCKS + StatBridge.getMagic(p) * 0.1;
+            double blocks = WIND_GROUND_BLOCKS.d() + StatBridge.getMagic(p) * 0.1;
             Vector v = d.clone().multiply(blocks / 8.0 * (ground ? 1 : 2));
             if (ground && v.getY() < 0.35) v.setY(Math.max(v.getY(), 0.35));   // 땅 마찰에 바로 멈추지 않게 살짝 띄움
             Cc.push(le, Cc.Type.KNOCKBACK, v);
             freeze(le, p);
         }
-        for (double t = 0; t <= WIND_LEN; t += 1.0) {
+        for (double t = 0; t <= WIND_LEN.d(); t += 1.0) {
             Location at = a.clone().add(d.clone().multiply(t)).toLocation(w);
-            w.spawnParticle(Particle.CLOUD, at, 4, WIND_R * 0.5, WIND_R * 0.5, WIND_R * 0.5, 0.05);
-            w.spawnParticle(Particle.SNOWFLAKE, at, 6, WIND_R * 0.6, WIND_R * 0.6, WIND_R * 0.6, 0.1);
+            w.spawnParticle(Particle.CLOUD, at, 4, WIND_R.d() * 0.5, WIND_R.d() * 0.5, WIND_R.d() * 0.5, 0.05);
+            w.spawnParticle(Particle.SNOWFLAKE, at, 6, WIND_R.d() * 0.6, WIND_R.d() * 0.6, WIND_R.d() * 0.6, 0.1);
         }
         return null;
     }
@@ -1848,13 +1866,13 @@ public class Ability58_Seolha implements Ability, Listener {
             super(p);
             this.d = d;
             this.s = s;
-            this.max = WIND_SELF_TICKS + (int) Math.round(StatBridge.getMagic(p) * 0.1 * 20);
+            this.max = WIND_SELF_TICKS.i() + (int) Math.round(StatBridge.getMagic(p) * 0.1 * 20);
         }
 
         @Override
         boolean tick() {
             if (t > max || !p.isOnline() || p.isDead() || !p.getCurrentInput().isJump()) return false;
-            p.setVelocity(d.clone().multiply(WIND_SELF_SPEED));
+            p.setVelocity(d.clone().multiply(WIND_SELF_SPEED.d()));
             p.setFallDistance(0);
             if (t % 2 == 0) {
                 Location at = p.getLocation().add(0, 1, 0).subtract(d.clone().multiply(1.5));
@@ -1902,54 +1920,54 @@ public class Ability58_Seolha implements Ability, Listener {
             super(p);
             w = ref.getWorld();
             base = stormBase(ref);
-            for (int k = 0; k < STORM_WAVES; k++) hitByWave.add(new HashSet<>());
+            for (int k = 0; k < STORM_WAVES.i(); k++) hitByWave.add(new HashSet<>());
         }
 
         @Override
         boolean tick() {
-            for (int k = 0; k < STORM_WAVES; k++) {
-                int local = t - k * STORM_WAVE_GAP;
+            for (int k = 0; k < STORM_WAVES.i(); k++) {
+                int local = t - k * STORM_WAVE_GAP.i();
                 if (local < 0 || local > STORM_TICKS) continue;
                 if (local == 0) {
                     w.playSound(base, Sound.BLOCK_POWDER_SNOW_STEP, 2f, 0.5f);
                     w.playSound(base, Sound.ENTITY_BREEZE_WIND_BURST, 1f, 0.6f);
                 }
-                double y = base.getY() + STORM_H * (1 - local / (double) STORM_TICKS);   // 위에서 아래로
+                double y = base.getY() + STORM_H.d() * (1 - local / (double) STORM_TICKS);   // 위에서 아래로
                 drawWave(y);
                 hitWave(y, hitByWave.get(k));
             }
-            return t < (STORM_WAVES - 1) * STORM_WAVE_GAP + STORM_TICKS;
+            return t < (STORM_WAVES.i() - 1) * STORM_WAVE_GAP.i() + STORM_TICKS;
         }
 
         private void drawWave(double y) {
             int n = 40;
             for (int i = 0; i < n; i++) {
                 double a = Math.PI * 2 * i / n;
-                w.spawnParticle(Particle.SNOWFLAKE, base.getX() + Math.cos(a) * STORM_R, y, base.getZ() + Math.sin(a) * STORM_R, 1, 0, -0.5, 0, 0.1);
+                w.spawnParticle(Particle.SNOWFLAKE, base.getX() + Math.cos(a) * STORM_R.d(), y, base.getZ() + Math.sin(a) * STORM_R.d(), 1, 0, -0.5, 0, 0.1);
             }
-            w.spawnParticle(Particle.SNOWFLAKE, base.getX(), y, base.getZ(), 30, STORM_R * 0.6, 0.8, STORM_R * 0.6, 0.05);
-            w.spawnParticle(Particle.ITEM, base.getX(), y, base.getZ(), 10, STORM_R * 0.6, 0.5, STORM_R * 0.6, 0.05, SNOWBALL_ITEM);
+            w.spawnParticle(Particle.SNOWFLAKE, base.getX(), y, base.getZ(), 30, STORM_R.d() * 0.6, 0.8, STORM_R.d() * 0.6, 0.05);
+            w.spawnParticle(Particle.ITEM, base.getX(), y, base.getZ(), 10, STORM_R.d() * 0.6, 0.5, STORM_R.d() * 0.6, 0.05, SNOWBALL_ITEM);
         }
 
         /** 눈의 아랫면 (y) 이 몸 꼭대기까지 내려온 대상 = 이번 물결에 맞음 (물결마다 한 번) */
         private void hitWave(double y, Set<UUID> done) {
-            for (Entity e : w.getNearbyEntities(base.clone().add(0, STORM_H / 2, 0), STORM_R + 1, STORM_H / 2 + 1, STORM_R + 1)) {
+            for (Entity e : w.getNearbyEntities(base.clone().add(0, STORM_H.d() / 2, 0), STORM_R.d() + 1, STORM_H.d() / 2 + 1, STORM_R.d() + 1)) {
                 if (!targetable(e, p) || done.contains(e.getUniqueId())) continue;
                 LivingEntity le = (LivingEntity) e;
                 Location l = le.getLocation();
                 double dx = l.getX() - base.getX(), dz = l.getZ() - base.getZ();
                 double hw = le.getBoundingBox().getWidthX() / 2;
-                if (Math.sqrt(dx * dx + dz * dz) > STORM_R + hw) continue;
-                if (l.getY() + le.getHeight() < base.getY() || l.getY() > base.getY() + STORM_H) continue;
+                if (Math.sqrt(dx * dx + dz * dz) > STORM_R.d() + hw) continue;
+                if (l.getY() + le.getHeight() < base.getY() || l.getY() > base.getY() + STORM_H.d()) continue;
                 if (y > l.getY() + le.getHeight()) continue;       // 아직 눈이 안 닿음
                 done.add(le.getUniqueId());
                 le.setNoDamageTicks(0);
-                iceHit(le, attack(p) * STORM_DAMAGE, p);
+                iceHit(le, attack(p) * STORM_DAMAGE.d(), p);
                 if (!le.isOnGround()) {                          // 공중 → 떨어뜨림 (낙하 피해 그대로)
                     if (le.isGliding()) le.setGliding(false);
                     Cc.push(le, Cc.Type.LAUNCH, new Vector(0, -3, 0));
                 }
-                slow(le, SLOW_TICKS);
+                slow(le, SLOW_TICKS.i());
                 w.spawnParticle(Particle.SNOWFLAKE, le.getLocation().add(0, le.getHeight() / 2, 0), 12, 0.3, 0.4, 0.3, 0.05);
             }
         }
@@ -1960,7 +1978,7 @@ public class Ability58_Seolha implements Ability, Listener {
 
         @Override
         int remaining() {
-            return (STORM_WAVES - 1) * STORM_WAVE_GAP + STORM_TICKS - t;
+            return (STORM_WAVES.i() - 1) * STORM_WAVE_GAP.i() + STORM_TICKS - t;
         }
     }
 
@@ -1974,9 +1992,9 @@ public class Ability58_Seolha implements Ability, Listener {
     private void spikeAim(Player p) {
         Vector o = p.getLocation().toVector().add(new Vector(0, 0.1, 0));
         Vector f = AbilityUtil.horizontalForward(p), r = AbilityUtil.horizontalRight(p);
-        double hw = SPIKE_WIDTH / 2.0;
+        double hw = SPIKE_WIDTH.d() / 2.0;
         Vector a = o.clone().add(r.clone().multiply(-hw)), b = o.clone().add(r.clone().multiply(hw));
-        Vector c = b.clone().add(f.clone().multiply(SPIKE_LEN)), d = a.clone().add(f.clone().multiply(SPIKE_LEN));
+        Vector c = b.clone().add(f.clone().multiply(SPIKE_LEN.d())), d = a.clone().add(f.clone().multiply(SPIKE_LEN.d()));
         line(p, a, b, AIM_DUST);
         line(p, b, c, AIM_DUST);
         line(p, c, d, AIM_DUST);
@@ -2004,8 +2022,8 @@ public class Ability58_Seolha implements Ability, Listener {
             Vector f = AbilityUtil.horizontalForward(p), r = AbilityUtil.horizontalRight(p);
             // 범위 안의 바닥 칸 (위에서 본 x · z 만) — 나로부터의 거리와 함께
             Map<Long, double[]> cells = new HashMap<>();
-            double hw = SPIKE_WIDTH / 2.0;
-            for (double fw = 0.5; fw <= SPIKE_LEN; fw += 0.5) {
+            double hw = SPIKE_WIDTH.d() / 2.0;
+            for (double fw = 0.5; fw <= SPIKE_LEN.d(); fw += 0.5) {
                 for (double lat = -hw + 0.25; lat <= hw - 0.25; lat += 0.5) {
                     Vector v = o.clone().add(f.clone().multiply(fw)).add(r.clone().multiply(lat));
                     int bx = v.getBlockX(), bz = v.getBlockZ();
@@ -2036,10 +2054,10 @@ public class Ability58_Seolha implements Ability, Listener {
                 s.x = (int) c[0];
                 s.z = (int) c[1];
                 s.baseY = base;
-                s.start = (int) Math.round(c[2] / SPIKE_LEN * SPIKE_SPREAD_TICKS);       // 나 → 끝 차례대로
+                s.start = (int) Math.round(c[2] / SPIKE_LEN.d() * SPIKE_SPREAD_TICKS);       // 나 → 끝 차례대로
                 s.mat = SPIKE_MATS[random.nextInt(SPIKE_MATS.length)];
                 spikes.add(s);
-                endTick = Math.max(endTick, s.start + SPIKE_H + SPIKE_FUSE_TICKS);
+                endTick = Math.max(endTick, s.start + SPIKE_H + SPIKE_FUSE_TICKS.i());
             }
             w.playSound(feet, Sound.BLOCK_GLASS_PLACE, 1.2f, 0.6f);
             w.playSound(feet, Sound.ENTITY_PLAYER_HURT_FREEZE, 1.0f, 0.8f);
@@ -2070,7 +2088,7 @@ public class Ability58_Seolha implements Ability, Listener {
                         if (random.nextInt(2) == 0) w.playSound(at, Sound.BLOCK_GLASS_PLACE, 0.7f, 1.4f + random.nextFloat() * 0.4f);
                     }
                 }
-                if (!s.exploded && age == SPIKE_H + SPIKE_FUSE_TICKS) explode(s);
+                if (!s.exploded && age == SPIKE_H + SPIKE_FUSE_TICKS.i()) explode(s);
             }
             return t < endTick;
         }
@@ -2091,7 +2109,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 if (!targetable(e, p)) continue;
                 LivingEntity le = (LivingEntity) e;
                 le.setNoDamageTicks(0);                            // 겹친 폭발도 다 들어가게
-                iceHit(le, attack(p) * SPIKE_DAMAGE, p);
+                iceHit(le, attack(p) * SPIKE_DAMAGE.d(), p);
             }
         }
 
@@ -2113,17 +2131,12 @@ public class Ability58_Seolha implements Ability, Listener {
     // 8번 얼음 덩이 분출 (2026-12-09) — 조준점 15m 안 바닥에서 얼음 덩이가 솟았다 떨어지며 50% (대상당 한 번)
     // =========================================================================
 
-    private static final double BURST_R = 15.0;                // 사용자
-    private static final double BURST_DAMAGE = 0.50;           // 사용자
-    private static final int BURST_BALLS = 150;                // 얼음 덩이 수 — 임의로 정한 값
-    private static final int BURST_SPREAD_TICKS = 30;          // 1.5초 동안 솟음 — 임의로 정한 값
     private static final double BURST_GRAVITY = 0.05;
-    private static final double BURST_HIT = 0.35;              // 몸 판정 여유 — 임의로 정한 값
     private static final ItemStack ICE_BALL_ITEM = new ItemStack(Material.ICE_BALL);
 
     private void burstAim(Player p, Vector center) {
-        ringXZ(p, center.clone().add(new Vector(0, 0.1, 0)), BURST_R, AIM_DUST);
-        ringXZ(p, center.clone().add(new Vector(0, 0.1, 0)), BURST_R * 0.5, AIM_DUST2);
+        ringXZ(p, center.clone().add(new Vector(0, 0.1, 0)), BURST_R.d(), AIM_DUST);
+        ringXZ(p, center.clone().add(new Vector(0, 0.1, 0)), BURST_R.d() * 0.5, AIM_DUST2);
         mark(p, center);
     }
 
@@ -2144,11 +2157,11 @@ public class Ability58_Seolha implements Ability, Listener {
             w = ref.getWorld();
             int cx = ref.getBlockX(), cy = ref.getBlockY(), cz = ref.getBlockZ();
             Location eye = ref.clone().add(0, 1.6, 0);
-            int r = (int) Math.ceil(BURST_R);
+            int r = (int) Math.ceil(BURST_R.d());
             for (int x = cx - r; x <= cx + r; x++) {
                 for (int z = cz - r; z <= cz + r; z++) {
                     double dx = x + 0.5 - ref.getX(), dz = z + 0.5 - ref.getZ();
-                    if (dx * dx + dz * dz > BURST_R * BURST_R) continue;
+                    if (dx * dx + dz * dz > BURST_R.d() * BURST_R.d()) continue;
                     Integer top = groundTop(x, z, cy);
                     if (top == null) continue;
                     // 벽 뒤 바닥 X : 조준점 (눈높이) 에서 그 바닥이 보여야
@@ -2173,8 +2186,8 @@ public class Ability58_Seolha implements Ability, Listener {
         @Override
         boolean tick() {
             // 솟기 : 1.5초 동안 고르게
-            if (!cells.isEmpty() && spawned < BURST_BALLS) {
-                int want = Math.min(BURST_BALLS, (int) Math.ceil(BURST_BALLS * (t + 1) / (double) BURST_SPREAD_TICKS));
+            if (!cells.isEmpty() && spawned < BURST_BALLS.i()) {
+                int want = Math.min(BURST_BALLS.i(), (int) Math.ceil(BURST_BALLS.i() * (t + 1) / (double) BURST_SPREAD_TICKS.i()));
                 while (spawned < want) {
                     spawned++;
                     double[] c = cells.get(random.nextInt(cells.size()));
@@ -2207,10 +2220,10 @@ public class Ability58_Seolha implements Ability, Listener {
                     for (Entity e : w.getNearbyEntities(next.toLocation(w), 1.5, 1.5, 1.5)) {
                         if (!targetable(e, p) || hit.contains(e.getUniqueId())) continue;
                         LivingEntity le = (LivingEntity) e;
-                        if (!le.getBoundingBox().expand(BURST_HIT).contains(next)) continue;
+                        if (!le.getBoundingBox().expand(BURST_HIT.d()).contains(next)) continue;
                         hit.add(le.getUniqueId());
                         le.setNoDamageTicks(0);
-                        iceHit(le, attack(p) * BURST_DAMAGE, p);
+                        iceHit(le, attack(p) * BURST_DAMAGE.d(), p);
                         w.spawnParticle(Particle.ITEM, next.toLocation(w), 8, 0.2, 0.2, 0.2, 0.08, ICE_BALL_ITEM);
                         w.playSound(next.toLocation(w), Sound.BLOCK_ICICLE_HIT, 0.8f, 1.2f);
                         gone = true;
@@ -2223,7 +2236,7 @@ public class Ability58_Seolha implements Ability, Listener {
                         gone = true;
                     }
                 }
-                if (gone || t > BURST_SPREAD_TICKS + 100 || !b.d.isValid()) {
+                if (gone || t > BURST_SPREAD_TICKS.i() + 100 || !b.d.isValid()) {
                     b.d.remove();
                     it.remove();
                     continue;
@@ -2231,7 +2244,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 b.pos = next;
                 b.d.teleport(next.toLocation(w));
             }
-            return (spawned < BURST_BALLS && !cells.isEmpty()) || !balls.isEmpty();
+            return (spawned < BURST_BALLS.i() && !cells.isEmpty()) || !balls.isEmpty();
         }
 
         @Override
@@ -2246,20 +2259,10 @@ public class Ability58_Seolha implements Ability, Listener {
     //   지속 중 선택창 9번 칸 우클릭 = 얼음을 지금 모두 터뜨림
     // =========================================================================
 
-    private static final double ICICLE_DAMAGE = 0.20;          // 사용자
-    private static final double ICE_BLAST_DAMAGE = 0.20;       // 사용자
-    private static final int ICICLE_VOLLEYS = 3;               // 사용자 (+ 마법 10당 1)
-    private static final double ICICLE_VOLLEY_PER_AP = 10.0;
-    private static final int ICICLE_GAP = 20;                  // 1초 (사용자)
-    private static final int ICE_FUSE = 200;                   // 10초 (사용자)
-    private static final double ICICLE_SPREAD_DEG = 8.0;       // 3개 사이 각도 — 임의로 정한 값
-    private static final double ICICLE_SPEED = 1.5;            // 블록/틱 (초속 30m) — 임의로 정한 값
-    private static final double ICICLE_RANGE = 32.0;           // 최대 거리 — 임의로 정한 값
-    private static final double ICE_BLAST_R = 2.5;             // 얼음 폭발 반지름 — 임의로 정한 값
     private static final float ICICLE_SCALE = 0.8f;
 
     private static int icicleVolleys(Player p) {
-        return ICICLE_VOLLEYS + (int) Math.floor(StatBridge.getMagic(p) / ICICLE_VOLLEY_PER_AP);
+        return ICICLE_VOLLEYS.i() + (int) Math.floor(StatBridge.getMagic(p) / ICICLE_VOLLEY_PER_AP.d());
     }
 
     /** 시선을 위축 기준으로 deg 만큼 돌린 방향 */
@@ -2270,7 +2273,7 @@ public class Ability58_Seolha implements Ability, Listener {
     private void icicleAim(Player p) {
         Vector eye = p.getEyeLocation().toVector(), d = p.getEyeLocation().getDirection().normalize();
         for (int k = -1; k <= 1; k++) {
-            Vector dir = turnYaw(d, k * ICICLE_SPREAD_DEG);
+            Vector dir = turnYaw(d, k * ICICLE_SPREAD_DEG.d());
             line(p, eye.clone().add(dir.clone().multiply(1.5)), eye.clone().add(dir.clone().multiply(12)), k == 0 ? AIM_DUST2 : AIM_DUST);
         }
     }
@@ -2334,7 +2337,7 @@ public class Ability58_Seolha implements Ability, Listener {
             Vector d = eye.getDirection().normalize();
             for (int k = -1; k <= 1; k++) {
                 Shard s = new Shard();
-                s.dir = turnYaw(d, k * ICICLE_SPREAD_DEG);
+                s.dir = turnYaw(d, k * ICICLE_SPREAD_DEG.d());
                 s.pos = eye.toVector().add(s.dir.clone().multiply(0.8));
                 Location at = s.pos.toLocation(w);
                 at.setYaw(0);
@@ -2353,7 +2356,7 @@ public class Ability58_Seolha implements Ability, Listener {
             ice.x = x;
             ice.y = y;
             ice.z = z;
-            ice.boomAt = t + ICE_FUSE;
+            ice.boomAt = t + ICE_FUSE.i();
             Location at = new Location(w, x, y, z);
             ice.d = w.spawn(at, BlockDisplay.class, d -> {
                 d.setBlock(Material.ICE.createBlockData());
@@ -2379,12 +2382,12 @@ public class Ability58_Seolha implements Ability, Listener {
             w.playSound(c, Sound.BLOCK_GLASS_BREAK, 1.0f, 0.7f + random.nextFloat() * 0.3f);
             w.playSound(c, Sound.ENTITY_GENERIC_EXPLODE, 0.3f, 1.7f);
             if (!p.isOnline()) return;
-            for (Entity e : w.getNearbyEntities(c, ICE_BLAST_R + 1, ICE_BLAST_R + 1, ICE_BLAST_R + 1)) {
+            for (Entity e : w.getNearbyEntities(c, ICE_BLAST_R.d() + 1, ICE_BLAST_R.d() + 1, ICE_BLAST_R.d() + 1)) {
                 if (!targetable(e, p)) continue;
                 LivingEntity le = (LivingEntity) e;
-                if (AbilityUtil.distanceToBody(c.toVector(), le) > ICE_BLAST_R) continue;
+                if (AbilityUtil.distanceToBody(c.toVector(), le) > ICE_BLAST_R.d()) continue;
                 le.setNoDamageTicks(0);
-                iceHit(le, attack(p) * ICE_BLAST_DAMAGE, p);
+                iceHit(le, attack(p) * ICE_BLAST_DAMAGE.d(), p);
             }
         }
 
@@ -2399,12 +2402,12 @@ public class Ability58_Seolha implements Ability, Listener {
             if (volleysLeft > 0 && t >= nextVolley) {
                 throwVolley();
                 volleysLeft--;
-                nextVolley = t + ICICLE_GAP;
+                nextVolley = t + ICICLE_GAP.i();
             }
             Iterator<Shard> it = shards.iterator();
             while (it.hasNext()) {
                 Shard s = it.next();
-                double step = Math.min(ICICLE_SPEED, ICICLE_RANGE - s.travelled);
+                double step = Math.min(ICICLE_SPEED.d(), ICICLE_RANGE.d() - s.travelled);
                 Location from = s.pos.toLocation(w);
                 RayTraceResult blockHit = w.rayTraceBlocks(from, s.dir, step, FluidCollisionMode.NEVER, true);
                 RayTraceResult entHit = w.rayTraceEntities(from, s.dir, step, 0.3, e -> e != p && targetable(e, p));
@@ -2412,7 +2415,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 double ed = entHit == null ? Double.MAX_VALUE : entHit.getHitPosition().distance(s.pos);
                 if (entHit != null && ed <= bd && entHit.getHitEntity() instanceof LivingEntity le) {
                     le.setNoDamageTicks(0);
-                    iceHit(le, attack(p) * ICICLE_DAMAGE, p);
+                    iceHit(le, attack(p) * ICICLE_DAMAGE.d(), p);
                     Vector hp = entHit.getHitPosition();
                     w.playSound(le.getLocation(), Sound.BLOCK_ICICLE_HIT, 1f, 1.1f);
                     placeIce(hp.getBlockX(), (int) Math.floor(hp.getY()), hp.getBlockZ());
@@ -2431,7 +2434,7 @@ public class Ability58_Seolha implements Ability, Listener {
                 }
                 s.pos.add(s.dir.clone().multiply(step));
                 s.travelled += step;
-                if (s.travelled >= ICICLE_RANGE - 1e-6) {
+                if (s.travelled >= ICICLE_RANGE.d() - 1e-6) {
                     w.spawnParticle(Particle.BLOCK, s.pos.toLocation(w), 6, 0.1, 0.1, 0.1, 0, Material.ICE.createBlockData());
                     end(s);
                     it.remove();
@@ -2467,7 +2470,7 @@ public class Ability58_Seolha implements Ability, Listener {
         int remaining() {
             int last = -1;
             for (Ice ice : ices) last = Math.max(last, ice.boomAt - t);
-            if (volleysLeft > 0) last = Math.max(last, (nextVolley - t) + (volleysLeft - 1) * ICICLE_GAP + ICE_FUSE);
+            if (volleysLeft > 0) last = Math.max(last, (nextVolley - t) + (volleysLeft - 1) * ICICLE_GAP.i() + ICE_FUSE.i());
             return last;
         }
     }
