@@ -41,6 +41,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.HotbarStash;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
@@ -86,7 +87,17 @@ public class Ability100_FormerSailor extends WingFlight {
     private static final double SLEEP_SPEED = 0.015;
     private static final int ITER = 10;
     // 휘두르기 — 임의로 정한 값 (2초 · 1초 = 사용자)
-    private static final long SWING_MS = 2000, SWING_REST_MS = 1000;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val SWING_MS = Patch.ofInt(100, "left swing", "swing_ms", 2000, "SWING_MS");
+    private static final Patch.Val SWING_REST_MS = Patch.ofInt(100, "left swing", "swing_rest_ms", 1000, "SWING_REST_MS");
+    private static final Patch.Val HIT_RADIUS = Patch.of(100, "left swing", "hit_radius", 2.9, "0.9 + 2m (사용자)");
+    private static final Patch.Val HIT_MIN_SPEED = Patch.of(100, "left swing", "hit_min_speed", 0.3, "HIT_MIN_SPEED");
+    private static final Patch.Val HIT_GAP_MS = Patch.ofInt(100, "left swing", "hit_gap_ms", 500, "HIT_GAP_MS");
+    private static final Patch.Val RATIO = Patch.of(100, "left swing", "ratio", 1.0, "RATIO");
+    private static final Patch.Val TUG = Patch.of(100, "F tug", "tug", 3, "틱당 0.6블록, 손 0.8m 앞에서 멈춤 — 임의로 정한 값");
+    private static final Patch.Val TUG_SPEED = Patch.of(100, "F tug", "tug_speed", 0.6, "틱당 0.6블록, 손 0.8m 앞에서 멈춤 — 임의로 정한 값");
+    private static final Patch.Val TUG_GAP_MS = Patch.ofInt(100, "F tug", "tug_gap_ms", 1000, "TUG_GAP_MS");
+    // ===== 여기까지 =====
     private static final double DEADZONE = Math.toRadians(30);
     private static final double SETTLE = Math.toRadians(3);
     private static final double TURN_MAX = Math.toRadians(20);
@@ -95,14 +106,9 @@ public class Ability100_FormerSailor extends WingFlight {
     // 내려둔 상태에서 끌려오는 속도 (틱당) = 0.45 + 넘친 거리 × 0.25, 최대 2.0 (2026-12-06 : 0.18 은 너무 느림) — 임의로 정한 값
     private static final double FOLLOW_SPEED = 0.45, FOLLOW_PER_M = 0.25, FOLLOW_MAX = 2.0;
     // F 끌기 (3m · 1초 = 사용자)
-    private static final double TUG = 3, TUG_SPEED = 0.6, TUG_NEAR = 0.8;   // 틱당 0.6블록, 손 0.8m 앞에서 멈춤 — 임의로 정한 값
-    private static final long TUG_GAP_MS = 1000;
+    private static final double TUG_NEAR = 0.8;   // 틱당 0.6블록, 손 0.8m 앞에서 멈춤 — 임의로 정한 값
     private static final int RETRACT_TICKS = 5, THROW_TICKS = 4;
     private static final double THROW_KEEP = 0.9;
-    private static final double HIT_RADIUS = 2.9;               // 0.9 + 2m (사용자)
-    private static final double HIT_MIN_SPEED = 0.3;
-    private static final long HIT_GAP_MS = 500;
-    private static final double RATIO = 1.0;
     // 소리 — 임의로 정한 값
     private static final long CLANG_GAP_MS = 250;
     // 휘두르는 소리 (2026-12-06 사용자) : 휘두르기 1번에 1번, 피해가 들어가는 빠르기가 됐을 때 — 겉날개 바람 소리 (길게), 휘두르기가 끝나면 멈춤
@@ -199,8 +205,8 @@ public class Ability100_FormerSailor extends WingFlight {
             m.coolSound(p);
             return true;
         }
-        s.tugLeft = TUG;
-        s.tugReady = now + TUG_GAP_MS;
+        s.tugLeft = TUG.d();
+        s.tugReady = now + TUG_GAP_MS.l();
         p.getWorld().playSound(s.pos[LINKS].toLocation(s.world), Sound.BLOCK_CHAIN_HIT, 0.9f, 0.6f);
         m.showActionBar(p);
         return true;
@@ -220,7 +226,7 @@ public class Ability100_FormerSailor extends WingFlight {
         s.swing = true;
         s.armed = true;
         s.swingSounded = false;
-        s.swingUntil = now + SWING_MS;
+        s.swingUntil = now + SWING_MS.l();
         s.aim = p.getEyeLocation().getDirection();
         s.chasing = false;
         m.showActionBar(p);
@@ -296,7 +302,7 @@ public class Ability100_FormerSailor extends WingFlight {
                 s.swing = false;
                 stopSwingSound(s);
                 s.chasing = false;
-                s.swingReady = System.currentTimeMillis() + SWING_REST_MS;
+                s.swingReady = System.currentTimeMillis() + SWING_REST_MS.l();
                 plugin.getAbilityManager().showActionBar(p);
             }
             step(p, s);
@@ -582,7 +588,7 @@ public class Ability100_FormerSailor extends WingFlight {
         boolean tugging = false;
         double dist = s.pos[LINKS].distance(hand);
         if (s.tugLeft > 0) {
-            double mv = Math.min(Math.min(TUG_SPEED, s.tugLeft), dist - TUG_NEAR);
+            double mv = Math.min(Math.min(TUG_SPEED.d(), s.tugLeft), dist - TUG_NEAR);
             if (mv <= 0.01) s.tugLeft = 0;
             else {
                 tugging = true;
@@ -657,7 +663,7 @@ public class Ability100_FormerSailor extends WingFlight {
             if (!ghost) for (int i = 1; i <= LINKS; i++) {
                 Vector before = s.pos[i];
                 s.pos[i] = pushOut(s.world, s.prev[i], before);
-                if (i == LINKS && hookSpeed > HIT_MIN_SPEED && s.pos[i].distanceSquared(before) > 0.01) s.clanged = true;
+                if (i == LINKS && hookSpeed > HIT_MIN_SPEED.d() && s.pos[i].distanceSquared(before) > 0.01) s.clanged = true;
             }
         }
         for (int i = 1; i <= LINKS; i++) {
@@ -771,7 +777,7 @@ public class Ability100_FormerSailor extends WingFlight {
         Vector hook = s.pos[LINKS];
         Location at = hook.toLocation(s.world);
         double speed = hook.distance(s.prev[LINKS]);
-        if (s.swing && !s.swingSounded && !s.following && speed >= HIT_MIN_SPEED) {
+        if (s.swing && !s.swingSounded && !s.following && speed >= HIT_MIN_SPEED.d()) {
             s.swingSounded = true;
             s.world.playSound(s.pos[0].toLocation(s.world), SWING_SOUND, SWING_CAT, 0.8f, 1.3f);
             s.world.playSound(at, Sound.BLOCK_CHAIN_STEP, 0.6f, 1.4f);
@@ -796,21 +802,21 @@ public class Ability100_FormerSailor extends WingFlight {
         if (!s.armed || s.following || s.mode == Mode.RETRACT) return;
         Vector hook = s.pos[LINKS];
         double speed = hook.distance(s.prev[LINKS]);
-        if (speed < HIT_MIN_SPEED) {
+        if (speed < HIT_MIN_SPEED.d()) {
             if (!s.swing) s.armed = false;                      // 휘두르기가 끝나고 닻이 느려지면 피해 끝
             return;
         }
         long now = System.currentTimeMillis();
         Location at = hook.toLocation(s.world);
-        double r = HIT_RADIUS + 2;
+        double r = HIT_RADIUS.d() + 2;
         for (Entity e : s.world.getNearbyEntities(at, r, r, r)) {
             if (!(e instanceof LivingEntity t) || !AbilityUtil.canHit(p, e)) continue;
-            if (AbilityUtil.distanceToBody(hook, t) > HIT_RADIUS) continue;
+            if (AbilityUtil.distanceToBody(hook, t) > HIT_RADIUS.d()) continue;
             Long last = s.hitAt.get(t.getUniqueId());
-            if (last != null && now - last < HIT_GAP_MS) continue;
+            if (last != null && now - last < HIT_GAP_MS.l()) continue;
             s.hitAt.put(t.getUniqueId(), now);
             t.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(t, s.atk * RATIO, p, s.saved);
+            AbilityUtil.abilityDamage(t, s.atk * RATIO.d(), p, s.saved);
             Location tl = t.getLocation().add(0, t.getHeight() * 0.5, 0);
             s.world.spawnParticle(Particle.SPLASH, tl, 20, 0.3, 0.3, 0.3, 0.2);
             s.world.spawnParticle(Particle.DAMAGE_INDICATOR, tl, 3, 0.2, 0.2, 0.2, 0.1);

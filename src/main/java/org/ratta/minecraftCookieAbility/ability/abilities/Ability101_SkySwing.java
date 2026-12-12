@@ -31,6 +31,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -67,27 +68,35 @@ public class Ability101_SkySwing implements Ability, Listener {
     private static final TextColor COLOR = TextColor.color(0x7EC8E3);
 
     // 그랩 (사용자 : 6m + 마법 4당 1m, 감기 · 풀기 초당 4m, 토큰 2 · 11초, 30초 자동 끊김)
-    private static final double GRAB_BASE = 9, GRAB_AP_PER_M = 4;            // 2026-12-06 : 6m → 9m (사용자)
-    private static final double REEL_PER_TICK = 4.0 / 20;
-    private static final double MIN_LEN = 1.5;                  // 줄 최소 길이 — 임의로 정한 값
-    private static final long HOOK_MS = 30000;
-    private static final double TOKEN_RECHARGE = 11;
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val GRAB_BASE = Patch.of(101, "sit F grab", "grab_base", 9, "2026-12-06 : 6m → 9m (사용자)");
+    private static final Patch.Val GRAB_AP_PER_M = Patch.of(101, "sit F grab", "grab_ap_per_m", 4, "2026-12-06 : 6m → 9m (사용자)");
+    private static final Patch.Val REEL_PER_TICK = Patch.of(101, "sit F grab", "reel_per_tick", 4.0 / 20, "REEL_PER_TICK");
+    private static final Patch.Val MIN_LEN = Patch.of(101, "sit F grab", "min_len", 1.5, "줄 최소 길이 — 임의로 정한 값");
+    private static final Patch.Val HOOK_MS = Patch.ofInt(101, "sit F grab", "hook_ms", 30000, "HOOK_MS");
+    private static final Patch.Val TOKEN_RECHARGE = Patch.of(101, "sit F grab", "token_recharge", 11, "TOKEN_RECHARGE");
+    private static final Patch.Val LEAP = Patch.of(101, "run leap", "leap", 6, "틱당 1m × 6틱 (2026-12-06 : 4m → 6m 사용자) — 속도는 임의로 정한 값");
+    private static final Patch.Val LEAP_SPEED = Patch.of(101, "run leap", "leap_speed", 1.0, "틱당 1m × 6틱 (2026-12-06 : 4m → 6m 사용자) — 속도는 임의로 정한 값");
+    private static final Patch.Val DASH_BASE = Patch.of(101, "run dash", "dash_base", 15, "DASH_BASE");
+    private static final Patch.Val DASH_AP_PER_M = Patch.of(101, "run dash", "dash_ap_per_m", 8, "DASH_AP_PER_M");
+    private static final Patch.Val DASH_RATIO = Patch.of(101, "run dash", "dash_ratio", 1.35, "DASH_RATIO");
+    private static final Patch.Val DASH_SPEED = Patch.of(101, "run dash", "dash_speed", 1.2, "89 간파 찌르기와 같은 빠르기 · 여유 — 임의로 정한 값");
+    private static final Patch.Val FALL_SAFE_MS = Patch.ofInt(101, "run dash", "fall_safe_ms", 3000, "달리기로 쓴 뒤 낙하 피해 X (사용자)");
+    private static final Patch.Val NAIL_DELAY_TICKS = Patch.ofInt(101, "right F nail", "nail_delay_ticks", 10, "NAIL_DELAY_TICKS");
+    private static final Patch.Val NAIL_SPEED = Patch.of(101, "right F nail", "nail_speed", 10, "틱당 10m = 초속 200m");
+    private static final Patch.Val NAIL_RANGE = Patch.of(101, "right F nail", "nail_range", 80, "최대 거리 — 임의로 정한 값");
+    private static final Patch.Val NAIL_RATIO = Patch.of(101, "right F nail", "nail_ratio", 1.75, "NAIL_RATIO");
+    private static final Patch.Val NAIL_COOLDOWN = Patch.of(101, "right F nail", "nail_cooldown", 12, "NAIL_COOLDOWN");
+    private static final Patch.Val NAIL_HIT = Patch.of(101, "right F nail", "nail_hit", 0.35, "맞는 여유 — 임의로 정한 값");
+    // ===== 여기까지 =====
     private static final double ATTACH_Y = 1.0;                 // 줄이 몸에 이어지는 높이 (발에서) — 임의로 정한 값
     private static final double PUMP = 0.03;                    // 방향키 힘 (틱당) — 임의로 정한 값
     private static final double PULL_BACK = 0.6, PULL_MAX = 0.8; // 줄보다 멀어졌을 때 되돌리는 힘 — 임의로 정한 값
     private static final double SNAP_OVER = 8;                  // 순간이동 등으로 이만큼 넘게 멀어지면 끊어짐 — 임의로 정한 값
     // 도약 · 돌진 (사용자 : 4m, 8m + 마법 8당 1m, 135%)
-    private static final double LEAP = 6, LEAP_SPEED = 1.0;     // 틱당 1m × 6틱 (2026-12-06 : 4m → 6m 사용자) — 속도는 임의로 정한 값
-    private static final double DASH_BASE = 15, DASH_AP_PER_M = 8, DASH_RATIO = 1.35;
-    private static final double DASH_SPEED = 1.2, DASH_REACH = 0.6;   // 89 간파 찌르기와 같은 빠르기 · 여유 — 임의로 정한 값
-    private static final long FALL_SAFE_MS = 3000;              // 달리기로 쓴 뒤 낙하 피해 X (사용자)
+    private static final double DASH_REACH = 0.6;   // 89 간파 찌르기와 같은 빠르기 · 여유 — 임의로 정한 값
     private static final long GROUND_GRACE_MS = 250;            // 도약 직후 땅 판정 무시 — 임의로 정한 값
     // 못 (사용자 : 0.5초 뒤 초속 200m, 175%, 쿨타임 12초)
-    private static final int NAIL_DELAY_TICKS = 10;
-    private static final double NAIL_SPEED = 10;                // 틱당 10m = 초속 200m
-    private static final double NAIL_RANGE = 80;                // 최대 거리 — 임의로 정한 값
-    private static final double NAIL_RATIO = 1.75, NAIL_COOLDOWN = 12;
-    private static final double NAIL_HIT = 0.35;                // 맞는 여유 — 임의로 정한 값
     private static final double NAIL_SPAWN = 0.8;               // 눈 앞 거리 — 임의로 정한 값
 
     private final MinecraftCookieAbility plugin;
@@ -125,13 +134,13 @@ public class Ability101_SkySwing implements Ability, Listener {
     }
 
     private static final class Nail {
-        final WaterShot water = new WaterShot(NAIL_RANGE);
+        final WaterShot water = new WaterShot(NAIL_RANGE.d());
         UUID owner;
         World world;
         Vector pos, dir;
         double atk, travelled;
         ItemStack weapon;
-        int wait = NAIL_DELAY_TICKS;
+        int wait = NAIL_DELAY_TICKS.i();
         final List<BlockDisplay> parts = new ArrayList<>();
         final Set<UUID> hit = new HashSet<>();
     }
@@ -219,7 +228,7 @@ public class Ability101_SkySwing implements Ability, Listener {
 
     private void grab(Player p, AbilityManager m) {
         if (Root.isRooted(p) || p.isInsideVehicle()) return;
-        double range = GRAB_BASE + Math.floor(StatBridge.getMagic(p) / GRAB_AP_PER_M);
+        double range = GRAB_BASE.d() + Math.floor(StatBridge.getMagic(p) / GRAB_AP_PER_M.d());
         Location eye = p.getEyeLocation();
         RayTraceResult hit = p.getWorld().rayTraceBlocks(eye, eye.getDirection(), range, FluidCollisionMode.NEVER, true);
         if (hit == null || hit.getHitBlock() == null) {
@@ -243,9 +252,9 @@ public class Ability101_SkySwing implements Ability, Listener {
         s.anchor = hit.getHitPosition();
         s.anchorBlock = hit.getHitBlock();
         Vector pos = attach(p);
-        s.len = Math.max(MIN_LEN, pos.distance(s.anchor));
+        s.len = Math.max(MIN_LEN.d(), pos.distance(s.anchor));
         s.maxLen = range;
-        s.hookUntil = System.currentTimeMillis() + HOOK_MS;
+        s.hookUntil = System.currentTimeMillis() + HOOK_MS.l();
         s.frozen = m.get(p, Cool.AB);
         s.lastPos = pos;
         s.rope = new RopeLine(pos.toLocation(s.world), Material.LIGHT_GRAY_CONCRETE, 0.05f);
@@ -294,8 +303,8 @@ public class Ability101_SkySwing implements Ability, Listener {
         Vector vel = s.lastPos == null ? p.getVelocity() : pos.clone().subtract(s.lastPos);
         s.lastPos = pos;
         Input in = p.getCurrentInput();
-        if (in.isJump()) s.len = Math.max(MIN_LEN, s.len - REEL_PER_TICK);
-        if (in.isSneak()) s.len = Math.min(s.maxLen, s.len + REEL_PER_TICK);
+        if (in.isJump()) s.len = Math.max(MIN_LEN.d(), s.len - REEL_PER_TICK.d());
+        if (in.isSneak()) s.len = Math.min(s.maxLen, s.len + REEL_PER_TICK.d());
 
         Vector r = pos.clone().subtract(s.anchor);
         double d = r.length();
@@ -349,11 +358,11 @@ public class Ability101_SkySwing implements Ability, Listener {
 
     private void leap(Player p, State s) {
         unhook(p, s);
-        s.leapVel = p.getEyeLocation().getDirection().normalize().multiply(LEAP_SPEED);
-        s.leapTicks = (int) Math.round(LEAP / LEAP_SPEED);
+        s.leapVel = p.getEyeLocation().getDirection().normalize().multiply(LEAP_SPEED.d());
+        s.leapTicks = (int) Math.round(LEAP.d() / LEAP_SPEED.d());
         s.leapt = true;
         s.leapAt = System.currentTimeMillis();
-        s.fallSafeUntil = Math.max(s.fallSafeUntil, s.leapAt + FALL_SAFE_MS);
+        s.fallSafeUntil = Math.max(s.fallSafeUntil, s.leapAt + FALL_SAFE_MS.l());
         p.setVelocity(s.leapVel);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, 1f, 1.2f);
         p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation(), 10, 0.3, 0.1, 0.3, 0.04);
@@ -365,12 +374,12 @@ public class Ability101_SkySwing implements Ability, Listener {
         s.leapTicks = 0;
         Dash d = new Dash();
         d.dir = p.getEyeLocation().getDirection().normalize();
-        d.left = DASH_BASE + Math.floor(StatBridge.getMagic(p) / DASH_AP_PER_M);
+        d.left = DASH_BASE.d() + Math.floor(StatBridge.getMagic(p) / DASH_AP_PER_M.d());
         d.atk = StatBridge.getAttackDamage(p);
         d.weapon = AbilityUtil.mainHand(p).clone();
         s.dash = d;
-        s.fallSafeUntil = Math.max(s.fallSafeUntil, System.currentTimeMillis() + FALL_SAFE_MS);
-        p.startRiptideAttack((int) Math.ceil(d.left / DASH_SPEED) + 1, 0f, new ItemStack(Material.TRIDENT));      // 회전 모습만 (피해 0)
+        s.fallSafeUntil = Math.max(s.fallSafeUntil, System.currentTimeMillis() + FALL_SAFE_MS.l());
+        p.startRiptideAttack((int) Math.ceil(d.left / DASH_SPEED.d()) + 1, 0f, new ItemStack(Material.TRIDENT));      // 회전 모습만 (피해 0)
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_2, 0.9f, 1.2f);
         plugin.getAbilityManager().showActionBar(p);
     }
@@ -378,7 +387,7 @@ public class Ability101_SkySwing implements Ability, Listener {
     private void tickDash(Player p, State s) {
         Dash d = s.dash;
         World w = p.getWorld();
-        double step = Math.min(DASH_SPEED, d.left);
+        double step = Math.min(DASH_SPEED.d(), d.left);
         if (d.left <= 0.01 || Root.isRooted(p) || p.isInsideVehicle() || !AbilityUtil.canFit(w, p.getBoundingBox(), d.dir.clone().multiply(Math.min(step, 0.4)))) {
             hitDash(p, d, 0);
             s.dash = null;
@@ -387,7 +396,7 @@ public class Ability101_SkySwing implements Ability, Listener {
             return;
         }
         hitDash(p, d, step);
-        if (!p.isRiptiding()) p.startRiptideAttack((int) Math.ceil(d.left / DASH_SPEED) + 1, 0f, new ItemStack(Material.TRIDENT));      // 엔티티에 닿으면 회전이 풀림
+        if (!p.isRiptiding()) p.startRiptideAttack((int) Math.ceil(d.left / DASH_SPEED.d()) + 1, 0f, new ItemStack(Material.TRIDENT));      // 엔티티에 닿으면 회전이 풀림
         d.left -= step;
         p.setVelocity(d.dir.clone().multiply(step));
         w.spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.5, 0), 3, 0.3, 0.3, 0.3, 0.01);
@@ -400,7 +409,7 @@ public class Ability101_SkySwing implements Ability, Listener {
         for (Entity e : p.getWorld().getNearbyEntities(box)) {
             if (e instanceof LivingEntity le && AbilityUtil.canHit(p, le) && d.hit.add(le.getUniqueId())) {
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, d.atk * DASH_RATIO, p, d.weapon);
+                AbilityUtil.abilityDamage(le, d.atk * DASH_RATIO.d(), p, d.weapon);
                 le.getWorld().spawnParticle(Particle.CRIT, le.getLocation().add(0, le.getHeight() / 2, 0), 8, 0.3, 0.4, 0.3, 0.15);
             }
         }
@@ -419,7 +428,7 @@ public class Ability101_SkySwing implements Ability, Listener {
             m.coolSound(p);
             return;
         }
-        m.setCooldown(p, Cool.AC, NAIL_COOLDOWN);
+        m.setCooldown(p, Cool.AC, NAIL_COOLDOWN.d());
         Nail n = new Nail();
         n.owner = p.getUniqueId();
         n.world = p.getWorld();
@@ -456,7 +465,7 @@ public class Ability101_SkySwing implements Ability, Listener {
             if (--n.wait == 0) n.world.playSound(n.pos.toLocation(n.world), Sound.ENTITY_ARROW_SHOOT, 1f, 1.6f);
             return false;
         }
-        double step = Math.min(NAIL_SPEED * n.water.speed(), NAIL_RANGE - n.travelled);
+        double step = Math.min(NAIL_SPEED.d() * n.water.speed(), NAIL_RANGE.d() - n.travelled);
         boolean done = step <= 0;
         RayTraceResult wall = n.world.rayTraceBlocks(n.pos.toLocation(n.world), n.dir, Math.max(0.01, step), FluidCollisionMode.NEVER, true);
         if (wall != null) {
@@ -464,12 +473,12 @@ public class Ability101_SkySwing implements Ability, Listener {
             done = true;
         }
         Vector a = n.pos.clone(), b = n.pos.clone().add(n.dir.clone().multiply(step));
-        if (!n.water.advance(n.world, a, b) && (n.water.range() < NAIL_RANGE || n.water.speed() < WaterShot.MIN_SPEED)) return true;
-        BoundingBox box = BoundingBox.of(a, b).expand(NAIL_HIT + 1);
+        if (!n.water.advance(n.world, a, b) && (n.water.range() < NAIL_RANGE.d() || n.water.speed() < WaterShot.MIN_SPEED)) return true;
+        BoundingBox box = BoundingBox.of(a, b).expand(NAIL_HIT.d() + 1);
         List<LivingEntity> hits = new ArrayList<>();
         for (Entity e : n.world.getNearbyEntities(box)) {
             if (e instanceof LivingEntity le && AbilityUtil.canHit(p, le) && !n.hit.contains(le.getUniqueId())
-                    && AbilityUtil.distanceToSegment(a, b, le) <= NAIL_HIT) hits.add(le);
+                    && AbilityUtil.distanceToSegment(a, b, le) <= NAIL_HIT.d()) hits.add(le);
         }
         hits.sort((x, y) -> Double.compare(x.getLocation().toVector().distanceSquared(a), y.getLocation().toVector().distanceSquared(a)));
         for (LivingEntity le : hits) {
@@ -482,7 +491,7 @@ public class Ability101_SkySwing implements Ability, Listener {
                 break;
             }
             le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, n.atk * NAIL_RATIO * n.water.damage(), p, n.weapon, AbilityUtil.Kind.PROJECTILE, a);
+            AbilityUtil.abilityDamage(le, n.atk * NAIL_RATIO.d() * n.water.damage(), p, n.weapon, AbilityUtil.Kind.PROJECTILE, a);
             le.getWorld().spawnParticle(Particle.CRIT, le.getLocation().add(0, le.getHeight() / 2, 0), 10, 0.3, 0.4, 0.3, 0.2);
             le.getWorld().playSound(le.getLocation(), Sound.ENTITY_ARROW_HIT, 1f, 1.4f);
         }
@@ -496,7 +505,7 @@ public class Ability101_SkySwing implements Ability, Listener {
             n.world.playSound(n.pos.toLocation(n.world), Sound.BLOCK_CHAIN_HIT, 1f, 1.4f);
             n.world.spawnParticle(Particle.BLOCK, n.pos.toLocation(n.world), 8, 0.1, 0.1, 0.1, 0, wall.getHitBlock().getBlockData());
         }
-        return done || n.travelled >= NAIL_RANGE;
+        return done || n.travelled >= NAIL_RANGE.d();
     }
 
     private static void removeNail(Nail n) {

@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -64,12 +65,19 @@ public class Ability102_Clockmaker implements Ability, Listener {
     // 수치 — 모두 임의로 정한 값 (Claude 기획)
     private static final int HISTORY = 30;                      // 0.1초 × 30 = 3초
     private static final int REWIND_TICKS = 10;                 // 0.5초 동안 되감음
-    private static final double REWIND_COOLDOWN = 20;
-    private static final double HEAL_BASE = 0.5, HEAL_PER_AP = 0.01;
-    private static final double MARK_RANGE = 15, MARK_COOLDOWN = 14;
-    private static final int MARK_TICKS = 60;                   // 3초
-    private static final double MARK_RATIO = 0.5, ECHO_RATIO = 1.0;   // 2026-12-06 사용자 : 120% + 30% → 50% + 받은 피해 100%
-    private static final double BOLT_SPEED = 2.0;               // 시계 투사체 틱당 2m (초속 40m) — 임의로 정한 값
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val IDLE_MS = Patch.ofInt(102, "passive", "idle_ms", 3000, "여유 : 3초 (사용자)");
+    private static final Patch.Val IDLE_SPEED = Patch.of(102, "passive", "idle_speed", 1.2, "이동 속도 +20% (사용자)");
+    private static final Patch.Val REWIND_COOLDOWN = Patch.of(102, "sit F rewind", "rewind_cooldown", 20, "REWIND_COOLDOWN");
+    private static final Patch.Val HEAL_BASE = Patch.of(102, "sit F rewind", "heal_base", 0.5, "HEAL_BASE");
+    private static final Patch.Val HEAL_PER_AP = Patch.of(102, "sit F rewind", "heal_per_ap", 0.01, "HEAL_PER_AP");
+    private static final Patch.Val MARK_RANGE = Patch.of(102, "right F mark", "mark_range", 15, "MARK_RANGE");
+    private static final Patch.Val MARK_COOLDOWN = Patch.of(102, "right F mark", "mark_cooldown", 14, "MARK_COOLDOWN");
+    private static final Patch.Val MARK_TICKS = Patch.ofInt(102, "right F mark", "mark_ticks", 60, "3초");
+    private static final Patch.Val MARK_RATIO = Patch.of(102, "right F mark", "mark_ratio", 0.5, "2026-12-06 사용자 : 120% + 30% → 50% + 받은 피해 100%");
+    private static final Patch.Val ECHO_RATIO = Patch.of(102, "right F mark", "echo_ratio", 1.0, "2026-12-06 사용자 : 120% + 30% → 50% + 받은 피해 100%");
+    private static final Patch.Val BOLT_SPEED = Patch.of(102, "right F mark", "bolt_speed", 2.0, "시계 투사체 틱당 2m (초속 40m) — 임의로 정한 값");
+    // ===== 여기까지 =====
     private static final double BOLT_HIT = 0.4;                 // 맞는 여유 — 임의로 정한 값
 
     private final MinecraftCookieAbility plugin;
@@ -77,8 +85,6 @@ public class Ability102_Clockmaker implements Ability, Listener {
     private final Map<UUID, Rewind> rewinds = new HashMap<>();
     private final List<Mark> marks = new ArrayList<>();
     private final Map<UUID, Long> lastClick = new HashMap<>();
-    private static final long IDLE_MS = 3000;                   // 여유 : 3초 (사용자)
-    private static final double IDLE_SPEED = 1.2;               // 이동 속도 +20% (사용자)
     private static final String SPEED_SRC = "clockmaker_idle";
     private final List<Bolt> bolts = new ArrayList<>();
 
@@ -91,7 +97,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
     }
 
     private static final class Bolt {
-        final WaterShot water = new WaterShot(MARK_RANGE);
+        final WaterShot water = new WaterShot(MARK_RANGE.d());
         UUID owner;
         World world;
         Vector pos, dir;
@@ -107,7 +113,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
         Location at;
         double atk, taken, damageMult;
         ItemStack weapon;
-        int left = MARK_TICKS;
+        int left = MARK_TICKS.i();
         ItemDisplay clock;
     }
 
@@ -139,10 +145,10 @@ public class Ability102_Clockmaker implements Ability, Listener {
 
     private void tickIdle(Player p) {
         long last = lastClick.computeIfAbsent(p.getUniqueId(), k -> System.currentTimeMillis());
-        boolean idle = System.currentTimeMillis() - last >= IDLE_MS;
+        boolean idle = System.currentTimeMillis() - last >= IDLE_MS.l();
         boolean on = PlayerSpeed.has(p, SPEED_SRC);
         if (idle && !on) {
-            PlayerSpeed.set(p, SPEED_SRC, IDLE_SPEED, 1, false);
+            PlayerSpeed.set(p, SPEED_SRC, IDLE_SPEED.d(), 1, false);
             p.getWorld().spawnParticle(Particle.DUST, p.getLocation().add(0, 0.2, 0), 6, 0.3, 0.05, 0.3, 0, new Particle.DustOptions(TEAL, 0.8f));
         } else if (!idle && on) {
             PlayerSpeed.clear(p, SPEED_SRC);
@@ -221,7 +227,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
             m.flashError(p, "지금은 되감을 수 없습니다");
             return;
         }
-        m.setCooldown(p, Cool.AB, REWIND_COOLDOWN);
+        m.setCooldown(p, Cool.AB, REWIND_COOLDOWN.d());
         Rewind r = new Rewind();
         r.path = new ArrayList<>(h);
         java.util.Collections.reverse(r.path);
@@ -262,7 +268,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
         double past = r.path.get(r.path.size() - 1).hp();
         double lost = past - p.getHealth();
         if (lost > 0 && !HealBan.isBanned(p)) {
-            double frac = Math.min(1, HEAL_BASE + StatBridge.getMagic(p) * HEAL_PER_AP);
+            double frac = Math.min(1, HEAL_BASE.d() + StatBridge.getMagic(p) * HEAL_PER_AP.d());
             double max = p.getAttribute(Attribute.MAX_HEALTH).getValue();
             p.setHealth(Math.min(max, p.getHealth() + lost * frac));
         }
@@ -286,7 +292,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
             m.coolSound(p);
             return;
         }
-        m.setCooldown(p, Cool.AC, MARK_COOLDOWN);
+        m.setCooldown(p, Cool.AC, MARK_COOLDOWN.d());
         Bolt b = new Bolt();
         b.owner = p.getUniqueId();
         b.world = p.getWorld();
@@ -314,7 +320,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
             b.clock.remove();
             return true;
         }
-        double step = Math.min(BOLT_SPEED * b.water.speed(), MARK_RANGE - b.travelled);
+        double step = Math.min(BOLT_SPEED.d() * b.water.speed(), MARK_RANGE.d() - b.travelled);
         if (step <= 0) {
             miss(b);
             return true;
@@ -326,7 +332,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
             wallHit = true;
         }
         Vector a = b.pos.clone(), end = b.pos.clone().add(b.dir.clone().multiply(step));
-        if (!b.water.advance(b.world, a, end) && (b.water.range() < MARK_RANGE || b.water.speed() < WaterShot.MIN_SPEED)) {
+        if (!b.water.advance(b.world, a, end) && (b.water.range() < MARK_RANGE.d() || b.water.speed() < WaterShot.MIN_SPEED)) {
             b.pos = end;
             miss(b);
             return true;
@@ -431,7 +437,7 @@ public class Ability102_Clockmaker implements Ability, Listener {
             t.setVelocity(new Vector());
         }
         t.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(t, (k.atk * MARK_RATIO + k.taken * ECHO_RATIO) * k.damageMult, p, k.weapon);
+        AbilityUtil.abilityDamage(t, (k.atk * MARK_RATIO.d() + k.taken * ECHO_RATIO.d()) * k.damageMult, p, k.weapon);
         w.playSound(t.getLocation(), Sound.BLOCK_BELL_USE, 1f, 1.4f);
         w.playSound(t.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.4f, 2f);
         w.spawnParticle(Particle.END_ROD, t.getLocation().add(0, t.getHeight() / 2, 0), 12, 0.3, 0.5, 0.3, 0.08);
