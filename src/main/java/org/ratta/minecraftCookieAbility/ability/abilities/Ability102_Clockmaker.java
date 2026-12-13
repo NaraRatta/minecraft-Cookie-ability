@@ -96,12 +96,15 @@ public class Ability102_Clockmaker implements Ability, Listener {
         double startHp;
     }
 
+    private static final int BOLT_MAX_TICKS = 200;       // 안전장치 : 10초 넘게 날면 끝 — 임의로 정한 값
+
     private static final class Bolt {
         final WaterShot water = new WaterShot(MARK_RANGE.d());
         UUID owner;
         World world;
         Vector pos, dir;
         double atk, travelled;
+        int ticks;
         ItemStack weapon;
         ItemDisplay clock;
         final java.util.Set<UUID> dodged = new java.util.HashSet<>();
@@ -320,8 +323,10 @@ public class Ability102_Clockmaker implements Ability, Listener {
             b.clock.remove();
             return true;
         }
+        // 2026-12-13 : 남은 거리가 아주 작으면 (소수점 오차) 좌표가 안 바뀌어 travelled 가 안 늘고 영원히 날아가는 상태가 됨
+        //   → 시계 디스플레이가 사거리 끝에서 가끔 안 사라지던 원인. 남은 거리 5cm 아래 · 안전 시간이 지나면 끝
         double step = Math.min(BOLT_SPEED.d() * b.water.speed(), MARK_RANGE.d() - b.travelled);
-        if (step <= 0) {
+        if (step <= 0.05 || ++b.ticks > BOLT_MAX_TICKS) {
             miss(b);
             return true;
         }

@@ -466,7 +466,7 @@ public class Ability101_SkySwing implements Ability, Listener {
             return false;
         }
         double step = Math.min(NAIL_SPEED.d() * n.water.speed(), NAIL_RANGE.d() - n.travelled);
-        boolean done = step <= 0;
+        boolean done = step <= 0.05;                        // 소수점 오차로 남은 거리가 아주 작으면 끝 (2026-12-13, 102 시계와 같은 문제)
         RayTraceResult wall = n.world.rayTraceBlocks(n.pos.toLocation(n.world), n.dir, Math.max(0.01, step), FluidCollisionMode.NEVER, true);
         if (wall != null) {
             step = wall.getHitPosition().distance(n.pos);
@@ -505,7 +505,7 @@ public class Ability101_SkySwing implements Ability, Listener {
             n.world.playSound(n.pos.toLocation(n.world), Sound.BLOCK_CHAIN_HIT, 1f, 1.4f);
             n.world.spawnParticle(Particle.BLOCK, n.pos.toLocation(n.world), 8, 0.1, 0.1, 0.1, 0, wall.getHitBlock().getBlockData());
         }
-        return done || n.travelled >= NAIL_RANGE.d();
+        return done || n.travelled >= NAIL_RANGE.d() - 0.05;
     }
 
     private static void removeNail(Nail n) {
