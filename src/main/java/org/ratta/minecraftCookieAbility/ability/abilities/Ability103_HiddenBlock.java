@@ -13,6 +13,7 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Bisected;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Directional;
+import org.bukkit.block.data.Rotatable;
 import org.bukkit.block.data.FaceAttachable;
 import org.bukkit.block.data.Hangable;
 import org.bukkit.block.data.MultipleFacing;
@@ -353,7 +354,7 @@ public class Ability103_HiddenBlock implements Ability, Listener {
         s.phase = Phase.DISGUISED;
         s.disguisedAt = System.currentTimeMillis();
         s.fixed = false;
-        s.shown = s.chosen;
+        s.shown = faced(s.chosen, p.getFacing());
         spawnDisplay(p, s);
         PlayerSpeed.set(p, SPEED_SOURCE, SPEED_MULT.d(), 1, false);
         p.getWorld().playSound(p.getLocation(), s.chosen.getSoundGroup().getPlaceSound(), 1.0f, 1.0f);
@@ -395,7 +396,7 @@ public class Ability103_HiddenBlock implements Ability, Listener {
         s.fixAt = spot.clone();
         Root.hold(p, HOLD_SOURCE);
         Block cell = w.getBlockAt(bx, (int) Math.floor(spot.getY()), bz);
-        s.shown = attach(s.chosen, cell, p.getFacing());
+        s.shown = attach(faced(s.chosen, p.getFacing()), cell, p.getFacing());
         if (s.display != null) {
             s.display.setBlock(s.shown);
             s.display.teleport(displayAt(p, s));
@@ -410,7 +411,7 @@ public class Ability103_HiddenBlock implements Ability, Listener {
         Root.release(p, HOLD_SOURCE);
         if (s.wall != null) s.wall.remove();
         s.wall = null;
-        s.shown = s.chosen;
+        s.shown = faced(s.chosen, p.getFacing());
         if (s.display != null) s.display.setBlock(s.shown);
         p.playSound(p.getLocation(), Sound.BLOCK_STONE_HIT, 0.6f, 1.4f);
     }
@@ -514,6 +515,28 @@ public class Ability103_HiddenBlock implements Ability, Listener {
         BlockData c = d.clone();
         if (c instanceof Chest ch) ch.setType(Chest.Type.SINGLE);
         return c;
+    }
+
+    /**
+     * 방향이 있는 블록 = 내가 바라보는 쪽 (동서남북, 90도 단위) 을 보게 (2026-12-13 사용자).
+     * 화로 · 계단 · 상자 등 Directional, 표지판 · 머리 · 깃발 등 Rotatable. 그 밖은 그대로
+     */
+    private static BlockData faced(BlockData d, BlockFace look) {
+        if (d == null || look == null) return d;
+        if (d instanceof Directional dir) {
+            if (dir.getFacing() == look || !dir.getFaces().contains(look)) return d;
+            if (!dir.getFacing().isCartesian() || dir.getFacing().getModY() != 0) return d;   // 위 · 아래를 보는 것 (관찰자 등) 은 그대로
+            BlockData c = d.clone();
+            ((Directional) c).setFacing(look);
+            return c;
+        }
+        if (d instanceof Rotatable rot) {
+            if (rot.getRotation() == look) return d;
+            BlockData c = d.clone();
+            ((Rotatable) c).setRotation(look);
+            return c;
+        }
+        return d;
     }
 
     /** 고정한 칸에서 : 바라보는 쪽 벽에 붙을 수 있으면 벽, 아니면 위가 막혀 있고 천장에 달릴 수 있으면 천장 */
@@ -662,6 +685,11 @@ public class Ability103_HiddenBlock implements Ability, Listener {
             }
         } else if (s.display != null) {
             s.display.teleport(displayAt(p, s));
+            BlockData want = faced(s.chosen, p.getFacing());       // 바라보는 쪽으로 돌림 (90도 단위)
+            if (want != null && !want.equals(s.shown)) {
+                s.shown = want;
+                s.display.setBlock(want);
+            }
         }
         if (s.display == null && s.shown != null) spawnDisplay(p, s);
         if (p.getTicksLived() % 5 == 0) hideGear(p);
