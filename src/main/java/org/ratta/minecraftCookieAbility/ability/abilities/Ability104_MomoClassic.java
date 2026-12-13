@@ -35,10 +35,12 @@ import org.bukkit.event.inventory.InventoryCreativeEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
@@ -141,6 +143,7 @@ public class Ability104_MomoClassic implements Ability, Listener {
     private static final Patch.Val BUFF_REACH = Patch.of(104, "right F buff", "buff_reach", 0.5, "사거리 +50%");
     // ===== 여기까지 =====
     private static final long GUI_DROP_WINDOW_MS = 100;
+    private static final int DRILL_STUCK_TICKS = 5;           // 드릴 : 이만큼 이어서 멈추면 벽 (+ 핑 50ms 당 1틱, 최대 6) — 임의로 정한 값
     private static final double CAMERA_PLUS = 0.8;            // 잠복 중 F5 카메라 거리 + (사용자)
     private static final double WALK_PER_ATTR = 2.158;        // 이동 속도 속성 0.1 = 틱당 0.2158 블록
     private static final double LIFT_R = 2.2;                 // 잠복 : 이 거리 안의 땅 블록이 들림 — 임의로 정한 값
@@ -176,6 +179,7 @@ public class Ability104_MomoClassic implements Ability, Listener {
         double left;
         int ticks;
         Vector lastPos;
+        int still;                  // 거의 안 움직인 틱이 이어진 수
     }
 
     private static final class State {
@@ -203,7 +207,7 @@ public class Ability104_MomoClassic implements Ability, Listener {
     private final Map<UUID, State> states = new HashMap<>();
     private final List<Bump> bumps = new ArrayList<>();
     private final Map<UUID, Long> lastInventoryClick = new HashMap<>();
-    private final NamespacedKey absorbKey, reachKey, stepKey, camKey;
+    private final NamespacedKey absorbKey, reachKey, stepKey, camKey, burrowKey;
 
     public Ability104_MomoClassic(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
@@ -211,6 +215,7 @@ public class Ability104_MomoClassic implements Ability, Listener {
         this.reachKey = new NamespacedKey(plugin, "momo_reach");
         this.stepKey = new NamespacedKey(plugin, "momo_step");
         this.camKey = new NamespacedKey(plugin, "momo_cam");
+        this.burrowKey = new NamespacedKey(plugin, "momo_burrow");
         PlayerSpeed.init(plugin);
         GlideStab.init(plugin);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
@@ -267,7 +272,7 @@ public class Ability104_MomoClassic implements Ability, Listener {
         AttributeInstance cap = p.getAttribute(Attribute.MAX_ABSORPTION);
         if (cap == null) return;
         cap.removeModifier(absorbKey);
-        if (ours > 0) cap.addModifier(new AttributeModifier(absorbKey, ours, AttributeModifier.Operation.ADD_NUMBER));
+        if (ours > 0) cap.addTransientModifier(new AttributeModifier(absorbKey, ours, AttributeModifier.Operation.ADD_NUMBER));
     }
 
     private void endAbsorb(Player p, State s) {
@@ -500,6 +505,7 @@ public class Ability104_MomoClassic implements Ability, Listener {
         b.prevInvis = p.getPotionEffect(PotionEffectType.INVISIBILITY);
         b.wasCollidable = p.isCollidable();
         p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, PotionEffect.INFINITE_DURATION, 0, false, false, false));
+        p.getPersistentDataContainer().set(burrowKey, PersistentDataType.BYTE, (byte) 1);   // 서버가 튕겨도 접속 때 투명을 풀기 위한 표시
         p.setCollidable(false);
         hideGear(p);
         PlayerSpeed.set(p, "momo_burrow", BURROW_SPEED.d(), 1, true);   // 160%, 점프 X (시야는 그대로)
@@ -519,7 +525,7 @@ public class Ability104_MomoClassic implements Ability, Listener {
         AttributeInstance a = p.getAttribute(attr);
         if (a == null) return;
         a.removeModifier(key);
-        if (amount != 0) a.addModifier(new AttributeModifier(key, amount, AttributeModifier.Operation.ADD_NUMBER));
+        if (amount != 0) a.addTransientModifier(new AttributeModifier(key, amount, AttributeModifier.Operation.ADD_NUMBER));
     }
 
     /** 발밑 (몸 네 귀퉁이) 중 하나라도 땅 블록 위에 서 있는지 */
@@ -746,6 +752,7 @@ public class Ability104_MomoClassic implements Ability, Listener {
         p.setCollidable(b.wasCollidable);
         p.removePotionEffect(PotionEffectType.INVISIBILITY);
         if (b.prevInvis != null) p.addPotionEffect(b.prevInvis);
+        p.getPersistentDataContainer().remove(burrowKey);
         showGear(p);
     }
 
@@ -822,7 +829,10 @@ public class Ability104_MomoClassic implements Ability, Listener {
             }
         }
         Vector now = p.getLocation().toVector();
-        boolean stuck = d.lastPos != null && d.ticks > 3 && now.clone().subtract(d.lastPos).setY(0).length() < speed * 0.2;
+        // 서버가 아는 위치는 패킷이 와야 바뀜 → 한두 틱 멈춘 것은 렉일 수 있으니, 이어서 멈춰 있을 때만 막힌 것으로 봄
+        boolean still = d.lastPos != null && now.clone().subtract(d.lastPos).setY(0).length() < speed * 0.2;
+        d.still = still ? d.still + 1 : 0;
+        boolean stuck = d.still >= DRILL_STUCK_TICKS + Math.min(6, p.getPing() / 50);
         d.lastPos = now;
         if (d.left <= 0 || stuck) {                          // 다 갔거나 벽에 막힘
             s.drill = null;
@@ -980,7 +990,7 @@ public class Ability104_MomoClassic implements Ability, Listener {
         boolean has = reach.getModifiers().stream().anyMatch(m -> m.getKey().equals(reachKey));
         if (has == on) return;
         reach.removeModifier(reachKey);
-        if (on) reach.addModifier(new AttributeModifier(reachKey, BUFF_REACH.d(), AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+        if (on) reach.addTransientModifier(new AttributeModifier(reachKey, BUFF_REACH.d(), AttributeModifier.Operation.MULTIPLY_SCALAR_1));
     }
 
     /** 무기를 바꾸면 무기 강화 바로 끝 */
@@ -1087,11 +1097,29 @@ public class Ability104_MomoClassic implements Ability, Listener {
         s.menuAt = 0;
         s.drill = null;
         Burrow b = s.burrow;
-        if (b != null) endBurrowState(p, s, b);
+        if (b != null) {
+            endBurrowState(p, s, b);
+            if (p != null) m().setCooldown(p, Cool.AB, BURROW_COOLDOWN.d());   // 퇴장 · 경직 · 사망으로 끊겨도 쿨타임 (능력을 바꿀 때는 reset 이 바로 0 으로)
+        }
         if (p != null) {
             endBuff(p, s);
             endAbsorb(p, s);
         }
+    }
+
+    /** 잠복 · 강화 중에 서버가 튕겨서 저장된 채 남은 효과 정리 */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onJoin(PlayerJoinEvent event) {
+        Player p = event.getPlayer();
+        if (p.getPersistentDataContainer().has(burrowKey)) {
+            p.getPersistentDataContainer().remove(burrowKey);
+            p.removePotionEffect(PotionEffectType.INVISIBILITY);
+            p.setCollidable(true);
+        }
+        setMod(p, Attribute.STEP_HEIGHT, stepKey, 0);
+        setMod(p, Attribute.CAMERA_DISTANCE, camKey, 0);
+        setMod(p, Attribute.ENTITY_INTERACTION_RANGE, reachKey, 0);
+        setMod(p, Attribute.MAX_ABSORPTION, absorbKey, 0);
     }
 
     @EventHandler
