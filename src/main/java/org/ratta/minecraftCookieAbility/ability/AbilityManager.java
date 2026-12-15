@@ -33,7 +33,7 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability22_SpiritBlink;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability23_Anvil;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability24_Chicken;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability25_SonicBoom;
-import org.ratta.minecraftCookieAbility.ability.abilities.Ability26_Dash;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability26_Phantasm;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability27_GiantSword;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability28_SkyArcher;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability29_Berserker;
@@ -152,6 +152,7 @@ public class AbilityManager {
         Cc.init(plugin);                                     // CC 중앙 관리 (포션 CC 배율)
         WaterShot.init(plugin);                              // 물을 지나는 투사체 규칙
         MannequinDefaults.init(plugin);                      // 모든 마네킹 : 화염 저항 · 수중 호흡
+        SprintDash.init(plugin);                             // 공용 대시 (달리기 두 번)
         registerAll();
     }
 
@@ -185,7 +186,7 @@ public class AbilityManager {
         register(new Ability23_Anvil(plugin));  // 23번 - 대장장이의 모루
         register(new Ability24_Chicken(plugin));  // 24번 - 취킨
         register(new Ability25_SonicBoom(plugin));  // 25번 - 음파공격
-        register(new Ability26_Dash(plugin));  // 26번 - 대시
+        register(new Ability26_Phantasm(plugin));  // 26번 - 환등사 (예전 대시는 공용 대시로)
         register(new Ability27_GiantSword(plugin));  // 27번 - 대검 낙하
         register(new Ability28_SkyArcher(plugin));  // 28번 - 공중 포격
         register(new Ability29_Berserker(plugin));  // 29번 - 광전사

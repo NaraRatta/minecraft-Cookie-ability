@@ -27,9 +27,12 @@ public final class MannequinDefaults implements Listener {
         plugin.getServer().getPluginManager().registerEvents(instance, plugin);
     }
 
+    /** 이 태그가 있는 마네킹은 기본 효과 X (26 환등사 : 물 · 용암 피해가 주인에게 가야 함) */
+    public static final String RAW_TAG = "cookie_mannequin_raw";
+
     /** 마네킹에 기본 효과를 붙임 (이미 있으면 그대로) */
     public static void apply(Mannequin m) {
-        if (!m.isValid()) return;
+        if (!m.isValid() || m.getScoreboardTags().contains(RAW_TAG)) return;
         if (!m.hasPotionEffect(PotionEffectType.FIRE_RESISTANCE))
             m.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, PotionEffect.INFINITE_DURATION, 0, false, false, false));
         if (!m.hasPotionEffect(PotionEffectType.WATER_BREATHING))

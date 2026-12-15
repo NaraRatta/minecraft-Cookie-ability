@@ -43,7 +43,7 @@ public class PatchCommand {
         return Commands.literal("rk-patch")
                 .requires(source -> source.getSender().hasPermission(AbilityCommand.PERMISSION))
                 .then(Commands.literal("reload").executes(this::reload))
-                .then(Commands.argument("번호", IntegerArgumentType.integer(1))
+                .then(Commands.argument("번호", IntegerArgumentType.integer(0))
                         .executes(this::showAll)
                         .then(Commands.argument("이름", StringArgumentType.word())
                                 .suggests((ctx, b) -> {
@@ -65,6 +65,7 @@ public class PatchCommand {
     }
 
     private String nameOf(int id) {
+        if (id == 0) return "공용 대시";   // 0 = 능력 밖 공용 기능
         Ability a = manager.getAbilityById(id);
         return a != null ? a.name() : "?";
     }

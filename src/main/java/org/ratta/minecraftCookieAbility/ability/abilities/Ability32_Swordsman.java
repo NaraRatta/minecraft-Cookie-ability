@@ -2,7 +2,6 @@ package org.ratta.minecraftCookieAbility.ability.abilities;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import org.bukkit.Input;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
@@ -16,7 +15,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.player.PlayerInputEvent;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
@@ -40,9 +38,8 @@ import java.util.UUID;
  *          쿨타임 cool_ab 1.5초
  *   보조 : [앉기 + F] 땅을 따라 앞으로 6m + 마법 10당 1m 돌진. 지나간 길에 3초 동안 불이 남고,
  *          그 위를 지나가는 적은 1초마다 공격력 20% 피해. 쿨타임 cool_ac 7초
- *   패시브 : W·A·S·D 중 하나를 누르고 0.75초 안에 달리기 키 → 0.5초 동안 모든 피해 무시(회피) + 그 방향으로 수평 이동.
- *          살짝(0.1m) 뜬 채로 위아래 움직임은 상쇄됨. 지나간 길에 잠깐 불씨. 쿨타임 cool_ps 7초
- *          (W + 달리기는 달리기를 시작하는 조작과 같아서, 달리기 시작할 때도 발동할 수 있음)
+ *   패시브 : 공용 대시 (달리기 키 두 번) 의 쿨타임이 50% 빠르게 돌아옴 (Dash 가 처리, 2026-12-16 사용자).
+ *          예전 패시브 회피 (방향키 → 달리기) 는 공용 대시로 바뀌며 없앰
  */
 public class Ability32_Swordsman implements Ability, Listener {
 
@@ -62,23 +59,11 @@ public class Ability32_Swordsman implements Ability, Listener {
     private static final Patch.Val FIRE_TRAIL_TICKS = Patch.ofInt(32, "sit F", "fire_trail_ticks", 60, "불길 3초");
     private static final Patch.Val FIRE_RATIO = Patch.of(32, "sit F", "fire_ratio", 0.2, "1초마다 공격력 20%");
     private static final Patch.Val FIRE_RADIUS = Patch.of(32, "sit F", "fire_radius", 0.9, "FIRE_RADIUS");
-    private static final Patch.Val DODGE_COOLDOWN = Patch.of(32, "passive dodge", "dodge_cooldown", 7.0, "DODGE_COOLDOWN");
-    private static final Patch.Val DODGE_COMBO_MS = Patch.ofInt(32, "passive dodge", "dodge_combo_ms", 750, "방향키 후 달리기 키까지");
-    private static final Patch.Val DODGE_TICKS = Patch.ofInt(32, "passive dodge", "dodge_ticks", 10, "피해 무시 0.5초");
-    private static final Patch.Val DODGE_DISTANCE = Patch.of(32, "passive dodge", "dodge_distance", 4.0, "회피 이동 거리");
     // ===== 여기까지 =====
     private static final int RUSH_TICKS = 8;
-    private static final int DODGE_MOVE_TICKS = 5;          // 이동은 0.25초 만에 (빠르게)
-
-    private static final class Keys {
-        boolean w, a, s, d, sprint;
-        long wAt, aAt, sAt, dAt;
-    }
 
     private final MinecraftCookieAbility plugin;
     private final Map<UUID, Long> parryUntil = new HashMap<>();
-    private final Map<UUID, Long> dodgeUntil = new HashMap<>();
-    private final Map<UUID, Keys> keys = new HashMap<>();
 
     public Ability32_Swordsman(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
@@ -119,13 +104,6 @@ public class Ability32_Swordsman implements Ability, Listener {
     public void onHurt(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player p)) return;
         long now = System.currentTimeMillis();
-
-        // 패시브 회피 중: 모든 피해 무시
-        Long dodge = dodgeUntil.get(p.getUniqueId());
-        if (dodge != null && dodge > now) {
-            event.setCancelled(true);
-            return;
-        }
 
         // 막기: 정면에서 온 피해만
         Long parry = parryUntil.get(p.getUniqueId());
@@ -234,85 +212,19 @@ public class Ability32_Swordsman implements Ability, Listener {
     }
 
     // =========================================================================
-    // 패시브: 회피 이동
-    // =========================================================================
-
-    @EventHandler
-    public void onInput(PlayerInputEvent event) {
-        Player p = event.getPlayer();
-        if (!owns(p)) return;
-        Keys k = keys.computeIfAbsent(p.getUniqueId(), id -> new Keys());
-        Input in = event.getInput();
-        long now = System.currentTimeMillis();
-        if (in.isForward() && !k.w) k.wAt = now;
-        if (in.isLeft() && !k.a) k.aAt = now;
-        if (in.isBackward() && !k.s) k.sAt = now;
-        if (in.isRight() && !k.d) k.dAt = now;
-        boolean sprintPressed = in.isSprint() && !k.sprint;
-        k.w = in.isForward();
-        k.a = in.isLeft();
-        k.s = in.isBackward();
-        k.d = in.isRight();
-        k.sprint = in.isSprint();
-        if (!sprintPressed) return;
-
-        // 0.75초 안에 가장 최근에 누른 방향키
-        Vector forward = AbilityUtil.horizontalForward(p), right = AbilityUtil.horizontalRight(p);
-        Vector dir = null;
-        long best = 0;
-        if (now - k.wAt <= DODGE_COMBO_MS.l() && k.wAt > best) { best = k.wAt; dir = forward.clone(); }
-        if (now - k.aAt <= DODGE_COMBO_MS.l() && k.aAt > best) { best = k.aAt; dir = right.clone().multiply(-1); }
-        if (now - k.sAt <= DODGE_COMBO_MS.l() && k.sAt > best) { best = k.sAt; dir = forward.clone().multiply(-1); }
-        if (now - k.dAt <= DODGE_COMBO_MS.l() && k.dAt > best) { best = k.dAt; dir = right.clone(); }
-        if (dir == null) return;
-        AbilityManager manager = plugin.getAbilityManager();
-        if (!manager.isReady(p, Cool.PS)) return;
-        manager.setCooldown(p, Cool.PS, DODGE_COOLDOWN.d());
-        dodge(p, dir);
-    }
-
-    private void dodge(Player p, Vector dir) {
-        UUID uuid = p.getUniqueId();
-        dodgeUntil.put(uuid, System.currentTimeMillis() + DODGE_TICKS.i() * 50L);
-        Vector perTick = dir.clone().multiply(DODGE_DISTANCE.d() / DODGE_MOVE_TICKS);
-        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_WIND_BURST, 0.7f, 1.6f);
-        new BukkitRunnable() {
-            private int t = 0;
-
-            @Override
-            public void run() {
-                Player q = plugin.getServer().getPlayer(uuid);
-                if (q == null || t++ >= DODGE_MOVE_TICKS) {
-                    if (q != null) q.setVelocity(q.getVelocity().multiply(0.3)); // 끝나면 바로 멈춤
-                    cancel();
-                    return;
-                }
-                Vector v = perTick.clone();
-                v.setY(t == 1 ? 0.12 : 0); // 처음에 0.1m 정도 띄우고, 그 뒤로 위아래 움직임은 상쇄
-                q.setVelocity(v);
-                q.setFallDistance(0);
-                q.getWorld().spawnParticle(Particle.SMALL_FLAME, q.getLocation().add(0, 0.2, 0), 2, 0.15, 0.05, 0.15, 0.005);
-            }
-        }.runTaskTimer(plugin, 0L, 1L);
-    }
-
-    // =========================================================================
 
     @Override
     public Component actionBar(Player player, AbilityManager manager) {
-        double ab = manager.get(player, Cool.AB), ac = manager.get(player, Cool.AC), ps = manager.get(player, Cool.PS);
-        if (ab <= 0 && ac <= 0 && ps <= 0) return null;
+        double ab = manager.get(player, Cool.AB), ac = manager.get(player, Cool.AC);
+        if (ab <= 0 && ac <= 0) return null;
         List<String> parts = new ArrayList<>();
         if (ab > 0) parts.add("막기 " + Cool.format(ab) + "s");
         if (ac > 0) parts.add("돌진 " + Cool.format(ac) + "s");
-        if (ps > 0) parts.add("회피 " + Cool.format(ps) + "s");
         return Component.text(String.join("  |  ", parts), NamedTextColor.GRAY);
     }
 
     @Override
     public void clear(UUID uuid) {
         parryUntil.remove(uuid);
-        dodgeUntil.remove(uuid);
-        keys.remove(uuid);
     }
 }

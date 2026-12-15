@@ -104,6 +104,7 @@ public final class AbilityUtil {
     public static boolean canHit(java.util.UUID owner, org.bukkit.entity.Entity e) {
         if (!(e instanceof LivingEntity le) || le.isDead() || le.isInvulnerable() || e instanceof org.bukkit.entity.ArmorStand) return false;
         if (e.getScoreboardTags().contains(DECOY_TAG)) return false;   // 95 복제의 변신한 몸 (맞으면 주인에게 넘김)
+        if (e.getScoreboardTags().contains(GHOST_TAG)) return false;   // 공용 대시 판정 중 · 26 환등사 본체 (히트박스 없음)
         if (e instanceof Player p && (p.getGameMode() == org.bukkit.GameMode.SPECTATOR || p.getGameMode() == org.bukkit.GameMode.CREATIVE)) return false;
         return owner == null || !e.getUniqueId().equals(owner) && !e.getScoreboardTags().contains(OWN_TAG + owner);
     }
@@ -115,6 +116,8 @@ public final class AbilityUtil {
     private static final String OWN_TAG = "cookie_own_";
     /** 95 복제의 변신한 몸 (겉모습뿐, 능력에 안 맞음) */
     public static final String DECOY_TAG = "cookie_decoy";
+    /** 히트박스 없음 (공용 대시 0.3초 · 26 환등사의 투명한 본체) : 능력에 안 맞음 */
+    public static final String GHOST_TAG = "cookie_ghost";
 
     /** 소환물 · 분신의 주인 표시 → 주인의 능력에는 안 맞음 (spawnClone 은 알아서 붙음) */
     public static void own(org.bukkit.entity.Entity e, Player owner) {
