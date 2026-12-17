@@ -207,7 +207,7 @@ public class Ability31_Orisa implements Ability, Listener {
     }
 
     private long returnMillis(Player player) {
-        double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(player)));
+        double haste = Math.max(-50, Math.min(90, StatBridge.getSkillHaste(player)));
         return (long) (RETURN_SECONDS.d() * (1 - haste / 100.0) * 1000);
     }
 

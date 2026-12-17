@@ -153,6 +153,7 @@ public class AbilityManager {
         WaterShot.init(plugin);                              // 물을 지나는 투사체 규칙
         MannequinDefaults.init(plugin);                      // 모든 마네킹 : 화염 저항 · 수중 호흡
         SprintDash.init(plugin);                             // 공용 대시 (달리기 두 번)
+        RelicSpeed.init(plugin);                             // 성유물 이동속도 (stat_move_speed)
         CrystalProxy.init(plugin);                           // 엔드 수정도 능력에 맞으면 터짐
         registerAll();
     }
@@ -427,7 +428,8 @@ public class AbilityManager {
      * 💡 쿨타임이 아닌 "지속시간·재시전 가능 시간" 등은 줄어들면 안 되므로 그런 곳에는 set() 을 쓰세요.
      */
     public void setCooldown(Player player, Cool cool, double seconds) {
-        double haste = Math.max(0, Math.min(MAX_SKILL_HASTE, StatBridge.getSkillHaste(player)));
+        // 2026-12-18 성유물 쿨타임 가속은 -10% 도 있음 → 음수면 쿨타임이 길어짐 (-50% 까지)
+        double haste = Math.max(-50, Math.min(MAX_SKILL_HASTE, StatBridge.getSkillHaste(player)));
         set(player, cool, seconds * (1 - haste / 100.0));
     }
 

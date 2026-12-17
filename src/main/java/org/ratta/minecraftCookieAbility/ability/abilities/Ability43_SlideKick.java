@@ -139,7 +139,7 @@ public class Ability43_SlideKick implements Ability, Listener {
     }
 
     private static double chargeMs(Player p) {
-        double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(p)));
+        double haste = Math.max(-50, Math.min(90, StatBridge.getSkillHaste(p)));
         return CHARGE_SECONDS.d() * (1 - haste / 100.0) * 1000;
     }
 

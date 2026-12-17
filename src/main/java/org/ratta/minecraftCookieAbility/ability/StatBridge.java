@@ -97,7 +97,7 @@ public final class StatBridge {
         return partner == null ? mine : (mine + rawStat(partner, objectiveName)) / 2;
     }
 
-    private static double rawStat(Player player, String objectiveName) {
+    public static double rawStat(Player player, String objectiveName) {
         Objective objective = Bukkit.getScoreboardManager().getMainScoreboard().getObjective(objectiveName);
         if (objective == null) return 0;
         Score score = objective.getScore(player.getName());

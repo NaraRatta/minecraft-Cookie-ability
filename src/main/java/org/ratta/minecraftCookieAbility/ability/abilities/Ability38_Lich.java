@@ -160,7 +160,7 @@ public class Ability38_Lich implements Ability, Listener {
             manager.showActionBar(player);
             return true;
         }
-        double haste = Math.max(0, Math.min(90, StatBridge.getSkillHaste(player)));
+        double haste = Math.max(-50, Math.min(90, StatBridge.getSkillHaste(player)));
         s.readyAt.put(s.selected, System.currentTimeMillis() + (long) (SPELL_COOLDOWN.d() * (1 - haste / 100.0) * 1000));
         switch (s.selected) {
             case FLIGHT -> startFlight(player, s);
