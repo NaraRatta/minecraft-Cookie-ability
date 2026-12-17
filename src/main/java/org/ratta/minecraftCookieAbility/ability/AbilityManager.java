@@ -289,6 +289,11 @@ public class AbilityManager {
         return abilities.get(plugin.getAbilityStorage().getAbility(player.getUniqueId()));
     }
 
+    /** 등록된 능력 번호 전부 (뽑기용) */
+    public java.util.List<Integer> ids() {
+        return new java.util.ArrayList<>(abilities.keySet());
+    }
+
     public Ability getAbilityById(int id) {
         return abilities.get(id);
     }

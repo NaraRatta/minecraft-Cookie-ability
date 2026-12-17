@@ -83,7 +83,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *                       보호형 5 (666 때만 쓰임, 아주 비쌈, 살 때마다 값 ×10, 보호 없이 파산하면 값 초기화)
  *        2탭 장비 (가죽 ~ 네더라이트 · 화살, 무작위 인챈트, 내구도 조금 닳음, 수리 불가) · 3탭 음식 (1개씩, 날것 포함) : 5분마다 맨 위 줄에 9개 입고, 한 줄씩 밀림
  *        4탭 물약 · 강화 : I · II · III 단계, 사면 바로 나에게 적용
- *   코인 · ATM · 부적 = 플레이어 PDC (서버가 꺼져도 남음)
+ *   코인 · ATM = 스코어보드 coin · coin_bank (2026-12-18, 서버 공용 화폐 — 예전 PDC 값은 처음 읽을 때 옮김), 부적 = 플레이어 PDC
  */
 public class Ability81_SlotMachine extends CombatStance {
 
@@ -386,20 +386,47 @@ public class Ability81_SlotMachine extends CombatStance {
         p.getPersistentDataContainer().set(k, PersistentDataType.LONG, Math.max(0, v));
     }
 
+    // ===== 코인 · ATM = 스코어보드 (2026-12-18 사용자 : 서버 공용 화폐, 메뉴 플러그인과 같이 씀) =====
+    // 목표 coin (보유) · coin_bank (ATM). 예전 PDC 값은 처음 읽을 때 옮기고 지움
+    public static final String COIN_OBJECTIVE = "coin", BANK_OBJECTIVE = "coin_bank";
+
+    private static org.bukkit.scoreboard.Objective objective(String name, String shown) {
+        org.bukkit.scoreboard.Scoreboard board = org.bukkit.Bukkit.getScoreboardManager().getMainScoreboard();
+        org.bukkit.scoreboard.Objective o = board.getObjective(name);
+        if (o == null) o = board.registerNewObjective(name, org.bukkit.scoreboard.Criteria.DUMMY, Component.text(shown));
+        return o;
+    }
+
+    private long score(Player p, String name, String shown, NamespacedKey oldKey) {
+        org.bukkit.scoreboard.Score sc = objective(name, shown).getScore(p);
+        Long old = p.getPersistentDataContainer().get(oldKey, PersistentDataType.LONG);
+        if (old != null) {                                   // 예전 PDC → 스코어보드
+            long sum = Math.min(Integer.MAX_VALUE, (sc.isScoreSet() ? sc.getScore() : 0) + Math.max(0, old));
+            sc.setScore((int) sum);
+            p.getPersistentDataContainer().remove(oldKey);
+        }
+        return sc.isScoreSet() ? Math.max(0, sc.getScore()) : 0;
+    }
+
+    private void setScore(Player p, String name, String shown, NamespacedKey oldKey, long v) {
+        score(p, name, shown, oldKey);
+        objective(name, shown).getScore(p).setScore((int) Math.max(0, Math.min(Integer.MAX_VALUE, v)));
+    }
+
     private long coins(Player p) {
-        return getLong(p, coinKey);
+        return score(p, COIN_OBJECTIVE, "코인", coinKey);
     }
 
     private void setCoins(Player p, long v) {
-        setLong(p, coinKey, v);
+        setScore(p, COIN_OBJECTIVE, "코인", coinKey, v);
     }
 
     private long atm(Player p) {
-        return getLong(p, atmKey);
+        return score(p, BANK_OBJECTIVE, "ATM 코인", atmKey);
     }
 
     private void setAtm(Player p, long v) {
-        setLong(p, atmKey, v);
+        setScore(p, BANK_OBJECTIVE, "ATM 코인", atmKey, v);
     }
 
     private boolean atmReady(Player p) {
