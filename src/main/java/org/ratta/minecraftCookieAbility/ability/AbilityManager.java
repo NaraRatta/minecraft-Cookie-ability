@@ -153,6 +153,7 @@ public class AbilityManager {
         WaterShot.init(plugin);                              // 물을 지나는 투사체 규칙
         MannequinDefaults.init(plugin);                      // 모든 마네킹 : 화염 저항 · 수중 호흡
         SprintDash.init(plugin);                             // 공용 대시 (달리기 두 번)
+        CrystalProxy.init(plugin);                           // 엔드 수정도 능력에 맞으면 터짐
         registerAll();
     }
 
