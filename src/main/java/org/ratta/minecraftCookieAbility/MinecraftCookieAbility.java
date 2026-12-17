@@ -34,6 +34,14 @@ public final class MinecraftCookieAbility extends JavaPlugin {
 
         MoveTest moveTest = new MoveTest(this);
 
+        // 능력 뽑기 (메뉴 플러그인이 코인을 받고 /ck-gacha roll · undo · pick 을 부름)
+        AbilityDescriptions gachaText = new AbilityDescriptions(this);
+        Gacha gacha = new Gacha(this, abilityStorage, abilityManager, gachaText, p -> {
+            abilityManager.reset(p);
+            abilityManager.refresh(p);
+        });
+        getServer().getPluginManager().registerEvents(gacha, this);
+
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
             // /ck-ability <대상> <번호>
             AbilityDescriptions descriptions = new AbilityDescriptions(this);
@@ -41,10 +49,8 @@ public final class MinecraftCookieAbility extends JavaPlugin {
                     new AbilityCommand(abilityStorage, abilityManager, descriptions).build(),
                     "플레이어에게 능력을 부여합니다. (사용법: /ck-ability <닉네임|@선택자> <번호>, 0 = 해제)"
             );
-            event.registrar().register(
-                    new AbilityCommand(abilityStorage, abilityManager, descriptions).buildGacha(),
-                    "지금 능력을 뺀 나머지에서 능력 하나를 무작위로 부여합니다. (사용법: /ck-gacha <대상>)"
-            );
+            event.registrar().register(gacha.build(),
+                    "능력 뽑기 (메뉴용) : /ck-gacha roll|undo|pick <대상>");
             // /info [플레이어] — 내 능력 설명 다시 보기 / (OP) 다른 사람 능력 번호
             event.registrar().register(new InfoCommand(abilityStorage, descriptions).build(),
                     "내 능력 설명을 다시 봅니다. (OP : /info <플레이어> = 그 사람의 능력 번호)");

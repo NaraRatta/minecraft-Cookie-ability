@@ -72,6 +72,18 @@ public class AbilityDescriptions {
         return sec == null ? "" : sec.getString("name", "");
     }
 
+    /** 설명 본문을 꾸밈 없는 글자로 (고급 뽑기 창의 아이템 설명, 2026-12-18) — 색 표시는 보이는 글자만, 따옴표 X */
+    public List<String> plain(int id) {
+        ConfigurationSection sec = yaml.getConfigurationSection(String.valueOf(id));
+        List<String> out = new ArrayList<>();
+        if (sec == null) return out;
+        for (String line : sec.getStringList("lines")) {
+            String t = line.replaceAll("\\{[a-z]+:([^|}]*)[^}]*}", "$1").replace(String.valueOf(QUOTE), "");
+            out.add(t);
+        }
+        return out;
+    }
+
     /** 능력 설명을 채팅으로 보여 줌. 설명이 없으면 false */
     public boolean show(Player player, int id) {
         ConfigurationSection sec = yaml.getConfigurationSection(String.valueOf(id));
