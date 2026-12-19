@@ -521,6 +521,23 @@ public final class AbilityUtil {
         }
     }
 
+    public interface PierceHit { void hit(LivingEntity e, double dist, double mult); }
+
+    /**
+     * 즉시 명중 관통 : first (처음 맞은 대상) 뒤로 관통 단계만큼 더 맞힘 (블록에 막힘). 피해는 hit(대상, 거리, 배율 0.5) 로 능력이 줌
+     */
+    public static void hitscanPierce(Player p, org.bukkit.Location eye, Vector dir, double range, double raySize, LivingEntity first, PierceHit hit) {
+        Pierce pc = new Pierce(p);
+        if (first == null || !pc.after(first)) return;
+        while (true) {
+            org.bukkit.util.RayTraceResult rt = eye.getWorld().rayTrace(eye, dir, range, org.bukkit.FluidCollisionMode.NEVER, true, raySize,
+                    e -> canHit(p, e) && pc.fresh(e));
+            if (rt == null || !(rt.getHitEntity() instanceof LivingEntity le)) return;
+            hit.hit(le, eye.toVector().distance(rt.getHitPosition()), pc.mult());
+            if (!pc.after(le)) return;
+        }
+    }
+
     /** 다중 발사 양옆 방향 (−10° · +10°) */
     public static Vector[] multiDirs(Vector dir) {
         return new Vector[]{dir.clone().rotateAroundY(Math.toRadians(-MULTI_SPREAD_DEG)), dir.clone().rotateAroundY(Math.toRadians(MULTI_SPREAD_DEG))};

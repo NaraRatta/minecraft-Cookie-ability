@@ -175,6 +175,7 @@ public class Ability82_Duck implements Ability, Listener {
 
     private static final class Bell {
         final WaterShot water = new WaterShot(BELL_RANGE.d());
+        AbilityUtil.Pierce pc;      // 관통 인챈트
         CubeModel.Instance model;
         Location pos;
         Vector vel;
@@ -795,6 +796,7 @@ public class Ability82_Duck implements Ability, Listener {
         Bell bell = new Bell();
         bell.pos = start;
         bell.vel = aim.normalize().multiply(BELL_SPEED.d());
+        bell.pc = new AbilityUtil.Pierce(p);
         bell.damage = atk(p) * (BELL_DMG.d() + BELL_DMG_PER_TOKEN.d() * s.tokens);
         bell.model = bellModel.spawn(start, CubeModel.lookAlong(bell.vel), 1.5f, new Vector3f(30.08f, -45.28f, -6.66f), 1.0f);
         s.bells.add(bell);
@@ -838,7 +840,7 @@ public class Ability82_Duck implements Ability, Listener {
             double step = move.length();
             RayTraceResult blk = w.rayTraceBlocks(b.pos, dir, step, FluidCollisionMode.NEVER, true);
             RayTraceResult ent = w.rayTraceEntities(b.pos, dir, step, 0.35,
-                    e -> AbilityUtil.canHit(p, e) && !isMine(s, e));
+                    e -> AbilityUtil.canHit(p, e) && !isMine(s, e) && b.pc.fresh(e));
             double blkD = blk == null ? Double.MAX_VALUE : blk.getHitPosition().distance(b.pos.toVector());
             double entD = ent == null ? Double.MAX_VALUE : ent.getHitPosition().distance(b.pos.toVector());
             Vector next = ent != null && entD <= blkD ? ent.getHitPosition() : blk != null ? blk.getHitPosition() : b.pos.toVector().add(move);
@@ -848,10 +850,15 @@ public class Ability82_Duck implements Ability, Listener {
                 continue;
             }
             if (ent != null && entD <= blkD && ent.getHitEntity() instanceof LivingEntity t) {
-                AbilityUtil.abilityDamage(t, b.damage * b.water.damage(), p, AbilityUtil.Kind.PROJECTILE, b.pos.toVector());
+                AbilityUtil.abilityDamage(t, b.damage * b.water.damage() * b.pc.mult(), p, AbilityUtil.Kind.PROJECTILE, b.pos.toVector());
                 Location at = ent.getHitPosition().toLocation(w);
                 w.playSound(at, Sound.BLOCK_ANVIL_LAND, 0.6f, 1.6f);
                 w.spawnParticle(Particle.CRIT, at, 12, 0.2, 0.2, 0.2, 0.2);
+                if (b.pc.after(t)) {                    // 관통 : 계속 날아감
+                    b.travelled += entD;
+                    b.pos = at;
+                    continue;
+                }
                 b.model.remove();
                 it.remove();
                 continue;

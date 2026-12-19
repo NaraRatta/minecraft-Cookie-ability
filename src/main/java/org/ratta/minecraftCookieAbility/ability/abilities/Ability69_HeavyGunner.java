@@ -289,6 +289,15 @@ public class Ability69_HeavyGunner extends CombatStance {
                 le.setNoDamageTicks(0);                    // 점사 3발이 무적 시간에 막히지 않게
                 AbilityUtil.abilityDamage(le, dmg, p, AbilityUtil.Kind.HITSCAN);
             }
+            final double rng = range;
+            AbilityUtil.hitscanPierce(p, eye, dir, rng, 0.1, le, (t, d2, pm) -> {   // 관통 인챈트
+                double m2 = zoom ? 1 - Math.max(0, d2 - ZOOM_FALLOFF_START.d()) / 2 * ZOOM_FALLOFF_PER_2M.d()
+                        : 1 - Math.max(0, d2 - FALLOFF_START.d()) / 2 * FALLOFF_PER_2M.d();
+                double dm = atk(p) * SHOT_DAMAGE.d() * Math.max(0, m2) * pm;
+                if (dm <= 0) return;
+                t.setNoDamageTicks(0);
+                AbilityUtil.abilityDamage(t, dm, p, AbilityUtil.Kind.HITSCAN);
+            });
             w.spawnParticle(Particle.CRIT, hit.getHitPosition().toLocation(w), 4, 0.1, 0.1, 0.1, 0.1);
         } else if (hit.getHitBlock() != null) {
             w.spawnParticle(Particle.BLOCK, hit.getHitPosition().toLocation(w), 4, 0.05, 0.05, 0.05, 0, hit.getHitBlock().getBlockData());

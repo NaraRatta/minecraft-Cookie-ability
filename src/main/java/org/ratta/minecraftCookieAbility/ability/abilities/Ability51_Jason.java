@@ -162,6 +162,7 @@ public class Ability51_Jason implements Ability, Listener {
         LivingEntity host;
         UUID hitId;                 // 창에 맞은 대상 (죽어도 남음)
         Vector hostOffset;
+        AbilityUtil.Pierce pierce;  // 관통 인챈트
     }
 
     private static final class Hop {
@@ -409,6 +410,7 @@ public class Ability51_Jason implements Ability, Listener {
         sp.water = new WaterShot(lifeTicks * (sp.vel.length() + SPEAR_GRAVITY.d() * af * lifeTicks / 2));
         sp.damage = StatBridge.getAttackDamage(p) * SPEAR_RATIO.d();
         sp.thrownAt = System.currentTimeMillis();
+        sp.pierce = new AbilityUtil.Pierce(p);
         Location at = sp.pos.toLocation(w);
         at.setDirection(sp.vel);
         sp.display = w.spawn(at, ItemDisplay.class, d -> {
@@ -514,7 +516,7 @@ public class Ability51_Jason implements Ability, Listener {
                 double step = move.length();
                 RayTraceResult hit = sp.world.rayTrace(sp.pos.toLocation(sp.world), sp.vel.clone().normalize(), step,
                         FluidCollisionMode.NEVER, true, 0.3,
-                        e -> AbilityUtil.canHit(sp.owner, e));
+                        e -> AbilityUtil.canHit(sp.owner, e) && sp.pierce.fresh(e));
                 Vector next = hit != null ? hit.getHitPosition() : sp.pos.clone().add(move);
                 if (!sp.water.advance(sp.world, sp.pos, next)) {
                     recover(s, owner);
@@ -531,7 +533,7 @@ public class Ability51_Jason implements Ability, Listener {
                             le.setNoDamageTicks(0);
                             s.spearHitting = true;           // 창 자체의 피해는 '다시 때림' 이 아님
                             try {
-                                AbilityUtil.abilityDamage(le, sp.damage * sp.water.damage(), owner, AbilityUtil.Kind.PROJECTILE, next.clone().subtract(move));
+                                AbilityUtil.abilityDamage(le, sp.damage * sp.water.damage() * sp.pierce.mult(), owner, AbilityUtil.Kind.PROJECTILE, next.clone().subtract(move));
                             } finally {
                                 s.spearHitting = false;
                             }
@@ -541,6 +543,11 @@ public class Ability51_Jason implements Ability, Listener {
                             });
                         }
                         sp.world.playSound(sp.pos.toLocation(sp.world), Sound.ITEM_TRIDENT_HIT, 1.0f, 0.9f);
+                        if (owner != null && s.spear == sp && sp.pierce.after(le)) {   // 관통 : 꽂히지 않고 계속 날아감
+                            sp.stuck = false;
+                            sp.host = null;
+                            continue;
+                        }
                     } else {
                         sp.world.playSound(sp.pos.toLocation(sp.world), Sound.ITEM_TRIDENT_HIT_GROUND, 1.0f, 0.9f);
                     }

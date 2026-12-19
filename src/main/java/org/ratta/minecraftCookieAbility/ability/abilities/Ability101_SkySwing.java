@@ -499,7 +499,7 @@ public class Ability101_SkySwing implements Ability, Listener {
                 break;
             }
             le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, n.atk * NAIL_RATIO.d() * n.water.damage(), p, n.weapon, AbilityUtil.Kind.PROJECTILE, a);
+            AbilityUtil.abilityDamage(le, n.atk * NAIL_RATIO.d() * n.water.damage() * AbilityUtil.pierceStack(p, n.hit.size() - 1), p, n.weapon, AbilityUtil.Kind.PROJECTILE, a);   // 관통 인챈트 = 뚫을 때마다 +10%
             le.getWorld().spawnParticle(Particle.CRIT, le.getLocation().add(0, le.getHeight() / 2, 0), 10, 0.3, 0.4, 0.3, 0.2);
             le.getWorld().playSound(le.getLocation(), Sound.ENTITY_ARROW_HIT, 1f, 1.4f);
         }

@@ -209,6 +209,7 @@ public class Ability79_Gunner extends CombatStance {
         boolean tracer;
         Particle.DustOptions dust = ODIN_DUST;
         Set<UUID> ignore;
+        AbilityUtil.Pierce pc;      // 관통 인챈트 (처음 움직일 때 만듦)
     }
 
     private static final Particle.DustOptions ODIN_DUST = new Particle.DustOptions(Color.fromRGB(255, 210, 120), 0.7f);
@@ -729,7 +730,13 @@ public class Ability79_Gunner extends CombatStance {
                 it.remove();
                 continue;
             }
-            RayTraceResult hit = b.world.rayTrace(pos, b.dir, step, FluidCollisionMode.NEVER, true, 0.1, targets(b.owner, b.ignore));
+            if (b.pc == null) {
+                Player o = Bukkit.getPlayer(b.owner);
+                if (o != null) b.pc = new AbilityUtil.Pierce(o);
+            }
+            AbilityUtil.Pierce pc = b.pc;
+            RayTraceResult hit = b.world.rayTrace(pos, b.dir, step, FluidCollisionMode.NEVER, true, 0.1,
+                    targets(b.owner, b.ignore).and(e -> pc == null || pc.fresh(e)));
             Vector end = hit != null ? hit.getHitPosition() : b.pos.clone().add(b.dir.clone().multiply(step));
             if (!b.water.advance(b.world, b.pos, end) && (b.water.range() < b.range || b.water.speed() < WaterShot.MIN_SPEED)) {
                 it.remove();
@@ -747,7 +754,7 @@ public class Ability79_Gunner extends CombatStance {
             if (hit != null) {
                 if (hit.getHitEntity() instanceof LivingEntity le) {
                     double mult = Math.max(0, 1 - Math.max(0, b.traveled - b.fallStart) * b.fallPer);
-                    double dmg = b.atk * b.ratio * mult * b.water.damage();
+                    double dmg = b.atk * b.ratio * mult * b.water.damage() * (pc == null ? 1 : pc.mult());
                     if (dmg > 0) {
                         le.setNoDamageTicks(0);
                         Player owner = Bukkit.getPlayer(b.owner);
@@ -755,6 +762,7 @@ public class Ability79_Gunner extends CombatStance {
                         else le.damage(dmg);
                     }
                     b.world.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 2, 0.1, 0.1, 0.1, 0.1);
+                    if (pc != null && pc.after(le) && b.traveled < b.range - 1e-6) continue;   // 관통 : 계속 날아감
                 } else if (hit.getHitBlock() != null) {
                     b.world.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 2, 0.05, 0.05, 0.05, 0, hit.getHitBlock().getBlockData());
                 }

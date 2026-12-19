@@ -185,6 +185,7 @@ public class Ability39_Rampage implements Ability, Listener {
         LivingEntity stuckEntity;
         Vector stuckOffset;
         boolean returning;
+        AbilityUtil.Pierce pierce;   // 관통 인챈트
         boolean extra;          // 다중 발사 추가 검 = 회수 없이 사라짐
         long recallLockUntil;
         final Set<UUID> returnHits = new HashSet<>();
@@ -581,6 +582,7 @@ public class Ability39_Rampage implements Ability, Listener {
         t.water = new WaterShot(t.maxTravel);
         t.yaw = eye.getYaw() - 90f;
         t.extra = extra;
+        t.pierce = new AbilityUtil.Pierce(p);
         t.thrownAt = System.currentTimeMillis();
         t.recallLockUntil = t.thrownAt + RECALL_LOCK_MS;
         t.display = t.world.spawn(eye, ItemDisplay.class, d -> {
@@ -651,7 +653,7 @@ public class Ability39_Rampage implements Ability, Listener {
         double len = move.length();
         Vector dir = t.vel.clone().normalize();
         RayTraceResult hit = t.world.rayTrace(t.pos.toLocation(t.world), dir, len, FluidCollisionMode.NEVER, true, 0.3,
-                e -> e instanceof LivingEntity le && isTarget(owner, le));
+                e -> e instanceof LivingEntity le && isTarget(owner, le) && t.pierce.fresh(e));
         Vector next = hit != null ? hit.getHitPosition() : t.pos.clone().add(move);
         if (!t.water.advance(t.world, t.pos, next)) {
             if (t.water.speed() < WaterShot.MIN_SPEED) {
@@ -668,8 +670,14 @@ public class Ability39_Rampage implements Ability, Listener {
             Vector at = next;
             if (hit.getHitEntity() instanceof LivingEntity victim) {
                 victim.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(victim, StatBridge.getAttackDamage(owner) * THROW_RATIO.d() * t.water.damage(), owner, AbilityUtil.Kind.PROJECTILE, t.pos.clone());
+                AbilityUtil.abilityDamage(victim, StatBridge.getAttackDamage(owner) * THROW_RATIO.d() * t.water.damage() * t.pierce.mult(), owner, AbilityUtil.Kind.PROJECTILE, t.pos.clone());
                 applyWither(owner, victim, t.water.damage());
+                if (t.pierce.after(victim)) {           // 관통 : 꽂히지 않고 계속 날아감
+                    t.travelled += t.pos.distance(at);
+                    t.pos = at;
+                    renderSword(t, true);
+                    return;
+                }
                 t.stuckEntity = victim;
                 t.stuckOffset = at.clone().subtract(victim.getLocation().toVector());
                 t.pos = at;

@@ -388,6 +388,15 @@ public class Ability72_Auric extends CombatStance {
                 }
             }
             w.spawnParticle(Particle.CRIT, hit.getHitPosition().toLocation(w), 3, 0.1, 0.1, 0.1, 0.1, null, sniper);
+            AbilityUtil.hitscanPierce(p, eye, dir, range, 0.1, le, (t, d2, pm) -> {   // 관통 인챈트
+                double dm = atk(p) * ratio * Math.max(0, 1 - Math.max(0, d2 - fallStart) * fallPerM) * pm;
+                if (dm <= 0) return;
+                if (pending != null) pending.merge(t, dm, Double::sum);
+                else {
+                    t.setNoDamageTicks(0);
+                    AbilityUtil.abilityDamage(t, dm, p, AbilityUtil.Kind.HITSCAN);
+                }
+            });
             return le;
         }
         if (hit.getHitBlock() != null) {

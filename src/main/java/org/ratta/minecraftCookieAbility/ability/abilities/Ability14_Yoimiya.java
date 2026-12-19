@@ -293,6 +293,10 @@ public class Ability14_Yoimiya implements Ability, Listener {
             w.spawnParticle(Particle.FIREWORK, hit.getHitPosition().toLocation(w), 20, 0.1, 0.1, 0.1, 0.12);
             AbilityUtil.bowDamage(le, atk * ratio, p, AbilityUtil.mainHand(p).clone(), AbilityUtil.Kind.HITSCAN);
             burn(le, p, atk, BURN_SECONDS.i());
+            AbilityUtil.hitscanPierce(p, eye, dir, range, 0.2, le, (t, d2, pm) -> {   // 관통 인챈트
+                AbilityUtil.bowDamage(t, atk * ratio * pm, p, AbilityUtil.mainHand(p).clone(), AbilityUtil.Kind.HITSCAN);
+                burn(t, p, atk, BURN_SECONDS.i());
+            });
         }
     }
 

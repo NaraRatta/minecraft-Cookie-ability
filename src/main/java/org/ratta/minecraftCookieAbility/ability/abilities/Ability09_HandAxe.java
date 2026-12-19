@@ -105,6 +105,7 @@ public class Ability09_HandAxe implements Ability {
         Vector stuckOffset;
         LivingEntity hitTarget;
         boolean returning;
+        AbilityUtil.Pierce pierce;   // 관통 인챈트
         boolean extra;          // 다중 발사 추가 도끼 = 돌아오지 않고 꽂힌 뒤 사라짐
         final java.util.Set<UUID> returnHits = new java.util.HashSet<>();
         ItemStack look;
@@ -255,6 +256,7 @@ public class Ability09_HandAxe implements Ability {
         t.look = look;
         t.thrownAt = System.currentTimeMillis();
         t.extra = extra;
+        t.pierce = new AbilityUtil.Pierce(player);
         if (extra) t.yaw = eye.getYaw() + BASE_TURN_DEGREES;
         t.display = world.spawn(eye, ItemDisplay.class, d -> {
             d.setItemStack(look);
@@ -325,7 +327,7 @@ public class Ability09_HandAxe implements Ability {
         double len = move.length();
         Vector dir = len > 1e-4 ? t.vel.clone().normalize() : new Vector();
         RayTraceResult hit = len > 1e-4 ? t.world.rayTrace(t.pos.toLocation(t.world), dir, len,
-                FluidCollisionMode.NEVER, true, 0.3, e -> AbilityUtil.canHit(player, e)) : null;
+                FluidCollisionMode.NEVER, true, 0.3, e -> AbilityUtil.canHit(player, e) && t.pierce.fresh(e)) : null;
         Vector next = hit != null ? hit.getHitPosition() : t.pos.clone().add(move);
         if (!t.water.advance(t.world, t.pos, next)) {
             if (t.water.speed() < WaterShot.MIN_SPEED) {
@@ -343,9 +345,16 @@ public class Ability09_HandAxe implements Ability {
         if (hit != null) {
             Vector at = next;
             if (hit.getHitEntity() instanceof LivingEntity victim) {
-                if (t.damage > 0) AbilityUtil.throwDamage(victim, t.damage * t.water.damage(), player, t.look, t.pos.clone());
+                if (t.damage > 0) AbilityUtil.throwDamage(victim, t.damage * t.water.damage() * t.pierce.mult(), player, t.look, t.pos.clone());
                 Cc.push(victim, Cc.Type.KNOCKBACK, AbilityUtil.knockback(dir, t.knockback, 0.35));
                 t.hitTarget = victim;
+                if (t.pierce.after(victim)) {           // 관통 : 꽂히지 않고 계속 날아감
+                    t.world.playSound(at.toLocation(t.world), Sound.ITEM_TRIDENT_HIT, 1.0f, 1.2f);
+                    t.travelled += t.pos.distance(at);
+                    t.pos = at;
+                    render(t, true);
+                    return;
+                }
                 t.stuckEntity = victim;
                 t.stuckOffset = at.clone().subtract(victim.getLocation().toVector());
                 t.pos = at;

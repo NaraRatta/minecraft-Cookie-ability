@@ -734,7 +734,7 @@ public class Ability71_Lunari implements Ability, Listener {
                         if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(o, le) || hit.contains(e.getUniqueId())) continue;
                         if (AbilityUtil.distanceToSegment(pos.toVector(), next, le) > 0.6) continue;
                         hit.add(e.getUniqueId());
-                        if (o != null) hitBasic(o, states.get(owner), le, FIRE_DMG.d() * water.damage() * m, W.FIRE);
+                        if (o != null) hitBasic(o, states.get(owner), le, FIRE_DMG.d() * water.damage() * m * AbilityUtil.pierceStack(o, hit.size() - 1), W.FIRE);   // 관통 인챈트 = 뚫을 때마다 +10%
                         burst = true;                          // 처음 맞은 대상에서 퍼짐 (관통 : 같은 칸 안의 대상은 다 맞음)
                     }
                 }
@@ -930,6 +930,7 @@ public class Ability71_Lunari implements Ability, Listener {
         BukkitRunnable r = new BukkitRunnable() {
             final Location pos = start.clone();
             final WaterShot water = new WaterShot(range);
+            final AbilityUtil.Pierce pc = new AbilityUtil.Pierce(p);   // 관통 인챈트
             double traveled;
 
             @Override
@@ -938,7 +939,7 @@ public class Ability71_Lunari implements Ability, Listener {
                 World w = pos.getWorld();
                 double step = Math.min(speed * water.speed(), range - traveled);
                 RayTraceResult hit = w.rayTrace(pos, dir, Math.max(0.01, step), FluidCollisionMode.NEVER, true, radius,
-                        e -> AbilityUtil.canHit(o, e));
+                        e -> AbilityUtil.canHit(o, e) && pc.fresh(e));
                 Vector next = hit != null ? hit.getHitPosition() : pos.toVector().add(dir.clone().multiply(step));
                 if (!water.advance(w, pos.toVector(), next) && (water.range() < range || water.speed() < WaterShot.MIN_SPEED)) {
                     cancel();
@@ -951,7 +952,10 @@ public class Ability71_Lunari implements Ability, Listener {
                 pos.setY(next.getY());
                 pos.setZ(next.getZ());
                 boolean end = hit != null || traveled >= range - 1e-6;
-                if (hit != null && hit.getHitEntity() instanceof LivingEntity le && o != null) onHit.hit(le, pos.clone(), water.damage());
+                if (hit != null && hit.getHitEntity() instanceof LivingEntity le && o != null) {
+                    onHit.hit(le, pos.clone(), water.damage() * pc.mult());
+                    if (pc.after(le) && traveled < range - 1e-6) end = false;   // 관통 : 계속 날아감
+                }
                 if (end) {
                     cancel();
                     liveTasks.remove(this);

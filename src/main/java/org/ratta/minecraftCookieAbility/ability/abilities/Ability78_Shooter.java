@@ -413,7 +413,8 @@ public class Ability78_Shooter extends CombatStance {
         Vector dir = aim(p);
         World w = p.getWorld();
         double atk = atk(p);
-        Predicate<Entity> filter = targets(p);
+        AbilityUtil.Pierce pc = new AbilityUtil.Pierce(p);   // 관통 인챈트
+        Predicate<Entity> filter = targets(p).and(pc::fresh);
         BukkitRunnable r = new BukkitRunnable() {
             private final Location pos = eye.clone();
             private final WaterShot water = new WaterShot(range);
@@ -443,8 +444,9 @@ public class Ability78_Shooter extends CombatStance {
                 if (hit != null) {
                     if (hit.getHitEntity() instanceof LivingEntity le) {
                         double mult = Math.max(0, 1 - Math.max(0, traveled - fallStart) * fallPerM);
-                        hurt(p, le, atk * ratio * mult * water.damage(), AbilityUtil.Kind.PROJECTILE);
+                        hurt(p, le, atk * ratio * mult * water.damage() * pc.mult(), AbilityUtil.Kind.PROJECTILE);
                         w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 4, 0.1, 0.1, 0.1, 0.1);
+                        if (pc.after(le) && traveled < range - 1e-6) return;   // 관통 : 계속 날아감
                     } else if (hit.getHitBlock() != null) {
                         w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 4, 0.05, 0.05, 0.05, 0, hit.getHitBlock().getBlockData());
                     }
@@ -515,6 +517,7 @@ public class Ability78_Shooter extends CombatStance {
         if (hit.getHitEntity() instanceof LivingEntity le) {
             hurt(p, le, atk(p) * ratio, AbilityUtil.Kind.HITSCAN);
             w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 4, 0.1, 0.1, 0.1, 0.1);
+            AbilityUtil.hitscanPierce(p, eye, dir, range, 0.1, le, (t, d2, pm) -> hurt(p, t, atk(p) * ratio * pm, AbilityUtil.Kind.HITSCAN));   // 관통 인챈트
         } else if (hit.getHitBlock() != null) {
             w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 4, 0.05, 0.05, 0.05, 0, hit.getHitBlock().getBlockData());
         }

@@ -91,6 +91,7 @@ public class Ability88_PalmWine extends WingFlight {
 
     private static final class Glass {
         final WaterShot water = new WaterShot(RANGE.d());
+        AbilityUtil.Pierce pc;      // 관통 인챈트
         Volley volley;
         Location pos;
         Vector vel;
@@ -170,6 +171,7 @@ public class Ability88_PalmWine extends WingFlight {
         AbilityUtil.useWear(p, v.weapon);
         Glass g = new Glass();
         g.volley = v;
+        g.pc = new AbilityUtil.Pierce(p);
         g.pos = eye.clone().subtract(0, 0.15, 0);
         g.pos.setYaw(0);
         g.pos.setPitch(0);
@@ -209,11 +211,19 @@ public class Ability88_PalmWine extends WingFlight {
             Vector move = g.vel.clone().multiply(g.water.speed());
             double len = move.length();
             RayTraceResult hit = w.rayTrace(g.pos, g.vel.clone().normalize(), len, FluidCollisionMode.NEVER, true, HIT_RADIUS,
-                    e -> e.isValid() && AbilityUtil.canHit(owner, e));
+                    e -> e.isValid() && AbilityUtil.canHit(owner, e) && g.pc.fresh(e));
             Vector next = hit != null ? hit.getHitPosition() : g.pos.toVector().add(move);
             if (!g.water.advance(w, g.pos.toVector(), next) && (g.water.range() < RANGE.d() || g.water.speed() < WaterShot.MIN_SPEED)) {
                 g.display.remove();
                 it.remove();
+                continue;
+            }
+            if (hit != null && hit.getHitEntity() instanceof LivingEntity pt && g.pc.canPass() && g.pc.fresh(pt)) {   // 관통 : 맞히고 계속 날아감
+                double pm = g.pc.mult();
+                g.pc.after(pt);
+                splash(owner, g.volley, pt, g.water.damage() * pm);
+                g.traveled += g.pos.toVector().distance(next);
+                g.pos = next.toLocation(w);
                 continue;
             }
             if (hit != null) {
@@ -223,7 +233,7 @@ public class Ability88_PalmWine extends WingFlight {
                 w.spawnParticle(Particle.DUST, at, 12, 0.25, 0.2, 0.25, 0, WINE);
                 g.display.remove();
                 it.remove();
-                if (hit.getHitEntity() instanceof LivingEntity target) splash(owner, g.volley, target, g.water.damage());
+                if (hit.getHitEntity() instanceof LivingEntity target) splash(owner, g.volley, target, g.water.damage() * g.pc.mult());
                 continue;
             }
             g.pos.add(move);

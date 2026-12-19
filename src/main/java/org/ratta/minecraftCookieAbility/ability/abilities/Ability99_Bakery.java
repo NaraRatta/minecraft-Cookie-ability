@@ -168,6 +168,7 @@ public class Ability99_Bakery extends WingFlight {
         double atk;
         Quaternionf spin;
         float angle;
+        AbilityUtil.Pierce pc;      // 관통 인챈트 (처음 움직일 때 만듦)
     }
 
     private static final class Belly {
@@ -344,11 +345,15 @@ public class Ability99_Bakery extends WingFlight {
                 it.remove();
                 continue;
             }
+            if (f.pc == null) {
+                Player o = Bukkit.getPlayer(f.owner);
+                if (o != null) f.pc = new AbilityUtil.Pierce(o);
+            }
             LivingEntity best = null;
             double bestT = Double.MAX_VALUE;
             Location mid = a.clone().add(b).multiply(0.5).toLocation(w);
             for (LivingEntity e : w.getNearbyLivingEntities(mid, len / 2 + 2)) {
-                if (!AbilityUtil.canHit(f.owner, e)) continue;
+                if (!AbilityUtil.canHit(f.owner, e) || (f.pc != null && !f.pc.fresh(e))) continue;
                 if (AbilityUtil.distanceToSegment(a, b, e) > FOOD_HIT) continue;
                 double t = e.getBoundingBox().getCenter().distanceSquared(a);
                 if (t < bestT) {
@@ -357,10 +362,15 @@ public class Ability99_Bakery extends WingFlight {
                 }
             }
             if (best != null) {
+                double atk0 = f.atk;
+                if (f.pc != null) f.atk *= f.pc.mult();
                 foodHit(f, best);
-                f.d.remove();
-                it.remove();
-                continue;
+                f.atk = atk0;
+                if (f.pc == null || !f.pc.after(best)) {
+                    f.d.remove();
+                    it.remove();
+                    continue;
+                }                                           // 관통 : 계속 날아감
             }
             if (blk != null) {
                 w.spawnParticle(Particle.ITEM, b.getX(), b.getY(), b.getZ(), 6, 0.1, 0.1, 0.1, 0.05, f.d.getItemStack());

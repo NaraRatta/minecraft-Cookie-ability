@@ -488,6 +488,7 @@ public class Ability97_Walker implements Ability, Listener {
         w.playSound(eye, Sound.ITEM_CROSSBOW_SHOOT, 0.6f, 1.8f);
         if (rt != null && rt.getHitEntity() instanceof LivingEntity le) {
             AbilityUtil.abilityDamage(le, s.atk * SHOT_RATIO.d(), p, s.main, AbilityUtil.Kind.HITSCAN);
+            AbilityUtil.hitscanPierce(p, eye, dir, range, RAY, le, (t, d2, pm) -> AbilityUtil.abilityDamage(t, s.atk * SHOT_RATIO.d() * pm, p, s.main, AbilityUtil.Kind.HITSCAN));   // 관통 인챈트
             w.spawnParticle(Particle.CRIT, end.getX(), end.getY(), end.getZ(), 6, 0.1, 0.1, 0.1, 0.2);
         } else if (rt != null && rt.getHitBlock() != null) {
             w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 5, 0.05, 0.05, 0.05, 0, rt.getHitBlock().getBlockData());
