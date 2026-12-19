@@ -128,7 +128,8 @@ public class Ability01_Brave implements Ability {
     private void taunt(Player player) {
         Location center = player.getLocation();
         double magic = StatBridge.getMagic(player);
-        double radius = TAUNT_RADIUS.d() + Math.floor(magic / TAUNT_MAGIC_PER_M.d());
+        double radius = (TAUNT_RADIUS.d() + Math.floor(magic / TAUNT_MAGIC_PER_M.d()))
+                * Math.pow(AbilityUtil.ENCH_STEP, AbilityUtil.mainHand(player).getEnchantmentLevel(org.bukkit.enchantments.Enchantment.BANE_OF_ARTHROPODS));   // 살충 단계마다 ×1.1 (2026-12-19)
         int weaknessTicks = WEAKNESS_TICKS.i() + (int) Math.floor(magic / WEAKNESS_MAGIC_PER_SEC.d()) * 20;
         double radiusSq = radius * radius;
 

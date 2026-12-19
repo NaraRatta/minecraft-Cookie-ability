@@ -321,7 +321,7 @@ public final class AbilityUtil {
         if (weapon == null) weapon = stance != null ? stance : stash ? null : inv.getItemInMainHand();
         if (!wears(weapon)) return;
         if (stash && stance != null && sameWeapon(stance, weapon)) {          // 보관 중인 무기 (핫바를 되돌릴 때 같이 돌아감)
-            ItemStack after = stance.damage(1, p);
+            ItemStack after = wearOne(stance, p);
             if (after.getType().isAir() || after.getAmount() <= 0) {
                 stance.setAmount(0);
                 stanceWeapons.remove(p.getUniqueId());
@@ -333,7 +333,7 @@ public final class AbilityUtil {
         for (int i = stash ? 9 : 0; slot < 0 && i <= 40; i++) if (sameWeapon(inv.getItem(i), weapon)) slot = i;
         if (slot < 0) return;                                                  // 던져서 손을 떠난 무기 등
         ItemStack it = inv.getItem(slot);
-        ItemStack after = it.damage(1, p);
+        ItemStack after = wearOne(it, p);
         inv.setItem(slot, after.getType().isAir() || after.getAmount() <= 0 ? null : after);
         wornAt.put(p.getUniqueId(), now);
     }
@@ -410,8 +410,12 @@ public final class AbilityUtil {
                 behindTrick = true;                          // 바닐라 (수평 · 시전자 기준) 가 잘못 막지 않게
             }
         }
+        ItemStack enchWeapon = source == null ? null : currentWeapon(source);
+        amount *= enchantMult(enchWeapon, target);
+        int breach = enchWeapon == null ? 0 : enchWeapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.BREACH);
         dealingAbilityDamage = true;
         dealingSource = source;
+        if (breach > 0) ignoreArmor(target, Math.min(1, BREACH_PER_LEVEL * breach));
         try {
             if (source == null) {
                 target.damage(amount);
@@ -430,7 +434,62 @@ public final class AbilityUtil {
         } finally {
             dealingAbilityDamage = false;
             dealingSource = null;
+            if (breach > 0) ignoreArmor(target, 0);
         }
+    }
+
+    // ===== 인챈트 규칙 (2026-12-19, 사용자) — 기술을 쓸 때 든 무기 (늦게 맞는 기술 = 쓸 때 무기, 무장 = 무장 직전 무기) 기준 =====
+    //   날카로움 = 모두에게, 강타 = 언데드, 살충 = 절지동물에게 단계마다 ×1.1 (모든 능력 피해, 지속 피해 포함)
+    //   격파 = 방어력 · 방어 강도 단계마다 10% 무시 (최대 40% 를 넘으면 100% 까지만)
+    //   내구성 = 능력으로 닳는 내구도만 25 · 33 · 50% 확률로 안 닳음 (평타 · 채굴 등 바닐라는 그대로)
+    public static final double ENCH_STEP = 1.1;
+    private static final double BREACH_PER_LEVEL = 0.10;
+    private static final org.bukkit.NamespacedKey BREACH_KEY = new org.bukkit.NamespacedKey("cookie_ability", "breach_ignore");
+
+    /** 날카로움 · 강타 · 살충 배율 */
+    public static double enchantMult(ItemStack weapon, LivingEntity target) {
+        if (weapon == null || weapon.getType().isAir()) return 1;
+        int lv = weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.SHARPNESS);
+        if (target != null && org.bukkit.Tag.ENTITY_TYPES_SENSITIVE_TO_SMITE.isTagged(target.getType()))
+            lv += weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.SMITE);
+        if (target != null && org.bukkit.Tag.ENTITY_TYPES_SENSITIVE_TO_BANE_OF_ARTHROPODS.isTagged(target.getType()))
+            lv += weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.BANE_OF_ARTHROPODS);
+        return lv <= 0 ? 1 : Math.pow(ENCH_STEP, lv);
+    }
+
+    /** 대상 방어력 · 방어 강도를 ratio 만큼 잠깐 줄임 (0 = 되돌림). 저장 안 되는 수정자 */
+    private static void ignoreArmor(LivingEntity target, double ratio) {
+        for (org.bukkit.attribute.Attribute at : new org.bukkit.attribute.Attribute[]{org.bukkit.attribute.Attribute.ARMOR, org.bukkit.attribute.Attribute.ARMOR_TOUGHNESS}) {
+            org.bukkit.attribute.AttributeInstance a = target.getAttribute(at);
+            if (a == null) continue;
+            a.removeModifier(BREACH_KEY);
+            if (ratio > 0) a.addTransientModifier(new org.bukkit.attribute.AttributeModifier(BREACH_KEY, -ratio,
+                    org.bukkit.attribute.AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+        }
+    }
+
+    /** 내구성 : 능력으로 닳을 때 안 닳을 확률 (1 · 2 · 3단계 = 25 · 33 · 50%, 그 위도 50%) */
+    private static double unbreakingSave(ItemStack it) {
+        int lv = it.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.UNBREAKING);
+        return lv <= 0 ? 0 : lv == 1 ? 0.25 : lv == 2 ? 1 / 3.0 : 0.5;
+    }
+
+    /** 능력 내구도 1 (바닐라 내구성 대신 위 확률). 결과 아이템 (부서지면 공기) */
+    private static ItemStack wearOne(ItemStack it, Player p) {
+        if (it.hasData(io.papermc.paper.datacomponent.DataComponentTypes.UNBREAKABLE)) return it;
+        if (Math.random() < unbreakingSave(it)) return it;
+        org.bukkit.event.player.PlayerItemDamageEvent ev = new org.bukkit.event.player.PlayerItemDamageEvent(p, it, 1, 1);
+        if (!ev.callEvent() || ev.getDamage() <= 0) return it;
+        Integer max = it.getData(io.papermc.paper.datacomponent.DataComponentTypes.MAX_DAMAGE);
+        Integer cur = it.getData(io.papermc.paper.datacomponent.DataComponentTypes.DAMAGE);
+        int next = (cur == null ? 0 : cur) + ev.getDamage();
+        if (max != null && next >= max) {
+            p.getWorld().playSound(p.getLocation(), org.bukkit.Sound.ENTITY_ITEM_BREAK, 1f, 1f);
+            new org.bukkit.event.player.PlayerItemBreakEvent(p, it).callEvent();
+            return new ItemStack(Material.AIR);
+        }
+        it.setData(io.papermc.paper.datacomponent.DataComponentTypes.DAMAGE, next);
+        return it;
     }
 
     // ===== 방패 방향 (2026-12-09) =====

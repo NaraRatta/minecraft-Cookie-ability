@@ -493,12 +493,7 @@ public class Ability38_Lich implements Ability, Listener {
                 }
             }
         }
-        int sharp = item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.SHARPNESS);
-        if (sharp > 0) weapon += 0.5 * sharp + 0.5;
-        int smite = item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.SMITE);
-        if (smite > 0 && org.bukkit.Tag.ENTITY_TYPES_SENSITIVE_TO_SMITE.isTagged(target.getType())) weapon += 2.5 * smite;
-        int bane = item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.BANE_OF_ARTHROPODS);
-        if (bane > 0 && org.bukkit.Tag.ENTITY_TYPES_SENSITIVE_TO_BANE_OF_ARTHROPODS.isTagged(target.getType())) weapon += 2.5 * bane;
+        // 날카로움 · 강타 · 살충 = 공통 규칙 (AbilityUtil.enchantMult, 쓸 때 든 무기 ×1.1/단계, 2026-12-19)
         return Math.max(0, weapon) + StatBridge.getPureAttack(owner);
     }
 

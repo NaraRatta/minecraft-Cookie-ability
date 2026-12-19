@@ -376,8 +376,7 @@ public class Ability62_Fungus implements Ability, Listener {
     private void startLens(Player p, State s) {
         // 무기 저장
         ItemStack weapon = AbilityUtil.mainHand(p);
-        int sharp = weapon == null ? 0 : weapon.getEnchantmentLevel(Enchantment.SHARPNESS);
-        s.dmg = StatBridge.getAttackDamage(p) + (sharp > 0 ? 0.5 * sharp + 0.5 : 0);
+        s.dmg = StatBridge.getAttackDamage(p);              // 날카로움 = 공통 규칙 (AbilityUtil.enchantMult, 2026-12-19)
         s.fire = weapon == null ? 0 : weapon.getEnchantmentLevel(Enchantment.FIRE_ASPECT);
         s.knock = weapon == null ? 0 : weapon.getEnchantmentLevel(Enchantment.KNOCKBACK);
         double atkSpeed = AbilityUtil.weaponAttackSpeed(p) * ATTACK_SPEED_MULT.d();   // 공통 기준 (2026-12-01)
