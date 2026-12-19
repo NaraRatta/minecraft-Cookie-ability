@@ -297,10 +297,15 @@ public class Ability13_PickACard implements Ability, Listener {
 
     private void throwCard(Player owner, Card card, AbilityManager manager) {
         AbilityUtil.useWear(owner, null);
+        Vector aim = owner.getEyeLocation().getDirection();
+        flyCard(owner, card, manager, aim);
+        if (AbilityUtil.multishot(owner)) for (Vector d : AbilityUtil.multiDirs(aim)) flyCard(owner, card, manager, d); // 다중 발사 : 카드 3장
+    }
+
+    private void flyCard(Player owner, Card card, AbilityManager manager, Vector dir) {
         Location eye = owner.getEyeLocation();
         World world = eye.getWorld();
         LivingEntity target = pickTarget(owner);
-        Vector dir = eye.getDirection();
 
         ItemDisplay display = world.spawn(eye, ItemDisplay.class, d -> {          // 2026-12-04 : 양털 → 카드 그림
             d.setItemStack(cardItem(card));
@@ -317,6 +322,7 @@ public class Ability13_PickACard implements Ability, Listener {
             private final Vector pos = eye.toVector();
             private final Vector velocity = dir.clone();
             private final WaterShot water = new WaterShot(CARD_RANGE.d());
+            private final AbilityUtil.Pierce pierce = new AbilityUtil.Pierce(owner);
             private final Deque<double[]> trail = new ArrayDeque<>(); // x, y, z, 생긴 틱
             private double travelled = 0;
             private int tick = 0;
@@ -359,8 +365,9 @@ public class Ability13_PickACard implements Ability, Listener {
                 // 엔티티 적중
                 for (LivingEntity hit : world.getNearbyLivingEntities(pos.toLocation(world), 0.8)) {
                     if (!AbilityUtil.canHit(owner, hit)) continue;
-                    if (AbilityUtil.distanceToBody(pos, hit) > 0.4) continue;
-                    applyCard(owner, card, hit, manager, water.damage(), pos.clone().subtract(move));
+                    if (AbilityUtil.distanceToBody(pos, hit) > 0.4 || !pierce.fresh(hit)) continue;
+                    applyCard(owner, card, hit, manager, water.damage() * pierce.mult(), pos.clone().subtract(move));
+                    if (pierce.after(hit)) continue;   // 관통
                     finish();
                     return;
                 }

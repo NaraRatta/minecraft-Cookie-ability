@@ -429,14 +429,22 @@ public class Ability101_SkySwing implements Ability, Listener {
             return;
         }
         m.setCooldown(p, Cool.AC, NAIL_COOLDOWN.d());
+        ItemStack weapon = AbilityUtil.mainHand(p).clone();
+        AbilityUtil.useWear(p, weapon);
+        Vector aim = p.getEyeLocation().getDirection().normalize();
+        nail(p, aim, weapon);
+        if (AbilityUtil.multishot(p)) for (Vector d : AbilityUtil.multiDirs(aim)) nail(p, d, weapon);   // 다중 발사 : 못 3개
+        p.swingMainHand();
+    }
+
+    private void nail(Player p, Vector aim, ItemStack weapon) {
         Nail n = new Nail();
         n.owner = p.getUniqueId();
         n.world = p.getWorld();
-        n.dir = p.getEyeLocation().getDirection().normalize();
+        n.dir = aim.clone();
         n.pos = p.getEyeLocation().toVector().add(n.dir.clone().multiply(NAIL_SPAWN));
         n.atk = StatBridge.getAttackDamage(p);
-        n.weapon = AbilityUtil.mainHand(p).clone();
-        AbilityUtil.useWear(p, n.weapon);
+        n.weapon = weapon;
         Quaternionf q = CubeModel.lookAlong(n.dir);
         n.parts.add(nailPart(n, q, Material.IRON_BLOCK, 0.06f, 0.75f, 0f));            // 몸통 (뒤 → 앞)
         n.parts.add(nailPart(n, q, Material.IRON_BLOCK, 0.2f, 0.05f, -0.03f));         // 머리 (뒤 끝)
@@ -444,7 +452,6 @@ public class Ability101_SkySwing implements Ability, Listener {
         nails.add(n);
         n.world.playSound(n.pos.toLocation(n.world), Sound.BLOCK_ANVIL_PLACE, 0.5f, 1.8f);
         n.world.spawnParticle(Particle.END_ROD, n.pos.toLocation(n.world), 6, 0.1, 0.1, 0.1, 0.02);
-        p.swingMainHand();
     }
 
     private static BlockDisplay nailPart(Nail n, Quaternionf q, Material mat, float w, float len, float z) {

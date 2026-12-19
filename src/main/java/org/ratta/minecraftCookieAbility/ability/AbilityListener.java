@@ -105,6 +105,20 @@ public class AbilityListener implements Listener {
         Ability ability = manager.getProjectileAbility(projectile);
         if (ability == null) return;
         if (!(projectile.getShooter() instanceof Player shooter)) return;
+        AbilityUtil.Pierce pc = manager.pierceOf(projectile);
+        if (pc != null && event.getHitEntity() instanceof org.bukkit.entity.LivingEntity le && le != shooter) {   // 관통 인챈트
+            if (!pc.fresh(le)) {
+                event.setCancelled(true);                    // 이미 뚫은 대상 = 통과
+                return;
+            }
+            double m = pc.mult();
+            boolean keep = pc.after(le);
+            WaterShot.scope(WaterShot.ratio(projectile) * m, () -> ability.onProjectileHit(shooter, event, manager));
+            if (keep && projectile.isValid()) event.setCancelled(true);   // 계속 날아감
+            else manager.dropPierce(projectile);
+            return;
+        }
+        if (pc != null) manager.dropPierce(projectile);
         WaterShot.scope(WaterShot.ratio(projectile), () -> ability.onProjectileHit(shooter, event, manager));   // 물속에서 느려진 만큼 피해도
     }
 

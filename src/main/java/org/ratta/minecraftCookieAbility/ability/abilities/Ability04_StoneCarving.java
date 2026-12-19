@@ -12,6 +12,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.Snowball;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.ability.Ability;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
@@ -111,19 +112,25 @@ public class Ability04_StoneCarving implements Ability {
             return true;
         }
 
-        if (count >= maxStones(player)) manager.setCooldown(player, Cool.AB, RECHARGE.d()); // 가득 차 있었으면 지금부터 충전 시작
+        if (count >= maxStones(player)) manager.setCooldown(player, Cool.AB, RECHARGE.d() * AbilityUtil.quickCharge(player)); // 가득 차 있었으면 지금부터 충전 시작
         stones.put(player.getUniqueId(), count - 1);
         lastThrow.put(player.getUniqueId(), now);
         AbilityUtil.useWear(player, null);
 
-        Snowball stone = player.launchProjectile(Snowball.class);
-        stone.setItem(new ItemStack(Material.COBBLESTONE)); // 조약돌 모양
-        stone.setVelocity(player.getLocation().getDirection().multiply(THROW_SPEED.d()));
-        manager.tagProjectile(stone, this);
-        thrown.put(stone, new Object[]{StatBridge.getAttackDamage(player), AbilityUtil.mainHand(player).clone()});
+        Vector dir = player.getLocation().getDirection();
+        throwStone(player, manager, dir);
+        if (AbilityUtil.multishot(player)) for (Vector d : AbilityUtil.multiDirs(dir)) throwStone(player, manager, d); // 다중 발사 : 돌 1개로 3개
 
         player.playSound(player.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.6f);
         return true;
+    }
+
+    private void throwStone(Player player, AbilityManager manager, Vector dir) {
+        Snowball stone = player.launchProjectile(Snowball.class);
+        stone.setItem(new ItemStack(Material.COBBLESTONE)); // 조약돌 모양
+        stone.setVelocity(dir.clone().multiply(THROW_SPEED.d()));
+        manager.tagProjectile(stone, this);
+        thrown.put(stone, new Object[]{StatBridge.getAttackDamage(player), AbilityUtil.mainHand(player).clone()});
     }
 
     /** 돌맹이가 맞았을 때 */
@@ -160,7 +167,7 @@ public class Ability04_StoneCarving implements Ability {
 
         count++;
         stones.put(player.getUniqueId(), count);
-        if (count < max) manager.setCooldown(player, Cool.AB, RECHARGE.d()); // 아직 덜 찼으면 다음 충전
+        if (count < max) manager.setCooldown(player, Cool.AB, RECHARGE.d() * AbilityUtil.quickCharge(player)); // 아직 덜 찼으면 다음 충전
     }
 
     // =========================================================================

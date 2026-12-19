@@ -400,7 +400,7 @@ public class Ability82_Duck implements Ability, Listener {
             m.flashError(p, "오리 모델을 찾지 못했습니다");
             return;
         }
-        int n = BASE_DUCKS.i() + (int) Math.floor(StatBridge.getMagic(p) / AP_PER_DUCK.d());
+        int n = BASE_DUCKS.i() + (int) Math.floor(StatBridge.getMagic(p) / AP_PER_DUCK.d()) + (AbilityUtil.multishot(p) ? 2 : 0);   // 다중 발사 : 오리 떼 +2
         Location c = p.getLocation();
         for (int i = 0; i < n; i++) {
             double a = Math.PI * 2 * i / n + Math.random() * 0.4;

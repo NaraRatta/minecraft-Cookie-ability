@@ -57,6 +57,8 @@ public class Ability16_Destruction implements Ability, Listener {
 
     // ===== 수치 설정 =====
     // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MULTI_RATIO = Patch.of(16, "right F", "multi_ratio", 0.25, "다중 발사 : 0.3초 뒤 한 번 더 = 25% (75% 감소)");
+    private static final Patch.Val MULTI_DELAY_TICKS = Patch.ofInt(16, "right F", "multi_delay_ticks", 6, "다중 발사 : 0.3초 뒤");
     private static final Patch.Val COOLDOWN = Patch.of(16, "right F", "cooldown", 2.0, "파괴 쿨타임 (기술가속 무시)");
     private static final Patch.Val BASE_RANGE = Patch.of(16, "right F", "base_range", 13.0, "지정 거리");
     private static final Patch.Val RANGE_PER_3AP = Patch.of(16, "right F", "range_per_3ap", 1.0, "마법 3당 +1m");
@@ -177,6 +179,7 @@ public class Ability16_Destruction implements Ability, Listener {
         // 0.75초 동안 바닥에 원이 서서히 그려진 뒤 불기둥
         World world = target.getWorld();
         UUID uuid = player.getUniqueId();
+        boolean multi = AbilityUtil.multishot(player);   // 다중 발사 : 0.3초 뒤 25% 로 한 번 더 (강화 조건 X)
         world.playSound(target, Sound.BLOCK_FIRE_AMBIENT, 1.0f, 0.6f);
         new BukkitRunnable() {
             private int t = 0;
@@ -198,14 +201,22 @@ public class Ability16_Destruction implements Ability, Listener {
                 Player p = plugin.getServer().getPlayer(uuid);
                 if (p == null) return;
                 erupt(p, target);
+                if (multi) plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                    Player q = plugin.getServer().getPlayer(uuid);
+                    if (q != null && !q.isDead()) erupt(q, target, MULTI_RATIO.d(), false);
+                }, MULTI_DELAY_TICKS.i());
             }
         }.runTaskTimer(plugin, 0L, 1L);
     }
 
     /** 불기둥이 솟아오르며 피해 */
     private void erupt(Player player, Location target) {
+        erupt(player, target, 1, true);
+    }
+
+    private void erupt(Player player, Location target, double mult, boolean countHit) {
         int level = empowerLevel(player);
-        double damage = damageFor(player, level);
+        double damage = damageFor(player, level) * mult;
         World world = target.getWorld();
         boolean hitAny = false;
         for (LivingEntity e : world.getNearbyLivingEntities(target.clone().add(0, PILLAR_HEIGHT.d() / 2, 0),
@@ -219,7 +230,7 @@ public class Ability16_Destruction implements Ability, Listener {
             e.setFireTicks(Math.max(e.getFireTicks(), 60));
             hitAny = true;
         }
-        registerHit(player, hitAny);
+        if (countHit) registerHit(player, hitAny);
         pillar(target, level);
     }
 

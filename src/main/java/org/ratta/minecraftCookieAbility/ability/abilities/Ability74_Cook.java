@@ -122,6 +122,7 @@ public class Ability74_Cook implements Ability, Listener {
         Vector vel;
         double traveled;
         double damage;
+        AbilityUtil.Pierce pierce;
     }
 
     /** 보관함 창 구분용 */
@@ -355,6 +356,8 @@ public class Ability74_Cook implements Ability, Listener {
         } else {
             launch(p, s, UTENSILS[kind], start, dir, dmg);
         }
+        if (AbilityUtil.multishot(p)) for (Vector d : AbilityUtil.multiDirs(dir))   // 다중 발사 : 식기 양옆 +2
+            launch(p, s, kind == 2 ? "chopstick_a" : UTENSILS[kind], start, d, dmg);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.5f, 1.8f);
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_CHAIN_STEP, 0.6f, 1.6f);
         plugin.getAbilityManager().showActionBar(p);
@@ -370,6 +373,7 @@ public class Ability74_Cook implements Ability, Listener {
         AbilityUtil.setArc(pr, af);
         pr.vel = dir.clone().normalize().multiply(SPEED.d() / af);
         pr.damage = dmg;
+        pr.pierce = new AbilityUtil.Pierce(p);
         ItemStack look = ItemStack.of(Material.STICK);
         look.setData(DataComponentTypes.ITEM_MODEL, Key.key("cook", model));
         Location at = from.clone();
@@ -405,7 +409,7 @@ public class Ability74_Cook implements Ability, Listener {
             double len = move.length();
             Vector dir = pr.vel.clone().normalize();
             RayTraceResult hit = w.rayTrace(pr.pos, dir, len, FluidCollisionMode.NEVER, true, HIT_RADIUS,
-                    e -> e.isValid() && AbilityUtil.canHit(owner, e));
+                    e -> e.isValid() && AbilityUtil.canHit(owner, e) && pr.pierce.fresh(e));
             Vector next = hit != null ? hit.getHitPosition() : pr.pos.toVector().add(move);
             if (!pr.water.advance(w, pr.pos.toVector(), next) && (pr.water.range() < RANGE.d() || pr.water.speed() < WaterShot.MIN_SPEED)) {
                 pr.display.remove();
@@ -416,11 +420,16 @@ public class Ability74_Cook implements Ability, Listener {
                 Location at = hit.getHitPosition().toLocation(w);
                 if (hit.getHitEntity() instanceof LivingEntity target) {
                     target.setNoDamageTicks(0);
-                    AbilityUtil.abilityDamage(target, pr.damage * pr.water.damage(), owner, AbilityUtil.Kind.PROJECTILE, pr.pos.toVector());
+                    AbilityUtil.abilityDamage(target, pr.damage * pr.water.damage() * pr.pierce.mult(), owner, AbilityUtil.Kind.PROJECTILE, pr.pos.toVector());
                     State s = states.get(pr.owner);
                     if (s != null && s.dining && s.useId == pr.useId) s.hits++;
                     w.spawnParticle(Particle.CRIT, at, 6, 0.1, 0.1, 0.1, 0.2);
                     w.playSound(at, Sound.ITEM_TRIDENT_HIT, 0.6f, 1.6f);
+                    if (pr.pierce.after(target)) {          // 관통 : 계속 날아감
+                        pr.traveled += pr.pos.toVector().distance(next);
+                        pr.pos = next.toLocation(w);
+                        continue;
+                    }
                 } else {
                     w.spawnParticle(Particle.BLOCK, at, 6, 0.05, 0.05, 0.05, 0, hit.getHitBlock() != null
                             ? hit.getHitBlock().getBlockData() : Material.STONE.createBlockData());

@@ -69,6 +69,9 @@ public class Ability21_WaveFountain implements Ability, Listener {
     private static final Patch.Val FLY_BASE = Patch.of(21, "4 fly", "fly_base", 5.0, "물기둥 비행 시간");
     private static final Patch.Val FLY_PER_5AP = Patch.of(21, "4 fly", "fly_per_5ap", 0.5, "마법 5당 +0.5초");
     private static final Patch.Val FLY_SHOT_INTERVAL_MS = Patch.ofInt(21, "4 fly", "fly_shot_interval_ms", 400, "비행 중 좌클릭 물방울 간격");
+    private static final Patch.Val MULTI_COOLDOWN = Patch.of(21, "right F", "multi_cooldown", 2.0, "다중 발사 : 쿨타임 +2초");
+    private static final Patch.Val MULTI_DROP = Patch.of(21, "1·2 drop", "multi_drop", 0.5, "다중 발사 : 추가 물방울 = 50%");
+    private static final Patch.Val MULTI_DROP_DELAY = Patch.ofInt(21, "1·2 drop", "multi_drop_delay", 3, "다중 발사 : 추가 물방울 0.15초 뒤 — 임의로 정한 값");
     private static final Patch.Val CYCLE_COOLDOWN = Patch.of(21, "sit F", "cycle_cooldown", 15.0, "순환 쿨타임 (cool_ac)");
     // ===== 여기까지 =====
     private static final int DROP_BACK_TICKS = 4;           // 뒤로 빠지는 틱
@@ -125,12 +128,12 @@ public class Ability21_WaveFountain implements Ability, Listener {
 
         int s = stageOf(player);
         switch (s) {
-            case 1, 2 -> droplet(player);
+            case 1, 2 -> drops(player);
             case 3 -> wave(player);
             default -> startFlying(player);
         }
         advance(player);
-        if (s != 4) manager.setCooldown(player, Cool.AB, COOLDOWN.d()); // 4번째는 비행이 끝난 뒤 쿨타임
+        if (s != 4) manager.setCooldown(player, Cool.AB, cooldown(player)); // 4번째는 비행이 끝난 뒤 쿨타임
         manager.showActionBar(player);
         return true;
     }
@@ -142,7 +145,7 @@ public class Ability21_WaveFountain implements Ability, Listener {
         long now = System.currentTimeMillis();
         if (now - lastFlyShot.getOrDefault(player.getUniqueId(), 0L) >= org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(player, FLY_SHOT_INTERVAL_MS.l())) {   // 공격속도 (2026-12-01)
             lastFlyShot.put(player.getUniqueId(), now);
-            droplet(player);
+            drops(player);
         }
         return true;
     }
@@ -151,10 +154,23 @@ public class Ability21_WaveFountain implements Ability, Listener {
     // 1·2 : 물방울
     // =========================================================================
 
-    private void droplet(Player owner) {
+    /** 다중 발사 = 쿨타임 +2초 */
+    private static double cooldown(Player p) {
+        return COOLDOWN.d() + (AbilityUtil.multishot(p) ? MULTI_COOLDOWN.d() : 0);
+    }
+
+    /** 물방울 (다중 발사 = 0.15초 뒤 50% 한 발 더) */
+    private void drops(Player owner) {
+        droplet(owner, 1);
+        if (AbilityUtil.multishot(owner)) plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (owner.isOnline() && !owner.isDead()) droplet(owner, MULTI_DROP.d());
+        }, MULTI_DROP_DELAY.i());
+    }
+
+    private void droplet(Player owner, double mult) {
         double ap = StatBridge.getMagic(owner);
         double range = DROP_BASE_RANGE.d() + ap * DROP_RANGE_PER_AP.d();
-        double damage = StatBridge.getAttackDamage(owner) * DROP_ATTACK_RATIO.d() + Math.floor(ap / 2) * DROP_PER_2AP.d();
+        double damage = (StatBridge.getAttackDamage(owner) * DROP_ATTACK_RATIO.d() + Math.floor(ap / 2) * DROP_PER_2AP.d()) * mult;
         Vector dir = owner.getEyeLocation().getDirection();
         World world = owner.getWorld();
         Vector start = owner.getEyeLocation().toVector().subtract(new Vector(0, 0.3, 0));
@@ -193,7 +209,7 @@ public class Ability21_WaveFountain implements Ability, Listener {
                 for (LivingEntity e : world.getNearbyLivingEntities(pos.toLocation(world), DROP_HIT_RADIUS.d() + 1.5)) {
                     if (!AbilityUtil.canHit(owner, e)) continue;
                     if (AbilityUtil.distanceToSegment(from, pos, e) > DROP_HIT_RADIUS.d() || !hit.add(e.getUniqueId())) continue;
-                    AbilityUtil.abilityDamage(e, damage, owner);
+                    AbilityUtil.abilityDamage(e, damage * AbilityUtil.pierceStack(owner, hit.size() - 1), owner);   // 관통 인챈트 = 뚫을 때마다 +10%
                     Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(dir, DROP_KNOCKBACK.d(), 0.3));
                 }
             }
@@ -217,6 +233,7 @@ public class Ability21_WaveFountain implements Ability, Listener {
         Vector right = AbilityUtil.horizontalRight(owner);
         World world = owner.getWorld();
         Location origin = owner.getLocation();
+        boolean comeBack = AbilityUtil.multishot(owner);   // 다중 발사 : 끝까지 간 뒤 다시 돌아옴
         world.playSound(origin, Sound.ITEM_BUCKET_EMPTY, 1.2f, 0.6f);
         world.playSound(origin, Sound.WEATHER_RAIN_ABOVE, 1.0f, 0.8f);
 
@@ -225,14 +242,24 @@ public class Ability21_WaveFountain implements Ability, Listener {
             private final boolean[] alive = {true, true, true};
             private final Set<UUID> hit = new HashSet<>();
             private double travelled = 0;
+            private boolean back = false;
 
             @Override
             public void run() {
-                if (!owner.isOnline() || travelled > range) {
+                if (!owner.isOnline() || travelled < 0) {
                     cancel();
                     return;
                 }
-                travelled += WAVE_SPEED.d();
+                if (!back && travelled > range) {
+                    if (!comeBack) {
+                        cancel();
+                        return;
+                    }
+                    back = true;
+                    hit.clear();
+                    java.util.Arrays.fill(alive, true);
+                }
+                travelled += back ? -WAVE_SPEED.d() : WAVE_SPEED.d();
                 boolean any = false;
                 for (int i = 0; i < 3; i++) {
                     if (!alive[i]) continue;
@@ -254,7 +281,7 @@ public class Ability21_WaveFountain implements Ability, Listener {
                     for (LivingEntity e : world.getNearbyLivingEntities(at.clone().add(0, 1, 0), WAVE_RADIUS.d() + 0.5, 1.5, WAVE_RADIUS.d() + 0.5)) {
                         if (!AbilityUtil.canHit(owner, e) || !hit.add(e.getUniqueId())) continue;
                         AbilityUtil.abilityDamage(e, damage, owner);
-                        Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(forward, WAVE_KNOCKBACK.d(), 0.45));
+                        Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(back ? forward.clone().multiply(-1) : forward, WAVE_KNOCKBACK.d(), 0.45));
                     }
                 }
                 if (!any) cancel();
@@ -318,7 +345,7 @@ public class Ability21_WaveFountain implements Ability, Listener {
         if (until == null) return;
         if (System.currentTimeMillis() >= until) {
             stopFlying(player);
-            manager.setCooldown(player, Cool.AB, COOLDOWN.d());
+            manager.setCooldown(player, Cool.AB, cooldown(player));
             return;
         }
         // 바닥부터 다리까지 물기둥

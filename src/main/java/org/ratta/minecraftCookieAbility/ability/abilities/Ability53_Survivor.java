@@ -230,7 +230,8 @@ public class Ability53_Survivor implements Ability, Listener {
         Vector muzzle = eye.toVector().add(fwd.clone().multiply(0.8));
         w.spawnParticle(Particle.SMOKE, muzzle.getX(), muzzle.getY() - 0.2, muzzle.getZ(), 6, 0.08, 0.08, 0.08, 0.02);
 
-        for (int i = 0; i < PELLETS.i(); i++) {
+        int pellets = PELLETS.i() + (AbilityUtil.multishot(p) ? 2 : 0);   // 다중 발사 : 산탄 +2
+        for (int i = 0; i < pellets; i++) {
             // 원 안에 고르게 (3m 에서 반지름 1m)
             double rr = Math.sqrt(rnd.nextDouble()) * SPREAD_TAN.d();
             double a = rnd.nextDouble() * Math.PI * 2;

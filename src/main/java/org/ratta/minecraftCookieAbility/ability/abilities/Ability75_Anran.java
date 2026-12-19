@@ -161,6 +161,7 @@ public class Ability75_Anran implements Ability, Listener {
         double traveled;
         double damage;
         boolean blue;
+        AbilityUtil.Pierce pierce;
     }
 
     private static final class Pending {
@@ -264,6 +265,13 @@ public class Ability75_Anran implements Ability, Listener {
             pd.ticks = BLUE_DELAY_TICKS.i();
             pd.damage = dmg;
             pendings.add(pd);
+            if (AbilityUtil.multishot(player)) {        // 다중 발사 : 앞으로 3발 (같은 간격으로 한 발 더)
+                Pending p3 = new Pending();
+                p3.owner = player.getUniqueId();
+                p3.ticks = BLUE_DELAY_TICKS.i() * 2;
+                p3.damage = dmg;
+                pendings.add(p3);
+            }
             manager.showActionBar(player);
         }
         return true;
@@ -377,6 +385,7 @@ public class Ability75_Anran implements Ability, Listener {
         sh.pos = eye.clone().add(sh.dir.clone().multiply(0.3)).subtract(0, 0.1, 0);
         sh.damage = dmg;
         sh.blue = blue;
+        sh.pierce = new AbilityUtil.Pierce(p);
         shots.add(sh);
         p.getWorld().playSound(p.getLocation(), blue ? Sound.ENTITY_BLAZE_SHOOT : Sound.ITEM_FIRECHARGE_USE, 0.6f, blue ? 1.6f : 1.3f);
     }
@@ -392,7 +401,7 @@ public class Ability75_Anran implements Ability, Listener {
             }
             World w = sh.pos.getWorld();
             double len = Math.min(SHOT_SPEED.d() * sh.water.speed(), SHOT_RANGE.d() - sh.traveled);
-            RayTraceResult hit = w.rayTrace(sh.pos, sh.dir, len, FluidCollisionMode.NEVER, true, SHOT_RADIUS.d(), e -> canHit(owner, e));
+            RayTraceResult hit = w.rayTrace(sh.pos, sh.dir, len, FluidCollisionMode.NEVER, true, SHOT_RADIUS.d(), e -> canHit(owner, e) && sh.pierce.fresh(e));
             Vector next = hit != null ? hit.getHitPosition() : sh.pos.toVector().add(sh.dir.clone().multiply(len));
             if (!sh.water.advance(w, sh.pos.toVector(), next) && (sh.water.range() < SHOT_RANGE.d() || sh.water.speed() < WaterShot.MIN_SPEED)) {
                 it.remove();
@@ -407,9 +416,15 @@ public class Ability75_Anran implements Ability, Listener {
             if (hit != null) {
                 Location at = hit.getHitPosition().toLocation(w);
                 if (hit.getHitEntity() instanceof LivingEntity target) {
-                    skillHit(owner, target, sh.damage, AbilityUtil.Kind.PROJECTILE, sh.water.damage());
+                    skillHit(owner, target, sh.damage, AbilityUtil.Kind.PROJECTILE, sh.water.damage() * sh.pierce.mult());
                     w.spawnParticle(sh.blue ? Particle.SOUL_FIRE_FLAME : Particle.FLAME, at, 10, 0.15, 0.15, 0.15, 0.04);
                     w.playSound(at, Sound.ENTITY_BLAZE_HURT, 0.4f, sh.blue ? 1.8f : 1.4f);
+                    if (sh.pierce.after(target)) {          // 관통 : 계속 날아감
+                        double moved = sh.pos.toVector().distance(next);
+                        sh.pos.add(sh.dir.clone().multiply(moved));
+                        sh.traveled += moved;
+                        continue;
+                    }
                 } else {
                     w.spawnParticle(Particle.SMOKE, at, 5, 0.05, 0.05, 0.05, 0.01);
                 }

@@ -147,7 +147,8 @@ public class Ability88_PalmWine extends WingFlight {
         Location eye = p.getEyeLocation();
         // 좌우 사선 = 내 시선의 위쪽 축을 기준으로 벌림 (위아래를 봐도 좌우로 퍼짐)
         Vector look = eye.getDirection(), up = look.clone().getCrossProduct(AbilityUtil.horizontalRight(p)).multiply(-1).normalize();
-        for (int i = -1; i <= 1; i++) launch(p, v, eye, look.clone().rotateAroundNonUnitAxis(up, Math.toRadians(SIDE_DEG.d() * i)));
+        int side = AbilityUtil.multishot(p) ? 2 : 1;   // 다중 발사 : 술잔 3 → 5
+        for (int i = -side; i <= side; i++) launch(p, v, eye, look.clone().rotateAroundNonUnitAxis(up, Math.toRadians(SIDE_DEG.d() * i)));
         p.swingMainHand();
         p.getWorld().playSound(eye, Sound.ENTITY_SPLASH_POTION_THROW, 0.8f, 0.9f);
         p.getWorld().playSound(eye, Sound.BLOCK_GLASS_HIT, 0.5f, 1.6f);

@@ -286,7 +286,9 @@ public class Ability99_Bakery extends WingFlight {
         } else {
             count = THROW_BASE.i() + THROW_PER_EXTRA.i() * (int) Math.floor(StatBridge.getMagic(p) / AP_PER_EXTRA.d());
         }
-        for (int i = 0; i < count; i++) s.pending.add(new int[]{tick + i, id});
+        for (int i = 0; i < count; i++) s.pending.add(new int[]{tick + i, id, 0});
+        if (AbilityUtil.multishot(p))                       // 다중 발사 : 디저트를 쓰지 않는 2개 더 (과식 피해만, 테이밍 수에는 안 셈)
+            for (int i = 0; i < 2; i++) s.pending.add(new int[]{tick + count + i, 0, 1});
         s.pendingAtk = StatBridge.getAttackDamage(p);
         s.nextThrow = now + Math.round(AbilityUtil.attackInterval(p, SWORD_SWING_MS) * THROW_GAP_MULT.d());
         s.lastUse = now;
@@ -892,7 +894,7 @@ public class Ability99_Bakery extends WingFlight {
                 int[] pd = it.next();
                 if (pd[0] > tick) continue;
                 it.remove();
-                if (pd[1] == 0) {                               // 우클릭 (추가분 포함) : 던질 때 1개씩
+                if (pd[1] == 0 && pd[2] == 0) {                 // 우클릭 (추가분 포함) : 던질 때 1개씩 (다중 발사 추가분 = 소모 X)
                     if (ammo(p, s) < 1) continue;
                     s.ammo -= 1;
                 }

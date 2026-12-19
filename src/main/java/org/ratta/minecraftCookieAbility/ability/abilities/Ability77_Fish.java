@@ -307,14 +307,19 @@ public class Ability77_Fish implements Ability, Listener {
     // 우클릭 + F 돌고래
     // =========================================================================
 
+    /** 다중 발사 = 돌고래 +1 마리 */
+    private static int maxDolphins(Player p) {
+        return MAX_DOLPHINS.i() + (AbilityUtil.multishot(p) ? 1 : 0);
+    }
+
     private void summonDolphin(Player p, State s, AbilityManager manager) {
         if (s.dolphins.isEmpty() && !manager.isReady(p, Cool.AB)) {
             manager.coolSound(p);      // 쿨타임 = 소리만 (규칙 14)
             return;
         }
         s.dolphins.removeIf(d -> !d.isValid());
-        if (s.dolphins.size() >= MAX_DOLPHINS.i()) {
-            manager.flashError(p, "돌고래는 " + MAX_DOLPHINS.i() + "마리까지 — 좌클릭으로 날리기");
+        if (s.dolphins.size() >= maxDolphins(p)) {
+            manager.flashError(p, "돌고래는 " + maxDolphins(p) + "마리까지 — 좌클릭으로 날리기");
             return;
         }
         Location at = p.getLocation().clone();
@@ -451,7 +456,7 @@ public class Ability77_Fish implements Ability, Listener {
                     s.tokens > 0 ? NamedTextColor.WHITE : NamedTextColor.GRAY));
         }
         if (s != null && !s.dolphins.isEmpty()) {
-            parts.add(Component.text("돌고래 " + s.dolphins.size() + "/" + MAX_DOLPHINS.i() + " (" + Cool.format(Math.max(0, (s.dolphinsUntil - now) / 1000.0))
+            parts.add(Component.text("돌고래 " + s.dolphins.size() + "/" + maxDolphins(player) + " (" + Cool.format(Math.max(0, (s.dolphinsUntil - now) / 1000.0))
                     + "s) 좌클릭 - 날리기", NamedTextColor.AQUA));
         } else if (manager.get(player, Cool.AB) > 0) {
             parts.add(Component.text("돌고래 " + Cool.format(manager.get(player, Cool.AB)) + "s", NamedTextColor.GRAY));

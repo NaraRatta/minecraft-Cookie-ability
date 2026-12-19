@@ -80,6 +80,8 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
     private static final Patch.Val MAX_TOKENS = Patch.ofInt(85, "right F", "max_tokens", 6, "MAX_TOKENS");
     private static final Patch.Val TOKEN_MS = Patch.ofInt(85, "right F", "token_ms", 8000, "TOKEN_MS");
     private static final Patch.Val DAMAGE = Patch.of(85, "right F", "damage", 0.5, "DAMAGE");
+    private static final Patch.Val MULTI_RATIO = Patch.of(85, "right F", "multi_ratio", 0.25, "다중 발사 : 0.1초 뒤 한 번 더 = 25% (75% 감소)");
+    private static final Patch.Val MULTI_DELAY_TICKS = Patch.ofInt(85, "right F", "multi_delay_ticks", 2, "다중 발사 : 0.1초 뒤");
     private static final Patch.Val CHAIN_RADIUS = Patch.of(85, "right F", "chain_radius", 5, "CHAIN_RADIUS");
     private static final Patch.Val CENTER_HALF = Patch.of(85, "right F", "center_half", 1.5, "가운데 3×3, 팔 폭 3m · 길이 8m");
     private static final Patch.Val ARM_LEN = Patch.of(85, "right F", "arm_len", 8, "가운데 3×3, 팔 폭 3m · 길이 8m");
@@ -117,10 +119,12 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         TextDisplay label;
         float spin;
         Vector fwd;                 // 던질 때 바라본 수평 방향 (십자 기준)
+        boolean multi;              // 다중 발사 : 터진 뒤 0.1초 뒤 25% 로 한 번 더
     }
 
 
     private static final class State {
+        long tokenMs;               // 빠른 장전이 걸린 충전 시간 (던질 때 무기 기준, 0 = 기본)
         long fallSafeUntil;
         int tokens = MAX_TOKENS.i();
         long nextToken;
@@ -210,15 +214,19 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
     // 토큰 · 던지기
     // =========================================================================
 
+    private static long tokenMs(State s) {
+        return s.tokenMs > 0 ? s.tokenMs : TOKEN_MS.l();
+    }
+
     private void refillTokens(State s, long now) {
         if (s.tokens >= MAX_TOKENS.i()) {
             s.nextToken = 0;
             return;
         }
-        if (s.nextToken == 0) s.nextToken = now + TOKEN_MS.l();
+        if (s.nextToken == 0) s.nextToken = now + tokenMs(s);
         while (s.tokens < MAX_TOKENS.i() && now >= s.nextToken) {
             s.tokens++;
-            s.nextToken = s.tokens < MAX_TOKENS.i() ? s.nextToken + TOKEN_MS.l() : 0;
+            s.nextToken = s.tokens < MAX_TOKENS.i() ? s.nextToken + tokenMs(s) : 0;
         }
     }
 
@@ -234,7 +242,8 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
             return;
         }
         s.tokens--;
-        if (s.nextToken == 0) s.nextToken = now + TOKEN_MS.l();
+        s.tokenMs = AbilityUtil.quick(p, TOKEN_MS.l());        // 빠른 장전
+        if (s.nextToken == 0) s.nextToken = now + tokenMs(s);
         Bomb b = new Bomb();
         b.owner = p.getUniqueId();
         b.world = p.getWorld();
@@ -247,6 +256,7 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         b.countMs = s.count * 1000L;
         b.fwd = AbilityUtil.horizontalForward(p);
         b.atk = StatBridge.getAttackDamage(p);
+        b.multi = AbilityUtil.multishot(p);
         b.model = bombModel.spawn(b.pos.toLocation(b.world), new Quaternionf(), BOMB_SCALE, new Vector3f(), 2f);
         bombs.add(b);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.6f);
@@ -390,10 +400,12 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
         if (owner != null) atk = Math.max(atk, StatBridge.getAttackDamage(owner));
         Vector selfFrom = null;
         int selfCount = 0;                                    // 한 번에 터진 폭탄 중 나를 범위에 넣은 수 (넉백 중첩)
+        List<Bomb> again = new ArrayList<>();
         for (Bomb b : group) {
             removeBomb(b);
             List<Vector> cells = cells(b);
             flameEffect(b, cells);
+            if (b.multi) again.add(b);
             if (owner == null) continue;
             double r = CENTER_HALF.d() + ARM_LEN.d() + 2;
             for (Entity e : w.getNearbyEntities(b.pos.toLocation(w).add(0, 1, 0), r, 6, r)) {
@@ -415,10 +427,34 @@ public class Ability85_GrapeBongbong implements Ability, Listener {
             selfBlast(owner, selfFrom.multiply(1.0 / selfCount), 1 + SELF_STACK.d() * (selfCount - 1));   // 겹친 폭탄 하나마다 +25%
             state(owner).fallSafeUntil = System.currentTimeMillis() + SELF_FALL_SAFE_MS.l();
         }
+        if (!again.isEmpty()) {                               // 다중 발사 : 0.1초 뒤 25% 로 한 번 더 (나는 안 밀림)
+            final double atk2 = atk;
+            UUID ownerId = first.owner;
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> reBlast(ownerId, again, atk2), MULTI_DELAY_TICKS.i());
+        }
         Location at = first.pos.toLocation(w);
         w.playSound(at, Sound.ITEM_FIRECHARGE_USE, (float) Math.min(4, 1.5 + group.size() * 0.3), 0.7f);
         w.playSound(at, Sound.ENTITY_BLAZE_SHOOT, 1.2f, 0.6f);
         w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.6f, 1.4f);
+    }
+
+    private void reBlast(UUID ownerId, List<Bomb> group, double atk) {
+        Player owner = Bukkit.getPlayer(ownerId);
+        Set<UUID> done = new HashSet<>();
+        for (Bomb b : group) {
+            World w = b.world;
+            List<Vector> cells = cells(b);
+            flameEffect(b, cells);
+            w.playSound(b.pos.toLocation(w), Sound.ENTITY_BLAZE_SHOOT, 1.0f, 0.9f);
+            if (owner == null) continue;
+            double r = CENTER_HALF.d() + ARM_LEN.d() + 2;
+            for (Entity e : w.getNearbyEntities(b.pos.toLocation(w).add(0, 1, 0), r, 6, r)) {
+                if (!(e instanceof LivingEntity le) || le.isDead() || e instanceof ArmorStand || le == owner) continue;
+                if (!inCells(cells, le.getBoundingBox()) || !AbilityUtil.canHit(owner, le) || !done.add(le.getUniqueId())) continue;
+                le.setNoDamageTicks(0);
+                AbilityUtil.abilityDamage(le, atk * DAMAGE.d() * b.water.damage() * MULTI_RATIO.d(), owner);
+            }
+        }
     }
 
     /**

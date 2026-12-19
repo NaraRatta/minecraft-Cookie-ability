@@ -86,7 +86,10 @@ public class Ability23_Anvil implements Ability {
         }
         if (!AbilityUtil.isAttackCombo(manager, player)) return false;
         if (!tokens.use(player, manager)) return true;
-        throwAnvil(player);
+        AbilityUtil.useWear(player, null);
+        Vector forward = AbilityUtil.horizontalForward(player);
+        throwAnvil(player, forward);
+        if (AbilityUtil.multishot(player)) for (Vector d : AbilityUtil.multiDirs(forward)) throwAnvil(player, d);   // 다중 발사 : 모루 3개
         return true;
     }
 
@@ -94,11 +97,10 @@ public class Ability23_Anvil implements Ability {
     // 고유: 모루
     // =========================================================================
 
-    private void throwAnvil(Player owner) {
+    private void throwAnvil(Player owner, Vector forward) {
         double distance = Math.min(MAX_DISTANCE.d(), BASE_DISTANCE.d() + StatBridge.getPureAttack(owner));
         World world = owner.getWorld();
         Location start = owner.getEyeLocation();
-        Vector forward = AbilityUtil.horizontalForward(owner);
 
         // 목표 지점의 바닥 (위에서 아래로 찾음)
         Location above = owner.getLocation().add(forward.clone().multiply(distance));

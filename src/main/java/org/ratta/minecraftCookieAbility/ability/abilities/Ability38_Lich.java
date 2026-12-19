@@ -262,7 +262,8 @@ public class Ability38_Lich implements Ability, Listener {
         Vector look = p.getEyeLocation().getDirection();
         double damage = SKULL_BASE_DAMAGE.d() + StatBridge.getMagic(p) * SKULL_AP_RATIO.d();
         world.playSound(p.getLocation(), Sound.ENTITY_WITHER_SHOOT, 0.8f, 1.4f);
-        for (int i = -1; i <= 1; i++) {
+        int side = AbilityUtil.multishot(p) ? 2 : 1;      // 다중 발사 : 해골 3 → 5
+        for (int i = -side; i <= side; i++) {
             Vector dir = look.clone().rotateAroundY(Math.toRadians(SKULL_SPREAD_DEG.d() * i)).normalize();
             Location start = p.getEyeLocation().add(dir.clone().multiply(0.8));
             ItemDisplay skull = world.spawn(start, ItemDisplay.class, d -> {
@@ -274,6 +275,7 @@ public class Ability38_Lich implements Ability, Listener {
             new BukkitRunnable() {
                 private final Vector pos = start.toVector();
                 private final WaterShot water = new WaterShot(SKULL_RANGE.d());
+                private final AbilityUtil.Pierce pierce = new AbilityUtil.Pierce(p);
                 private double travelled = 0;
 
                 @Override
@@ -285,7 +287,7 @@ public class Ability38_Lich implements Ability, Listener {
                     }
                     double step = SKULL_SPEED.d() * water.speed();
                     RayTraceResult hit = world.rayTrace(pos.toLocation(world), dir, step, FluidCollisionMode.NEVER, true, 0.4,
-                            e -> AbilityUtil.canHit(owner, e));
+                            e -> AbilityUtil.canHit(owner, e) && pierce.fresh(e));
                     Vector next = hit != null ? hit.getHitPosition() : pos.clone().add(dir.clone().multiply(step));
                     if (!water.advance(world, pos, next) && (water.range() < SKULL_RANGE.d() || water.speed() < WaterShot.MIN_SPEED)) {
                         finish();
@@ -294,8 +296,13 @@ public class Ability38_Lich implements Ability, Listener {
                     if (hit != null) {
                         if (hit.getHitEntity() instanceof LivingEntity target) {
                             target.setNoDamageTicks(0);
-                            AbilityUtil.abilityDamage(target, damage * water.damage(), owner, AbilityUtil.Kind.PROJECTILE, pos.clone());
+                            AbilityUtil.abilityDamage(target, damage * water.damage() * pierce.mult(), owner, AbilityUtil.Kind.PROJECTILE, pos.clone());
                             world.playSound(target.getLocation(), Sound.ENTITY_SKELETON_HURT, 1.0f, 0.8f);
+                            if (pierce.after(target)) {     // 관통 : 계속 날아감
+                                travelled += pos.distance(next);
+                                pos.copy(next);
+                                return;
+                            }
                         }
                         world.spawnParticle(Particle.SMOKE, hit.getHitPosition().toLocation(world), 10, 0.2, 0.2, 0.2, 0.02);
                         finish();

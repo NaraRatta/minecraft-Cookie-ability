@@ -105,6 +105,8 @@ public class Ability71_Lunari implements Ability, Listener {
 
     // ===== 공통 =====
     // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val MULTI_RATIO = Patch.of(71, "basic", "multi_ratio", 0.75, "다중 발사 : 총 평타 두 발 다 75% (25% 감소)");
+    private static final Patch.Val MULTI_DELAY_TICKS = Patch.ofInt(71, "basic", "multi_delay_ticks", 2, "다중 발사 : 0.1초 안에 한 번 더");
     private static final Patch.Val AMMO = Patch.ofInt(71, "sit F", "ammo", 50, "AMMO");
     private static final Patch.Val SWAP_MS = Patch.ofInt(71, "sit F", "swap_ms", 750, "SWAP_MS");
     private static final Patch.Val NO_SPRINT_MS = Patch.ofInt(71, "sit F", "no_sprint_ms", 2000, "NO_SPRINT_MS");
@@ -534,20 +536,48 @@ public class Ability71_Lunari implements Ability, Listener {
         s.nextAttack = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, w.interval);   // 공격속도 (2026-12-01)
         if (w != W.FIRE) AbilityUtil.useWear(p, null);   // 원거리 평타 = 쓸 때 내구도
         usedWeapon(s);
+        boolean gun = w == W.MOON || w == W.GRAV || w == W.FIRE;
+        boolean multi = gun && AbilityUtil.multishot(p) && s.ammo.get(w) >= 2;   // 다중 발사 : 한 발 더 써서 0.1초 뒤 한 번 더, 두 발 다 75%
+        double m = multi ? MULTI_RATIO.d() : 1;
         switch (w) {
-            case MOON -> shoot(p, MOON_SPEED.d(), MOON_RANGE.d(), 0.3, false, Color.fromRGB(180, 220, 255),
-                    (t, at, damageMult) -> hitBasic(p, s, t, MOON_DMG.d() * damageMult, w));
             case CUT -> cutBasic(p, s);
-            case GRAV -> shoot(p, GRAV_SPEED.d(), GRAV_RANGE.d(), 0.4, false, Color.fromRGB(120, 60, 200),
-                    (t, at, damageMult) -> {
-                        hitBasic(p, s, t, GRAV_DMG.d() * damageMult, w);
-                        gravEffect(p, t);
-                    });
-            case FIRE -> fireBasic(p, s);
             case HALF -> halfBasic(p, s);
+            default -> gunBasic(p, s, w, m);
         }
         playShot(p, w);
         useAmmo(p, s, 1);
+        if (multi) {
+            UUID id = p.getUniqueId();
+            BukkitRunnable r = new BukkitRunnable() {
+                @Override
+                public void run() {
+                    liveTasks.remove(this);
+                    Player q = Bukkit.getPlayer(id);
+                    State st = states.get(id);
+                    if (q == null || q.isDead() || st != s || !s.active || s.main != w) return;
+                    gunBasic(q, s, w, m);
+                    playShot(q, w);
+                    useAmmo(q, s, 1);
+                }
+            };
+            liveTasks.add(r);
+            r.runTaskLater(plugin, MULTI_DELAY_TICKS.i());
+        }
+    }
+
+    /** 총 평타 (만월 · 중력 · 화염), m = 피해 배율 */
+    private void gunBasic(Player p, State s, W w, double m) {
+        switch (w) {
+            case MOON -> shoot(p, MOON_SPEED.d(), MOON_RANGE.d(), 0.3, false, Color.fromRGB(180, 220, 255),
+                    (t, at, damageMult) -> hitBasic(p, s, t, MOON_DMG.d() * damageMult * m, w));
+            case GRAV -> shoot(p, GRAV_SPEED.d(), GRAV_RANGE.d(), 0.4, false, Color.fromRGB(120, 60, 200),
+                    (t, at, damageMult) -> {
+                        hitBasic(p, s, t, GRAV_DMG.d() * damageMult * m, w);
+                        gravEffect(p, t);
+                    });
+            case FIRE -> fireBasic(p, s, m);
+            default -> { }
+        }
     }
 
     private static void playShot(Player p, W w) {
@@ -673,7 +703,7 @@ public class Ability71_Lunari implements Ability, Listener {
 
     // ----- 화염 : 관통, 맞거나 15m 가면 부채꼴 -----
 
-    private void fireBasic(Player p, State s) {
+    private void fireBasic(Player p, State s, double m) {
         Location start = p.getEyeLocation().add(0, -0.2, 0);
         Vector dir = start.getDirection().normalize();
         Set<UUID> hit = new HashSet<>();
@@ -704,7 +734,7 @@ public class Ability71_Lunari implements Ability, Listener {
                         if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(o, le) || hit.contains(e.getUniqueId())) continue;
                         if (AbilityUtil.distanceToSegment(pos.toVector(), next, le) > 0.6) continue;
                         hit.add(e.getUniqueId());
-                        if (o != null) hitBasic(o, states.get(owner), le, FIRE_DMG.d() * water.damage(), W.FIRE);
+                        if (o != null) hitBasic(o, states.get(owner), le, FIRE_DMG.d() * water.damage() * m, W.FIRE);
                         burst = true;                          // 처음 맞은 대상에서 퍼짐 (관통 : 같은 칸 안의 대상은 다 맞음)
                     }
                 }
@@ -714,7 +744,7 @@ public class Ability71_Lunari implements Ability, Listener {
                 if (burst || traveled >= FIRE_BURST_AT.d() - 1e-6) {
                     cancel();
                     liveTasks.remove(this);
-                    if (o != null) cone(o, pos, dir, FIRE_CONE_LEN.d(), FIRE_CONE_DEG.d(), FIRE_DMG.d() * water.damage(), hit, Particle.SOUL_FIRE_FLAME, false);
+                    if (o != null) cone(o, pos, dir, FIRE_CONE_LEN.d(), FIRE_CONE_DEG.d(), FIRE_DMG.d() * water.damage() * m, hit, Particle.SOUL_FIRE_FLAME, false);
                 }
             }
         };

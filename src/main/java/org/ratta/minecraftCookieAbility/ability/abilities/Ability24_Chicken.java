@@ -238,7 +238,7 @@ public class Ability24_Chicken implements Ability, Listener {
         ride.lastShot = now;
 
         int total = BASE_EGGS.i() + (int) Math.floor(StatBridge.getMagic(player) / EGGS_PER_AP.i());
-        int eggs = Math.min(MAX_EGGS.i(), total);
+        int eggs = Math.min(MAX_EGGS.i(), total) + (AbilityUtil.multishot(player) ? 2 : 0);   // 다중 발사 : 산탄 +2
         double hatchChance = Math.min(1.0, Math.max(0, total - MAX_EGGS.i()) * HATCH_PER_EXTRA.d());
 
         Vector look = player.getEyeLocation().getDirection();

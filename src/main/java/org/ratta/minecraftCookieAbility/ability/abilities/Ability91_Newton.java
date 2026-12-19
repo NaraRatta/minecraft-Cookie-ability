@@ -821,11 +821,24 @@ public class Ability91_Newton implements Ability, Listener {
             }
             hand.setAmount(hand.getAmount() - 1);
             State s = state(p.getUniqueId());
+            Location eye = p.getEyeLocation().add(0, -0.1, 0);
+            Vector aim = eye.getDirection();
+            throwApple(p, s, eye, aim);
+            // 다중 발사 (나무를 심을 때 든 무기 기준) : 양옆으로 2개 더
+            if (s.weapon != null && s.weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.MULTISHOT) > 0)
+                for (Vector d : AbilityUtil.multiDirs(aim)) throwApple(p, s, eye, d);
+            p.swingMainHand();
+            p.getWorld().playSound(p.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 0.8f, 0.9f);
+        });
+    }
+
+    private void throwApple(Player p, State s, Location eye, Vector aim) {
+        {
             Apple ap = new Apple();
             ap.owner = p.getUniqueId();
             ap.thrown = true;
-            ap.pos = p.getEyeLocation().add(0, -0.1, 0);
-            ap.vel = ap.pos.getDirection().multiply(THROW_SPEED.d());
+            ap.pos = eye.clone();
+            ap.vel = aim.clone().multiply(THROW_SPEED.d());
             ap.water = new WaterShot(200 * (THROW_SPEED.d() + APPLE_GRAVITY * 100));
             ap.pos.setYaw(0);
             ap.pos.setPitch(0);
@@ -833,9 +846,7 @@ public class Ability91_Newton implements Ability, Listener {
             ap.atk = s.atk > 0 ? s.atk : StatBridge.getAttackDamage(p);
             ap.display = appleDisplay(ap.pos, 0.6f);
             apples.add(ap);
-            p.swingMainHand();
-            p.getWorld().playSound(p.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 0.8f, 0.9f);
-        });
+        }
     }
 
     // =========================================================================

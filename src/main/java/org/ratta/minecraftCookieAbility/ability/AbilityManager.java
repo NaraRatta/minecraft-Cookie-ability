@@ -370,6 +370,22 @@ public class AbilityManager {
     public void tagProjectile(Projectile projectile, Ability ability) {
         projectile.getPersistentDataContainer().set(projectileKey, PersistentDataType.INTEGER, ability.id());
         WaterShot.track(projectile);                         // 물속 감속 · 피해 비율
+        if (projectile.getShooter() instanceof Player owner && !NO_PIERCE.contains(ability.id()) && AbilityUtil.piercing(owner) > 0) {
+            if (pierces.size() > 64) pierces.keySet().removeIf(pr -> !pr.isValid());
+            pierces.put(projectile, new AbilityUtil.Pierce(owner));
+        }
+    }
+
+    /** 관통 인챈트 (2026-12-19) : 엔티티 투사체마다. 폭발형 (14 · 50 · 69 · 70 · 95) 은 제외 */
+    private static final java.util.Set<Integer> NO_PIERCE = java.util.Set.of(14, 50, 69, 70, 95);
+    private final Map<Projectile, AbilityUtil.Pierce> pierces = new HashMap<>();
+
+    public AbilityUtil.Pierce pierceOf(Projectile projectile) {
+        return pierces.get(projectile);
+    }
+
+    public void dropPierce(Projectile projectile) {
+        pierces.remove(projectile);
     }
 
     /** 표시된 투사체면 그 능력, 아니면 null */

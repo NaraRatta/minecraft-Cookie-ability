@@ -457,6 +457,52 @@ public final class AbilityUtil {
         return lv <= 0 ? 1 : Math.pow(ENCH_STEP, lv);
     }
 
+    // ===== 인챈트 2단계 (2026-12-19, 사용자) — 다중 발사 · 관통 · 빠른 장전 · 무한. 무기 = currentWeapon (쓸 때 든 무기) =====
+    //   다중 발사 = 투척 · 산탄 +2발 (100%) / 능력마다 따로 정한 효과 (HANDOFF 6번)
+    //   관통 = 원거리만, 첫 대상 뒤로 단계만큼 더 뚫고 50%. 원래 관통하는 기술은 뚫을 때마다 +10%
+    //   빠른 장전 = 재장전 · 자동 충전 시간 단계마다 10% 단축 (최대 30%), 기술 쿨타임 X
+    //   무한 = 탄창을 다 쓰면 그 탄창으로 맞힌 횟수만큼 돌려줌, 직접 재장전 전까지 다시 X
+    public static final double MULTI_SPREAD_DEG = 10;
+    public static final double PIERCE_AFTER = 0.5;
+    public static final double PIERCE_STACK = 0.10;
+
+    public static int ench(Player p, org.bukkit.enchantments.Enchantment e) {
+        if (p == null) return 0;
+        ItemStack w = currentWeapon(p);
+        return w == null || w.getType().isAir() ? 0 : w.getEnchantmentLevel(e);
+    }
+    public static boolean multishot(Player p) { return ench(p, org.bukkit.enchantments.Enchantment.MULTISHOT) > 0; }
+    /** 관통 단계 = 첫 대상 뒤로 더 뚫는 수 */
+    public static int piercing(Player p) { return ench(p, org.bukkit.enchantments.Enchantment.PIERCING); }
+    public static boolean infinity(Player p) { return ench(p, org.bukkit.enchantments.Enchantment.INFINITY) > 0; }
+    /** 빠른 장전 배율 (1 · 0.9 · 0.8 · 0.7) — 재장전 · 충전 시간에 곱함 */
+    public static double quickCharge(Player p) { return 1 - 0.1 * Math.min(3, ench(p, org.bukkit.enchantments.Enchantment.QUICK_CHARGE)); }
+    public static long quick(Player p, long time) { return Math.round(time * quickCharge(p)); }
+    public static int quick(Player p, int ticks) { return (int) Math.round(ticks * quickCharge(p)); }
+    /** 원래 관통하는 기술 : n 번째로 뚫은 대상 (0 = 첫 대상) 피해 배율 */
+    public static double pierceStack(Player p, int n) { return n <= 0 || piercing(p) <= 0 ? 1 : 1 + PIERCE_STACK * n; }
+    /** 관통 (원거리) : 투사체 하나마다 new Pierce(주인). 맞힐 때 fresh → 피해 × mult() → after() 가 true 면 계속 날아감 */
+    public static final class Pierce {
+        private int left;
+        private double mult = 1;
+        private final java.util.Set<java.util.UUID> hit = new java.util.HashSet<>();
+        public Pierce(Player p) { left = piercing(p); }
+        public boolean fresh(org.bukkit.entity.Entity e) { return !hit.contains(e.getUniqueId()); }
+        public double mult() { return mult; }
+        public boolean after(org.bukkit.entity.Entity e) {
+            hit.add(e.getUniqueId());
+            if (left <= 0) return false;
+            left--;
+            mult = PIERCE_AFTER;
+            return true;
+        }
+    }
+
+    /** 다중 발사 양옆 방향 (−10° · +10°) */
+    public static Vector[] multiDirs(Vector dir) {
+        return new Vector[]{dir.clone().rotateAroundY(Math.toRadians(-MULTI_SPREAD_DEG)), dir.clone().rotateAroundY(Math.toRadians(MULTI_SPREAD_DEG))};
+    }
+
     /** 대상 방어력 · 방어 강도를 ratio 만큼 잠깐 줄임 (0 = 되돌림). 저장 안 되는 수정자 */
     private static void ignoreArmor(LivingEntity target, double ratio) {
         for (org.bukkit.attribute.Attribute at : new org.bukkit.attribute.Attribute[]{org.bukkit.attribute.Attribute.ARMOR, org.bukkit.attribute.Attribute.ARMOR_TOUGHNESS}) {

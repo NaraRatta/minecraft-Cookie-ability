@@ -136,6 +136,7 @@ public class Ability96_Bald implements Ability, Listener {
     private static final class Beam {
         BukkitRunnable task;
         final List<BlockDisplay> others = new ArrayList<>(), mine = new ArrayList<>();
+        final List<BlockDisplay> bounce = new ArrayList<>();   // 다중 발사 : 벽에 1번 튕긴 빛 (모두에게 보임)
         final Set<UUID> hit = new HashSet<>();
         long until;
         boolean torch;
@@ -575,6 +576,10 @@ public class Ability96_Bald implements Ability, Listener {
             d.setVisibleByDefault(false);
             p.showEntity(plugin, d);
         }
+        if (AbilityUtil.multishot(p)) {
+            b.bounce.add(display(w, at, Material.YELLOW_STAINED_GLASS));
+            b.bounce.add(display(w, at, Material.WHITE_STAINED_GLASS));
+        }
         w.playSound(at, Sound.BLOCK_BEACON_ACTIVATE, 1f, 1.6f);
         w.playSound(at, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 0.8f);
         b.task = new BukkitRunnable() {
@@ -624,20 +629,39 @@ public class Ability96_Bald implements Ability, Listener {
         pose(b.mine, at, q, Math.min(OWNER_SKIP, len), len);
 
         Vector a = crown.toVector(), end = a.clone().add(dir.clone().multiply(len));
-        if (tick % 2 == 0) {
-            for (int i = 0; i < 3; i++) {
-                Vector pt = a.clone().add(dir.clone().multiply(Math.random() * len));
-                w.spawnParticle(Particle.END_ROD, pt.getX(), pt.getY(), pt.getZ(), 1, 0.25, 0.25, 0.25, 0.01);
-            }
-            for (LivingEntity e : w.getNearbyLivingEntities(a.clone().midpoint(end).toLocation(w), len / 2 + 2)) {
-                if (!AbilityUtil.canHit(p, e) || b.hit.contains(e.getUniqueId())) continue;
-                if (AbilityUtil.distanceToSegment(a, end, e) > BEAM_WIDTH.d() / 2) continue;
-                if (!facing(e, p)) continue;
-                b.hit.add(e.getUniqueId());
-                dazzle(e, b.torch);
+        if (tick % 2 == 0) beamHits(p, b, w, a, end, dir, len);
+        if (!b.bounce.isEmpty()) {                          // 다중 발사 : 벽에 1번 튕김 (사거리 다시)
+            if (rt != null && rt.getHitBlockFace() != null) {
+                Vector n = rt.getHitBlockFace().getDirection();
+                Vector r = dir.clone().subtract(n.clone().multiply(2 * dir.dot(n))).normalize();
+                Location from = end.toLocation(w).add(n.clone().multiply(0.05));
+                double len2 = WaterShot.clip(w, from.toVector(), r, BEAM_RANGE.d());
+                RayTraceResult rt2 = w.rayTraceBlocks(from, r, len2, FluidCollisionMode.NEVER, true);
+                if (rt2 != null) len2 = rt2.getHitPosition().distance(from.toVector());
+                Location at2 = from.clone();
+                at2.setYaw(0);
+                at2.setPitch(0);
+                pose(b.bounce, at2, CubeModel.lookAlong(r), 0, len2);
+                if (tick % 2 == 0) beamHits(p, b, w, from.toVector(), from.toVector().add(r.clone().multiply(len2)), r, len2);
+            } else {
+                pose(b.bounce, at, q, 0, 0.01);
             }
         }
         if (tick % 20 == 0) w.playSound(crown, Sound.BLOCK_BEACON_AMBIENT, 0.6f, 1.8f);
+    }
+
+    private void beamHits(Player p, Beam b, World w, Vector a, Vector end, Vector dir, double len) {
+        for (int i = 0; i < 3; i++) {
+            Vector pt = a.clone().add(dir.clone().multiply(Math.random() * len));
+            w.spawnParticle(Particle.END_ROD, pt.getX(), pt.getY(), pt.getZ(), 1, 0.25, 0.25, 0.25, 0.01);
+        }
+        for (LivingEntity e : w.getNearbyLivingEntities(a.clone().midpoint(end).toLocation(w), len / 2 + 2)) {
+            if (!AbilityUtil.canHit(p, e) || b.hit.contains(e.getUniqueId())) continue;
+            if (AbilityUtil.distanceToSegment(a, end, e) > BEAM_WIDTH.d() / 2) continue;
+            if (!facing(e, p)) continue;
+            b.hit.add(e.getUniqueId());
+            dazzle(e, b.torch);
+        }
     }
 
     private static void pose(List<BlockDisplay> ds, Location at, Quaternionf q, double start, double len) {
@@ -682,6 +706,7 @@ public class Ability96_Bald implements Ability, Listener {
         if (b.task != null) b.task.cancel();
         for (BlockDisplay d : b.others) d.remove();
         for (BlockDisplay d : b.mine) d.remove();
+        for (BlockDisplay d : b.bounce) d.remove();
     }
 
     // ----- 불탄 대상 : 회복 X · 주변 빛 -----

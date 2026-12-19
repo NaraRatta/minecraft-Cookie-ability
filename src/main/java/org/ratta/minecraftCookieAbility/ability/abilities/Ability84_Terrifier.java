@@ -820,11 +820,18 @@ public class Ability84_Terrifier implements Ability, Listener {
     // ----- 병 -----
 
     private void throwBottle(Player p, State s) {
+        AbilityUtil.useWear(p, null);
+        Vector aim = p.getEyeLocation().getDirection().normalize();
+        throwBottle(p, s, aim);
+        if (AbilityUtil.multishot(p)) for (Vector d : AbilityUtil.multiDirs(aim)) throwBottle(p, s, d);   // 다중 발사 : 병 3개
+    }
+
+    private void throwBottle(Player p, State s, Vector aim) {
         Bottle b = new Bottle();
-        Location eye = p.getEyeLocation();
+        Location eye = p.getEyeLocation().setDirection(aim);
         double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
         AbilityUtil.setArc(b, af);
-        b.vel = eye.getDirection().normalize().multiply(BOTTLE_SPEED.d() / af);
+        b.vel = aim.clone().multiply(BOTTLE_SPEED.d() / af);
         b.water = new WaterShot(120 * (b.vel.length() + BOTTLE_GRAVITY * af * 120 / 2));
         b.pos = eye.clone().add(eye.getDirection().multiply(0.6));
         b.model = models.get(Kind.BOTTLE).spawn(b.pos, new Quaternionf(), Kind.BOTTLE.scale, centerPivot(Kind.BOTTLE), 1.0f);

@@ -66,6 +66,9 @@ public class Ability19_Sniper implements Ability, Listener {
     private static final Patch.Val RAIN_HALF_WIDTH = Patch.of(19, "sit F", "rain_half_width", 2.0, "길 양옆 2m");
     private static final Patch.Val SLOW_TICKS = Patch.ofInt(19, "sit F", "slow_ticks", 3 * 20, "구속 II 3초");
     private static final Patch.Val ARROW_LIFETIME = Patch.ofInt(19, "sit F", "arrow_lifetime", 4 * 20, "화살 4초 뒤 제거");
+    private static final Patch.Val MULTI_RATIO = Patch.of(19, "left bow", "multi_ratio", 0.5, "다중 발사 : 0.2초 뒤 추가타 = 50%");
+    private static final Patch.Val MULTI_DELAY_TICKS = Patch.ofInt(19, "left bow", "multi_delay_ticks", 4, "다중 발사 : 0.2초 뒤");
+    private static final Patch.Val MULTI_RAIN = Patch.of(19, "sit F", "multi_rain", 1.5, "다중 발사 : 화살비 화살 수 ×1.5");
     // ===== 여기까지 =====
     private static final double RETREAT_LIFT = 0.35;        // 물러날 때 살짝 뜨는 정도
     private static final double RAIN_HEIGHT = 7.0;          // 화살이 떨어지기 시작하는 높이
@@ -103,14 +106,34 @@ public class Ability19_Sniper implements Ability, Listener {
         if (!manager.isReady(player, Cool.AB)) return true;
         manager.setCooldown(player, Cool.AB, COOLDOWN.d());
         AbilityUtil.useWear(player, null);
+        snipe(player, SHOT_RATIO.d());
+        if (AbilityUtil.multishot(player)) {               // 다중 발사 : 0.2초 뒤 그때 보는 쪽으로 50% 한 발 더
+            UUID uuid = player.getUniqueId();
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                Player p = plugin.getServer().getPlayer(uuid);
+                if (p != null && !p.isDead()) snipe(p, SHOT_RATIO.d() * MULTI_RATIO.d());
+            }, MULTI_DELAY_TICKS.i());
+        }
+        return true;
+    }
 
+    /** 즉시 맞는 화살 한 발 (관통 = 뒤 대상까지) */
+    private void snipe(Player player, double ratio) {
         Location eye = player.getEyeLocation();
         Vector dir = eye.getDirection();
         World world = player.getWorld();
         double range = WaterShot.clip(world, eye.toVector(), dir, SHOT_RANGE.d());
-        RayTraceResult hit = world.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.2,
-                e -> AbilityUtil.canHit(player, e));
-        Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
+        AbilityUtil.Pierce pc = new AbilityUtil.Pierce(player);
+        Vector end;
+        while (true) {
+            RayTraceResult hit = world.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.2,
+                    e -> AbilityUtil.canHit(player, e) && pc.fresh(e));
+            end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
+            if (hit == null || !(hit.getHitEntity() instanceof LivingEntity target)) break;
+            AbilityUtil.abilityDamage(target, StatBridge.getBowAttack(player) * ratio * pc.mult(), player, AbilityUtil.Kind.HITSCAN);
+            player.playSound(player.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.8f, 1.0f);
+            if (!pc.after(target)) break;
+        }
 
         // 탄도 이펙트
         double length = end.distance(eye.toVector());
@@ -122,12 +145,6 @@ public class Ability19_Sniper implements Ability, Listener {
         world.spawnParticle(Particle.CRIT, end.toLocation(world), 12, 0.15, 0.15, 0.15, 0.2);
         world.playSound(eye, Sound.ENTITY_ARROW_SHOOT, 1.0f, 0.6f);
         world.playSound(eye, Sound.ITEM_CROSSBOW_SHOOT, 1.0f, 1.4f);
-
-        if (hit != null && hit.getHitEntity() instanceof LivingEntity target) {
-            AbilityUtil.abilityDamage(target, StatBridge.getBowAttack(player) * SHOT_RATIO.d(), player, AbilityUtil.Kind.HITSCAN);
-            player.playSound(player.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.8f, 1.0f);
-        }
-        return true;
     }
 
     // =========================================================================
@@ -149,6 +166,7 @@ public class Ability19_Sniper implements Ability, Listener {
         volleyHits.put(volley, new HashSet<>());
         Vector side = AbilityUtil.horizontalRight(player);
         UUID uuid = player.getUniqueId();
+        double perTick = ARROWS_PER_TICK.i() * (AbilityUtil.multishot(player) ? MULTI_RAIN.d() : 1);   // 다중 발사 : 화살 수 +50%
 
         new BukkitRunnable() {
             private int t = 0;
@@ -162,7 +180,8 @@ public class Ability19_Sniper implements Ability, Listener {
                     return;
                 }
                 Location at = p.getLocation();
-                for (int i = 0; i < ARROWS_PER_TICK.i(); i++) {
+                int n = (int) perTick + (Math.random() < perTick % 1 ? 1 : 0);
+                for (int i = 0; i < n; i++) {
                     double offset = (Math.random() * 2 - 1) * RAIN_HALF_WIDTH.d();
                     Location from = at.clone().add(side.clone().multiply(offset)).add(
                             (Math.random() - 0.5) * 0.8, RAIN_HEIGHT, (Math.random() - 0.5) * 0.8);

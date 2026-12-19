@@ -231,7 +231,8 @@ public class Ability69_HeavyGunner extends CombatStance {
             return;
         }
         markAction(d);
-        x.nextBurst = now + (BURST.i() - 1) * BURST_GAP_TICKS.i() * 50L + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, BURST_GAP_MS.l());   // 공격속도 (2026-12-01)
+        int burst = BURST.i() + (AbilityUtil.multishot(p) ? 2 : 0);   // 다중 발사 : 점사 3 → 5 (탄도 5발)
+        x.nextBurst = now + (burst - 1) * BURST_GAP_TICKS.i() * 50L + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, BURST_GAP_MS.l());   // 공격속도 (2026-12-01)
         UUID uuid = p.getUniqueId();
         BukkitRunnable r = new BukkitRunnable() {
             int n;
@@ -239,7 +240,7 @@ public class Ability69_HeavyGunner extends CombatStance {
             @Override
             public void run() {
                 Player q = plugin.getServer().getPlayer(uuid);
-                if (q == null || n >= BURST.i() || !inStance(q) || q.isSprinting() || !useAmmo(q, d)) {
+                if (q == null || n >= burst || !inStance(q) || q.isSprinting() || !useAmmo(q, d)) {
                     cancel();
                     untrackTask(this);
                     return;
@@ -315,7 +316,9 @@ public class Ability69_HeavyGunner extends CombatStance {
             if (q == null || !inStance(q)) return;
             markAction(d);
             plugin.getAbilityManager().setCooldown(q, Cool.AC, GRENADE_COOLDOWN.d());
-            throwGrenade(q, d);
+            Vector aim = q.getEyeLocation().getDirection().normalize();
+            throwGrenade(q, d, aim);
+            if (AbilityUtil.multishot(q)) for (Vector dv : AbilityUtil.multiDirs(aim)) throwGrenade(q, d, dv);   // 다중 발사 : 양옆으로 2개 더
         }, Math.max(1, Math.round(GRENADE_PIN_TICKS.i() * org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackIntervalMult(p))));   // 핀 선딜 = 공격속도 비례 (2026-12-01)
     }
 
@@ -351,10 +354,10 @@ public class Ability69_HeavyGunner extends CombatStance {
         r.runTaskTimer(plugin, 1L, 1L);
     }
 
-    private void throwGrenade(Player p, Data d) {
+    private void throwGrenade(Player p, Data d, Vector aim) {
         Location start = heldLocation(p, grenadeNoPin, d, true);
         final double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
-        Vector vel = p.getEyeLocation().getDirection().normalize().multiply(GRENADE_SPEED.d()).add(new Vector(0, 0.2, 0)).multiply(1 / af);
+        Vector vel = aim.clone().multiply(GRENADE_SPEED.d()).add(new Vector(0, 0.2, 0)).multiply(1 / af);
         CubeModel.Instance inst = grenadeNoPin.model().spawn(start, new Quaternionf(), 1.0f, grenadeNoPin.pivotPx(), 2.0f);
         trackModel(inst);
         p.getWorld().playSound(start, Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.6f);

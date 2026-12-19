@@ -89,7 +89,8 @@ public final class Hitscan {
         AbilityUtil.useWear(p, null);                          // 쏠 때 내구도 (2026-12-19)
         Vector look = p.getEyeLocation().getDirection().normalize();
         Map<LivingEntity, Double> sum = new HashMap<>();
-        for (int i = 0; i < SG_PELLETS; i++) {
+        int pellets = SG_PELLETS + (AbilityUtil.multishot(p) ? 2 : 0);   // 다중 발사 : 산탄 +2
+        for (int i = 0; i < pellets; i++) {
             shot(p, atk, from, spread(look, spreadAmt), SG_RANGE, SG_FALL_START, SG_FALL_PER_M, SG_DMG, SG_DUST, 0.8, sum);
         }
         for (Map.Entry<LivingEntity, Double> en : sum.entrySet()) {

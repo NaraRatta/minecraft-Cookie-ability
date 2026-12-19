@@ -266,9 +266,13 @@ public class Ability25_SonicBoom implements Ability, Listener {
     // =========================================================================
 
     private void sonicBoom(Player owner) {
-        World world = owner.getWorld();
         Location eye = owner.getEyeLocation();
-        Vector dir = eye.getDirection();
+        beam(owner, eye, eye.getDirection(), AbilityUtil.multishot(owner) ? 1 : 0, new java.util.HashSet<>());   // 다중 발사 : 벽에 1번 튕김 (사거리 다시)
+        owner.getWorld().playSound(eye, Sound.ENTITY_WARDEN_SONIC_BOOM, 1.5f, 1.0f);
+    }
+
+    private void beam(Player owner, Location eye, Vector dir, int bounces, java.util.Set<UUID> hit) {
+        World world = owner.getWorld();
         double range = WaterShot.clip(world, eye.toVector(), dir, BEAM_RANGE.d());
         RayTraceResult wall = world.rayTraceBlocks(eye, dir, range, FluidCollisionMode.NEVER, true);
         double length = wall != null ? wall.getHitPosition().distance(eye.toVector()) : range;
@@ -279,7 +283,6 @@ public class Ability25_SonicBoom implements Ability, Listener {
             Vector p = from.clone().add(dir.clone().multiply(d));
             world.spawnParticle(Particle.SONIC_BOOM, p.getX(), p.getY(), p.getZ(), 1, 0, 0, 0, 0);
         }
-        world.playSound(eye, Sound.ENTITY_WARDEN_SONIC_BOOM, 1.5f, 1.0f);
 
         double attack = StatBridge.getAttackDamage(owner) * ATTACK_RATIO.d();
         Vector mid = from.clone().add(to).multiply(0.5);
@@ -287,9 +290,17 @@ public class Ability25_SonicBoom implements Ability, Listener {
             if (!AbilityUtil.canHit(owner, e)) continue;
             if (AbilityUtil.distanceToSegment(from, to, e) > BEAM_WIDTH.d()) continue;
             if (!isHeard(owner, e)) continue; // 감지되지 않은 대상은 피해 없음
+            if (!hit.add(e.getUniqueId())) continue;   // 튕겨도 대상마다 한 번
             AttributeInstance armor = e.getAttribute(Attribute.ARMOR);
             double bonus = armor == null ? 0 : armor.getValue() * ARMOR_RATIO.d();
             AbilityUtil.abilityDamage(e, attack + bonus, owner);
+        }
+        if (bounces > 0 && wall != null && wall.getHitBlockFace() != null) {   // 벽에 튕김
+            Vector n = wall.getHitBlockFace().getDirection();
+            Vector r = dir.clone().subtract(n.clone().multiply(2 * dir.dot(n))).normalize();
+            Location at = to.toLocation(world).add(n.clone().multiply(0.1));
+            world.playSound(at, Sound.ENTITY_WARDEN_SONIC_BOOM, 1.0f, 1.3f);
+            beam(owner, at, r, bounces - 1, hit);
         }
     }
 

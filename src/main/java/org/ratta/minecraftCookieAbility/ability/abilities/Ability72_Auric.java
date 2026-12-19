@@ -485,7 +485,8 @@ public class Ability72_Auric extends CombatStance {
         Location from = muzzle(p, weaponAt(0), 0.85);
         double half = Math.atan(PELLET_SPREAD.d());
         Map<LivingEntity, Double> pending = new HashMap<>();
-        for (int i = 0; i < PELLETS.i(); i++) {
+        int pellets = PELLETS.i() + (AbilityUtil.multishot(p) ? 2 : 0);   // 다중 발사 : 산탄 +2
+        for (int i = 0; i < pellets; i++) {
             hitscan(p, from, jitter(center, half), SHOT_RANGE.d(), PELLET_DMG.d(), SHOT_FALL_START.d(), SHOT_FALL_PER_M.d(), Color.fromRGB(255, 120, 90), pending, false);
         }
         applyPending(p, pending);                       // 같은 대상에 맞은 알은 합쳐서 한 번 (무적 시간에 막히던 버그)

@@ -185,6 +185,7 @@ public class Ability39_Rampage implements Ability, Listener {
         LivingEntity stuckEntity;
         Vector stuckOffset;
         boolean returning;
+        boolean extra;          // 다중 발사 추가 검 = 회수 없이 사라짐
         long recallLockUntil;
         final Set<UUID> returnHits = new HashSet<>();
         BukkitRunnable task;
@@ -561,7 +562,13 @@ public class Ability39_Rampage implements Ability, Listener {
     private void throwSword(Player p, ItemStack sword) {
         AbilityUtil.useWear(p, sword);
         sword.setAmount(1);
-        Location eye = p.getEyeLocation();
+        Vector aim = p.getEyeLocation().getDirection();
+        throwSword(p, sword, aim, false);
+        if (AbilityUtil.multishot(p)) for (Vector d : AbilityUtil.multiDirs(aim)) throwSword(p, sword, d, true);   // 다중 발사 : 검 3개 (추가 2개 회수 X)
+    }
+
+    private void throwSword(Player p, ItemStack sword, Vector aim, boolean extra) {
+        Location eye = p.getEyeLocation().setDirection(aim);
         Thrown t = new Thrown();
         t.world = eye.getWorld();
         t.pos = eye.toVector();
@@ -572,7 +579,8 @@ public class Ability39_Rampage implements Ability, Listener {
         t.vel = eye.getDirection().multiply(speed / af);
         t.maxTravel = THROW_MAX_TRAVEL.d() + Math.floor(ap / THROW_RANGE_PER_AP.i());
         t.water = new WaterShot(t.maxTravel);
-        t.yaw = p.getLocation().getYaw() - 90f;
+        t.yaw = eye.getYaw() - 90f;
+        t.extra = extra;
         t.thrownAt = System.currentTimeMillis();
         t.recallLockUntil = t.thrownAt + RECALL_LOCK_MS;
         t.display = t.world.spawn(eye, ItemDisplay.class, d -> {
@@ -582,7 +590,7 @@ public class Ability39_Rampage implements Ability, Listener {
             d.setRotation(t.yaw, 0);
         });
         UUID uuid = p.getUniqueId();
-        swords.put(uuid, t);
+        if (!extra) swords.put(uuid, t);
         t.task = new BukkitRunnable() {
             @Override
             public void run() {
@@ -685,6 +693,10 @@ public class Ability39_Rampage implements Ability, Listener {
 
     /** 회수 시작. 검이 적에게 꽂혀 있었다면 그 적을 살짝 띄운 뒤 내 쪽으로 끌어옴 */
     private void startReturn(Player owner, Thrown t) {
+        if (t.extra) {                              // 추가 검 = 돌아오지 않고 사라짐
+            discardSword(owner.getUniqueId(), t);
+            return;
+        }
         LivingEntity victim = t.stuckEntity;
         t.returning = true;
         t.returnWater = new WaterShot(t.maxTravel + owner.getEyeLocation().toVector().distance(t.pos));

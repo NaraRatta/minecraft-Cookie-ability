@@ -105,6 +105,7 @@ public class Ability09_HandAxe implements Ability {
         Vector stuckOffset;
         LivingEntity hitTarget;
         boolean returning;
+        boolean extra;          // 다중 발사 추가 도끼 = 돌아오지 않고 꽂힌 뒤 사라짐
         final java.util.Set<UUID> returnHits = new java.util.HashSet<>();
         ItemStack look;
         double knockback;
@@ -224,7 +225,13 @@ public class Ability09_HandAxe implements Ability {
 
     private void throwAxe(Player player, State s, double charge) {
         AbilityUtil.useWear(player, null);
-        Location eye = player.getEyeLocation();
+        Vector dir = player.getEyeLocation().getDirection();
+        launchAxe(player, s, charge, dir, false);
+        if (AbilityUtil.multishot(player)) for (Vector d : AbilityUtil.multiDirs(dir)) launchAxe(player, s, charge, d, true); // 다중 발사 : 도끼 3개 (추가 2개는 회수 X)
+    }
+
+    private void launchAxe(Player player, State s, double charge, Vector aim, boolean extra) {
+        Location eye = player.getEyeLocation().setDirection(aim);
         World world = eye.getWorld();
 
         double chargeRatio = MIN_CHARGE_SPEED + (1 - MIN_CHARGE_SPEED) * Math.max(0, charge - MIN_CHARGE) / (MAX_CHARGE.d() - MIN_CHARGE);
@@ -247,6 +254,8 @@ public class Ability09_HandAxe implements Ability {
         t.knockback = HIT_KNOCKBACK.d() + Math.floor(StatBridge.getMagic(player) / KNOCKBACK_PER_AP.i());
         t.look = look;
         t.thrownAt = System.currentTimeMillis();
+        t.extra = extra;
+        if (extra) t.yaw = eye.getYaw() + BASE_TURN_DEGREES;
         t.display = world.spawn(eye, ItemDisplay.class, d -> {
             d.setItemStack(look);
             d.setPersistent(false);      // 서버가 꺼지면 남지 않음
@@ -254,7 +263,7 @@ public class Ability09_HandAxe implements Ability {
             d.setRotation(t.yaw, 0);     // 처음부터 좌로 90도 돌린 상태
         });
 
-        s.axe = t;
+        if (!extra) s.axe = t;
         UUID uuid = player.getUniqueId();
         t.task = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> tickAxe(uuid, s, t), 1L, 1L);
 
@@ -303,6 +312,10 @@ public class Ability09_HandAxe implements Ability {
                 else t.stuckEntity = null;
             }
             render(t, false);
+            if (t.extra) {   // 추가 도끼 = 1초 뒤 사라짐
+                if (now - t.stuckAt > 1000) discard(s, t);
+                return;
+            }
             if (now - t.stuckAt > STICK_TIME_MS.l()) startReturn(player, t, false); // 5초 지나면 자동 회수
             return;
         }
@@ -375,6 +388,7 @@ public class Ability09_HandAxe implements Ability {
 
     private void finishReturn(Player player, State s, Thrown t) {
         discard(s, t);
+        if (t.extra) return;
         player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 1.0f, 1.2f);
         plugin.getAbilityManager().setCooldown(player, Cool.AB, COOLDOWN.d());
     }

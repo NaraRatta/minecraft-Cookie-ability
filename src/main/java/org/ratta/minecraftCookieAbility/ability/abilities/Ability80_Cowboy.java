@@ -826,6 +826,7 @@ public class Ability80_Cowboy extends CombatStance {
         int st = stageOf(x, slot);
         int got = takeArrows(p, x, POWER_PELLETS.i(st));
         if (got == 0) return;
+        int pellets = got + (AbilityUtil.multishot(p) ? 2 : 0);   // 다중 발사 : 강사 산탄 +2 (화살 소모 X)
         if (x.drawing || p.hasActiveItem()) {
             x.drawing = false;
             p.clearActiveItem();                               // 당기던 것 강제 취소
@@ -848,7 +849,7 @@ public class Ability80_Cowboy extends CombatStance {
         if (slot == S_PIERCE) {
             v.dot = true;
             double dmg = atk(p) * POWER_DMG_PIERCE.d();
-            for (int i = 0; i < got; i++) {
+            for (int i = 0; i < pellets; i++) {
                 Arrow a = arrow(p, from, Hitscan.spread(look, POWER_SPREAD.d()).multiply(PIERCE_SPEED.d()), PIERCE_RANGE.d(), dmg).volley(v);
                 a.pierce = true;
                 a.origin = from.toVector();
@@ -857,7 +858,7 @@ public class Ability80_Cowboy extends CombatStance {
         } else {
             boolean spr = slot == S_SPREAD;
             double dmg = atk(p) * (spr ? POWER_DMG_SPREAD.d() : POWER_DMG_RAPID.d());
-            for (int i = 0; i < got; i++) {
+            for (int i = 0; i < pellets; i++) {
                 Arrow a = arrow(p, from, Hitscan.spread(look, spr ? spreadPowerSpread() : POWER_SPREAD.d()).multiply(ARROW_SPEED.d()), POWER_RANGE.d(), dmg).volley(v);
                 a.origin = from.toVector();
                 if (spr) a.fallPer2m = SPREAD_POWER_FALL_PER_2M.d();

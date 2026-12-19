@@ -52,7 +52,7 @@ public final class Tokens {
     public boolean use(Player p, AbilityManager m) {
         int c = get(p);
         if (c <= 0) return false;
-        if (c >= max()) m.setCooldown(p, cool, rechargeOf.getAsDouble());
+        if (c >= max()) m.setCooldown(p, cool, rechargeOf.getAsDouble() * AbilityUtil.quickCharge(p));   // 빠른 장전 (2026-12-19)
         count.put(p.getUniqueId(), c - 1);
         return true;
     }
@@ -64,7 +64,7 @@ public final class Tokens {
         if (c >= max || !m.isReady(p, cool)) return;
         c++;
         count.put(p.getUniqueId(), c);
-        if (c < max) m.setCooldown(p, cool, rechargeOf.getAsDouble());
+        if (c < max) m.setCooldown(p, cool, rechargeOf.getAsDouble() * AbilityUtil.quickCharge(p));   // 빠른 장전 (2026-12-19)
     }
 
     public boolean full(Player p) {

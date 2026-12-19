@@ -90,6 +90,9 @@ public class Ability14_Yoimiya implements Ability, Listener {
     private static final Patch.Val ROCKET_RATIO = Patch.of(14, "right bow", "rocket_ratio", 0.25, "ROCKET_RATIO");
     private static final Patch.Val STAGE_TICKS = Patch.ofInt(14, "right bow", "stage_ticks", 8, "0.4초마다 1단");
     private static final Patch.Val MAX_STAGE = Patch.ofInt(14, "right bow", "max_stage", 3, "0.4초마다 1단");
+    private static final Patch.Val MULTI_STAGES = Patch.ofInt(14, "right bow", "multi_stages", 2, "다중 발사 : 최대 단수 + (3 → 5) — 임의로 정한 값");
+    private static final Patch.Val MULTI_EXTRA = Patch.of(14, "sit F", "multi_extra", 0.25, "다중 발사 : 추가 화살 = 그 사격의 25% (75% 감소)");
+    private static final Patch.Val MULTI_DELAY_TICKS = Patch.ofInt(14, "sit F", "multi_delay_ticks", 2, "다중 발사 : 0.1초 뒤");
     private static final Patch.Val LOCK_RANGE = Patch.of(14, "right bow", "lock_range", 40, "조준점에서 30도 안 — 임의로 정한 값");
     private static final Patch.Val ROCKET_SPEED = Patch.of(14, "right bow", "rocket_speed", 1.1, "블록/틱 — 임의로 정한 값");
     private static final Patch.Val ROCKET_LIFE = Patch.ofInt(14, "right bow", "rocket_life", 100, "5초 — 임의로 정한 값");
@@ -119,6 +122,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
     private final Map<UUID, Integer> clicks = new HashMap<>();
     /** 능력 화살 → 쏠 때의 기록 */
     private final Map<UUID, Shot> shots = new HashMap<>();
+    private final Map<UUID, AbilityUtil.Pierce> pierces = new HashMap<>();   // 관통 (화살마다)
     private final Map<UUID, Burn> burns = new HashMap<>();
     private final Map<UUID, Charge> charges = new HashMap<>();
     private final java.util.Set<Rocket> rockets = new java.util.HashSet<>();
@@ -223,6 +227,12 @@ public class Ability14_Yoimiya implements Ability, Listener {
         nextShot.put(id, now + (long) ((last ? LAST_GAP.d() : SHOT_GAP.d()) * mult * 1000));
         if (last) scan(player, SHOTS.d(step));
         else shoot(player, SHOTS.d(step));
+        if (AbilityUtil.multishot(player)) {               // 다중 발사 : 사격마다 0.1초 뒤 25% 화살 한 발 더
+            double extra = SHOTS.d(step) * MULTI_EXTRA.d();
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                if (player.isOnline() && !player.isDead() && isActive(player) && bow(AbilityUtil.mainHand(player))) shoot(player, extra);
+            }, MULTI_DELAY_TICKS.i());
+        }
         if (step == 0) {                                    // 첫 사격 : 0.15초 뒤 한 발 더
             plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
                 if (player.isOnline() && !player.isDead() && isActive(player) && bow(AbilityUtil.mainHand(player))) shoot(player, SHOTS.d(0));
@@ -325,17 +335,24 @@ public class Ability14_Yoimiya implements Ability, Listener {
         }
         if (event.getHitEntity() == null) {
             shots.remove(arrow.getUniqueId());
+            pierces.remove(arrow.getUniqueId());
             return;
         }
         event.setCancelled(true);
         Player owner = plugin.getServer().getPlayer(shot.owner());
         if (owner == null || !target(owner, event.getHitEntity())) return;      // 나 · 크리에이티브 = 통과
-        shots.remove(arrow.getUniqueId());
-        arrow.remove();
         LivingEntity le = (LivingEntity) event.getHitEntity();
+        AbilityUtil.Pierce pc = pierces.computeIfAbsent(arrow.getUniqueId(), k -> new AbilityUtil.Pierce(owner));
+        if (!pc.fresh(le)) return;                                              // 관통 : 이미 뚫은 대상 = 통과
+        double pm = pc.mult();
+        if (!pc.after(le)) {
+            shots.remove(arrow.getUniqueId());
+            pierces.remove(arrow.getUniqueId());
+            arrow.remove();
+        }
         le.getWorld().playSound(le.getLocation(), Sound.ENTITY_ARROW_HIT, 1.0f, 1.2f);
         owner.playSound(owner.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);
-        AbilityUtil.bowDamage(le, shot.damage(), owner, shot.weapon(), AbilityUtil.Kind.PROJECTILE, arrow.getLocation().toVector().subtract(arrow.getVelocity()));
+        AbilityUtil.bowDamage(le, shot.damage() * pm, owner, shot.weapon(), AbilityUtil.Kind.PROJECTILE, arrow.getLocation().toVector().subtract(arrow.getVelocity()));
         burn(le, owner, shot.atk(), BURN_SECONDS.i());
     }
 
@@ -409,6 +426,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         tickBurns();
         for (Rocket r : new ArrayList<>(rockets)) tickRocket(r);
         if (!shots.isEmpty()) shots.values().removeIf(x -> !x.arrow().isValid());
+        if (!pierces.isEmpty()) pierces.keySet().removeIf(k -> !shots.containsKey(k));
         for (Player p : plugin.getServer().getOnlinePlayers()) {
             if (plugin.getAbilityManager().getAbility(p) == this) tickCharge(p);
         }
@@ -425,7 +443,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
         int over = p.getActiveItemUsedTime() - FULL_DRAW;
         if (over < 0) return;
         Charge c = charges.computeIfAbsent(id, k -> new Charge());
-        int stage = Math.min(MAX_STAGE.i(), (int) (over / gap));
+        int stage = Math.min(MAX_STAGE.i() + (AbilityUtil.multishot(p) ? MULTI_STAGES.i() : 0), (int) (over / gap));   // 다중 발사 = 최대 단수 +2
         if (stage > c.stage) {
             c.stage = stage;
             p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.8f, 0.9f + 0.3f * stage);

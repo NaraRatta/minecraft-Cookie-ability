@@ -425,10 +425,77 @@ public class Ability51_Jason implements Ability, Listener {
                     new Vector3f(SPEAR_SCALE, SPEAR_SCALE, SPEAR_SCALE), new Quaternionf()));
         });
         s.spear = sp;
+        if (AbilityUtil.multishot(p)) for (Vector d : AbilityUtil.multiDirs(dir)) extraSpear(p, item, d, sp.damage);   // 다중 발사 : 창 3개 (추가 2개 회수 X)
         p.swingMainHand();
         w.playSound(eye, Sound.ITEM_TRIDENT_THROW, 1.0f, 0.8f);
         w.playSound(eye, Sound.ENTITY_BREEZE_WIND_BURST, 0.8f, 1.4f);
         plugin.getAbilityManager().showActionBar(p);
+    }
+
+    /** 다중 발사 추가 창 : 처음 맞은 대상 · 블록에서 사라짐 (회수 · 다시 때림 X) */
+    private void extraSpear(Player p, ItemStack item, Vector dir, double damage) {
+        World w = p.getWorld();
+        double af = AbilityUtil.arcSlow(p);
+        Vector[] pos = {p.getEyeLocation().toVector().add(dir.clone().multiply(0.6))};
+        Vector vel = dir.clone().multiply(SPEAR_SPEED.d() / af);
+        double lifeTicks = SPEAR_LIFE_MS.l() / 50.0;
+        WaterShot water = new WaterShot(lifeTicks * (vel.length() + SPEAR_GRAVITY.d() * af * lifeTicks / 2));
+        AbilityUtil.Pierce pierce = new AbilityUtil.Pierce(p);
+        Location at0 = pos[0].toLocation(w);
+        at0.setDirection(vel);
+        ItemDisplay disp = w.spawn(at0, ItemDisplay.class, d -> {
+            d.setItemStack(item);
+            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+            d.setPersistent(false);
+            d.setTeleportDuration(1);
+            d.setTransformation(new Transformation(new Vector3f(),
+                    new Quaternionf().rotateX((float) Math.toRadians(SPEAR_TILT_X))
+                            .rotateY((float) Math.toRadians(-90)).rotateZ((float) Math.toRadians(-135)),
+                    new Vector3f(SPEAR_SCALE, SPEAR_SCALE, SPEAR_SCALE), new Quaternionf()));
+        });
+        UUID ownerId = p.getUniqueId();
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int ticks = 0;
+            @Override
+            public void run() {
+                Player owner = plugin.getServer().getPlayer(ownerId);
+                if (owner == null || !disp.isValid() || ++ticks > lifeTicks) {
+                    disp.remove();
+                    cancel();
+                    return;
+                }
+                Vector move = vel.clone().multiply(water.speed());
+                RayTraceResult hit = w.rayTrace(pos[0].toLocation(w), vel.clone().normalize(), move.length(),
+                        FluidCollisionMode.NEVER, true, 0.3, e -> AbilityUtil.canHit(ownerId, e) && pierce.fresh(e));
+                Vector next = hit != null ? hit.getHitPosition() : pos[0].clone().add(move);
+                if (!water.advance(w, pos[0], next)) {
+                    disp.remove();
+                    cancel();
+                    return;
+                }
+                if (hit != null) {
+                    if (hit.getHitEntity() instanceof LivingEntity le) {
+                        le.setNoDamageTicks(0);
+                        AbilityUtil.abilityDamage(le, damage * water.damage() * pierce.mult(), owner, AbilityUtil.Kind.PROJECTILE, pos[0].clone());
+                        w.playSound(next.toLocation(w), Sound.ITEM_TRIDENT_HIT, 1.0f, 0.9f);
+                        if (pierce.after(le)) {
+                            pos[0] = next;
+                            return;
+                        }
+                    }
+                    w.spawnParticle(Particle.END_ROD, next.toLocation(w), 6, 0.2, 0.2, 0.2, 0.02);
+                    disp.remove();
+                    cancel();
+                    return;
+                }
+                pos[0] = next;
+                vel.setY(vel.getY() - SPEAR_GRAVITY.d() * af);
+                w.spawnParticle(Particle.END_ROD, next.getX(), next.getY(), next.getZ(), 1, 0, 0, 0, 0);
+                Location at = next.toLocation(w);
+                at.setDirection(vel);
+                disp.teleport(at);
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
     }
 
     private void tickSpears() {
