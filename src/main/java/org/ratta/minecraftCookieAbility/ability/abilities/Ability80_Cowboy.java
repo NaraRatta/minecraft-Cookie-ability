@@ -293,6 +293,7 @@ public class Ability80_Cowboy extends CombatStance {
         org.bukkit.entity.Arrow view;
         Particle.DustOptions trail;
         final Set<UUID> hit = new HashSet<>();
+        AbilityUtil.Pierce pc;       // 관통 인챈트 (원래 관통 X 화살)
 
         double traveled;
         boolean done;
@@ -588,9 +589,9 @@ public class Ability80_Cowboy extends CombatStance {
         // 화살 충전 : 5초 안 쓰면 0.1초당 1발
         int max = maxArrows(p);
         if (x.arrows > max) x.arrows = max;
-        if (x.arrows < max && now - x.lastArrowUse >= ARROW_IDLE_MS.l() && now >= x.nextRegen) {
+        if (x.arrows < max && now - x.lastArrowUse >= AbilityUtil.quick(p, ARROW_IDLE_MS.l()) && now >= x.nextRegen) {
             x.arrows++;
-            x.nextRegen = now + ARROW_REGEN_MS.l();
+            x.nextRegen = now + AbilityUtil.quick(p, ARROW_REGEN_MS.l());   // 빠른 장전
         }
         // 대시 회복 : 공격 · 대시 · 당기기 · 강사 없이 5초 → 3초마다 1
         int dmax = maxDashes(p);
@@ -970,6 +971,7 @@ public class Ability80_Cowboy extends CombatStance {
     private Arrow arrow(Player p, Location from, Vector vel, double range, double dmg) {
         AbilityUtil.useWear(p, null);
         Arrow a = new Arrow();
+        a.pc = new AbilityUtil.Pierce(p);
         a.owner = p.getUniqueId();
         a.world = p.getWorld();
         a.pos = from.toVector();
@@ -1135,7 +1137,8 @@ public class Ability80_Cowboy extends CombatStance {
             boolean stop = blockHit != null, entityStop = false;
             // 엔티티 (관통이면 지나가며 모두)
             Predicate<Entity> filter = targets(p).and(e -> !a.hit.contains(e.getUniqueId()));
-            RayTraceResult first = a.pierce || len <= 1e-6 ? null : a.world.rayTraceEntities(from, dir, len, 0.1, filter);
+            boolean pass = a.pierce || a.pc.canPass();
+            RayTraceResult first = pass || len <= 1e-6 ? null : a.world.rayTraceEntities(from, dir, len, 0.1, filter);
             Vector next = first != null ? first.getHitPosition() : a.pos.clone().add(dir.clone().multiply(len));
             if (!a.water.advance(a.world, a.pos, next) && (a.water.range() < a.range || a.water.speed() < WaterShot.MIN_SPEED)) {
                 finish(a, pending);
@@ -1145,10 +1148,10 @@ public class Ability80_Cowboy extends CombatStance {
             Vector cur = a.pos.clone();
             double rest = len;
             while (rest > 1e-6) {
-                RayTraceResult eh = a.pierce ? a.world.rayTraceEntities(cur.toLocation(a.world), dir, rest, 0.1, filter) : first;
+                RayTraceResult eh = pass ? a.world.rayTraceEntities(cur.toLocation(a.world), dir, rest, 0.1, filter) : first;
                 if (eh == null || !(eh.getHitEntity() instanceof LivingEntity le)) break;
                 a.hit.add(le.getUniqueId());
-                double dmg = a.dmg;
+                double dmg = a.dmg * (a.pierce ? AbilityUtil.pierceStack(p, a.hit.size() - 1) : a.pc.mult());   // 관통 인챈트
                 if (a.fallPer2m > 0 && a.origin != null) {
                     double dist = eh.getHitPosition().distance(a.origin);
                     dmg *= Math.max(0, 1 - dist / 2.0 * a.fallPer2m);
@@ -1169,7 +1172,7 @@ public class Ability80_Cowboy extends CombatStance {
                 if (a.rootMs > 0) roots.merge(le, a.rootMs, Math::max);
                 Vector hp = eh.getHitPosition();
                 a.world.spawnParticle(Particle.CRIT, hp.getX(), hp.getY(), hp.getZ(), 4, 0.1, 0.1, 0.1, 0.1);
-                if (!a.pierce) {
+                if (!a.pierce && !a.pc.after(le)) {
                     len = hp.distance(a.pos);
                     stop = true;
                     entityStop = true;

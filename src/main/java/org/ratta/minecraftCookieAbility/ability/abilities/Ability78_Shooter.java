@@ -134,6 +134,7 @@ public class Ability78_Shooter extends CombatStance {
         long reloadUntil;       // 0 = 재장전 중 아님
         long lastShot;          // 자동 재장전 기준
         long nextFire;
+        final AbilityUtil.Infinity infinity = new AbilityUtil.Infinity();   // 무한 인챈트
     }
 
     private static final class Extra {
@@ -223,7 +224,7 @@ public class Ability78_Shooter extends CombatStance {
             case 2 -> VANDAL_RELOAD_MS.l();
             default -> PHANTOM_RELOAD_MS.l();
         };
-        return (long) (base * (1 - haste(p)));
+        return (long) (base * (1 - haste(p)) * AbilityUtil.quickCharge(p));   // 빠른 장전
     }
 
     private static long autoMsOf(Player p, int slot) {
@@ -233,7 +234,7 @@ public class Ability78_Shooter extends CombatStance {
             case 2 -> VANDAL_AUTO_MS.l();
             default -> PHANTOM_AUTO_MS.l();
         };
-        return (long) (base * (1 - haste(p)));
+        return (long) (base * (1 - haste(p)) * AbilityUtil.quickCharge(p));   // 빠른 장전
     }
 
     private Extra extra(Player p) {
@@ -248,10 +249,14 @@ public class Ability78_Shooter extends CombatStance {
         for (int i = 0; i < x.guns.length; i++) {
             Gun g = x.guns[i];
             int max = maxOf(p, i);
-            if (g.ammo < 0) g.ammo = max;
+            if (g.ammo < 0) {
+                g.ammo = max;
+                g.infinity.start(p);
+            }
             if (g.reloadUntil != 0 && now >= g.reloadUntil) {
                 g.reloadUntil = 0;
                 g.ammo = max;
+                g.infinity.start(p);
                 p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1.0f, 1.2f);
             }
             if (g.reloadUntil == 0 && g.ammo < max && now - g.lastShot >= autoMsOf(p, i)) g.ammo = max;
@@ -269,6 +274,7 @@ public class Ability78_Shooter extends CombatStance {
         Gun g = x.guns[slot];
         if (g.reloadUntil != 0 || g.ammo >= maxOf(p, slot)) return;
         if (x.autoSlot == slot) x.autoSlot = -1;
+        g.infinity.rearm(p);                                   // 무한 : 직접 재장전하면 다시 켜짐
         g.reloadUntil = System.currentTimeMillis() + reloadMsOf(p, slot);
         markAction(d);
         p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 1.0f, 0.9f);
@@ -332,6 +338,7 @@ public class Ability78_Shooter extends CombatStance {
         Gun g = x.guns[slot];
         AbilityManager m = plugin.getAbilityManager();
         if (g.reloadUntil != 0) return false;
+        if (g.ammo == 0) g.ammo = g.infinity.refund(p, maxOf(p, slot));   // 무한 : 다 쓴 탄창으로 맞힌 만큼
         if (g.ammo <= 0) {
             m.flashError(p, "탄약 없음 - Q 재장전");
             return false;
@@ -401,6 +408,7 @@ public class Ability78_Shooter extends CombatStance {
     /** 투사체 : 눈에서 판정, 총구에서 궤적. fallPerM = 0 이면 거리 감소 없음 */
     private void projectile(Player p, Location from, double speed, double range, double fallStart, double fallPerM,
                             double ratio, Particle.DustOptions dust) {
+        AbilityUtil.useWear(p, null);                          // 쏠 때 내구도 ((181) 에서 빠졌던 것)
         Location eye = p.getEyeLocation();
         Vector dir = aim(p);
         World w = p.getWorld();

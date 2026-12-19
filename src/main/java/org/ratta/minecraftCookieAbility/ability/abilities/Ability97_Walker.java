@@ -172,6 +172,7 @@ public class Ability97_Walker implements Ability, Listener {
         long equippedAt;
         int ammo = -1;
         long reloadUntil;             // 0 = 재장전 X
+        final AbilityUtil.Infinity infinity = new AbilityUtil.Infinity();   // 무한 인챈트
         boolean aim;                  // 조준 켬 (목표)
         double aimU;                  // 0 = 내림 · 1 = 조준 끝 (초당 1 씩)
         boolean bowItem;              // 손 아이템 = 장전된 석궁 (모양 숨김) → 석궁 드는 자세
@@ -395,7 +396,10 @@ public class Ability97_Walker implements Ability, Listener {
         s.bowItem = false;
         AbilityUtil.setStanceWeapon(p.getUniqueId(), s.main);
         AbilityUtil.setStashed(p.getUniqueId(), true);
-        if (s.ammo < 0) s.ammo = maxAmmo(p);
+        if (s.ammo < 0) {
+            s.ammo = maxAmmo(p);
+            s.infinity.start(p);
+        }
         s.on = true;
         s.aim = false;
         s.equippedAt = System.currentTimeMillis();
@@ -488,6 +492,7 @@ public class Ability97_Walker implements Ability, Listener {
         } else if (rt != null && rt.getHitBlock() != null) {
             w.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 5, 0.05, 0.05, 0.05, 0, rt.getHitBlock().getBlockData());
         }
+        if (s.ammo == 0) s.ammo = s.infinity.refund(p, maxAmmo(p));   // 무한 : 다 쓴 탄창으로 맞힌 만큼
         if (s.ammo == 0) {                                          // 탄약을 다 쓰면 조준이 풀림
             p.playSound(p.getLocation(), Sound.BLOCK_DISPENSER_FAIL, 0.6f, 1.4f);
             setAim(p, s, false);
@@ -503,7 +508,8 @@ public class Ability97_Walker implements Ability, Listener {
         State s = states.get(p.getUniqueId());
         if (s == null || !s.on || s.reloadUntil > 0) return;
         if (s.ammo >= maxAmmo(p)) return;
-        s.reloadUntil = System.currentTimeMillis() + Math.round(RELOAD_SEC.d() * 1000 * hasteMult(p));
+        s.infinity.rearm(p);                                        // 무한 : 직접 재장전하면 다시 켜짐
+        s.reloadUntil = System.currentTimeMillis() + Math.round(RELOAD_SEC.d() * 1000 * hasteMult(p) * AbilityUtil.quickCharge(p));   // 빠른 장전
         setAim(p, s, false);
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_MIDDLE, 0.8f, 0.9f);
         plugin.getAbilityManager().showActionBar(p);
@@ -975,6 +981,7 @@ public class Ability97_Walker implements Ability, Listener {
                 s.reloadUntil = 0;
                 if (p != null) {
                     s.ammo = maxAmmo(p);
+                    s.infinity.start(p);
                     p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.9f, 1.3f);
                 }
             }

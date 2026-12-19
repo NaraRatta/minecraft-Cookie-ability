@@ -213,17 +213,17 @@ public class Ability72_Auric extends CombatStance {
     /** 시간에 따른 충전 (쇼티 15초 미사용 → 꽉 참, 헤드헌터 15초마다 1발) */
     private void refill(Player p, Extra x) {
         long now = System.currentTimeMillis();
-        double h = haste(p);
+        double h = haste(p), q = AbilityUtil.quickCharge(p);   // 빠른 장전
         int sm = shotMax(p);
         if (x.shotAmmo < 0) x.shotAmmo = sm;
-        if (x.shotAmmo < sm && now - x.shotLast >= SHOT_RELOAD_MS.l() * (1 - h)) {
+        if (x.shotAmmo < sm && now - x.shotLast >= SHOT_RELOAD_MS.l() * (1 - h) * q) {
             x.shotAmmo = sm;
             p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.6f, 1.4f);
         }
         x.shotAmmo = Math.min(x.shotAmmo, sm);
         int pm = pistolMax(p);
         if (x.pistolAmmo < 0) x.pistolAmmo = pm;
-        long charge = (long) (PISTOL_CHARGE_MS.l() * (1 - h));
+        long charge = (long) (PISTOL_CHARGE_MS.l() * (1 - h) * q);
         while (x.pistolAmmo < pm && x.pistolNext != 0 && now >= x.pistolNext) {
             x.pistolAmmo++;
             x.pistolNext = x.pistolAmmo < pm ? x.pistolNext + charge : 0;
@@ -500,7 +500,7 @@ public class Ability72_Auric extends CombatStance {
 
     private double shotReloadLeft(Player p, Extra x) {
         if (x.shotAmmo >= shotMax(p)) return 0;
-        return Math.max(0, (x.shotLast + SHOT_RELOAD_MS.l() * (1 - haste(p)) - System.currentTimeMillis()) / 1000.0);
+        return Math.max(0, (x.shotLast + SHOT_RELOAD_MS.l() * (1 - haste(p)) * AbilityUtil.quickCharge(p) - System.currentTimeMillis()) / 1000.0);
     }
 
     // ===== 2 헤드헌터 =====

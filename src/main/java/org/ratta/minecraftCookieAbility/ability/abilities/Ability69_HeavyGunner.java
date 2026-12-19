@@ -225,6 +225,7 @@ public class Ability69_HeavyGunner extends CombatStance {
         long now = System.currentTimeMillis();
         if (now < x.nextBurst) return;
         if (reloading(d)) return;
+        refillInfinity(p, d);                               // 무한 인챈트
         if (d.ammo <= 0) {
             plugin.getAbilityManager().flashError(p, "탄약이 없습니다 (Q = 재장전)");
             p.playSound(p.getLocation(), Sound.BLOCK_DISPENSER_FAIL, 0.8f, 1.6f);

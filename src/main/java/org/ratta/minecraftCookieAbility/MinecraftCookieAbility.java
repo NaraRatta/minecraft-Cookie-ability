@@ -25,6 +25,7 @@ public final class MinecraftCookieAbility extends JavaPlugin {
         this.abilityManager = new AbilityManager(this);
         this.abilityManager.start();
         getServer().getPluginManager().registerEvents(new AbilityListener(abilityManager), this);
+        getServer().getPluginManager().registerEvents(new org.ratta.minecraftCookieAbility.ability.AnvilEnchants(), this);   // 모루 : 검 · 도끼 · 활에 다중 발사 · 관통 · 빠른 장전 · 무한
 
         new org.ratta.minecraftCookieAbility.ability.DisplayGuard(this);
 

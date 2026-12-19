@@ -257,6 +257,7 @@ public class Ability79_Gunner extends CombatStance {
     private static final class Extra {
         // 오딘
         int ammo = -1;
+        final AbilityUtil.Infinity infinity = new AbilityUtil.Infinity();   // 무한 인챈트
         long reloadUntil, lastShot, nextFire, drawnAt;
         boolean firing;
         int lastSlot = -1;
@@ -431,13 +432,17 @@ public class Ability79_Gunner extends CombatStance {
     private void refill(Player p, Extra x) {
         long now = System.currentTimeMillis();
         int max = odinMax(p);
-        if (x.ammo < 0) x.ammo = max;
+        if (x.ammo < 0) {
+            x.ammo = max;
+            x.infinity.start(p);
+        }
         if (x.reloadUntil != 0 && now >= x.reloadUntil) {
             x.reloadUntil = 0;
             x.ammo = max;
+            x.infinity.start(p);
             p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1.0f, 0.8f);
         }
-        if (x.reloadUntil == 0 && x.ammo < max && !x.firing && now - x.lastShot >= (long) (ODIN_AUTO_MS.l() * (1 - haste(p)))) x.ammo = max;
+        if (x.reloadUntil == 0 && x.ammo < max && !x.firing && now - x.lastShot >= (long) (ODIN_AUTO_MS.l() * (1 - haste(p)) * AbilityUtil.quickCharge(p))) x.ammo = max;   // 빠른 장전
         x.ammo = Math.min(x.ammo, max);
     }
 
@@ -446,7 +451,8 @@ public class Ability79_Gunner extends CombatStance {
         Extra x = extra(p);
         if (x.reloadUntil != 0 || x.ammo >= odinMax(p)) return;
         stopFiring(p, x);
-        x.reloadUntil = System.currentTimeMillis() + (long) (ODIN_RELOAD_MS.l() * (1 - haste(p)));
+        x.infinity.rearm(p);                                   // 무한 : 직접 재장전하면 다시 켜짐
+        x.reloadUntil = System.currentTimeMillis() + (long) (ODIN_RELOAD_MS.l() * (1 - haste(p)) * AbilityUtil.quickCharge(p));   // 빠른 장전
         markAction(d);
         p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 1.0f, 0.7f);
     }
@@ -534,6 +540,7 @@ public class Ability79_Gunner extends CombatStance {
         }
         AbilityManager m = plugin.getAbilityManager();
         if (x.reloadUntil != 0) return;
+        if (x.ammo == 0) x.ammo = x.infinity.refund(p, odinMax(p));   // 무한
         if (x.ammo <= 0) {
             m.flashError(p, "탄약 없음 - Q 재장전");
             return;
@@ -552,6 +559,7 @@ public class Ability79_Gunner extends CombatStance {
     private void startTurretFire(Player p, Extra x, Data d, boolean pressed) {
         AbilityManager m = plugin.getAbilityManager();
         if (x.reloadUntil != 0) return;
+        if (x.ammo == 0) x.ammo = x.infinity.refund(p, odinMax(p));   // 무한
         if (x.ammo <= 0) {
             if (pressed) m.flashError(p, "탄약 없음 - Q 재장전");
             return;

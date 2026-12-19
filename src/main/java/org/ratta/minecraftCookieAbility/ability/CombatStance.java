@@ -107,6 +107,7 @@ public abstract class CombatStance implements Ability, Listener {
         public long lastAction;
         public int ammo = -1;               // -1 = 아직 안 정함 (꽉 채움)
         public long reloadUntil;            // 0 = 재장전 중 아님
+        public final AbilityUtil.Infinity infinity = new AbilityUtil.Infinity();   // 무한 인챈트 (탄창마다)
         public boolean zoom;
         public long lastZoomToggle;
         public CubeModel.Instance held;
@@ -215,7 +216,10 @@ public abstract class CombatStance implements Ability, Listener {
 
     protected Data data(Player p) {
         Data d = data.computeIfAbsent(p.getUniqueId(), k -> new Data());
-        if (d.ammo < 0) d.ammo = maxAmmo(p);
+        if (d.ammo < 0) {
+            d.ammo = maxAmmo(p);
+            d.infinity.start(p);
+        }
         return d;
     }
 
@@ -348,6 +352,7 @@ public abstract class CombatStance implements Ability, Listener {
             if (now >= d.reloadUntil) {
                 d.reloadUntil = 0;
                 d.ammo = maxAmmo(p);
+                d.infinity.start(p);
                 p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1.0f, 1.2f);
             }
         }
@@ -369,14 +374,20 @@ public abstract class CombatStance implements Ability, Listener {
     /** 1발 쓰기. 없으면 false */
     protected boolean useAmmo(Player p, Data d) {
         if (reloading(d)) return false;
+        refillInfinity(p, d);
         if (d.ammo <= 0) return false;
         d.ammo--;
         return true;
     }
 
+    /** 무한 인챈트 : 탄창을 다 썼으면 그 탄창으로 맞힌 횟수만큼 돌려줌 (직접 재장전 전까지 1번) */
+    protected void refillInfinity(Player p, Data d) {
+        if (d.ammo == 0) d.ammo = d.infinity.refund(p, maxAmmo(p));
+    }
+
     protected void startReload(Player p, Data d) {
         if (reloading(d) || d.ammo >= maxAmmo(p)) return;
-        d.reloadUntil = System.currentTimeMillis() + reloadMs();
+        d.reloadUntil = System.currentTimeMillis() + AbilityUtil.quick(p, reloadMs());   // 빠른 장전
         markAction(d);
         p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 1.0f, 0.9f);
     }
@@ -589,7 +600,10 @@ public abstract class CombatStance implements Ability, Listener {
         event.setCancelled(true);
         Player p = event.getPlayer();
         Data d = data.get(p.getUniqueId());
-        if (d != null && d.active) startReload(p, d);
+        if (d != null && d.active) {
+            d.infinity.rearm(p);                            // 무한 : 직접 재장전하면 다시 켜짐
+            startReload(p, d);
+        }
     }
 
     @EventHandler(ignoreCancelled = true)

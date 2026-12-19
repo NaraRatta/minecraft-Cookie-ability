@@ -388,6 +388,8 @@ public final class AbilityUtil {
 
     private static void hit(LivingEntity target, double amount, Player source, Kind kind) {
         amount *= WaterShot.scopeMult();                    // 물을 지난 투사체 피해 비율 (엔티티 투사체가 맞은 동안)
+        if (source != null && source != target && (kind == Kind.PROJECTILE || kind == Kind.HITSCAN))
+            rangedHits.merge(source.getUniqueId(), 1, Integer::sum);   // 무한 인챈트 : 탄창으로 맞힌 횟수
         Vector from = origin;
         boolean behindTrick = false;
         // ----- 방패 (2026-12-09) -----
@@ -489,12 +491,33 @@ public final class AbilityUtil {
         public Pierce(Player p) { left = piercing(p); }
         public boolean fresh(org.bukkit.entity.Entity e) { return !hit.contains(e.getUniqueId()); }
         public double mult() { return mult; }
+        /** 아직 더 뚫을 수 있음 */
+        public boolean canPass() { return left > 0; }
         public boolean after(org.bukkit.entity.Entity e) {
             hit.add(e.getUniqueId());
             if (left <= 0) return false;
             left--;
             mult = PIERCE_AFTER;
             return true;
+        }
+    }
+
+    /** 원거리 (투사체 · 즉시 명중) 로 맞힌 누적 횟수 — 무한 : 탄창 시작 때 값을 기억해 두고 빼서 씀 */
+    private static final java.util.Map<java.util.UUID, Integer> rangedHits = new java.util.HashMap<>();
+    public static int rangedHits(Player p) { return rangedHits.getOrDefault(p.getUniqueId(), 0); }
+
+    /** 무한 한 탄창 기록 : 탄창을 채울 때 start(), 다 쓰고 쏘려 할 때 refund() = 돌려줄 수 (0 = 없음), 직접 재장전 = rearm() */
+    public static final class Infinity {
+        private int startHits;
+        private boolean armed = true;
+        public void start(Player p) { startHits = rangedHits(p); }
+        public void rearm(Player p) { armed = true; start(p); }
+        public int refund(Player p, int max) {
+            if (!armed || !infinity(p)) return 0;
+            int n = Math.min(max, rangedHits(p) - startHits);
+            armed = false;
+            if (n > 0) p.getWorld().playSound(p.getLocation(), org.bukkit.Sound.ITEM_CROSSBOW_LOADING_END, 1f, 1.8f);
+            return Math.max(0, n);
         }
     }
 

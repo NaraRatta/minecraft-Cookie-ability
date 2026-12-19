@@ -248,7 +248,12 @@ public class Ability50_Freya implements Ability, Listener {
     }
 
     private static int reloadTicks(ItemStack crossbow) {
-        return RELOAD_TICKS.i();
+        return Math.max(1, (int) Math.round(RELOAD_TICKS.i() * quickOf(crossbow)));   // 빠른 장전 (그 석궁 기준)
+    }
+
+    /** 빠른 장전 배율 (1 · 0.9 · 0.8 · 0.7) — 석궁 자체 인챈트 */
+    private static double quickOf(ItemStack crossbow) {
+        return crossbow == null ? 1 : 1 - 0.1 * Math.min(3, crossbow.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.QUICK_CHARGE));
     }
 
     // =========================================================================
@@ -295,7 +300,7 @@ public class Ability50_Freya implements Ability, Listener {
                     }
                 } else {
                     s.reloadLeft = 0;
-                    if (!held && now - s.lastUsedAt >= AUTO_LOAD_MS.l()) {
+                    if (!held && now - s.lastUsedAt >= Math.round(AUTO_LOAD_MS.l() * quickOf(bow))) {
                         setCharged(p, slot, true);
                         charged = true;
                     }
