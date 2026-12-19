@@ -250,10 +250,15 @@ public class Ability72_Auric extends CombatStance {
         if (hit && !x.infUsed[i]) x.infHits[i]++;
     }
 
-    /** 무한 : 0발이 되면 맞힌 횟수만큼 돌려줌 (꽉 찰 때까지 / 역작은 한 턴에 한 번) */
+    /** 무한 : 0발이 되면 맞힌 횟수만큼 (쇼티 = 맞은 알 수 ÷ 한 발의 알 수) 돌려줌 (꽉 찰 때까지 / 역작은 한 턴에 한 번) */
     private static int infRefund(Player p, Extra x, int i, int max) {
+        return infRefund(p, x, i, max, 1);
+    }
+
+    /** per = 1 발로 칠 맞힌 수 (쇼티 = 한 발의 알 수) */
+    private static int infRefund(Player p, Extra x, int i, int max, int per) {
         if (x.infUsed[i] || !AbilityUtil.infinity(p)) return 0;
-        int n = Math.min(max, x.infHits[i]);
+        int n = Math.min(max, x.infHits[i] / Math.max(1, per));
         x.infUsed[i] = true;
         x.infHits[i] = 0;
         if (n > 0) p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1f, 1.8f);
@@ -519,12 +524,13 @@ public class Ability72_Auric extends CombatStance {
         double half = Math.atan(PELLET_SPREAD.d());
         Map<LivingEntity, Double> pending = new HashMap<>();
         int pellets = PELLETS.i() + (AbilityUtil.multishot(p) ? 2 : 0);   // 다중 발사 : 산탄 +2
+        int landed = 0;
         for (int i = 0; i < pellets; i++) {
-            hitscan(p, from, jitter(center, half), SHOT_RANGE.d(), PELLET_DMG.d(), SHOT_FALL_START.d(), SHOT_FALL_PER_M.d(), Color.fromRGB(255, 120, 90), pending, false);
+            if (hitscan(p, from, jitter(center, half), SHOT_RANGE.d(), PELLET_DMG.d(), SHOT_FALL_START.d(), SHOT_FALL_PER_M.d(), Color.fromRGB(255, 120, 90), pending, false) != null) landed++;
         }
         applyPending(p, pending);                       // 같은 대상에 맞은 알은 합쳐서 한 번 (무적 시간에 막히던 버그)
-        infHit(x, 0, !pending.isEmpty());               // 무한 : 알 수가 아니라 회
-        if (x.shotAmmo == 0) x.shotAmmo += infRefund(p, x, 0, shotMax(p));
+        if (!x.infUsed[0]) x.infHits[0] += landed;     // 무한 : 맞은 알 수
+        if (x.shotAmmo == 0) x.shotAmmo += infRefund(p, x, 0, shotMax(p), pellets);   // 한 발의 알 수만큼 맞힐 때마다 1
         World w = p.getWorld();
         w.spawnParticle(Particle.SMOKE, from, 6, 0.05, 0.05, 0.05, 0.03);
         w.spawnParticle(Particle.FLAME, from, 4, 0.05, 0.05, 0.05, 0.02);
