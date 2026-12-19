@@ -274,6 +274,7 @@ public class Ability93_Mundo implements Ability, Listener {
     }
 
     private void launch(Player p, State s, ItemStack weapon) {
+        AbilityUtil.useWear(p, weapon);
         Thrown t = new Thrown();
         t.weapon = weapon;
         t.atk = StatBridge.getAttackDamage(p);

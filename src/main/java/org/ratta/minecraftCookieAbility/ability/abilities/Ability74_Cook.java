@@ -361,6 +361,7 @@ public class Ability74_Cook implements Ability, Listener {
     }
 
     private void launch(Player p, State s, String model, Location from, Vector dir, double dmg) {
+        AbilityUtil.useWear(p, null);
         Proj pr = new Proj();
         pr.owner = p.getUniqueId();
         pr.useId = s.useId;

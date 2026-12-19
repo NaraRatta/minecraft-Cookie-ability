@@ -489,6 +489,7 @@ public class Ability78_Shooter extends CombatStance {
 
     /** 히트스캔 : 눈에서 판정, 총구 → 맞은 곳 궤적 */
     private void hitscan(Player p, Location from, double range, double ratio, Color color, float size) {
+        AbilityUtil.useWear(p, null);
         Location eye = p.getEyeLocation();
         Vector dir = aim(p);
         World w = p.getWorld();

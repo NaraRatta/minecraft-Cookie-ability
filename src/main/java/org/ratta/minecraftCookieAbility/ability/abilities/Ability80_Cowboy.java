@@ -967,6 +967,7 @@ public class Ability80_Cowboy extends CombatStance {
     }
 
     private Arrow arrow(Player p, Location from, Vector vel, double range, double dmg) {
+        AbilityUtil.useWear(p, null);
         Arrow a = new Arrow();
         a.owner = p.getUniqueId();
         a.world = p.getWorld();

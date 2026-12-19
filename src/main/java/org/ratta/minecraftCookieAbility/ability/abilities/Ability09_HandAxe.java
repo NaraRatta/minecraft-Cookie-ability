@@ -223,6 +223,7 @@ public class Ability09_HandAxe implements Ability {
     // =========================================================================
 
     private void throwAxe(Player player, State s, double charge) {
+        AbilityUtil.useWear(player, null);
         Location eye = player.getEyeLocation();
         World world = eye.getWorld();
 

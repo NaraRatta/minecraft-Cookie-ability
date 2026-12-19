@@ -745,6 +745,7 @@ public class Ability84_Terrifier implements Ability, Listener {
     // ----- 총 -----
 
     private void fireGun(Player p) {
+        AbilityUtil.useWear(p, null);
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();

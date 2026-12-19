@@ -784,6 +784,7 @@ public class Ability82_Duck implements Ability, Listener {
         if (now - b.lastThrow < BELL_GAP_MS.l() || bellModel.isEmpty()) return;
         if (!target.getWorld().equals(b.at.getWorld())) return;
         b.lastThrow = now;
+        AbilityUtil.useWear(p, null);
         b.yaw = yawTo(b.at, target.getLocation());
         b.model.pose(CubeModel.look(b.yaw, 0), BUFF_SCALE, 3);
         b.hop = 6;

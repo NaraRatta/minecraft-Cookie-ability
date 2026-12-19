@@ -392,6 +392,7 @@ public class Ability50_Freya implements Ability, Listener {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
         ItemStack weapon = p.getInventory().getItem(slot).clone();
+        AbilityUtil.useWear(p, weapon);
         double base = StatBridge.getBowAttack(p, p.getInventory().getItem(slot));
         Volley volley = new Volley();
         launch(p, dir, base, weapon, volley);
@@ -524,7 +525,7 @@ public class Ability50_Freya implements Ability, Listener {
     private void explode(Shot shot, Player owner) {
         Location c = shot.pos.toLocation(shot.world);
         World w = shot.world;
-        if (owner != null) {
+        if (owner != null) AbilityUtil.withoutWear(() -> {   // 폭발 = 쏠 때 이미 내구도 1 (2026-12-19)
             if (shot.host != null && shot.host.isValid() && !shot.host.isDead()) {
                 AbilityUtil.bowDamage(shot.host, shot.base * shot.water.damage() * EXPLODE_HIT_RATIO.d() * shot.volley.blastMult(shot.host), owner, shot.weapon,
                         shot.volley.kind(AbilityUtil.Kind.ATTACK, AbilityUtil.Kind.EXTRA));
@@ -537,7 +538,7 @@ public class Ability50_Freya implements Ability, Listener {
                 if (e == owner) owner.damage(shot.base * shot.water.damage() * EXPLODE_SELF_RATIO.d() * mult);
                 else AbilityUtil.bowDamage(e, shot.base * shot.water.damage() * EXPLODE_AREA_RATIO.d() * mult, owner, shot.weapon, shot.volley.kind(AbilityUtil.Kind.ATTACK, AbilityUtil.Kind.EXTRA));
             }
-        }
+        });
         w.spawnParticle(Particle.EXPLOSION, c, 1, 0, 0, 0, 0);
         w.spawnParticle(Particle.DUST, c, 20, 0.6, 0.6, 0.6, 0, FUSE);
         w.playSound(c, Sound.ENTITY_GENERIC_EXPLODE, 0.8f, 1.5f);

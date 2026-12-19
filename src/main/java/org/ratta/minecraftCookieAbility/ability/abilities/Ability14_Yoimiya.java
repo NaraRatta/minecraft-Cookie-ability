@@ -236,6 +236,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
     }
 
     private void shoot(Player player, double ratio) {
+        AbilityUtil.useWear(player, null);
         double steps = Math.floor(StatBridge.getMagic(player) / MAGIC_PER_STEP.d());
         double speed = ARROW_SPEED.d() + steps * SPEED_PER_STEP.d();
         Arrow arrow = player.launchProjectile(Arrow.class, player.getEyeLocation().getDirection().multiply(speed));
@@ -262,6 +263,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
 
     /** 다섯 번째 사격 : 히트스캔 */
     private void scan(Player p, double ratio) {
+        AbilityUtil.useWear(p, null);
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection();
@@ -478,6 +480,7 @@ public class Ability14_Yoimiya implements Ability, Listener {
     }
 
     private void rockets(Player p, LivingEntity target, int count, ItemStack weapon) {
+        AbilityUtil.useWear(p, weapon);
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector right = AbilityUtil.horizontalRight(p);

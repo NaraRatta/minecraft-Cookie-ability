@@ -47,6 +47,7 @@ public final class Hitscan {
      */
     public static void shot(Player p, double atk, Location from, Vector dir, double range, double fallStart, double fallPer, double ratio,
                             Particle.DustOptions dust, double step, Map<LivingEntity, Double> sum) {
+        AbilityUtil.useWear(p, null);                          // 쏠 때 내구도 (2026-12-19)
         Location eye = p.getEyeLocation();
         World w = p.getWorld();
         range = WaterShot.clip(w, eye.toVector(), dir, range);   // 물을 지나면 사거리 줄어듦
@@ -85,6 +86,7 @@ public final class Hitscan {
 
     /** 10알 (알당 20%, 한 대상에 맞은 알은 합쳐서 한 번에) */
     public static void shotgun(Player p, double atk, Location from, double spreadAmt) {
+        AbilityUtil.useWear(p, null);                          // 쏠 때 내구도 (2026-12-19)
         Vector look = p.getEyeLocation().getDirection().normalize();
         Map<LivingEntity, Double> sum = new HashMap<>();
         for (int i = 0; i < SG_PELLETS; i++) {

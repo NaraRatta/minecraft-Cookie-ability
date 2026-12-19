@@ -102,6 +102,7 @@ public class Ability19_Sniper implements Ability, Listener {
         if (hand != Material.BOW && hand != Material.CROSSBOW) return false;
         if (!manager.isReady(player, Cool.AB)) return true;
         manager.setCooldown(player, Cool.AB, COOLDOWN.d());
+        AbilityUtil.useWear(player, null);
 
         Location eye = player.getEyeLocation();
         Vector dir = eye.getDirection();
@@ -143,6 +144,7 @@ public class Ability19_Sniper implements Ability, Listener {
         player.setVelocity(AbilityUtil.knockback(back, RETREAT_DISTANCE.d(), RETREAT_LIFT));
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ARROW_SHOOT, 1.0f, 0.5f);
 
+        AbilityUtil.useWear(player, null);                  // 화살비 = 쓸 때 내구도 1 (2026-12-19)
         int volley = nextVolley++;
         volleyHits.put(volley, new HashSet<>());
         Vector side = AbilityUtil.horizontalRight(player);
@@ -193,7 +195,6 @@ public class Ability19_Sniper implements Ability, Listener {
             return;
         }
         event.setDamage(StatBridge.getBowAttack(owner) * RAIN_RATIO.d());
-        AbilityUtil.wear(owner, null);
         living.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, SLOW_TICKS.i(), 1));
     }
 

@@ -214,6 +214,7 @@ public class Ability53_Survivor implements Ability, Listener {
     }
 
     private void fire(Player p) {
+        AbilityUtil.useWear(p, null);
         World w = p.getWorld();
         Location eye = p.getEyeLocation();
         Vector fwd = eye.getDirection().normalize();

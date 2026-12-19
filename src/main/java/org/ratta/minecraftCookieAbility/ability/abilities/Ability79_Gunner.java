@@ -655,6 +655,7 @@ public class Ability79_Gunner extends CombatStance {
     private void volley(Player p, Extra x, long now) {
         x.nextFire = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, ODIN_GAP_MS.l());   // 공격속도 (2026-12-01, 1틱보다 빨라지지는 않음)
         x.lastShot = now;
+        AbilityUtil.useWear(p, null);
         Location from;
         Vector look = p.getEyeLocation().getDirection().normalize();
         double spread = SPREAD_BASE.d();
@@ -1532,6 +1533,7 @@ public class Ability79_Gunner extends CombatStance {
     }
 
     private void autoShot(Player p, Extra x, Truck t, Location base, LivingEntity target) {
+        AbilityUtil.useWear(p, null);
         aimAt(t, base, target);
         Vector dir = target.getBoundingBox().getCenter().subtract(base.toVector()).normalize();
         Location from = base.clone().add(dir.clone().multiply(TURRET_MUZZLE));

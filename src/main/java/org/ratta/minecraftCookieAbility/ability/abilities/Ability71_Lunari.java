@@ -532,6 +532,7 @@ public class Ability71_Lunari implements Ability, Listener {
         // 반월 : 돌아와야 다음 공격. 단 던진 지 1.5초가 지나도 안 돌아왔으면 하나 더 던질 수 있음
         if (w == W.HALF && s.halfOut > 0 && now - s.halfThrownAt < HALF_RETHROW_MS.l()) return;
         s.nextAttack = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, w.interval);   // 공격속도 (2026-12-01)
+        if (w != W.FIRE) AbilityUtil.useWear(p, null);   // 원거리 평타 = 쓸 때 내구도
         usedWeapon(s);
         switch (w) {
             case MOON -> shoot(p, MOON_SPEED.d(), MOON_RANGE.d(), 0.3, false, Color.fromRGB(180, 220, 255),
@@ -1149,6 +1150,7 @@ public class Ability71_Lunari implements Ability, Listener {
 
     /** 만월 : 0.5초 선딜 (평타 X) → 탄환 10, 초당 200m 투사체 → 보조무기 특성 */
     private void moonSkill(Player p, State s) {
+        AbilityUtil.useWear(p, null);
         long windup = Math.max(1, Math.round(MOON_SKILL_WINDUP.i() * org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackIntervalMult(p)));   // 선딜 = 공격속도 비례 (2026-12-01)
         s.busyUntil = System.currentTimeMillis() + windup * 50L;
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 1.0f, 1.8f);

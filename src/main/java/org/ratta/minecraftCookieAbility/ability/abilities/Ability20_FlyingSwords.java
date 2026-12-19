@@ -259,6 +259,7 @@ public class Ability20_FlyingSwords implements Ability, Listener {
             s.launchRange = BASE_RANGE.d() + Math.floor(StatBridge.getMagic(player) / 2) * RANGE_PER_2AP.d();
             s.water = new WaterShot(s.launchRange);
             s.used = true;
+            AbilityUtil.useWear(player, s.item);
             s.pos = player.getEyeLocation().toVector();
             s.vel = player.getEyeLocation().getDirection().multiply(FLY_SPEED);
             s.travelled = 0;

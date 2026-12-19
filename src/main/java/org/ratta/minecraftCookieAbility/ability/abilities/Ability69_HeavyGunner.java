@@ -254,6 +254,7 @@ public class Ability69_HeavyGunner extends CombatStance {
 
     /** 히트스캔 한 발 */
     private void shoot(Player p, Data d) {
+        AbilityUtil.useWear(p, null);
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
         boolean zoom = zoomed(d);

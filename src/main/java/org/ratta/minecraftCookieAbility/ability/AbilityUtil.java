@@ -296,6 +296,8 @@ public final class AbilityUtil {
 
     // ===== 무기 내구도 (2026-12-04) =====
     // 능력으로 때릴 때마다 그 공격에 쓴 무기의 내구도 1 (내구성 인챈트 적용). 같은 틱에 여럿을 때려도 1, 연사는 0.25초에 한 번까지
+    // 2026-12-19 (사용자) : 투척 · 원거리 (Kind.PROJECTILE · HITSCAN · 던진 무기) 는 맞을 때가 아니라 "쓸 때" 1 (useWear) — 빗나가도 닳음.
+    //   맞아도 더 안 닳음. 근접은 그대로 맞을 때. 새 원거리 기술은 쏘는 순간에 useWear 를 부를 것
     private static final int WEAR_GAP_TICKS = 5;
     private static final java.util.Map<java.util.UUID, Integer> wornAt = new java.util.HashMap<>();
     /** 핫바를 능력 아이템으로 바꿔 둔 플레이어 (HotbarStash) : 손에 든 것은 진짜 무기가 아님 */
@@ -336,6 +338,29 @@ public final class AbilityUtil {
         wornAt.put(p.getUniqueId(), now);
     }
 
+    /** 투척 · 원거리 기술을 쓴 순간 (빗나가도) : 무기 내구도 1. weapon = 쓴 무기 (null = 무장 직전 무기 · 주 손) */
+    public static void useWear(Player p, ItemStack weapon) {
+        wear(p, weapon);
+    }
+
+    private static boolean noWear;
+
+    /** 이 안에서 준 피해는 내구도를 안 깎음 (원거리 기술의 폭발처럼 Kind 가 ATTACK 이지만 이미 쓸 때 닳은 것) */
+    public static void withoutWear(Runnable hit) {
+        boolean before = noWear;
+        noWear = true;
+        try {
+            hit.run();
+        } finally {
+            noWear = before;
+        }
+    }
+
+    /** 맞을 때 닳는 피해인지 (근접 · 그 밖) — 투척 · 원거리 · 지속 피해는 X */
+    private static boolean wearsOnHit(Kind kind) {
+        return !noWear && kind != Kind.EXTRA && kind != Kind.PROJECTILE_EXTRA && kind != Kind.PROJECTILE && kind != Kind.HITSCAN;
+    }
+
     private static boolean wears(ItemStack it) {
         return it != null && !it.getType().isAir() && it.hasData(io.papermc.paper.datacomponent.DataComponentTypes.MAX_DAMAGE)
                 && (it.hasData(io.papermc.paper.datacomponent.DataComponentTypes.WEAPON)
@@ -358,7 +383,7 @@ public final class AbilityUtil {
 
     public static void abilityDamage(LivingEntity target, double amount, Player source, Kind kind) {
         hit(target, amount, source, kind);
-        if (source != null && source != target && kind != Kind.EXTRA && kind != Kind.PROJECTILE_EXTRA) wear(source, null);
+        if (source != null && source != target && wearsOnHit(kind)) wear(source, null);
     }
 
     private static void hit(LivingEntity target, double amount, Player source, Kind kind) {
@@ -564,7 +589,7 @@ public final class AbilityUtil {
         } finally {
             setStanceWeapon(id, before);
         }
-        if (source != target && kind != Kind.EXTRA && kind != Kind.PROJECTILE_EXTRA) wear(source, weapon);
+        if (source != target && wearsOnHit(kind)) wear(source, weapon);
     }
 
     private static boolean fullHit = false;

@@ -166,6 +166,7 @@ public class Ability88_PalmWine extends WingFlight {
     }
 
     private void launch(Player p, Volley v, Location eye, Vector dir) {
+        AbilityUtil.useWear(p, v.weapon);
         Glass g = new Glass();
         g.volley = v;
         g.pos = eye.clone().subtract(0, 0.15, 0);

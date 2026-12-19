@@ -554,6 +554,7 @@ public class Ability81_SlotMachine extends CombatStance {
         boolean live = x.chambers[x.chamber];
         x.chambers[x.chamber] = false;
         x.chamber = (x.chamber + 1) % 6;
+        if (live) AbilityUtil.useWear(p, null);
         if (++x.pulled >= 6) x.chambers = null;
         if (!live) {                                            // 공포탄 : 안 나감, 틱
             p.getWorld().playSound(p.getLocation(), Sound.BLOCK_TRIPWIRE_CLICK_ON, 1.0f, 1.8f);

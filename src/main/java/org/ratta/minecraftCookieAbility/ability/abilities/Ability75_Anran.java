@@ -369,6 +369,7 @@ public class Ability75_Anran implements Ability, Listener {
     // =========================================================================
 
     private void shoot(Player p, boolean blue, double dmg) {
+        AbilityUtil.useWear(p, null);
         Shot sh = new Shot();
         sh.owner = p.getUniqueId();
         Location eye = p.getEyeLocation();

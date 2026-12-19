@@ -436,6 +436,7 @@ public class Ability101_SkySwing implements Ability, Listener {
         n.pos = p.getEyeLocation().toVector().add(n.dir.clone().multiply(NAIL_SPAWN));
         n.atk = StatBridge.getAttackDamage(p);
         n.weapon = AbilityUtil.mainHand(p).clone();
+        AbilityUtil.useWear(p, n.weapon);
         Quaternionf q = CubeModel.lookAlong(n.dir);
         n.parts.add(nailPart(n, q, Material.IRON_BLOCK, 0.06f, 0.75f, 0f));            // 몸통 (뒤 → 앞)
         n.parts.add(nailPart(n, q, Material.IRON_BLOCK, 0.2f, 0.05f, -0.03f));         // 머리 (뒤 끝)

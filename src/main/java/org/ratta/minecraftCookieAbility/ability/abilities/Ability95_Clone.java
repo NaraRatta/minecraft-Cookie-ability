@@ -848,6 +848,7 @@ public class Ability95_Clone implements Ability, Listener {
                     return;
                 }
                 f.nextAction = now + AbilityUtil.attackInterval(p, LLAMA_MS.l());
+                AbilityUtil.useWear(p, null);
                 org.bukkit.entity.LlamaSpit spit = p.launchProjectile(org.bukkit.entity.LlamaSpit.class, p.getEyeLocation().getDirection().normalize().multiply(1.5));
                 plugin.getAbilityManager().tagProjectile(spit, this);
                 p.getWorld().playSound(p.getLocation(), Sound.ENTITY_LLAMA_SPIT, 1.0f, 1.0f);
@@ -924,6 +925,7 @@ public class Ability95_Clone implements Ability, Listener {
                     return;
                 }
                 f.nextAction = now + AbilityUtil.attackInterval(p, SNOW_MS);
+                AbilityUtil.useWear(p, null);
                 org.bukkit.entity.Snowball ball = p.launchProjectile(org.bukkit.entity.Snowball.class, p.getEyeLocation().getDirection().normalize().multiply(1.6));
                 plugin.getAbilityManager().tagProjectile(ball, this);
                 p.getWorld().playSound(p.getLocation(), Sound.ENTITY_SNOW_GOLEM_SHOOT, 1.0f, 0.8f);
@@ -983,6 +985,7 @@ public class Ability95_Clone implements Ability, Listener {
     }
 
     private void shootFireball(Player p, boolean big) {
+        AbilityUtil.useWear(p, null);
         Vector dir = p.getEyeLocation().getDirection().normalize();
         Projectile proj;
         if (big) {
@@ -1536,6 +1539,7 @@ public class Ability95_Clone implements Ability, Listener {
             }
             f.nextLeft = now + SHULKER_MS.l();
             Location eye = p.getEyeLocation();
+            AbilityUtil.useWear(p, null);
             org.bukkit.entity.ShulkerBullet b = p.getWorld().spawn(eye.clone().add(eye.getDirection().multiply(0.6)), org.bukkit.entity.ShulkerBullet.class, e -> {
                 e.setShooter(p);
                 e.setTarget(t);
@@ -1553,6 +1557,7 @@ public class Ability95_Clone implements Ability, Listener {
             org.bukkit.inventory.meta.PotionMeta pm = (org.bukkit.inventory.meta.PotionMeta) item.getItemMeta();
             pm.setBasePotionType(wp.type);
             item.setItemMeta(pm);
+            AbilityUtil.useWear(p, null);
             org.bukkit.entity.ThrownPotion tp = p.launchProjectile(org.bukkit.entity.SplashPotion.class, p.getEyeLocation().getDirection().normalize().multiply(0.75).add(new Vector(0, 0.15, 0)));
             tp.setItem(item);
             potions.put(tp.getUniqueId(), wp);

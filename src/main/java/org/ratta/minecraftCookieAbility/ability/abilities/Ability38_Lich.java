@@ -257,6 +257,7 @@ public class Ability38_Lich implements Ability, Listener {
     // =========================================================================
 
     private void skulls(Player p) {
+        AbilityUtil.useWear(p, null);
         World world = p.getWorld();
         Vector look = p.getEyeLocation().getDirection();
         double damage = SKULL_BASE_DAMAGE.d() + StatBridge.getMagic(p) * SKULL_AP_RATIO.d();

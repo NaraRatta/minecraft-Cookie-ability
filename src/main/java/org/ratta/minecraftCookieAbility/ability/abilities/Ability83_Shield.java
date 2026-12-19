@@ -410,6 +410,7 @@ public class Ability83_Shield implements Ability, Listener {
     }
 
     private void throwShield(Player p, State s) {
+        AbilityUtil.useWear(p, null);
         Thrown t = new Thrown();
         Location eye = p.getEyeLocation();
         t.dir = eye.getDirection().normalize();

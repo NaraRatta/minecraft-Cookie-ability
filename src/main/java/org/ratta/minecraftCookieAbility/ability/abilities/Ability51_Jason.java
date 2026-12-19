@@ -390,6 +390,7 @@ public class Ability51_Jason implements Ability, Listener {
     // =========================================================================
 
     private void throwSpear(Player p, State s) {
+        AbilityUtil.useWear(p, null);
         s.chargeStart = 0;
         s.lockUntil = System.currentTimeMillis() + AFTER_MS.l();
         ItemStack item = spearFor(AbilityUtil.mainHand(p));

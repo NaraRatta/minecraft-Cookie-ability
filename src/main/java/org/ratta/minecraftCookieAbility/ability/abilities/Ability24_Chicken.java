@@ -244,6 +244,7 @@ public class Ability24_Chicken implements Ability, Listener {
         Vector look = player.getEyeLocation().getDirection();
         Vector right = AbilityUtil.horizontalRight(player);
         Vector up = right.clone().crossProduct(look).normalize();
+        AbilityUtil.useWear(player, null);
         for (int i = 0; i < eggs; i++) {
             // 원 안에서 고르게 흩어지도록
             double r = Math.sqrt(Math.random()) * SPREAD;

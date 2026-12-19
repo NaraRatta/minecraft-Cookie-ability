@@ -559,6 +559,7 @@ public class Ability39_Rampage implements Ability, Listener {
     }
 
     private void throwSword(Player p, ItemStack sword) {
+        AbilityUtil.useWear(p, sword);
         sword.setAmount(1);
         Location eye = p.getEyeLocation();
         Thrown t = new Thrown();

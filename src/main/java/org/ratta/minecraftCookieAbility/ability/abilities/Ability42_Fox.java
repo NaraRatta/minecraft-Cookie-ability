@@ -310,6 +310,7 @@ public class Ability42_Fox implements Ability {
         World w = p.getWorld();
         double atk = StatBridge.getAttackDamage(p);
         ItemStack weapon = AbilityUtil.mainHand(p).clone();
+        AbilityUtil.useWear(p, weapon);
         w.playSound(eye, Sound.PARTICLE_SOUL_ESCAPE, 1.5f, 1.2f);
         new BukkitRunnable() {
             Vector pos = eye.toVector();

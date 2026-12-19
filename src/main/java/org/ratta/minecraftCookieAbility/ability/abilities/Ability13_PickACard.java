@@ -296,6 +296,7 @@ public class Ability13_PickACard implements Ability, Listener {
     // =========================================================================
 
     private void throwCard(Player owner, Card card, AbilityManager manager) {
+        AbilityUtil.useWear(owner, null);
         Location eye = owner.getEyeLocation();
         World world = eye.getWorld();
         LivingEntity target = pickTarget(owner);

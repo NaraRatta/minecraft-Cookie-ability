@@ -114,6 +114,7 @@ public class Ability04_StoneCarving implements Ability {
         if (count >= maxStones(player)) manager.setCooldown(player, Cool.AB, RECHARGE.d()); // 가득 차 있었으면 지금부터 충전 시작
         stones.put(player.getUniqueId(), count - 1);
         lastThrow.put(player.getUniqueId(), now);
+        AbilityUtil.useWear(player, null);
 
         Snowball stone = player.launchProjectile(Snowball.class);
         stone.setItem(new ItemStack(Material.COBBLESTONE)); // 조약돌 모양
