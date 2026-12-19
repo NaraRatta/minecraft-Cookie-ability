@@ -331,6 +331,7 @@ public class Ability80_Cowboy extends CombatStance {
         // 활
         int arrows = -1;
         long lastArrowUse, nextRegen;
+        final AbilityUtil.Infinity inf = new AbilityUtil.Infinity();   // 무한 : 꽉 찬 뒤 맞힌 횟수 → 0발이면 돌려줌
         int stage, count;           // 연사 · 확산 단계 0~3, 3단계 카운트
         double charge;              // 관통활 차지율 (%)
         long lastAttack, lastActive;
@@ -441,7 +442,10 @@ public class Ability80_Cowboy extends CombatStance {
 
     private Extra extra(Player p) {
         Extra x = extras.computeIfAbsent(p.getUniqueId(), k -> new Extra());
-        if (x.arrows < 0) x.arrows = maxArrows(p);
+        if (x.arrows < 0) {
+            x.arrows = maxArrows(p);
+            x.inf.start(p);
+        }
         return x;
     }
 
@@ -539,6 +543,7 @@ public class Ability80_Cowboy extends CombatStance {
 
     /** 화살 n 개 쓰기 (모자라면 있는 만큼). 쓴 개수 */
     private int takeArrows(Player p, Extra x, int n) {
+        if (x.arrows <= 0) x.arrows += x.inf.refund(p, maxArrows(p));   // 무한 : 0발에서 쏘려 하면 (날아가던 화살까지 센 뒤) 한 번, 자동 충전으로 꽉 차야 다시
         int got = Math.min(n, x.arrows);
         if (got <= 0) {
             x.noArrowUntil = System.currentTimeMillis() + NO_ARROW_SHOW_MS;      // 액션바를 바꾸지 않고 맨 오른쪽에
@@ -592,6 +597,7 @@ public class Ability80_Cowboy extends CombatStance {
         if (x.arrows < max && now - x.lastArrowUse >= AbilityUtil.quick(p, ARROW_IDLE_MS.l()) && now >= x.nextRegen) {
             x.arrows++;
             x.nextRegen = now + AbilityUtil.quick(p, ARROW_REGEN_MS.l());   // 빠른 장전
+            if (x.arrows >= max) x.inf.rearm(p);                  // 자동 충전으로 꽉 참 → 무한 다시 셈
         }
         // 대시 회복 : 공격 · 대시 · 당기기 · 강사 없이 5초 → 3초마다 1
         int dmax = maxDashes(p);
@@ -1792,7 +1798,10 @@ public class Ability80_Cowboy extends CombatStance {
             Extra x = en.getValue();
             Player p = Bukkit.getPlayer(en.getKey());
             if (p != null) {
-                if (x.arrows < 0) x.arrows = maxArrows(p);
+                if (x.arrows < 0) {
+                    x.arrows = maxArrows(p);
+                    x.inf.start(p);
+                }
                 tickBow(p, x, now);
                 if (x.volleyLeft > 0) tickVolley(p, x);
                 tickWhipCharge(p, x, now);

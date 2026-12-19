@@ -127,6 +127,9 @@ public class Ability72_Auric extends CombatStance {
         // 홀로그램
         CubeModel.Instance holo;
         int lastSlot = -1;          // 장착 소리 (칸이 바뀔 때)
+        // 무한 인챈트 (0 쇼티 · 1 헤드헌터 · 2 역작) : 무기를 든 뒤 맞힌 횟수 (산탄 = 회), 발동하면 꽉 찰 때까지 다시 안 셈
+        final int[] infHits = new int[3];
+        final boolean[] infUsed = new boolean[3];
     }
 
     // ===== 소리 (리소스팩) =====
@@ -219,6 +222,7 @@ public class Ability72_Auric extends CombatStance {
         if (x.shotAmmo < sm && now - x.shotLast >= SHOT_RELOAD_MS.l() * (1 - h) * q) {
             x.shotAmmo = sm;
             p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.6f, 1.4f);
+            infRearm(x, 0);                                    // 자동 충전으로 꽉 참 → 무한 다시 셈
         }
         x.shotAmmo = Math.min(x.shotAmmo, sm);
         int pm = pistolMax(p);
@@ -227,6 +231,7 @@ public class Ability72_Auric extends CombatStance {
         while (x.pistolAmmo < pm && x.pistolNext != 0 && now >= x.pistolNext) {
             x.pistolAmmo++;
             x.pistolNext = x.pistolAmmo < pm ? x.pistolNext + charge : 0;
+            if (x.pistolAmmo >= pm) infRearm(x, 1);
         }
         if (x.pistolAmmo >= pm) {
             x.pistolAmmo = pm;
@@ -234,6 +239,25 @@ public class Ability72_Auric extends CombatStance {
         } else if (x.pistolNext == 0) {
             x.pistolNext = now + charge;
         }
+    }
+
+    private static void infRearm(Extra x, int i) {
+        x.infUsed[i] = false;
+        x.infHits[i] = 0;
+    }
+
+    private static void infHit(Extra x, int i, boolean hit) {
+        if (hit && !x.infUsed[i]) x.infHits[i]++;
+    }
+
+    /** 무한 : 0발이 되면 맞힌 횟수만큼 돌려줌 (꽉 찰 때까지 / 역작은 한 턴에 한 번) */
+    private static int infRefund(Player p, Extra x, int i, int max) {
+        if (x.infUsed[i] || !AbilityUtil.infinity(p)) return 0;
+        int n = Math.min(max, x.infHits[i]);
+        x.infUsed[i] = true;
+        x.infHits[i] = 0;
+        if (n > 0) p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1f, 1.8f);
+        return n;
     }
 
     // =========================================================================
@@ -499,6 +523,8 @@ public class Ability72_Auric extends CombatStance {
             hitscan(p, from, jitter(center, half), SHOT_RANGE.d(), PELLET_DMG.d(), SHOT_FALL_START.d(), SHOT_FALL_PER_M.d(), Color.fromRGB(255, 120, 90), pending, false);
         }
         applyPending(p, pending);                       // 같은 대상에 맞은 알은 합쳐서 한 번 (무적 시간에 막히던 버그)
+        infHit(x, 0, !pending.isEmpty());               // 무한 : 알 수가 아니라 회
+        if (x.shotAmmo == 0) x.shotAmmo += infRefund(p, x, 0, shotMax(p));
         World w = p.getWorld();
         w.spawnParticle(Particle.SMOKE, from, 6, 0.05, 0.05, 0.05, 0.03);
         w.spawnParticle(Particle.FLAME, from, 4, 0.05, 0.05, 0.05, 0.02);
@@ -526,7 +552,9 @@ public class Ability72_Auric extends CombatStance {
         if (full) x.pistolNext = now + (long) (PISTOL_CHARGE_MS.l() * (1 - haste(p)));
         x.nextFire[1] = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, PISTOL_GAP_MS.l());
         Location from = muzzle(p, weaponAt(1), 0.75);
-        hitscan(p, from, aim(p), PISTOL_RANGE.d(), PISTOL_DMG.d(), PISTOL_FALL_START.d(), PISTOL_FALL_PER_M.d(), Color.fromRGB(255, 210, 90), null, false);
+        LivingEntity got = hitscan(p, from, aim(p), PISTOL_RANGE.d(), PISTOL_DMG.d(), PISTOL_FALL_START.d(), PISTOL_FALL_PER_M.d(), Color.fromRGB(255, 210, 90), null, false);
+        infHit(x, 1, got != null);
+        if (x.pistolAmmo == 0) x.pistolAmmo += infRefund(p, x, 1, pistolMax(p));
         World w = p.getWorld();
         w.spawnParticle(Particle.SMOKE, from, 3, 0.03, 0.03, 0.03, 0.02);
         p.stopSound(SND_HH_EQUIP, SoundCategory.PLAYERS);          // 쏘면 장착 소리 끊김
@@ -562,6 +590,7 @@ public class Ability72_Auric extends CombatStance {
         if (d != null) markAction(d);
         x.rifleActive = true;
         x.rifleAmmo = rifleMax(p);
+        infRearm(x, 2);                                   // 무한 : 한 턴에 한 번
         x.revealStart = System.currentTimeMillis();
         x.nextFire[2] = x.revealStart + REVEAL_MS;
         p.playSound(p, SND_RF_EQUIP, SoundCategory.PLAYERS, 1.0f, 1.0f);
@@ -574,7 +603,9 @@ public class Ability72_Auric extends CombatStance {
         AbilityUtil.useWear(p, null);
         x.nextFire[2] = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, RIFLE_GAP_MS.l());   // 공격속도 (2026-12-01)
         Location from = muzzle(p, rifleWeapon, 1.4);
-        hitscan(p, from, aim(p), RIFLE_RANGE.d(), RIFLE_DMG.d(), Double.MAX_VALUE, 0, Color.fromRGB(255, 150, 40), null, true);
+        LivingEntity got = hitscan(p, from, aim(p), RIFLE_RANGE.d(), RIFLE_DMG.d(), Double.MAX_VALUE, 0, Color.fromRGB(255, 150, 40), null, true);
+        infHit(x, 2, got != null);
+        if (x.rifleAmmo == 0) x.rifleAmmo += infRefund(p, x, 2, rifleMax(p));
         World w = p.getWorld();
         p.stopSound(SND_RF_EQUIP, SoundCategory.PLAYERS);          // 쏘면 장착 소리 끊김
         fireSound(p, from, lastShotEnd, SND_RF_FIRE, SND_RF_FAR);
@@ -670,6 +701,7 @@ public class Ability72_Auric extends CombatStance {
         // 칸을 바꾸면 장착 소리 (헤드헌터 · 활성 중인 역작, 나만)
         int held = p.getInventory().getHeldItemSlot();
         if (held != x.lastSlot) {
+            if (x.lastSlot >= 0 && x.lastSlot <= 2) x.infHits[x.lastSlot] = 0;   // 무한 : 내리면 횟수 초기화
             if (x.lastSlot >= 0) {
                 if (held == 1) p.playSound(p, SND_HH_EQUIP, SoundCategory.PLAYERS, 1.0f, 1.0f);
                 else if (held == 2 && x.rifleActive && x.hideStart == 0) p.playSound(p, SND_RF_EQUIP, SoundCategory.PLAYERS, 1.0f, 1.0f);
@@ -725,6 +757,7 @@ public class Ability72_Auric extends CombatStance {
         Extra x = extras.get(p.getUniqueId());
         if (x == null) return;
         x.lastSlot = -1;
+        java.util.Arrays.fill(x.infHits, 0);
         if (x.rifleActive) deactivate(p, x);              // 무장을 풀면 비활성화 (쿨타임 시작)
         removeHolo(x);
         x.recoilSlot = -1;

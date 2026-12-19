@@ -167,6 +167,7 @@ public class Ability81_SlotMachine extends CombatStance {
     private static final Patch.Val GUARD_PRICE_MULT = Patch.of(81, "3 shop", "guard_price_mult", 10, "GUARD_PRICE_MULT");
     private static final Patch.Val RESTOCK_TICKS = Patch.ofInt(81, "3 shop", "restock_ticks", 5 * 60 * 20L, "RESTOCK_TICKS");
     private static final Patch.Val ROUL_COST = Patch.ofInt(81, "4 roulette", "roul_cost", 10, "ROUL_COST");
+    private static final Patch.Val INF_LIVE_CHANCE = Patch.of(81, "4 roulette", "inf_live_chance", 0.25, "무한 인챈트 : 돌려받은 발마다 실탄 확률 (실탄은 최대 1발)");
     private static final Patch.Val ROUL_DMG = Patch.of(81, "4 roulette", "roul_dmg", 2.5, "ROUL_DMG");
     private static final Patch.Val ROUL_RANGE = Patch.of(81, "4 roulette", "roul_range", 40, "— 임의로 정한 값");
     private static final Patch.Val ROUL_GAP_MS = Patch.ofInt(81, "4 roulette", "roul_gap_ms", 500, "— 임의로 정한 값");
@@ -290,6 +291,7 @@ public class Ability81_SlotMachine extends CombatStance {
         boolean[] chambers;          // null = 빈 총
         int chamber;
         int pulled;
+        boolean infDone;             // 무한 : 이번 장전에서 이미 돌려받음 (Q 재장전 = 다시)
         long nextPull;
         long reloadUntil;
     }
@@ -537,6 +539,7 @@ public class Ability81_SlotMachine extends CombatStance {
         x.chambers[ThreadLocalRandom.current().nextInt(6)] = true;
         x.chamber = 0;
         x.pulled = 0;
+        x.infDone = false;
         p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1.0f, 1.2f);
         p.playSound(p.getLocation(), Sound.BLOCK_IRON_TRAPDOOR_CLOSE, 0.6f, 1.6f);
     }
@@ -555,7 +558,10 @@ public class Ability81_SlotMachine extends CombatStance {
         x.chambers[x.chamber] = false;
         x.chamber = (x.chamber + 1) % 6;
         if (live) AbilityUtil.useWear(p, null);
-        if (++x.pulled >= 6) x.chambers = null;
+        if (++x.pulled >= 6) {
+            x.chambers = null;
+            infRefill(p, x);
+        }
         if (!live) {                                            // 공포탄 : 안 나감, 틱
             p.getWorld().playSound(p.getLocation(), Sound.BLOCK_TRIPWIRE_CLICK_ON, 1.0f, 1.8f);
             p.getWorld().playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 2.0f);
@@ -595,6 +601,23 @@ public class Ability81_SlotMachine extends CombatStance {
                     io.papermc.paper.entity.TeleportFlag.Relative.Y, io.papermc.paper.entity.TeleportFlag.Relative.Z,
                     io.papermc.paper.entity.TeleportFlag.Relative.YAW);
         }
+    }
+
+    /**
+     * 무한 : 6발을 다 당기면 무조건 절반 (3발) 돌려줌 (장전 한 번에 한 번). 각 발 실탄 25%, 실탄은 최대 1발 (모두 공포탄일 수도)
+     */
+    private static void infRefill(Player p, Extra x) {
+        if (x.infDone || !AbilityUtil.infinity(p)) return;
+        x.infDone = true;
+        int n = 6 / 2;
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        List<Integer> lives = new ArrayList<>();
+        for (int i = 0; i < n; i++) if (r.nextDouble() < INF_LIVE_CHANCE.d()) lives.add(i);
+        x.chambers = new boolean[6];
+        if (!lives.isEmpty()) x.chambers[lives.get(r.nextInt(lives.size()))] = true;   // 여러 발이 걸려도 실탄은 1발
+        x.chamber = 0;
+        x.pulled = 6 - n;
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1f, 1.8f);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -1606,7 +1629,7 @@ public class Ability81_SlotMachine extends CombatStance {
             Component r;
             if (x.reloadUntil != 0) r = Component.text("장전 중 " + String.format("%.1f", Math.max(0, x.reloadUntil - now) / 1000.0) + "s", NamedTextColor.GRAY);
             else if (x.chambers == null) r = Component.text("빈 총 · Q 재장전 " + ROUL_COST.l() + COIN, NamedTextColor.RED);
-            else r = Component.text("남은 약실 " + (6 - x.pulled) + "/6 · 실탄 1발", NamedTextColor.RED);
+            else r = Component.text("남은 약실 " + (6 - x.pulled) + "/6 · 실탄 " + (x.infDone ? "0~1발 (무한)" : "1발"), NamedTextColor.RED);
             return base.append(sep).append(r);
         }
         if (slot == 0 && coins(p) < MIN_BET.l()) return base.append(sep).append(Component.text("무료 회전 · 5초마다 +1", NamedTextColor.GRAY));
