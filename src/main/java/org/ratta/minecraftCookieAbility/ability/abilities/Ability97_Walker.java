@@ -462,12 +462,12 @@ public class Ability97_Walker implements Ability, Listener {
             return;
         }
         if (s.aimU < 1 || now < s.nextShot) return;
-        AbilityUtil.useWear(p, s.main);
         if (s.ammo <= 0) {
             p.playSound(p.getLocation(), Sound.BLOCK_DISPENSER_FAIL, 0.8f, 1.6f);
             m.flashError(p, "탄약이 없습니다 (Q = 재장전)");
             return;
         }
+        AbilityUtil.useWear(p, s.main);                             // 실제로 쏠 때만 (빈 총 X, (188))
         s.ammo--;
         s.recoil = 1;
         s.nextShot = now + Math.round(1000.0 / Math.max(0.1, AbilityUtil.weaponAttackSpeed(p)) * INTERVAL_MULT.d());

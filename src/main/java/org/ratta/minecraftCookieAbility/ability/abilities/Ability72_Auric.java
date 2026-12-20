@@ -555,7 +555,7 @@ public class Ability72_Auric extends CombatStance {
         boolean full = x.pistolAmmo >= pistolMax(p);
         x.pistolAmmo--;
         AbilityUtil.useWear(p, null);
-        if (full) x.pistolNext = now + (long) (PISTOL_CHARGE_MS.l() * (1 - haste(p)));
+        if (full) x.pistolNext = now + (long) (PISTOL_CHARGE_MS.l() * (1 - haste(p)) * AbilityUtil.quickCharge(p));   // 빠른 장전 (첫 충전도, (188))
         x.nextFire[1] = now + org.ratta.minecraftCookieAbility.ability.AbilityUtil.attackInterval(p, PISTOL_GAP_MS.l());
         Location from = muzzle(p, weaponAt(1), 0.75);
         LivingEntity got = hitscan(p, from, aim(p), PISTOL_RANGE.d(), PISTOL_DMG.d(), PISTOL_FALL_START.d(), PISTOL_FALL_PER_M.d(), Color.fromRGB(255, 210, 90), null, false);

@@ -142,7 +142,7 @@ public class Ability04_StoneCarving implements Ability {
         Entity hit = event.getHitEntity();
         if (!(hit instanceof LivingEntity target) || hit == shooter) return;
 
-        Object[] t = thrown.remove(event.getEntity());
+        Object[] t = thrown.get(event.getEntity());           // get : 관통으로 다음 대상을 맞혀도 던질 때 값 그대로 (WeakHashMap 이라 알아서 비워짐, (188))
         double atk = t != null ? (Double) t[0] : StatBridge.getAttackDamage(shooter);   // 던질 때의 전체 공격력 (무기 포함)
         if (t != null) AbilityUtil.abilityDamage(target, atk * DAMAGE_RATIO.d(), shooter, (ItemStack) t[1], AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(event.getEntity().getVelocity()));
         else AbilityUtil.abilityDamage(target, atk * DAMAGE_RATIO.d(), shooter, AbilityUtil.Kind.PROJECTILE, at.toVector().subtract(event.getEntity().getVelocity()));
