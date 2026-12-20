@@ -801,12 +801,23 @@ public class Ability104_MomoClassic implements Ability, Listener {
         m().setCooldown(p, Cool.AC, DRILL_COOLDOWN.d());
         gainAbsorb(p, s, SKILL_ABSORB.d());
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_2, 1f, 1.4f);
+        spin(p, d);
         m().showActionBar(p);
+    }
+
+    /** 삼지창 회전 (급류) 모습만 (피해 0) — 남은 거리만큼 (2026-12-20) */
+    private static void spin(Player p, Drill d) {
+        p.startRiptideAttack((int) Math.ceil(d.left / DRILL_SPEED.d()) + 1, 0f, new ItemStack(Material.TRIDENT));
+    }
+
+    private static void endSpin(Player p) {
+        if (p.isRiptiding()) p.startRiptideAttack(1, 0f, new ItemStack(Material.TRIDENT));   // 회전을 바로 끝냄
     }
 
     private void tickDrill(Player p, State s, Drill d) {
         d.ticks++;
         double speed = DRILL_SPEED.d();
+        if (!p.isRiptiding() && d.left > speed) spin(p, d);      // 엔티티에 닿으면 회전이 풀림 → 다시
         Vector v = d.dir.clone().multiply(speed);
         v.setY(Math.min(0, p.getVelocity().getY()));
         p.setVelocity(v);
@@ -836,6 +847,7 @@ public class Ability104_MomoClassic implements Ability, Listener {
         d.lastPos = now;
         if (d.left <= 0 || stuck) {                          // 다 갔거나 벽에 막힘
             s.drill = null;
+            endSpin(p);
             p.setVelocity(d.dir.clone().multiply(0.2));
         }
     }
@@ -1095,6 +1107,7 @@ public class Ability104_MomoClassic implements Ability, Listener {
     /** 진행 중인 것 모두 끝 (쿨타임은 그대로) */
     private void stopAll(Player p, State s) {
         s.menuAt = 0;
+        if (s.drill != null) endSpin(p);
         s.drill = null;
         Burrow b = s.burrow;
         if (b != null) {
