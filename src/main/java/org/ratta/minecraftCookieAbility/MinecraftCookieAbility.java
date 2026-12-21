@@ -92,6 +92,13 @@ public final class MinecraftCookieAbility extends JavaPlugin {
         return abilityStorage;
     }
 
+    private final CharacterLink characterLink = new CharacterLink(this);
+
+    /** 캐릭터 전환 (메뉴 플러그인이 리플렉션으로 부름) */
+    public CharacterLink getCharacterLink() {
+        return characterLink;
+    }
+
     public AbilityManager getAbilityManager() {
         return abilityManager;
     }

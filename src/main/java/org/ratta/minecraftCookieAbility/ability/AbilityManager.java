@@ -396,12 +396,56 @@ public class AbilityManager {
         return id == null ? null : abilities.get(id);
     }
 
+    // ===== 캐릭터 전환 (2026-12-22, CharacterLink) =====
+
+    /** 캐릭터가 두고 간 능력 상태 : 어느 캐릭터 것인지 · 언제 떠났는지 */
+    private record Left(int slot, long at) {
+    }
+
+    /** 플레이어 → 능력 번호 → 두고 간 상태 */
+    private final Map<UUID, Map<Integer, Left>> left = new HashMap<>();
+
+    /** 지금 캐릭터의 기술을 모두 끝냄. 탄약 · 토큰은 능력이 들고 있음 (나갈 때와 같은 규칙 : 떠나 있는 동안 충전 X) */
+    public void leaveCharacter(Player player, int slot) {
+        UUID uuid = player.getUniqueId();
+        for (Ability ability : abilities.values()) ability.onCharacterLeave(player);
+        overrides.remove(uuid);
+        lastRightClick.remove(uuid);
+        flashes.remove(uuid);
+        int own = plugin.getAbilityStorage().getAbility(uuid);
+        if (own != 0) left.computeIfAbsent(uuid, k -> new HashMap<>()).put(own, new Left(slot, System.currentTimeMillis()));
+        refresh(player);
+    }
+
+    /** 새로 쓸 능력에 다른 캐릭터가 남긴 상태가 있으면 비움 */
+    public void dropForeign(Player player, int slot, int id) {
+        Ability ability = abilities.get(id);
+        if (ability == null) return;
+        Left l = left.getOrDefault(player.getUniqueId(), Map.of()).get(id);
+        if (l == null || l.slot != slot) ability.clear(player.getUniqueId());
+    }
+
+    public void enterCharacter(Player player, int slot, int id, int[] tenths) {
+        UUID uuid = player.getUniqueId();
+        Left l = left.getOrDefault(uuid, new HashMap<>()).remove(id);
+        Ability ability = abilities.get(id);
+        if (ability != null && l != null && l.slot == slot) ability.onRejoin(player, Math.max(0, System.currentTimeMillis() - l.at));
+        PlayerCooldowns data = cooldowns.computeIfAbsent(uuid, k -> new PlayerCooldowns());
+        java.util.Arrays.fill(data.tenths, 0);
+        putCooldowns(player, tenths);
+        data.barShown = true;                                // 앞 캐릭터의 액션바를 다음 틱에 지움
+        active.add(uuid);
+        refresh(player);
+    }
+
     /** 다시 접속했을 때 호출 (AbilityListener) — 능력들에게 나가 있던 시간을 알려 줌 */
     public void rejoin(Player player) {
         Long at = quitAt.remove(player.getUniqueId());
         if (at == null) return;
         long offline = Math.max(0, System.currentTimeMillis() - at);
         for (Ability ability : abilities.values()) ability.onRejoin(player, offline);
+        Map<Integer, Left> kept = left.get(player.getUniqueId());   // 두고 간 캐릭터 것도 위에서 미뤘으므로 떠난 시각도 같이 미룸
+        if (kept != null) kept.replaceAll((id, l) -> new Left(l.slot, l.at + offline));
     }
 
     /** 접속·능력 변경 시 호출 — 패시브 감시 대상인지 다시 확인 */

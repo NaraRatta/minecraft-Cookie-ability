@@ -1344,6 +1344,16 @@ public class Ability59_Blacksmith implements Ability, Listener {
         if (s != null && s.jumpCdUntil > System.currentTimeMillis() - offlineMs) s.jumpCdUntil += offlineMs;
     }
 
+    /** 캐릭터 전환 : 화로 등을 저장하고 메모리는 비움 (다른 캐릭터 화로와 섞이지 않게) */
+    @Override
+    public void onCharacterLeave(Player player) {
+        onQuit(player.getUniqueId());
+        State s = states.get(player.getUniqueId());
+        if (s == null) return;
+        s.machines.clear();
+        s.machinesLoaded = false;
+    }
+
     /** 나갈 때 : 창·망치만 정리하고 더블 점프 쿨타임은 남김 */
     @Override
     public void onQuit(UUID uuid) {

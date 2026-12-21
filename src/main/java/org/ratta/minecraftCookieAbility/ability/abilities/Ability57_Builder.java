@@ -6573,6 +6573,13 @@ public class Ability57_Builder implements Ability, Listener {
         states.put(uuid, keep);
     }
 
+    /** 캐릭터 전환 : 재료 창고 메모리를 비움 (내용은 넣고 뺄 때마다 PDC 에 저장됨) — 안 비우면 다른 캐릭터에 그대로 보여 복사됨 */
+    @Override
+    public void onCharacterLeave(Player player) {
+        onQuit(player.getUniqueId());
+        storage.release(player);
+    }
+
     /** 다시 들어오면 나가 있던 시간만큼 잠금을 미룸 */
     @Override
     public void onRejoin(Player player, long offlineMs) {

@@ -111,6 +111,19 @@ public final class Gacha implements Listener {
         setScore(p, UNDO, -1);
     }
 
+    /** 캐릭터 전환용 (CharacterLink) */
+    static int undoOf(Player p) {
+        return score(p, UNDO, -1);
+    }
+
+    static void setUndo(Player p, int back) {
+        setScore(p, UNDO, back);
+    }
+
+    static boolean isPending(Player p) {
+        return score(p, PENDING, 0) == 1;
+    }
+
     // ===== 명령 =====
 
     public LiteralCommandNode<CommandSourceStack> build() {

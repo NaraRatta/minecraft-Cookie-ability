@@ -586,6 +586,13 @@ public class Ability31_Orisa implements Ability, Listener {
         return Component.text(String.join("  |  ", parts), NamedTextColor.GRAY);
     }
 
+    /** 캐릭터 전환 : 던진 창을 바로 돌려받고 떠남 (clear 와 같음) */
+    @Override
+    public void onCharacterLeave(Player player) {
+        quitting.remove(player.getUniqueId());
+        clear(player.getUniqueId());
+    }
+
     @Override
     public void clear(UUID uuid) {
         Javelin j = javelins.remove(uuid);

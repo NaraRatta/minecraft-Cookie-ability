@@ -303,6 +303,11 @@ public final class AbilityUtil {
     /** 핫바를 능력 아이템으로 바꿔 둔 플레이어 (HotbarStash) : 손에 든 것은 진짜 무기가 아님 */
     static final java.util.Set<java.util.UUID> stashed = new java.util.HashSet<>();
 
+    /** 핫바 · 손의 물건을 능력이 보관 중인지 (캐릭터 전환이 확인) */
+    public static boolean isStashed(Player p) {
+        return stashed.contains(p.getUniqueId());
+    }
+
     /** 핫바 · 손의 아이템을 능력 아이템으로 바꿔 둔 동안 (HotbarStash 를 안 쓰는 능력, 94 등) */
     public static void setStashed(java.util.UUID id, boolean on) {
         if (on) stashed.add(id);

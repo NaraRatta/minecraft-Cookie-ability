@@ -95,6 +95,14 @@ public interface Ability {
     }
 
     /**
+     * 다른 캐릭터로 전환할 때 (2026-12-22). 기본 = onQuit (진행 중인 기술 끝, 충전 값은 남김).
+     * 💡 플레이어 저장 데이터 (PDC) 를 메모리에 읽어 두는 능력은 여기서 저장하고 메모리를 비울 것 (안 그러면 다른 캐릭터에 섞임)
+     */
+    default void onCharacterLeave(Player player) {
+        onQuit(player.getUniqueId());
+    }
+
+    /**
      * 경직 (Root.stagger) 으로 하던 기술을 강제로 끊을 때. 기본 = onQuit (진행 중인 기술 끝, 쿨타임 · 충전은 남김) — 2026-12-01
      */
     default void interrupt(Player player) {
