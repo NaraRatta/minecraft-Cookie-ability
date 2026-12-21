@@ -82,23 +82,22 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Predicate;
 
 /**
  * 105번 - 유리브레이커 (Claude, 2026-12-21)   [유틸: 앉기 + F]
  *   [앉기 + F] 유리권총 : 든 칸이 유리권총으로 (다시 누르거나 칸을 바꾸면 해제, 원래 아이템이 돌아옴). 탄약 없음
  *     [좌클릭] 사격 : 무장 직전 공격력 60%, 초속 190m, 최대 120m. 간격 2.5초 (빠른 장전 1단계당 -0.6초, 공격속도 비례)
  *       유리 (진짜 · 가짜) 를 통과하고, 통과한 뒤 맞히면 피해 +100%. 내 유리 벽은 깨지고 +120%, 그렇게 맞히면 다음 사격까지 1초 단축
- *       쏠 때마다 공용 대시 쿨타임 초기화
+ *       쏠 때마다 공용 대시 쿨타임 초기화. 활 · 석궁을 들고 무장하면 활 공격력 기준
+ *       관통 1단계당 1명 더 (공용 규칙), 무한 = 15초마다 한 번, 유리를 통과해 맞히면 사격 대기 초기화
  *     [우클릭] 능력 X → 문 · 다락문 · 버튼 등은 그대로 상호작용
- *     [Q] 유리 세상 (쿨타임 60초, 쓴 순간부터) : 땅에 서서, 밟은 블록부터 반경 16m 안 블록이 나에게만 유리로 보임. 끝나면 바깥부터 빠르게 원상복구
- *     [F] 유리 벽 (쿨타임 15초) : 자리를 골라 좌클릭 → 7 × 4 유리판. 30초 뒤 사라짐. 남의 공격 · 능력 · 광역 · 화살 · 폭발에 통째로 깨짐
+ *     [Q] 유리 세상 (쿨타임 60초, 쓴 순간부터) : 땅에 서서, 밟은 블록부터 반경 22m + 마법 10당 1m 안 블록이 나에게만 유리로 보임. 끝나면 바깥부터 빠르게 원상복구
+ *     [F] 유리 벽 (쿨타임 15초) : 자리를 골라 좌클릭 → 7 × 4 유리판. 30초 뒤 사라짐. 남의 공격 · 능력 · 광역 · 화살 · 폭발에 맞은 칸만 깨짐 (칸마다 따로)
  */
 public class Ability105_GlassBreaker implements Ability, Listener {
 
@@ -111,8 +110,10 @@ public class Ability105_GlassBreaker implements Ability, Listener {
     private static final Patch.Val GLASS_MULT = Patch.of(105, "sit F gun", "glass_mult", 2.0, "유리를 통과한 뒤 피해 배율 (1배 증가)");
     private static final Patch.Val WALL_MULT = Patch.of(105, "sit F gun", "wall_mult", 2.2, "내 유리 벽을 깬 뒤 피해 배율 (1.2배 증가)");
     private static final Patch.Val WALL_REFUND_MS = Patch.ofInt(105, "sit F gun", "wall_refund_ms", 1000, "내 유리 벽을 깨고 맞히면 다음 사격 단축");
+    private static final Patch.Val INFINITY_SEC = Patch.of(105, "sit F gun", "infinity_sec", 15, "무한 인챈트 : 유리를 통과해 맞히면 사격 대기 초기화, 이 시간마다 한 번");
     private static final Patch.Val VIEW_COOLDOWN = Patch.of(105, "Q view", "view_cooldown", 60, "쿨타임 (cool_ac)");
-    private static final Patch.Val VIEW_RADIUS = Patch.of(105, "Q view", "view_radius", 16, "반경 (최대 24) — 임의로 정한 값");
+    private static final Patch.Val VIEW_RADIUS = Patch.of(105, "Q view", "view_radius", 22, "반경 (마법 포함 최대 36)");
+    private static final Patch.Val VIEW_RADIUS_PER_10AP = Patch.of(105, "Q view", "view_radius_per_10ap", 1, "마법 10당 늘어나는 반경");
     private static final Patch.Val VIEW_SPREAD = Patch.of(105, "Q view", "view_spread", 8, "번지는 속도 (m/초) — 임의로 정한 값");
     private static final Patch.Val VIEW_SEC = Patch.of(105, "Q view", "view_sec", 12, "지속시간 (쓴 순간부터) — 임의로 정한 값");
     private static final Patch.Val VIEW_BACK_SEC = Patch.of(105, "Q view", "view_back_sec", 0.4, "원상복구에 걸리는 시간 — 임의로 정한 값");
@@ -125,9 +126,9 @@ public class Ability105_GlassBreaker implements Ability, Listener {
     private static final double HIT_RADIUS = 0.1;
     private static final long MIN_GAP_MS = 250;                // 아무리 빨라도 — 임의로 정한 값
     private static final double AIM_MIN = 2, AIM_START = 5, AIM_STEP = 0.4;
-    private static final int MAX_RADIUS = 24;
-    private static final float GUN_SCALE = 0.45f;
-    private static final double GUN_RIGHT = 0.32, GUN_DOWN = 0.30, GUN_FWD = 0.55, RECOIL_DEG = 22, RECOIL_DECAY = 0.7;
+    private static final int MAX_RADIUS = 36;
+    private static final float GUN_SCALE = 0.5f;                  // 모델 26px → 약 0.8블록
+    private static final double GUN_RIGHT = 0.36, GUN_DOWN = 0.36, GUN_FWD = 0.55, MUZZLE_FWD = 0.68, MUZZLE_UP = 0.12, RECOIL_DEG = 22, RECOIL_DECAY = 0.7;
     private static final TextColor GLASS_BLUE = TextColor.color(0xA8E6FF);
     private static final Particle.DustOptions TRAIL_DUST = new Particle.DustOptions(Color.fromRGB(0xBFEFFF), 0.6f);
     private static final String PROXY_TAG = "cookie_glass_proxy";
@@ -149,7 +150,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         int slot;
         ItemStack main;
         double atk;
-        long nextShot;
+        long nextShot, infinityReady;
         int dropTick = -100;
         double recoil;
         CubeModel.Instance gun;
@@ -179,7 +180,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         UUID owner;
         World world;
         final Map<Block, BlockData> old = new LinkedHashMap<>();
-        final List<Slime> proxies = new ArrayList<>();
+        final Map<Block, Slime> proxies = new HashMap<>();       // 칸마다 광역 판정용 몸
         int until;
         boolean gone;
     }
@@ -197,7 +198,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
     }
 
     /** 총알 길 위의 유리 (at = 거리, wall = 유리 벽이면) */
-    private record Pane(double at, GlassWall wall) {
+    private record Pane(double at, GlassWall wall, Block block) {
     }
 
     private final MinecraftCookieAbility plugin;
@@ -212,6 +213,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         itemKey = new NamespacedKey(plugin, "glass_item");
         savedMain = new NamespacedKey(plugin, "glass_saved_main");
         savedSlot = new NamespacedKey(plugin, "glass_saved_slot");
+        offsets();                                               // 처음 쓸 때 멈칫하지 않게 미리
         gunModel = CubeModel.load(plugin, "models/glass_pistol.txt");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         Bukkit.getScheduler().runTaskTimer(plugin, this::tickAll, 1L, 1L);
@@ -307,7 +309,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         s.slot = inv.getHeldItemSlot();
         ItemStack cur = inv.getItem(s.slot);
         s.main = cur == null || cur.getType().isAir() ? null : cur.clone();
-        s.atk = StatBridge.getAttackDamage(p);
+        s.atk = StatBridge.getBowAttack(p, s.main);                 // 활 · 석궁이면 활 공격력, 아니면 평소 공격력
         PersistentDataContainer pdc = p.getPersistentDataContainer();
         if (s.main != null) pdc.set(savedMain, PersistentDataType.BYTE_ARRAY, s.main.serializeAsBytes());
         pdc.set(savedSlot, PersistentDataType.INTEGER, s.slot);
@@ -364,16 +366,16 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         return it;
     }
 
-    private static Location gunAt(Player p, double extraForward) {
+    private static Location gunAt(Player p, double extraForward, double extraUp) {
         Location eye = p.getEyeLocation();
         Vector3f off = CubeModel.look(eye.getYaw(), eye.getPitch())
-                .transform(new Vector3f((float) -GUN_RIGHT, (float) -GUN_DOWN, (float) (GUN_FWD + extraForward)));
+                .transform(new Vector3f((float) -GUN_RIGHT, (float) (extraUp - GUN_DOWN), (float) (GUN_FWD + extraForward)));
         return eye.add(off.x, off.y, off.z);
     }
 
     private void updateGun(Player p, State s) {
         s.recoil *= RECOIL_DECAY;
-        Location at = gunAt(p, 0);
+        Location at = gunAt(p, 0, 0);
         Location eye = p.getEyeLocation();
         Quaternionf rot = CubeModel.look(eye.getYaw(), (float) (eye.getPitch() - RECOIL_DEG * s.recoil));
         if (s.gun != null && (!s.gun.isValid() || s.gun.location().getWorld() != p.getWorld())) removeGun(s);
@@ -415,7 +417,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         b.weapon = s.main == null ? null : s.main.clone();
         b.water = new WaterShot(SHOT_RANGE.d());
         b.pierce = new AbilityUtil.Pierce(p);
-        Location muzzle = gunAt(p, 0.4);
+        Location muzzle = gunAt(p, MUZZLE_FWD, MUZZLE_UP);
         b.tracer = muzzle.toVector();
         World w = b.world;
         w.spawnParticle(Particle.END_ROD, muzzle, 5, 0.04, 0.04, 0.04, 0.04);
@@ -452,7 +454,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
                 solid = hit;
                 break;
             }
-            panes.add(new Pane(d, gw));
+            panes.add(new Pane(d, gw, hit));
             from = Math.max(d, exit(b, hit)) + 1e-3;
         }
 
@@ -468,12 +470,17 @@ public class Ability105_GlassBreaker implements Ability, Listener {
             seen = pass(b, panes, seen, d);
             Vector hitAt = rt.getHitPosition();
             double mult = b.wall ? WALL_MULT.d() : b.glass ? GLASS_MULT.d() : 1;
-            le.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(le, b.damage * b.water.damage() * b.pierce.mult() * mult, owner, b.weapon,
+            AbilityUtil.bowDamage(le, b.damage * b.water.damage() * b.pierce.mult() * mult, owner, b.weapon,
                     AbilityUtil.Kind.PROJECTILE, at(b, Math.max(0, d - 0.5)));
             if (b.wall && !b.refunded && s != null) {             // 내 유리 벽을 깨고 맞힘 = 다음 사격 1초 단축
                 b.refunded = true;
                 s.nextShot -= WALL_REFUND_MS.i();
+            }
+            long ms = System.currentTimeMillis();                 // 무한 : 유리를 통과해 맞힘 = 사격 대기 초기화 (15초마다 한 번)
+            if (b.glass && s != null && b.weapon != null && b.weapon.getEnchantmentLevel(Enchantment.INFINITY) > 0 && ms >= s.infinityReady) {
+                s.infinityReady = ms + Math.round(INFINITY_SEC.d() * 1000);
+                s.nextShot = 0;
+                owner.playSound(owner.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1f, 1.8f);
             }
             w.spawnParticle(Particle.CRIT, hitAt.getX(), hitAt.getY(), hitAt.getZ(), 8, 0.1, 0.1, 0.1, 0.2);
             if (mult > 1) {
@@ -506,14 +513,14 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         return b.pos.clone().add(b.dir.clone().multiply(d));
     }
 
-    /** seen 번째부터 거리 upTo 까지의 유리를 지난 것으로. 벽이면 깨짐 */
+    /** seen 번째부터 거리 upTo 까지의 유리를 지난 것으로. 벽이면 그 칸이 깨짐 */
     private int pass(Bullet b, List<Pane> panes, int seen, double upTo) {
         while (seen < panes.size() && panes.get(seen).at() <= upTo) {
             Pane pn = panes.get(seen++);
             b.glass = true;
             if (pn.wall() == null) continue;
             if (pn.wall().owner.equals(b.owner)) b.wall = true;
-            shatter(pn.wall(), true);
+            crack(pn.wall(), pn.block());
         }
         return seen;
     }
@@ -566,7 +573,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         v.y = ground.getY();
         v.z = ground.getZ();
         v.start = Bukkit.getCurrentTick();
-        v.radius = Math.min(MAX_RADIUS, VIEW_RADIUS.d());
+        v.radius = Math.min(MAX_RADIUS, VIEW_RADIUS.d() + Math.floor(StatBridge.getMagic(p) / 10) * VIEW_RADIUS_PER_10AP.d());
         s.view = v;
         m.setCooldown(p, Cool.AC, VIEW_COOLDOWN.d());
         p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1.5f, 0.8f);
@@ -656,29 +663,32 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         }
         if (!send.isEmpty()) p.sendMultiBlockChange(send);
         if (r < v.radius && age % 4 == 0) p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.5f, (float) (0.7 + r / v.radius));
-        if (age % 20 == 10) resend(p, v, b -> near(p, b, 6));      // 이웃 변화로 풀린 것 다시
+        if (age % 20 == 10) {                                     // 이웃 변화로 풀린 것 다시
+            Location l = p.getLocation();
+            resend(p, v, l.getBlockX() - 6, l.getBlockY() - 6, l.getBlockZ() - 6, l.getBlockX() + 6, l.getBlockY() + 6, l.getBlockZ() + 6);
+        }
     }
 
-    private static boolean near(Player p, Block b, double r) {
-        Location l = p.getLocation();
-        return Math.abs(b.getX() + 0.5 - l.getX()) <= r && Math.abs(b.getY() + 0.5 - l.getY()) <= r && Math.abs(b.getZ() + 0.5 - l.getZ()) <= r;
-    }
-
-    /** 다시 보내기. 그 사이 진짜 블록이 바뀌었으면 거기에 맞춤 (부서졌으면 뺌) */
-    private static void resend(Player p, View v, Predicate<Block> which) {
+    /** 이 범위의 유리를 다시 보내기. 그 사이 진짜 블록이 바뀌었으면 거기에 맞춤 (부서졌으면 뺌) */
+    private static void resend(Player p, View v, int x0, int y0, int z0, int x1, int y1, int z1) {
         if (v.back) return;
         Map<Position, BlockData> send = new HashMap<>();
-        for (Iterator<Map.Entry<Block, BlockData>> it = v.fakes.entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<Block, BlockData> en = it.next();
-            Block b = en.getKey();
-            if (!which.test(b) || !loaded(b)) continue;
-            BlockData f = fakeOf(b);
-            if (f == null) {
-                it.remove();
-                continue;
+        int r = (int) Math.ceil(v.radius);
+        for (int x = Math.max(x0, v.x - r); x <= Math.min(x1, v.x + r); x++) {
+            for (int z = Math.max(z0, v.z - r); z <= Math.min(z1, v.z + r); z++) {
+                if (!v.world.isChunkLoaded(x >> 4, z >> 4)) continue;
+                for (int y = Math.max(y0, v.y - r); y <= Math.min(y1, v.y + r); y++) {
+                    Block b = v.world.getBlockAt(x, y, z);
+                    if (!v.fakes.containsKey(b)) continue;
+                    BlockData f = fakeOf(b);
+                    if (f == null) {
+                        v.fakes.remove(b);
+                        continue;
+                    }
+                    v.fakes.put(b, f);
+                    send.put(posOf(b), f);
+                }
             }
-            en.setValue(f);
-            send.put(posOf(b), f);
         }
         if (!send.isEmpty()) p.sendMultiBlockChange(send);
     }
@@ -713,7 +723,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         for (long delay : new long[]{1L, 4L}) {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (s.view != v || !p.isOnline()) return;
-                resend(p, v, b -> Math.abs(b.getX() - c.getX()) <= 1 && Math.abs(b.getY() - c.getY()) <= 1 && Math.abs(b.getZ() - c.getZ()) <= 1);
+                resend(p, v, c.getX() - 1, c.getY() - 1, c.getZ() - 1, c.getX() + 1, c.getY() + 1, c.getZ() + 1);
             }, delay);
         }
     }
@@ -726,7 +736,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         View v = s.view;
         int cx = event.getChunk().getX(), cz = event.getChunk().getZ();
         Bukkit.getScheduler().runTask(plugin, () -> {
-            if (s.view == v && p.isOnline()) resend(p, v, b -> b.getX() >> 4 == cx && b.getZ() >> 4 == cz);
+            if (s.view == v && p.isOnline()) resend(p, v, cx << 4, Integer.MIN_VALUE, cz << 4, (cx << 4) + 15, Integer.MAX_VALUE, (cz << 4) + 15);
         });
     }
 
@@ -771,7 +781,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         }
         boolean alongX = alongX(p);
         endAim(p, s);
-        if (s.wall != null) shatter(s.wall, true);
+        if (s.wall != null) shatter(s.wall);
         GlassWall gw = new GlassWall();
         gw.owner = p.getUniqueId();
         gw.world = p.getWorld();
@@ -787,13 +797,10 @@ public class Ability105_GlassBreaker implements Ability, Listener {
             }
             b.setBlockData(pane, false);
             wallBlocks.put(b, gw);
-            ShotTouch.breakable(b, () -> shatter(gw, true));        // 능력 투사체 · 즉시 명중
+            ShotTouch.breakable(b, () -> crack(gw, b));        // 능력 투사체 · 즉시 명중
         }
-        // 광역 능력은 살아 있는 대상만 맞힘 → 안 보이는 판정용 슬라임 (엔드 수정과 같은 방식)
-        for (Block b : cells) {
-            if (Math.floorMod(alongX ? b.getX() : b.getZ(), 2) == 0 && Math.floorMod(b.getY(), 2) == 0) gw.proxies.add(proxy(p, b));
-        }
-        if (gw.proxies.isEmpty()) gw.proxies.add(proxy(p, cells.get(0)));
+        // 광역 능력은 살아 있는 대상만 맞힘 → 안 보이는 판정용 슬라임 (엔드 수정과 같은 방식). 칸마다 하나 = 범위에 든 칸만 깨짐
+        for (Block b : cells) gw.proxies.put(b, proxy(p, b));
         s.wall = gw;
         m.setCooldown(p, Cool.AB, WALL_COOLDOWN.d());
         Location c = center(gw);
@@ -823,23 +830,41 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         return v.multiply(1.0 / gw.old.size()).toLocation(gw.world);
     }
 
-    /** 벽 통째로 없앰. effect = 깨지는 연출 */
-    private void shatter(GlassWall gw, boolean effect) {
-        if (gw.gone) return;
-        gw.gone = true;
-        for (Slime sl : gw.proxies) sl.remove();
-        for (Map.Entry<Block, BlockData> en : gw.old.entrySet()) {
-            Block b = en.getKey();
-            wallBlocks.remove(b);
-            ShotTouch.unbreakable(b);
-            if (b.getType() == Material.GLASS_PANE) b.setBlockData(en.getValue(), false);
-            if (effect) gw.world.spawnParticle(Particle.BLOCK, b.getX() + 0.5, b.getY() + 0.5, b.getZ() + 0.5, 12, 0.3, 0.3, 0.3, 0.05, GLASS);
+    /** 유리판 한 칸만 깨짐. 마지막 칸이면 벽 끝 */
+    private void crack(GlassWall gw, Block b) {
+        if (gw.gone || !gw.old.containsKey(b)) return;
+        takeOut(gw, b);
+        for (BlockFace f : SIDES) {                              // 옆 유리판의 이어진 모양도 풀림
+            Block n = b.getRelative(f);
+            if (wallBlocks.get(n) != gw || !(n.getBlockData() instanceof MultipleFacing mf)) continue;
+            mf.setFace(f.getOppositeFace(), false);
+            n.setBlockData(mf, false);
         }
-        Location c = center(gw);
-        if (effect) {
-            gw.world.playSound(c, Sound.BLOCK_GLASS_BREAK, 2f, 0.9f);
-            gw.world.playSound(c, Sound.BLOCK_GLASS_BREAK, 2f, 1.3f);
-        } else gw.world.playSound(c, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 0.7f);
+        gw.world.spawnParticle(Particle.BLOCK, b.getX() + 0.5, b.getY() + 0.5, b.getZ() + 0.5, 20, 0.3, 0.3, 0.3, 0.05, GLASS);
+        gw.world.playSound(b.getLocation().add(0.5, 0.5, 0.5), Sound.BLOCK_GLASS_BREAK, 1f, 1.1f);
+        if (gw.old.isEmpty()) finish(gw);
+    }
+
+    /** 칸 하나를 원래 블록으로 (연출 X) */
+    private void takeOut(GlassWall gw, Block b) {
+        BlockData before = gw.old.remove(b);
+        Slime sl = gw.proxies.remove(b);
+        if (sl != null) sl.remove();
+        wallBlocks.remove(b);
+        ShotTouch.unbreakable(b);
+        if (b.getType() == Material.GLASS_PANE) b.setBlockData(before, false);
+    }
+
+    /** 남은 벽을 모두 없앰 (시간 끝 · 새 벽 · 능력 변경) */
+    private void shatter(GlassWall gw) {
+        if (gw.gone) return;
+        if (!gw.old.isEmpty()) gw.world.playSound(center(gw), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 0.7f);
+        for (Block b : new ArrayList<>(gw.old.keySet())) takeOut(gw, b);
+        finish(gw);
+    }
+
+    private void finish(GlassWall gw) {
+        gw.gone = true;
         State s = states.get(gw.owner);
         if (s != null && s.wall == gw) s.wall = null;
     }
@@ -876,7 +901,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
     public void onHitWall(PlayerInteractEvent event) {
         if (event.getAction() != Action.LEFT_CLICK_BLOCK || event.getClickedBlock() == null) return;
         GlassWall gw = wallBlocks.get(event.getClickedBlock());
-        if (gw != null && !gw.owner.equals(event.getPlayer().getUniqueId())) shatter(gw, true);
+        if (gw != null && !gw.owner.equals(event.getPlayer().getUniqueId())) crack(gw, event.getClickedBlock());
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
@@ -884,7 +909,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         GlassWall gw = wallBlocks.get(event.getBlock());
         if (gw == null) return;
         event.setCancelled(true);
-        shatter(gw, true);
+        crack(gw, event.getBlock());
     }
 
     /** 화살 · 눈덩이 등 모든 엔티티 투사체 (몹이 쏜 것도) */
@@ -895,7 +920,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
             return;
         }
         GlassWall gw = event.getHitBlock() == null ? null : wallBlocks.get(event.getHitBlock());
-        if (gw != null) Bukkit.getScheduler().runTask(plugin, () -> shatter(gw, true));
+        if (gw != null) Bukkit.getScheduler().runTask(plugin, () -> crack(gw, event.getHitBlock()));
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -909,13 +934,11 @@ public class Ability105_GlassBreaker implements Ability, Listener {
     }
 
     private void blast(List<Block> list) {
-        Set<GlassWall> hit = new HashSet<>();
         list.removeIf(b -> {
             GlassWall gw = wallBlocks.get(b);
-            if (gw != null) hit.add(gw);
+            if (gw != null) crack(gw, b);
             return gw != null;
         });
-        for (GlassWall gw : hit) shatter(gw, true);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -938,11 +961,9 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         EntityDamageEvent.DamageCause dc = event.getCause();
         boolean blast = dc == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION || dc == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION;
         if (cause == null && !blast) return;                     // 질식 · 불 등
-        for (GlassWall gw : new HashSet<>(wallBlocks.values())) {
-            if (!(e instanceof Slime sl) || !gw.proxies.contains(sl)) continue;
-            Bukkit.getScheduler().runTask(plugin, () -> shatter(gw, true));      // 능력이 대상을 훑는 중일 수 있으니 다음 틱
-            return;
-        }
+        Block b = e.getLocation().getBlock();                    // 몸은 그 칸 가운데에 가만히 있음
+        GlassWall gw = wallBlocks.get(b);
+        if (gw != null) Bukkit.getScheduler().runTask(plugin, () -> crack(gw, b));      // 능력이 대상을 훑는 중일 수 있으니 다음 틱
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -966,7 +987,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         AbilityManager m = plugin.getAbilityManager();
         for (Map.Entry<UUID, State> en : new ArrayList<>(states.entrySet())) {
             State s = en.getValue();
-            if (s.wall != null && now >= s.wall.until) shatter(s.wall, false);
+            if (s.wall != null && now >= s.wall.until) shatter(s.wall);
             Player p = Bukkit.getPlayer(en.getKey());
             if (p == null) continue;
             if (s.view != null) tickView(p, s, s.view);
@@ -1098,7 +1119,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
             if (p != null) stop(p, en.getValue());
             else removeGun(en.getValue());
         }
-        for (GlassWall gw : new HashSet<>(wallBlocks.values())) shatter(gw, false);
+        for (GlassWall gw : new HashSet<>(wallBlocks.values())) shatter(gw);
         bullets.clear();
     }
 
@@ -1115,7 +1136,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         if (s == null) return;
         Player p = Bukkit.getPlayer(uuid);
         if (p != null) stop(p, s);
-        if (s.wall != null) shatter(s.wall, false);
+        if (s.wall != null) shatter(s.wall);
         states.remove(uuid);
     }
 
