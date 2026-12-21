@@ -153,6 +153,11 @@ public final class HealBan implements Listener {
                 clear(e);
                 continue;
             }
+            if (Unstoppable.is(e)) {                         // 저지불가 = 치유금지를 멈춰 둠
+                b.health = e.getHealth();
+                b.pending = 0;
+                continue;
+            }
             double h = e.getHealth();
             if (h > b.health + 1e-4) {                       // setHealth 로 채운 치유 → 되돌리고 피해로
                 b.pending += h - b.health;
@@ -217,6 +222,7 @@ public final class HealBan implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onHeal(EntityRegainHealthEvent event) {
+        if (Unstoppable.is(event.getEntity())) return;
         UUID id = event.getEntity().getUniqueId();
         boolean regen = event.getRegainReason() == EntityRegainHealthEvent.RegainReason.MAGIC_REGEN;
         Ban b = bans.get(id);

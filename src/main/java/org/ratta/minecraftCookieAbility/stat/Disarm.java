@@ -63,7 +63,7 @@ public final class Disarm implements Listener {
 
     public static boolean isDisarmed(Entity e) {
         Long cur = e == null ? null : UNTIL.get(e.getUniqueId());
-        return cur != null && cur > System.currentTimeMillis();
+        return cur != null && cur > System.currentTimeMillis() && !org.ratta.minecraftCookieAbility.ability.Unstoppable.is(e);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

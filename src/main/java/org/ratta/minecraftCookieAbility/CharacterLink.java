@@ -87,6 +87,30 @@ public final class CharacterLink {
         plugin.getAbilityManager().enterCharacter(p, slot, ability, cools);
     }
 
+    // ===== 애드온 (2026-12-22) =====
+
+    /** 지금 능력의 애드온 : {이름, 설명 List<String>, 아이콘 Material, 켜짐 Boolean, 열림 Boolean} */
+    public java.util.List<Object[]> addOns(Player p) {
+        java.util.List<Object[]> out = new java.util.ArrayList<>();
+        Ability a = plugin.getAbilityManager().getAbility(p);
+        if (a == null) return out;
+        int opened = org.ratta.minecraftCookieAbility.ability.AddOns.opened(p, a), i = 0;
+        for (var x : a.addOns()) {
+            out.add(new Object[]{x.name(), x.lore(), x.icon(), org.ratta.minecraftCookieAbility.ability.AddOns.on(p, a.id(), i), i < opened});
+            i++;
+        }
+        return out;
+    }
+
+    /** 지금 애드온을 바꿀 수 없는 까닭 (바꿀 수 있으면 null) */
+    public String addOnBlocked(Player p) {
+        return org.ratta.minecraftCookieAbility.ability.AddOns.blocked(p);
+    }
+
+    public boolean toggleAddOn(Player p, int index) {
+        return org.ratta.minecraftCookieAbility.ability.AddOns.toggle(p, index);
+    }
+
     /** 전환 도중 서버가 꺼졌을 때 능력 번호만 맞춤 */
     public void setAbility(Player p, int ability) {
         if (ability(p) != ability) plugin.getAbilityStorage().setAbility(p, ability);

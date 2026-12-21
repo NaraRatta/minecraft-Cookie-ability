@@ -117,6 +117,24 @@ public interface Ability {
     default void onRejoin(Player player, long offlineMs) {
     }
 
+    /** 애드온 목록 (메뉴 › 캐릭터 › 레벨 칸, 최대 12개, 2026-12-22). 켜졌는지는 AddOns.on(player, id(), 순서) */
+    default java.util.List<AddOn> addOns() {
+        return java.util.List.of();
+    }
+
+    /** 쿨타임 칸으로는 알 수 없는 기술을 쓰는 중 (애드온을 못 바꿈) */
+    default boolean inUse(Player player) {
+        return false;
+    }
+
+    /**
+     * 공용 대시가 지나간 길에 닿은 대상을 처리할 때. 대시를 시작할 때 한 번 불림, null = 확인하지 않음
+     * 대상마다 불리고 true 를 돌려주면 그 대시에서는 더 찾지 않음
+     */
+    default java.util.function.Predicate<org.bukkit.entity.LivingEntity> dashPath(Player player) {
+        return null;
+    }
+
     // 💡 나중에 필요한 입력이 생기면 여기에 default 메서드를 추가하세요. (예: onAttack, onSneak, onRightClick ...)
     //    기존 능력들은 수정할 필요가 없습니다.
 }

@@ -153,6 +153,8 @@ public class AbilityManager {
         Cc.init(plugin);                                     // CC 중앙 관리 (포션 CC 배율)
         WaterShot.init(plugin);                              // 물을 지나는 투사체 규칙
         MannequinDefaults.init(plugin);                      // 모든 마네킹 : 화염 저항 · 수중 호흡
+        Unstoppable.init(plugin);                            // 저지불가 (CC · 디버프 무시)
+        AddOns.init(plugin);                                 // 애드온 (능력마다 최대 12개, 2개까지 켜기)
         SprintDash.init(plugin);                             // 공용 대시 (달리기 두 번)
         RelicSpeed.init(plugin);                             // 성유물 이동속도 (stat_move_speed)
         CrystalProxy.init(plugin);                           // 엔드 수정도 능력에 맞으면 터짐

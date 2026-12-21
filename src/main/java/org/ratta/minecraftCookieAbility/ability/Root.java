@@ -100,11 +100,7 @@ public final class Root implements Listener {
             r.anchor = e.getLocation();
             r.allowRise = allowRise;
             roots.put(e.getUniqueId(), r);
-            if (e instanceof Player pl) PlayerSpeed.lock(pl, SPEED_SOURCE);
-            else {
-                addMod(e, Attribute.MOVEMENT_SPEED);
-                addMod(e, Attribute.JUMP_STRENGTH);
-            }
+            lock(e);
         } else {
             r.allowRise &= allowRise;              // 둘 중 하나라도 뜨는 걸 막으면 막음
         }
@@ -115,13 +111,13 @@ public final class Root implements Listener {
 
     public static boolean isRooted(Entity e) {
         Entry r = e == null ? null : roots.get(e.getUniqueId());
-        return r != null && System.currentTimeMillis() < r.until;
+        return r != null && System.currentTimeMillis() < r.until && !Unstoppable.is(e);
     }
 
     /** 남은 밀리초 (안 걸려 있으면 0) */
     public static long remaining(Entity e) {
         Entry r = e == null ? null : roots.get(e.getUniqueId());
-        return r == null ? 0 : Math.max(0, r.until - System.currentTimeMillis());
+        return r == null || Unstoppable.is(e) ? 0 : Math.max(0, r.until - System.currentTimeMillis());
     }
 
     public static void clear(Entity e) {
@@ -185,7 +181,7 @@ public final class Root implements Listener {
 
     public static boolean isStaggered(Entity e) {
         Long u = e == null ? null : staggerUntil.get(e.getUniqueId());
-        return u != null && System.currentTimeMillis() < u;
+        return u != null && System.currentTimeMillis() < u && !Unstoppable.is(e);
     }
 
     private static void tickStagger(long now) {
@@ -198,6 +194,7 @@ public final class Root implements Listener {
                 staggerLook.remove(en.getKey());
                 continue;
             }
+            if (Unstoppable.is(e)) continue;                // 저지불가 = 멈춰 둠 (시간은 흐름)
             float[] look = staggerLook.get(en.getKey());
             if (e instanceof Player p && look != null) {
                 Location l = p.getLocation();
@@ -232,6 +229,30 @@ public final class Root implements Listener {
 
     // =========================================================================
 
+    /** 저지불가 (Unstoppable) 시작 = 잠깐 풀기, 끝 = 남은 시간만큼 그 자리에서 다시 */
+    static void refresh(LivingEntity e) {
+        Entry r = roots.get(e.getUniqueId());
+        if (r != null) {
+            if (Unstoppable.is(e)) release(e);
+            else if (System.currentTimeMillis() < r.until && !e.isDead()) {
+                r.anchor = e.getLocation();
+                lock(e);
+                stopVelocity(e, r);
+            }
+        }
+        if (staggerLook.containsKey(e.getUniqueId())) {
+            staggerLook.put(e.getUniqueId(), new float[]{e.getLocation().getYaw(), e.getLocation().getPitch()});
+        }
+    }
+
+    private static void lock(LivingEntity e) {
+        if (e instanceof Player pl) PlayerSpeed.lock(pl, SPEED_SOURCE);
+        else {
+            addMod(e, Attribute.MOVEMENT_SPEED);
+            addMod(e, Attribute.JUMP_STRENGTH);
+        }
+    }
+
     private static void release(Entity e) {
         if (e instanceof Player pl) PlayerSpeed.clear(pl, SPEED_SOURCE);
         else if (e instanceof LivingEntity le) {
@@ -261,6 +282,7 @@ public final class Root implements Listener {
                 if (e != null) release(e);
                 continue;
             }
+            if (Unstoppable.is(e)) continue;
             if (!(e instanceof Player)) {
                 Location cur = e.getLocation();
                 if (cur.getWorld() == r.anchor.getWorld()

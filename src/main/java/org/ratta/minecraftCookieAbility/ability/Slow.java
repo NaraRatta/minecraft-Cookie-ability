@@ -78,6 +78,7 @@ public final class Slow implements Listener {
     private static void update(Target t) {
         double m = 1;
         for (Entry en : t.entries.values()) m = Math.min(m, en.mult());
+        if (Unstoppable.is(t.e)) m = 1;                     // 저지불가 = 멈춰 둠 (시간은 흐름)
         if (m == t.now) return;
         t.now = m;
         if (t.e instanceof Player p) {
@@ -89,6 +90,11 @@ public final class Slow implements Listener {
         if (a == null) return;
         a.removeModifier(key);
         if (m < 1) a.addTransientModifier(new AttributeModifier(key, m - 1, AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+    }
+
+    static void refresh(LivingEntity e) {
+        Target t = targets.get(e.getUniqueId());
+        if (t != null) update(t);
     }
 
     private static void tick() {

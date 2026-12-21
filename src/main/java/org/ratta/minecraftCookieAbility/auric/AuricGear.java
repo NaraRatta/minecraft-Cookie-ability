@@ -202,6 +202,11 @@ public final class AuricGear implements Listener {
 
     public void start() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        org.ratta.minecraftCookieAbility.ability.Unstoppable.onChange(v -> {   // 저지불가 = 속박을 멈춰 둠
+            if (!rooted(v)) return;
+            if (org.ratta.minecraftCookieAbility.ability.Unstoppable.is(v)) unroot(v);
+            else lockRoot(v);
+        });
         AuricRecipes.load(plugin);
         textbar.start();
         for (Player p : Bukkit.getOnlinePlayers()) cleanLegacy(p);
@@ -987,8 +992,20 @@ public final class AuricGear implements Listener {
         return r != null && r.until() > System.currentTimeMillis();
     }
 
+    private void lockRoot(LivingEntity v) {
+        if (v instanceof Player p) {
+            PlayerSpeed.lock(p, "auric_root");
+            return;
+        }
+        for (Attribute at : new Attribute[]{Attribute.MOVEMENT_SPEED, Attribute.JUMP_STRENGTH}) {
+            AttributeInstance inst = v.getAttribute(at);
+            if (inst != null && inst.getModifier(rootKey) == null)
+                inst.addModifier(new AttributeModifier(rootKey, -1, AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+        }
+    }
+
     private void root(LivingEntity v, long dur) {
-        if (rooted(v)) return;
+        if (rooted(v) || org.ratta.minecraftCookieAbility.ability.Unstoppable.is(v)) return;
         if (v instanceof Player p) {
             Integer n = armorCount(p).get("frost");
             if (n != null) {
@@ -998,14 +1015,8 @@ public final class AuricGear implements Listener {
                     return;
                 }
             }
-            PlayerSpeed.lock(p, "auric_root");
-        } else {
-            for (Attribute at : new Attribute[]{Attribute.MOVEMENT_SPEED, Attribute.JUMP_STRENGTH}) {
-                AttributeInstance inst = v.getAttribute(at);
-                if (inst != null && inst.getModifier(rootKey) == null)
-                    inst.addModifier(new AttributeModifier(rootKey, -1, AttributeModifier.Operation.MULTIPLY_SCALAR_1));
-            }
         }
+        lockRoot(v);
         roots.put(v.getUniqueId(), new Root(v, System.currentTimeMillis() + dur));
         v.getWorld().spawnParticle(Particle.SNOWFLAKE, v.getLocation().add(0, 1, 0), 20, 0.4, 0.6, 0.4, 0.02);
     }

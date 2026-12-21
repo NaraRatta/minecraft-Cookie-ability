@@ -10,6 +10,8 @@ import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -195,6 +197,9 @@ public final class SprintDash implements Listener {
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_WIND_BURST, 0.6f, 1.7f);
         p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.2, 0), 6, 0.2, 0.05, 0.2, 0.02);
         final int[] t = {0};
+        Ability ability = plugin.getAbilityManager().getAbility(p);
+        PathScan scan = ability == null ? null : PathScan.of(p, ability.dashPath(p));
+        if (scan != null) Bukkit.getScheduler().runTaskTimer(plugin, scan::tick, 1L, 1L);
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
             Player q = Bukkit.getPlayer(id);
             if (q == null || q.isDead() || t[0]++ >= MOVE_TICKS || q.isInsideVehicle()) {
@@ -208,6 +213,54 @@ public final class SprintDash implements Listener {
             q.setVelocity(v);
             q.getWorld().spawnParticle(Particle.CLOUD, q.getLocation().add(0, 0.15, 0), 1, 0.1, 0.02, 0.1, 0.005);
         }, 0L, 1L);
+    }
+
+    /** 대시로 지나간 길에 닿은 대상 찾기 (애드온). 핑 때문에 늦게 도착하는 움직임까지 조금 더 봄 */
+    private static final class PathScan {
+        private static final double WIDEN = 0.4;                          // 판정 여유 (1번 돌진과 같게)
+        final Player p;
+        final java.util.function.Predicate<LivingEntity> hit;
+        final Set<UUID> seen = new HashSet<>();
+        Location last;
+        int left = MOVE_TICKS + STEP_EXTRA_TICKS;
+
+        private PathScan(Player p, java.util.function.Predicate<LivingEntity> hit) {
+            this.p = p;
+            this.hit = hit;
+            this.last = p.getLocation();
+        }
+
+        static PathScan of(Player p, java.util.function.Predicate<LivingEntity> hit) {
+            return hit == null ? null : new PathScan(p, hit);
+        }
+
+        void tick(org.bukkit.scheduler.BukkitTask task) {
+            Location now = p.getLocation();
+            if (left-- <= 0 || !p.isOnline() || p.isDead() || now.getWorld() != last.getWorld()) {
+                task.cancel();
+                return;
+            }
+            Vector back = last.toVector().subtract(now.toVector());
+            Location from = last;
+            last = now;
+            double len = back.length();
+            if (len > 8) return;                                          // 순간이동
+            Set<LivingEntity> near = new HashSet<>();
+            int steps = Math.max(1, (int) Math.ceil(len / 0.5));
+            for (int i = 0; i <= steps; i++) {                            // 비스듬히 가도 길에서 벗어난 대상은 안 맞게 나눠서
+                BoundingBox at = p.getBoundingBox().shift(back.clone().multiply(i / (double) steps)).expand(WIDEN, 0, WIDEN);
+                for (Entity e : p.getWorld().getNearbyEntities(at)) {
+                    if (e instanceof LivingEntity le && !seen.contains(e.getUniqueId()) && AbilityUtil.canHit(p, e)) near.add(le);
+                }
+            }
+            for (LivingEntity le : near.stream().sorted(java.util.Comparator.comparingDouble(e -> e.getLocation().distanceSquared(from))).toList()) {
+                seen.add(le.getUniqueId());
+                if (hit.test(le)) {
+                    task.cancel();
+                    return;
+                }
+            }
+        }
     }
 
     /** 가는 길에 처음 부딪히는 것이 걸어 오를 수 있는 턱인지 (위에 몸이 들어갈 자리까지 봄) */

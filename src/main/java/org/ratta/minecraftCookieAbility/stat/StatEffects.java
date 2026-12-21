@@ -13,6 +13,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
+import org.ratta.minecraftCookieAbility.ability.Unstoppable;
+
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -66,6 +68,7 @@ public final class StatEffects implements Listener {
     public static void apply(LivingEntity e, Attribute attr, String source, double amount,
                              AttributeModifier.Operation op, long durationMs) {
         if (plugin == null || e == null || !e.isValid()) return;
+        if (amount < 0 && Unstoppable.is(e)) return;         // 저지불가
         AttributeInstance inst = e.getAttribute(attr);
         if (inst == null) return;
         Key k = new Key(e.getUniqueId(), attr, source);
@@ -119,6 +122,18 @@ public final class StatEffects implements Listener {
     private static void remove(Eff f, Attribute attr) {
         AttributeInstance inst = f.e.getAttribute(attr);
         if (inst != null) inst.removeModifier(f.key);
+    }
+
+    /** 저지불가 시작 = 깎는 효과를 잠깐 떼기, 끝 = 아직 남은 것을 다시 */
+    public static void refresh(LivingEntity e) {
+        long ms = System.currentTimeMillis();
+        for (Map.Entry<Key, Eff> en : ACTIVE.entrySet()) {
+            Eff f = en.getValue();
+            if (!en.getKey().id().equals(e.getUniqueId()) || f.amount >= 0) continue;
+            remove(f, en.getKey().attr());
+            AttributeInstance inst = f.e.getAttribute(en.getKey().attr());
+            if (inst != null && f.until > ms && !Unstoppable.is(e)) inst.addModifier(new AttributeModifier(f.key, f.amount, f.op));
+        }
     }
 
     private static void tick() {

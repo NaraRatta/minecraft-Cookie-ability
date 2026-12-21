@@ -901,7 +901,7 @@ public final class AbilityUtil {
             silenced.remove(p.getUniqueId());
             return false;
         }
-        return true;
+        return !Unstoppable.is(p);
     }
 
     // =========================================================================

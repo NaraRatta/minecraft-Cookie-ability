@@ -5,6 +5,8 @@ import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
@@ -12,6 +14,7 @@ import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
@@ -21,12 +24,19 @@ import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.AddOn;
+import org.ratta.minecraftCookieAbility.ability.AddOns;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.Unstoppable;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * 1번 - 고유능력 : 난 용감하다!
@@ -54,7 +64,24 @@ public class Ability01_Brave implements Ability {
     private static final Patch.Val MAGIC_PER_METER = Patch.of(1, "F dash", "magic_per_meter", 1.5, "마법 1.5당 돌진 거리 +1m");
     private static final Patch.Val DASH_DAMAGE_RATIO = Patch.of(1, "F dash", "dash_damage_ratio", 1.5, "돌진 피해 = 공격력 × 150%");
     private static final Patch.Val HEAL_RATIO = Patch.of(1, "F dash", "heal_ratio", 0.30, "돌진으로 들어간 피해량의 30% 만큼 자가 회복");
+    private static final Patch.Val CANDY_RATIO = Patch.of(1, "addon", "candy_ratio", 0.25, "막대사탕 : 대시로 지나간 한 명 피해 = 공격력 × 25%");
+    private static final Patch.Val DALGONA_TICKS = Patch.ofInt(1, "addon", "dalgona_ticks", 5 * 20, "달고나 : 도발한 대상 발광 5초");
+    private static final Patch.Val MATCHA_COUNT = Patch.ofInt(1, "addon", "matcha_count_ticks", 20, "말차 : 회복량을 세는 시간 1초");
+    private static final Patch.Val MATCHA_RATIO = Patch.of(1, "addon", "matcha_ratio", 0.5, "말차 : 센 회복량의 50% 추가 회복");
+    private static final Patch.Val MATCHA_COOL = Patch.of(1, "addon", "matcha_cooldown", 20.0, "말차 : 다시 발동하기까지 (초)");
+    private static final Patch.Val SODA_HEIGHT = Patch.of(1, "addon", "soda_height", 9.0, "소다 : 돌진에 맞은 대상을 띄우는 높이 (m)");
+    private static final Patch.Val HOTSAUCE_TICKS = Patch.ofInt(1, "addon", "hotsauce_ticks", 2 * 20, "핫소스 : 돌진에 맞은 대상 점화 2초");
     // ===== 여기까지 =====
+    // 애드온 순서 (ADD_ONS 와 같게)
+    private static final int CANDY = 0, DALGONA = 1, MATCHA = 2, COFFEE = 3, SODA = 4, HOTSAUCE = 5;
+    private static final List<AddOn> ADD_ONS = List.of(
+            AddOn.of("막대사탕", Material.PINK_DYE, "공용 대시로 지나간 길의 한 명에게", "공격력의 25% 피해를 준다."),
+            AddOn.of("달고나", Material.HONEYCOMB, "도발에 걸린 대상이 5초 동안 발광한다."),
+            AddOn.of("말차", Material.GREEN_DYE, "회복이 시작되면 1초 동안 회복량을 세고,", "그 50% 만큼 더 회복한다. (20초마다 한 번)"),
+            AddOn.of("커피", Material.COCOA_BEANS, "돌진을 쓸 수 있게 되면", "쓰기 전까지 저지불가 상태가 된다.", "저지불가 : 모든 CC 기와 디버프를 무시"),
+            AddOn.of("소다", Material.HEART_OF_THE_SEA, "돌진으로 피해를 준 대상을 위로 9m 띄운다."),
+            AddOn.of("핫소스", Material.BLAZE_POWDER, "돌진으로 피해를 준 대상을 2초 점화시킨다."));
+    private static final String COFFEE_SOURCE = "brave_coffee";
     private static final double RECAST_LOCK = 0.5;        // 도발 직후 이 시간 동안은 돌진 불가 (F 연타로 바로 나가는 것 방지)
     private static final int DASH_TICKS = 6;              // 돌진에 걸리는 시간 (6틱 = 0.3초)
     private static final double DASH_HIT_EXPAND = 0.4;    // 돌진 판정 여유 폭 (m)
@@ -63,6 +90,16 @@ public class Ability01_Brave implements Ability {
 
     public Ability01_Brave(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickMatcha, 1L, 1L);
+    }
+
+    @Override
+    public List<AddOn> addOns() {
+        return ADD_ONS;
+    }
+
+    private boolean on(Player p, int addOn) {
+        return AddOns.on(p, 1, addOn);
     }
 
     @Override
@@ -87,6 +124,7 @@ public class Ability01_Brave implements Ability {
         double ac = manager.get(player, Cool.AC);
         if (ac > 0) {
             if (ac <= DASH_WINDOW.d() - RECAST_LOCK) {
+                Unstoppable.release(player, COFFEE_SOURCE);
                 dash(player);
                 manager.set(player, Cool.AC, 0);
                 manager.setCooldown(player, Cool.AB, COOLDOWN.d());
@@ -101,6 +139,7 @@ public class Ability01_Brave implements Ability {
         taunt(player);
         manager.setCooldown(player, Cool.AB, COOLDOWN.d());
         manager.set(player, Cool.AC, DASH_WINDOW.d());
+        if (on(player, COFFEE)) Unstoppable.apply(player, COFFEE_SOURCE, Math.round(DASH_WINDOW.d() * 1000));
         return true;
     }
 
@@ -112,7 +151,7 @@ public class Ability01_Brave implements Ability {
     public Component actionBar(Player player, AbilityManager manager) {
         double ac = manager.get(player, Cool.AC);
         if (ac > 0) {
-            return Component.text("돌진 " + (int) DASH_WINDOW.d() + "초내 시전 : " + Cool.format(ac) + "s", NamedTextColor.GOLD);
+            return Component.text((Unstoppable.is(player) ? "저지불가 · " : "") + "돌진 " + (int) DASH_WINDOW.d() + "초내 시전 : " + Cool.format(ac) + "s", NamedTextColor.GOLD);
         }
         double ab = manager.get(player, Cool.AB);
         if (ab > 0) {
@@ -132,6 +171,7 @@ public class Ability01_Brave implements Ability {
                 * Math.pow(AbilityUtil.ENCH_STEP, AbilityUtil.mainHand(player).getEnchantmentLevel(org.bukkit.enchantments.Enchantment.BANE_OF_ARTHROPODS));   // 살충 단계마다 ×1.1 (2026-12-19)
         int weaknessTicks = WEAKNESS_TICKS.i() + (int) Math.floor(magic / WEAKNESS_MAGIC_PER_SEC.d()) * 20;
         double radiusSq = radius * radius;
+        boolean glow = on(player, DALGONA);
 
         for (LivingEntity entity : player.getWorld().getNearbyLivingEntities(center, radius)) {
             if (!AbilityUtil.canHit(player, entity)) continue;
@@ -141,6 +181,7 @@ public class Ability01_Brave implements Ability {
             if (entity instanceof Mob mob && !Cc.blocked(entity, Cc.Type.TAUNT)) {
                 mob.setTarget(player); // 몹이 나를 노리게 함
             }
+            if (glow) entity.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, DALGONA_TICKS.i(), 0));
         }
 
         player.getWorld().playSound(center, Sound.ENTITY_RAVAGER_ROAR, 1.0f, 1.2f);
@@ -233,10 +274,100 @@ public class Ability01_Brave implements Ability {
             AbilityUtil.wear(player, null);
             double after = target.isDead() ? 0 : target.getHealth() + target.getAbsorptionAmount();
             dealt += Math.max(0, before - after);
+            if (before - after > 0.001 && !target.isDead()) {
+                if (on(player, HOTSAUCE)) target.setFireTicks(Math.max(target.getFireTicks(), HOTSAUCE_TICKS.i()));
+                if (on(player, SODA)) Cc.push(target, Cc.Type.LAUNCH, new Vector(0, riseSpeed(target, SODA_HEIGHT.d()), 0));
+            }
 
             player.getWorld().playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 1.0f, 1.0f);
         }
         return dealt;
+    }
+
+    // =========================================================================
+    // 애드온
+    // =========================================================================
+
+    /** 막대사탕 : 공용 대시로 지나간 길의 처음 한 명 */
+    @Override
+    public Predicate<LivingEntity> dashPath(Player player) {
+        if (!on(player, CANDY)) return null;
+        return target -> {
+            AbilityUtil.abilityDamage(target, StatBridge.getAttackDamage(player) * CANDY_RATIO.d(), player);
+            player.getWorld().playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 1.5f);
+            return true;
+        };
+    }
+
+    /** 위로 height m 올라가는 처음 속도 (대상의 중력 · 공기 저항으로 계산) */
+    private static double riseSpeed(LivingEntity e, double height) {
+        AttributeInstance g = e.getAttribute(Attribute.GRAVITY);
+        double gravity = Math.max(0.005, g == null ? 0.08 : g.getValue()), lo = 0, hi = 8;
+        for (int i = 0; i < 40; i++) {
+            double mid = (lo + hi) / 2, y = 0;
+            for (double v = mid; v > 0; v = (v - gravity) * 0.98) y += v;
+            if (y < height) lo = mid;
+            else hi = mid;
+        }
+        return hi;
+    }
+
+    private static final class Matcha {
+        double last = -1;           // 지난 틱 체력 (-1 = 아직 모름)
+        double sum;
+        int until = -1;             // 세는 중이면 끝나는 틱
+        int readyTick;
+    }
+
+    private final Map<UUID, Matcha> matcha = new HashMap<>();
+
+    /** 말차 : 어떤 방법으로든 체력이 늘면 회복으로 봄 (자연 회복 · 재생 · 돌진 흡혈 모두) */
+    private void tickMatcha() {
+        AbilityManager manager = plugin.getAbilityManager();
+        int now = org.bukkit.Bukkit.getCurrentTick();
+        for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
+            if (p.isDead() || manager.getAbility(p) != this || !on(p, MATCHA)) {
+                Matcha m = matcha.get(p.getUniqueId());
+                if (m != null) {                                 // 발동 간격은 껐다 켜도 그대로
+                    m.last = -1;
+                    m.until = -1;
+                }
+                continue;
+            }
+            Matcha m = matcha.computeIfAbsent(p.getUniqueId(), k -> new Matcha());
+            double h = p.getHealth(), up = m.last < 0 ? 0 : h - m.last;
+            if (up > 1e-3) {
+                if (m.until < 0 && now >= m.readyTick) {
+                    m.until = now + MATCHA_COUNT.i();
+                    m.readyTick = now + (int) Math.round(MATCHA_COOL.d() * 20);
+                    m.sum = 0;
+                }
+                if (m.until >= 0) m.sum += up;
+            }
+            if (m.until >= 0 && now >= m.until) {
+                m.until = -1;
+                p.heal(m.sum * MATCHA_RATIO.d(), EntityRegainHealthEvent.RegainReason.CUSTOM);
+                p.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, p.getLocation().add(0, 1, 0), 8, 0.35, 0.5, 0.35, 0);
+                p.playSound(p.getLocation(), Sound.ENTITY_GENERIC_DRINK, 0.6f, 1.4f);
+            }
+            m.last = p.getHealth();
+        }
+    }
+
+    @Override
+    public void clear(UUID uuid) {
+        matcha.remove(uuid);
+        Unstoppable.release(org.bukkit.Bukkit.getPlayer(uuid), COFFEE_SOURCE);
+    }
+
+    @Override
+    public void onQuit(UUID uuid) {
+        Matcha m = matcha.get(uuid);
+        if (m != null) {
+            m.last = -1;
+            m.until = -1;
+        }
+        Unstoppable.release(org.bukkit.Bukkit.getPlayer(uuid), COFFEE_SOURCE);
     }
 
     /** 체력 회복 (소수 첫째 자리까지 반올림, 최대 체력 초과 불가) */
