@@ -104,6 +104,7 @@ public class AbilityListener implements Listener {
         Projectile projectile = event.getEntity();
         Ability ability = manager.getProjectileAbility(projectile);
         if (ability == null) return;
+        if (event.getHitBlock() != null) ShotTouch.touch(event.getHitBlock());   // 문 · 버튼 · 발판 (2026-12-21)
         if (!(projectile.getShooter() instanceof Player shooter)) return;
         AbilityUtil.Pierce pc = manager.pierceOf(projectile);
         if (pc != null && event.getHitEntity() instanceof org.bukkit.entity.LivingEntity le && le != shooter) {   // 관통 인챈트

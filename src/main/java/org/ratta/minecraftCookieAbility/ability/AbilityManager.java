@@ -112,6 +112,7 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability101_SkySwing;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability102_Clockmaker;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability103_HiddenBlock;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability104_MomoClassic;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability105_GlassBreaker;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -267,6 +268,7 @@ public class AbilityManager {
         register(new Ability102_Clockmaker(plugin));  // 102번 - 시계공 (AI 추천 능력)
         register(new Ability103_HiddenBlock(plugin)); // 103번 - 히든 블록
         register(new Ability104_MomoClassic(plugin)); // 104번 - 모모클래식
+        register(new Ability105_GlassBreaker(plugin)); // 105번 - 유리브레이커
     }
 
     private void register(Ability ability) {

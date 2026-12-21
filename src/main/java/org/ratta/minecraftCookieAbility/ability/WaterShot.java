@@ -1,6 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability;
 
 import org.bukkit.Bukkit;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
@@ -10,6 +11,7 @@ import org.bukkit.block.data.Waterlogged;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Projectile;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
 import java.util.HashMap;
@@ -80,6 +82,7 @@ public final class WaterShot {
      */
     public boolean advance(World w, Vector a, Vector b) {
         double len = a.distance(b);
+        ShotTouch.segment(w, a, b);                          // 문 · 버튼 · 발판 · 부서지는 능력 블록 (2026-12-21)
         boolean anyWet = false;
         Vector dir = len < 1e-9 ? new Vector() : b.clone().subtract(a).multiply(1 / len);
         for (double s = 0; s <= len; s += SAMPLE) {
@@ -148,6 +151,8 @@ public final class WaterShot {
             } else blockAcc = 0;
             wet = in;
         }
+        RayTraceResult wall = range <= 1e-6 ? null : w.rayTraceBlocks(from.toLocation(w), d, range, FluidCollisionMode.NEVER, true);
+        ShotTouch.segment(w, from, wall != null ? wall.getHitPosition() : from.clone().add(d.clone().multiply(range)));   // 문 · 버튼 · 발판 (2026-12-21)
         return range;
     }
 
@@ -216,6 +221,7 @@ public final class WaterShot {
     public static void init(JavaPlugin plugin) {
         if (started) return;
         started = true;
+        ShotTouch.init(plugin);
         Bukkit.getScheduler().runTaskTimer(plugin, WaterShot::tickEntities, 1L, 1L);
     }
 
@@ -251,6 +257,7 @@ public final class WaterShot {
                     continue;
                 }
             }
+            ShotTouch.segment(w, t.last, now);                // 문 · 버튼 · 발판 (2026-12-21)
             t.last.copy(now);
         }
     }

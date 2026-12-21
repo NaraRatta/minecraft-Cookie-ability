@@ -102,6 +102,12 @@ public final class SprintDash implements Listener {
         if (s.isEmpty()) holds.remove(id);
     }
 
+    /** 대시 쿨타임 초기화 (105 유리브레이커 사격) */
+    public static void resetCooldown(Player p) {
+        State s = instance == null ? null : instance.states.get(p.getUniqueId());
+        if (s != null) s.readyTick = Math.min(s.readyTick, Bukkit.getCurrentTick());   // 소리는 다음 틱에 원래대로 남
+    }
+
     /** 대시 판정 중 (히트박스 없음) */
     public static boolean isGhost(Player p) {
         if (instance == null) return false;
