@@ -122,6 +122,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
     private static final Patch.Val WALL_WIDTH = Patch.ofInt(105, "F wall", "wall_width", 7, "폭");
     private static final Patch.Val WALL_HEIGHT = Patch.ofInt(105, "F wall", "wall_height", 4, "높이");
     private static final Patch.Val WALL_REACH = Patch.of(105, "F wall", "wall_reach", 15, "놓을 수 있는 거리 — 임의로 정한 값");
+    private static final Patch.Val WALL_NO_SHOT_MS = Patch.ofInt(105, "F wall", "wall_no_shot_ms", 200, "세운 뒤 이 시간 동안 사격 X (세우는 클릭에 총이 나가지 않게)");
     // ===== 여기까지 =====
     private static final double HIT_RADIUS = 0.1;
     private static final long MIN_GAP_MS = 250;                // 아무리 빨라도 — 임의로 정한 값
@@ -150,7 +151,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         int slot;
         ItemStack main;
         double atk;
-        long nextShot, infinityReady;
+        long nextShot, infinityReady, noShotUntil;
         int dropTick = -100;
         double recoil;
         CubeModel.Instance gun;
@@ -403,7 +404,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
 
     private void shoot(Player p, State s) {
         long now = System.currentTimeMillis();
-        if (now < s.nextShot) return;
+        if (now < s.nextShot || now < s.noShotUntil) return;
         s.nextShot = now + gap(p, s);
         s.recoil = 1;
         AbilityUtil.useWear(p, s.main);
@@ -802,6 +803,7 @@ public class Ability105_GlassBreaker implements Ability, Listener {
         // 광역 능력은 살아 있는 대상만 맞힘 → 안 보이는 판정용 슬라임 (엔드 수정과 같은 방식). 칸마다 하나 = 범위에 든 칸만 깨짐
         for (Block b : cells) gw.proxies.put(b, proxy(p, b));
         s.wall = gw;
+        s.noShotUntil = System.currentTimeMillis() + WALL_NO_SHOT_MS.i();
         m.setCooldown(p, Cool.AB, WALL_COOLDOWN.d());
         Location c = center(gw);
         gw.world.playSound(c, Sound.BLOCK_GLASS_PLACE, 1.5f, 0.8f);
