@@ -22,6 +22,7 @@ import org.bukkit.event.player.PlayerInputEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability32_Swordsman;
@@ -37,6 +38,7 @@ import java.util.UUID;
  * 공용 대시 (모든 플레이어, 능력 상관없이) — 2026-12-16 사용자
  *   달리기 키를 0.2초 안에 두 번 → 누르고 있는 방향키 쪽으로 7m (이동 속도 100% 기준, 이속에 비례)
  *   텔레포트가 아니라 넉백처럼 밀림. 0.3초 동안 히트박스 없음 (근접 · 투사체 · 능력이 통과, 몸 충돌 X).
+ *   가는 길에 1.1블록까지의 턱이 있으면 점프 없이 부드럽게 올라감 (2026-12-21 사용자).
  *   환경 피해 (낙하 · 불 · 용암 등) 는 막지 않음.
  *   쿨타임 3초 고정 (쿨타임 가속 X, 표시 X, 다 돌면 소리), 32 검사 = 50% 빠르게 (2초)
  *   사용 불가 : 두 번 다 땅 위에서 누르지 않았거나 그 사이에 뜬 적이 있음 · 방향키 없음 (제자리) · 탈것 ·
@@ -49,6 +51,8 @@ public final class SprintDash implements Listener {
     private static final Patch.Val SWORDSMAN_RATE = Patch.of(0, "common dash", "swordsman_rate", 1.5, "32 검사 쿨타임 회복 배율");
     private static final Patch.Val GAP_TICKS = Patch.ofInt(0, "common dash", "gap_ticks", 4, "두 번 누르는 간격 0.2초");
     private static final Patch.Val GHOST_TICKS = Patch.ofInt(0, "common dash", "ghost_ticks", 6, "히트박스 없음 0.3초");
+    private static final Patch.Val STEP = Patch.of(0, "common dash", "step", 1.1, "대시 중 걸어 오르는 높이 (블록)");
+    private static final int STEP_EXTRA_TICKS = 3;          // 핑 때문에 늦게 도착하는 움직임까지 — 임의로 정한 값
     private static final int MOVE_TICKS = 6;                // 0.3초 동안 밀기 (판정 시간과 같게)
     private static final double FORCED_SPEED = 0.6;         // 한 틱에 이만큼 넘게 움직이면 다른 힘으로 밀리는 중 — 임의로 정한 값
     private static final int FORCED_MEMORY = 6;             // 그 뒤 0.3초 동안 대시 X — 임의로 정한 값
@@ -57,7 +61,7 @@ public final class SprintDash implements Listener {
 
     private static SprintDash instance;
     private final MinecraftCookieAbility plugin;
-    private final NamespacedKey oldStepKey;
+    private final NamespacedKey oldStepKey, stepKey;
 
     private static final class State {
         boolean sprint;
@@ -66,6 +70,7 @@ public final class SprintDash implements Listener {
         int readyTick;              // 이 틱부터 다시 사용 가능
         boolean waitSound;
         int ghostUntil = -1;
+        int stepUntil = -1;         // 이 틱까지 1.1블록 오르기
         int forcedTick = -1000;
         Location last;
         Boolean collidable;         // 대시 전 값
@@ -77,6 +82,7 @@ public final class SprintDash implements Listener {
     private SprintDash(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
         this.oldStepKey = new NamespacedKey(plugin, "ability26_step");
+        this.stepKey = new NamespacedKey(plugin, "sprint_dash_step");
     }
 
     public static void init(JavaPlugin plugin) {
@@ -183,6 +189,8 @@ public final class SprintDash implements Listener {
         p.setCollidable(false);
         p.addScoreboardTag(AbilityUtil.GHOST_TAG);
 
+        boolean climb = stepAhead(p, dir, dist);
+        if (climb) addStep(p, s, now + MOVE_TICKS + STEP_EXTRA_TICKS);
         Vector perTick = dir.clone().multiply(dist / MOVE_TICKS);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_WIND_BURST, 0.6f, 1.7f);
         p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.2, 0), 6, 0.2, 0.05, 0.2, 0.02);
@@ -195,10 +203,46 @@ public final class SprintDash implements Listener {
                 return;
             }
             Vector v = perTick.clone();
-            v.setY(t[0] == 1 ? 0.12 : 0);        // 처음에 살짝 띄워 땅 마찰을 피하고, 그 뒤로 위아래는 상쇄
+            // 처음에 살짝 띄워 땅 마찰을 피하고, 그 뒤로 위아래는 상쇄. 턱이 있으면 땅에 붙임 (떠 있으면 걸어 오르지 못함)
+            v.setY(climb ? -0.1 : t[0] == 1 ? 0.12 : 0);
             q.setVelocity(v);
             q.getWorld().spawnParticle(Particle.CLOUD, q.getLocation().add(0, 0.15, 0), 1, 0.1, 0.02, 0.1, 0.005);
         }, 0L, 1L);
+    }
+
+    /** 가는 길에 처음 부딪히는 것이 걸어 오를 수 있는 턱인지 (위에 몸이 들어갈 자리까지 봄) */
+    private static boolean stepAhead(Player p, Vector dir, double dist) {
+        BoundingBox body = p.getBoundingBox().expand(-0.01, 0, -0.01);
+        double y = body.getMinY(), h = body.getHeight() - 0.02;
+        for (double d = 0.2; d <= dist + 0.2; d += 0.2) {
+            BoundingBox at = body.clone().shift(dir.getX() * d, 0, dir.getZ() * d);
+            if (!p.getWorld().isChunkLoaded((int) Math.floor(at.getCenterX()) >> 4, (int) Math.floor(at.getCenterZ()) >> 4)) return false;
+            if (!blocked(p, at, y + 0.13, h)) continue;                   // 0.13 아래는 원래 대시로도 넘어감
+            for (double up : new double[]{0.51, 1.01, STEP.d() + 0.01}) {
+                if (up <= STEP.d() + 0.011 && !blocked(p, at, y + up, h)) return true;
+            }
+            return false;                                                 // 벽
+        }
+        return false;
+    }
+
+    private static boolean blocked(Player p, BoundingBox at, double minY, double h) {
+        return p.getWorld().hasCollisionsIn(new BoundingBox(at.getMinX(), minY, at.getMinZ(), at.getMaxX(), minY + h, at.getMaxZ()));
+    }
+
+    private void addStep(Player p, State s, int until) {
+        removeStep(p, s);
+        AttributeInstance a = p.getAttribute(Attribute.STEP_HEIGHT);
+        if (a == null) return;
+        s.stepUntil = until;
+        double add = STEP.d() - a.getValue();                             // 능력으로 이미 더 높으면 그대로
+        if (add > 0) a.addTransientModifier(new AttributeModifier(stepKey, add, AttributeModifier.Operation.ADD_NUMBER));
+    }
+
+    private void removeStep(Player p, State s) {
+        s.stepUntil = -1;
+        AttributeInstance a = p.getAttribute(Attribute.STEP_HEIGHT);
+        if (a != null) a.removeModifier(stepKey);
     }
 
     // =========================================================================
@@ -218,6 +262,7 @@ public final class SprintDash implements Listener {
             }
             s.last = loc;
             if (s.ghostUntil >= 0 && now > s.ghostUntil) endGhost(p, s);
+            if (s.stepUntil >= 0 && now > s.stepUntil) removeStep(p, s);
             if (s.waitSound && now >= s.readyTick) {
                 s.waitSound = false;
                 p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, 1.6f);   // 쿨타임 끝 — 임의로 정한 소리
@@ -264,7 +309,9 @@ public final class SprintDash implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         Player p = event.getPlayer();
         State s = states.remove(p.getUniqueId());
-        if (s != null && s.ghostUntil >= 0) endGhost(p, s);
+        if (s == null) return;
+        if (s.ghostUntil >= 0) endGhost(p, s);
+        if (s.stepUntil >= 0) removeStep(p, s);
     }
 
     /** 플러그인 종료 : 판정 중인 사람 원래대로 */
@@ -272,7 +319,9 @@ public final class SprintDash implements Listener {
         if (instance == null) return;
         for (Player p : Bukkit.getOnlinePlayers()) {
             State s = instance.states.get(p.getUniqueId());
-            if (s != null && s.ghostUntil >= 0) endGhost(p, s);
+            if (s == null) continue;
+            if (s.ghostUntil >= 0) endGhost(p, s);
+            if (s.stepUntil >= 0) instance.removeStep(p, s);
         }
     }
 }
