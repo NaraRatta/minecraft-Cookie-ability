@@ -447,6 +447,7 @@
 ## 6. 진행 상황 · 남은 일
 
 ### 게임 확인 대기 목록
+- [ ] 워프포인트 (2026-12-23, (196), 별도 플러그인 cookie-warp) — 32m 표식 · 2m 서바이벌 활성화 · 우클릭 지도 · 마우스로 보고 클릭 이동 · 앉기/달리기 취소. 진짜 화면에서 지도 모양 · 카메라 높이 · 표식 크기 확인
 - [ ] 1번 애드온 (2026-12-22, (195)) — 레벨 칸 → 애드온 창 모양, 막대사탕 (진짜 대시로 한 명만), 소다 9m 높이 느낌, 커피 저지불가 금색 빛 · 실제 넉백 무시, 말차 회복
 - [ ] 캐릭터 (2026-12-22, (194)) — /메뉴 › 캐릭터 화면 (왼쪽 5칸 · 능력 이름 · 가진 아이템), 낮에 눕기 (약 1.25초 뒤 저절로 일어남), 전환 뒤 화면 · 체력 · 능력이 맞는지, 여러 명 있을 때
 - [ ] 105 (2026-12-22, (193)) — 유리 벽을 세우는 클릭에 총이 안 나가는지
@@ -515,6 +516,12 @@
 - 임의로 정한 값: (없으면 생략)
 - 확인 필요: 게임에서 확인할 점
 ```
+
+### 2026-12-23 (196) — 작성: Claude — 워프포인트 플러그인 연결 (cookie-warp)
+- 새 플러그인 **minecraft-Cookie-warp** (비공개 저장소, `org.ratta.warp`) : 워프포인트 · 지도 화면. 자세한 건 그 저장소 README
+- `CharacterLink.inAction(p)` = 보관 중 · 기술 사용 중 · 대시 중 → 워프 지도 못 엶
+- `CharacterLink.freeze(p, on)` → `AbilityUtil.setFrozen` : 지도를 보는 동안 `isSilenced` 가 참 (능력 입력 · F 전환 막힘)
+- 💡 다른 플러그인이 저장 안 하는 디스플레이를 쓸 때 : 청크가 내려가면 `DisplayGuard` 가 지움 → 그 플러그인이 청크를 붙잡아 둬야 함 (워프 지도는 빈 월드라 티켓 사용)
 
 ### 2026-12-22 (195) — 작성: Claude — 애드온 시험판 (1번 6개) · 저지불가 공용 도구
 - 대상: 새 ability/AddOn · AddOns · Unstoppable, Ability (addOns · inUse · dashPath), Ability01_Brave, SprintDash (PathScan), Root · Slow · HealBan · AbilityUtil.isSilenced · stat/Disarm · StatEffects · AuricGear (저지불가 확인), CharacterLink (addOns · addOnBlocked · toggleAddOn) / 메뉴 chars/AddOnView · AbilityLink · Characters

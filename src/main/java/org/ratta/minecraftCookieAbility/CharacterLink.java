@@ -87,6 +87,19 @@ public final class CharacterLink {
         plugin.getAbilityManager().enterCharacter(p, slot, ability, cools);
     }
 
+    // ===== 다른 플러그인 (cookie-warp, 2026-12-23) =====
+
+    /** 능력 기술을 쓰는 중 (무장 · 사용 중 표시 · 대시 판정 중) */
+    public boolean inAction(Player p) {
+        Ability a = plugin.getAbilityManager().getAbility(p);
+        return AbilityUtil.isStashed(p) || a != null && a.inUse(p) || org.ratta.minecraftCookieAbility.ability.SprintDash.isGhost(p);
+    }
+
+    /** 다른 화면을 보는 동안 F · 클릭 · 대시 같은 능력 입력을 막음 */
+    public void freeze(Player p, boolean on) {
+        AbilityUtil.setFrozen(p.getUniqueId(), on);
+    }
+
     // ===== 애드온 (2026-12-22) =====
 
     /** 지금 능력의 애드온 : {이름, 설명 List<String>, 아이콘 Material, 켜짐 Boolean, 열림 Boolean} */

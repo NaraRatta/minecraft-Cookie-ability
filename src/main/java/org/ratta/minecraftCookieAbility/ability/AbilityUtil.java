@@ -894,7 +894,16 @@ public final class AbilityUtil {
         silenced.remove(id);
     }
 
+    // ===== 다른 플러그인 화면 중 능력 입력 막기 (2026-12-23, cookie-warp 지도) — CC 가 아니라 저지불가 · 면역과 상관없음 =====
+    private static final java.util.Set<java.util.UUID> frozen = new java.util.HashSet<>();
+
+    public static void setFrozen(java.util.UUID id, boolean on) {
+        if (on) frozen.add(id);
+        else frozen.remove(id);
+    }
+
     public static boolean isSilenced(Player p) {
+        if (frozen.contains(p.getUniqueId())) return true;
         Long until = silenced.get(p.getUniqueId());
         if (until == null) return false;
         if (System.currentTimeMillis() >= until) {
