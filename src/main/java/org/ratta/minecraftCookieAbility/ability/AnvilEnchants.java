@@ -27,6 +27,8 @@ public final class AnvilEnchants implements Listener {
             Enchantment.MULTISHOT, Enchantment.PIERCING, Enchantment.QUICK_CHARGE, Enchantment.INFINITY);
     /** 붙이는 단계마다 더하는 레벨 비용 — 임의로 정한 값 */
     private static final int COST_PER_LEVEL = 2;
+    /** 무한 최대 단계 (I · II · III = 25 · 50 · 75% 돌려줌) */
+    public static final int INFINITY_MAX = 3;
 
     private static boolean target(ItemStack it) {
         if (it == null || it.getType().isAir()) return false;
@@ -56,9 +58,12 @@ public final class AnvilEnchants implements Listener {
         for (Enchantment e : EXTRA) {
             Integer lv = from.get(e);
             if (lv == null || lv <= 0) continue;
-            if (e.canEnchantItem(left)) continue;                          // 바닐라가 원래 붙이는 것 = 바닐라 계산 그대로
+            boolean inf = e == Enchantment.INFINITY;                       // 무한은 III 까지 (활도 바닐라 I 대신 여기서, 2026-12-23)
+            if (!inf && e.canEnchantItem(left)) continue;                  // 바닐라가 원래 붙이는 것 = 바닐라 계산 그대로
+            int max = inf ? INFINITY_MAX : e.getMaxLevel();
+            int was = left.getEnchantmentLevel(e);
+            int want = was == lv ? Math.min(max, lv + 1) : Math.max(was, Math.min(max, lv));
             int have = result.getEnchantmentLevel(e);
-            int want = have == lv ? Math.min(e.getMaxLevel(), lv + 1) : Math.max(have, lv);
             if (want <= have) continue;
             boolean blocked = false;
             for (Enchantment o : result.getEnchantments().keySet()) {

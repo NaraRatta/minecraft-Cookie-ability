@@ -604,12 +604,13 @@ public class Ability81_SlotMachine extends CombatStance {
     }
 
     /**
-     * 무한 : 6발을 다 당기면 무조건 절반 (3발) 돌려줌 (장전 한 번에 한 번). 각 발 실탄 25%, 실탄은 최대 1발 (모두 공포탄일 수도)
+     * 무한 : 6발을 다 당기면 단계 비율만큼 (I · II · III = 1 · 3 · 4발) 돌려줌 (장전 한 번에 한 번). 각 발 실탄 25%, 실탄은 최대 1발 (모두 공포탄일 수도)
      */
     private static void infRefill(Player p, Extra x) {
         if (x.infDone || !AbilityUtil.infinity(p)) return;
         x.infDone = true;
-        int n = 6 / 2;
+        int n = AbilityUtil.infinityShare(p, 6);                // 무한 I · II · III = 6발의 25 · 50 · 75% (1 · 3 · 4발, 내림)
+        if (n <= 0) return;
         ThreadLocalRandom r = ThreadLocalRandom.current();
         List<Integer> lives = new ArrayList<>();
         for (int i = 0; i < n; i++) if (r.nextDouble() < INF_LIVE_CHANCE.d()) lives.add(i);

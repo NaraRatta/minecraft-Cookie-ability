@@ -258,7 +258,7 @@ public class Ability72_Auric extends CombatStance {
     /** per = 1 발로 칠 맞힌 수 (쇼티 = 한 발의 알 수) */
     private static int infRefund(Player p, Extra x, int i, int max, int per) {
         if (x.infUsed[i] || !AbilityUtil.infinity(p)) return 0;
-        int n = Math.min(max, x.infHits[i] / Math.max(1, per));
+        int n = Math.min(max, AbilityUtil.infinityShare(p, x.infHits[i] / Math.max(1, per)));   // 단계 비율 (25 · 50 · 75%)
         x.infUsed[i] = true;
         x.infHits[i] = 0;
         if (n > 0) p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1f, 1.8f);

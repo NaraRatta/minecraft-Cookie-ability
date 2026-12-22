@@ -482,6 +482,10 @@ public final class AbilityUtil {
     /** 관통 단계 = 첫 대상 뒤로 더 뚫는 수 */
     public static int piercing(Player p) { return ench(p, org.bukkit.enchantments.Enchantment.PIERCING); }
     public static boolean infinity(Player p) { return ench(p, org.bukkit.enchantments.Enchantment.INFINITY) > 0; }
+    /** 무한 I · II · III = 맞힌 만큼의 25 · 50 · 75% 를 돌려줌 (2026-12-23 사용자, III 이 최대) */
+    public static double infinityRatio(Player p) { return 0.25 * Math.min(3, ench(p, org.bukkit.enchantments.Enchantment.INFINITY)); }
+    /** 맞힌 수 hits 중 돌려줄 수 (단계 비율, 내림 — 임의) */
+    public static int infinityShare(Player p, int hits) { return hits <= 0 ? 0 : (int) Math.floor(hits * infinityRatio(p) + 1e-9); }
     /** 빠른 장전 배율 (1 · 0.9 · 0.8 · 0.7) — 재장전 · 충전 시간에 곱함 */
     public static double quickCharge(Player p) { return 1 - 0.1 * Math.min(3, ench(p, org.bukkit.enchantments.Enchantment.QUICK_CHARGE)); }
     public static long quick(Player p, long time) { return Math.round(time * quickCharge(p)); }
@@ -528,7 +532,7 @@ public final class AbilityUtil {
         public void rearm(Player p) { armed = true; start(p); }
         public int refund(Player p, int max) {
             if (!armed || !infinity(p)) return 0;
-            int n = Math.min(max, rangedHits(p) - startHits);
+            int n = Math.min(max, infinityShare(p, rangedHits(p) - startHits));   // 단계 비율 (25 · 50 · 75%)
             armed = false;
             if (n > 0) p.getWorld().playSound(p.getLocation(), org.bukkit.Sound.ITEM_CROSSBOW_LOADING_END, 1f, 1.8f);
             return Math.max(0, n);
