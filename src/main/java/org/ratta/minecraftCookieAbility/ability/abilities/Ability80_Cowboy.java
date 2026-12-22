@@ -1157,6 +1157,7 @@ public class Ability80_Cowboy extends CombatStance {
                 RayTraceResult eh = pass ? a.world.rayTraceEntities(cur.toLocation(a.world), dir, rest, 0.1, filter) : first;
                 if (eh == null || !(eh.getHitEntity() instanceof LivingEntity le)) break;
                 a.hit.add(le.getUniqueId());
+                AbilityUtil.addRangedHits(p, 1);                       // 무한 : 화살 · 산탄 알마다 1 (피해는 대상별로 합쳐 한 번이라 따로 셈)
                 double dmg = a.dmg * (a.pierce ? AbilityUtil.pierceStack(p, a.hit.size() - 1) : a.pc.mult());   // 관통 인챈트
                 if (a.fallPer2m > 0 && a.origin != null) {
                     double dist = eh.getHitPosition().distance(a.origin);
@@ -1219,7 +1220,7 @@ public class Ability80_Cowboy extends CombatStance {
                 LivingEntity le = h.getKey();
                 if (le.isDead()) continue;
                 le.setNoDamageTicks(0);
-                AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, h.getValue() * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE));   // 맞은 알 합계 × 0.9
+                AbilityUtil.noRangedCount(() -> AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, h.getValue() * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE)));   // 맞은 알 합계 × 0.9 (무한은 위에서 알마다 셈)
                 p.playSound(p.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);
             }
         }

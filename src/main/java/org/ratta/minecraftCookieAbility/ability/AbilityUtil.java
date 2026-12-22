@@ -393,7 +393,7 @@ public final class AbilityUtil {
 
     private static void hit(LivingEntity target, double amount, Player source, Kind kind) {
         amount *= WaterShot.scopeMult();                    // 물을 지난 투사체 피해 비율 (엔티티 투사체가 맞은 동안)
-        if (source != null && source != target && (kind == Kind.PROJECTILE || kind == Kind.HITSCAN))
+        if (source != null && source != target && (kind == Kind.PROJECTILE || kind == Kind.HITSCAN) && !noRangedCount)
             rangedHits.merge(source.getUniqueId(), 1, Integer::sum);   // 무한 인챈트 : 탄창으로 맞힌 횟수
         Vector from = origin;
         boolean behindTrick = false;
@@ -510,6 +510,15 @@ public final class AbilityUtil {
     /** 원거리 (투사체 · 즉시 명중) 로 맞힌 누적 횟수 — 무한 : 탄창 시작 때 값을 기억해 두고 빼서 씀 */
     private static final java.util.Map<java.util.UUID, Integer> rangedHits = new java.util.HashMap<>();
     public static int rangedHits(Player p) { return rangedHits.getOrDefault(p.getUniqueId(), 0); }
+
+    /** 피해를 합쳐서 한 번에 주는 능력 (산탄 등) : 맞은 알마다 직접 1씩 세고, 합계 피해는 noRangedCount 로 감쌈 (2026-12-23) */
+    public static void addRangedHits(Player p, int n) { if (n > 0) rangedHits.merge(p.getUniqueId(), n, Integer::sum); }
+    private static boolean noRangedCount;
+    public static void noRangedCount(Runnable r) {
+        boolean was = noRangedCount;
+        noRangedCount = true;
+        try { r.run(); } finally { noRangedCount = was; }
+    }
 
     /** 무한 한 탄창 기록 : 탄창을 채울 때 start(), 다 쓰고 쏘려 할 때 refund() = 돌려줄 수 (0 = 없음), 직접 재장전 = rearm() */
     public static final class Infinity {
