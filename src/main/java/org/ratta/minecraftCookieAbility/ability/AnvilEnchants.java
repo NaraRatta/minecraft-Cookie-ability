@@ -20,7 +20,7 @@ import java.util.Map;
  *   검 · 도끼 · 활 에 다중 발사 · 관통 · 빠른 장전 · 무한 을 책 (또는 그 인챈트가 붙은 아이템) 으로 붙일 수 있게 함.
  *   바닐라가 원래 붙이는 것 (활 무한 등) 은 바닐라 그대로. 서로 막는 인챈트 (다중 발사 ↔ 관통, 무한 ↔ 수선) 는 그대로 막음.
  *   책 + 책 은 무한만 여기서 (바닐라는 I 이 최대라 I + I = I 로 나옴, 2026-12-23 사용자 제보), 나머지 책은 바닐라 그대로.
- *   같은 단계끼리 합치면 +1 (최대 단계까지), 다르면 높은 쪽.
+ *   같은 단계끼리 합치면 +1 (최대 단계까지), 다르면 높은 쪽. 무한만 두 단계를 더함 (최대 III).
  */
 public final class AnvilEnchants implements Listener {
 
@@ -74,7 +74,8 @@ public final class AnvilEnchants implements Listener {
             if (!inf && (leftBook || e.canEnchantItem(left))) continue;                  // 바닐라가 원래 붙이는 것 = 바닐라 계산 그대로
             int max = inf ? INFINITY_MAX : e.getMaxLevel();
             int was = mine.getOrDefault(e, 0);
-            int want = was == lv ? Math.min(max, lv + 1) : Math.max(was, Math.min(max, lv));
+            int want = inf ? Math.min(max, was + lv)                        // 무한은 단계를 더함 (II + I = III, 2026-12-23 사용자)
+                    : was == lv ? Math.min(max, lv + 1) : Math.max(was, Math.min(max, lv));
             Map<Enchantment, Integer> now = enchantsOf(result);
             int have = now.getOrDefault(e, 0);
             if (want <= have) continue;
@@ -85,10 +86,12 @@ public final class AnvilEnchants implements Listener {
             if (blocked) continue;
             put(result, e, want);
             changed = true;
-            added += Math.max(0, want - Math.max(was, have));              // 바닐라가 I 로 낮춘 것을 되돌리기만 하면 비용 X
+            // 바닐라도 계산하는 무한 (책 · 활) 은 바닐라 비용 그대로 : 화면이 먼저 보여 주는 숫자와 같아야 안 깜빡임 (4 → 6)
+            if (!(inf && vanilla && (leftBook || e.canEnchantItem(left)))) added += Math.max(0, want - Math.max(was, have));
         }
         if (!changed) return;
         event.setResult(result);
+        if (added == 0 && vanilla) return;                                 // 비용은 바닐라 그대로
         int cost = (vanilla ? view.getRepairCost() : 0) + added * COST_PER_LEVEL;
         view.setRepairCost(Math.max(1, cost));
     }
