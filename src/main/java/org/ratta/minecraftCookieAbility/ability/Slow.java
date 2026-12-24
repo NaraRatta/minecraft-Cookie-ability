@@ -75,6 +75,13 @@ public final class Slow implements Listener {
         if (t.entries.isEmpty()) targets.remove(e.getUniqueId());
     }
 
+    /** 모든 출처 (정화). @return 걸려 있었으면 true */
+    static boolean clearAll(LivingEntity e) {
+        boolean had = targets.containsKey(e.getUniqueId());
+        drop(e);
+        return had;
+    }
+
     private static void update(Target t) {
         double m = 1;
         for (Entry en : t.entries.values()) m = Math.min(m, en.mult());

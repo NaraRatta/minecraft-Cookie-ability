@@ -103,6 +103,15 @@ public final class StatEffects implements Listener {
         if (f != null) remove(f, attr);
     }
 
+    /** 깎는 효과만 지우기 (정화). @return 있었으면 true */
+    public static boolean clearHarmful(LivingEntity e) {
+        return ACTIVE.entrySet().removeIf(en -> {
+            if (!en.getKey().id().equals(e.getUniqueId()) || en.getValue().amount >= 0) return false;
+            remove(en.getValue(), en.getKey().attr());
+            return true;
+        });
+    }
+
     public static void clearAll() {
         for (Map.Entry<Key, Eff> en : ACTIVE.entrySet()) remove(en.getValue(), en.getKey().attr());
         ACTIVE.clear();
