@@ -113,6 +113,7 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability102_Clockmaker;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability103_HiddenBlock;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability104_MomoClassic;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability105_GlassBreaker;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability106_Mastermind;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -271,6 +272,7 @@ public class AbilityManager {
         register(new Ability103_HiddenBlock(plugin)); // 103번 - 히든 블록
         register(new Ability104_MomoClassic(plugin)); // 104번 - 모모클래식
         register(new Ability105_GlassBreaker(plugin)); // 105번 - 유리브레이커
+        register(new Ability106_Mastermind(plugin)); // 106번 - 마스터마인드
     }
 
     private void register(Ability ability) {
