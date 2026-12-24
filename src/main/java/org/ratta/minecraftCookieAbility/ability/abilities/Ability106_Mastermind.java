@@ -9,10 +9,17 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.Levelled;
+import org.bukkit.block.data.type.Ladder;
+import org.bukkit.block.data.type.TrapDoor;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -46,8 +53,9 @@ import java.util.UUID;
  * 106번 - 마스터마인드 (2026-12-24, 사용자 기획)
  *   [무기 (검 · 도끼 · 낫 · 철퇴 · 삼지창 · 창) 를 들고 우클릭 꾹] 차지 1.4초 (공격속도 비례).
  *       0.3초 이상 누르면 상호작용 거리 0 (문 같은 블록을 잘못 눌러 차지가 끊기는 것 방지). 차지 중 우클릭을 떼면 취소 (쿨타임 X) — 임의로 정한 값
- *   [차지가 다 된 뒤 좌클릭] 첫 번째 돌진 : 바라보는 수평 방향으로 5m + 마법 6당 1m.
- *   [그 뒤 5초 안에 좌클릭] 두 번째 돌진 : 11m + 마법 3당 1m. 이 5초 동안 F = 취소.
+ *   [차지가 다 된 뒤 좌클릭] 첫 번째 돌진 : 바라보는 수평 방향으로 7m + 마법 6당 1m.
+ *   [그 뒤 5초 안에 좌클릭] 두 번째 돌진 : 16m + 마법 3당 1m. 이 5초 동안 F = 취소.
+ *   돌진 중 · 5초 동안 : 물 · 용암 · 가루눈 위에 섬 (나에게만 보이는 발판). 돌진 중 : 사다리 · 덩굴에 걸려 느려지지 않음
  *   돌진에 처음 맞은 대상 하나 = 공격력 110% + 납치 (내 앞에 붙어 같이 감) → 돌진이 끝나면 돌진 방향으로 11m + 마법 3당 1m 날림.
  *   돌진에 맞은 대상 = 감염 (30초 + 마법 3당 1초) : 내가 주는 피해 +25%.
  *   쿨타임 9초 (cool_ab, 돌진이 다 끝난 뒤 — 두 번째 돌진 끝 · 5초 지남 · F 취소). 감염된 대상 수만큼 10% 빨리 (최대 4 = 40%).
@@ -57,10 +65,12 @@ public class Ability106_Mastermind implements Ability, Listener {
     // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
     private static final Patch.Val CHARGE_MS = Patch.ofInt(106, "right hold", "charge_ms", 1400, "차지 1.4초 (검 기준, 공격속도 비례)");
     private static final Patch.Val NO_REACH_MS = Patch.ofInt(106, "right hold", "no_reach_ms", 300, "0.3초 이상 누르면 상호작용 거리 0");
-    private static final Patch.Val DASH1_BASE = Patch.of(106, "left dash", "dash1_base", 5, "첫 번째 돌진 5m");
+    private static final Patch.Val DASH1_BASE = Patch.of(106, "left dash", "dash1_base", 7, "첫 번째 돌진 7m");
     private static final Patch.Val DASH1_AP = Patch.of(106, "left dash", "dash1_ap", 6, "+ 마법 6당 1m");
-    private static final Patch.Val DASH2_BASE = Patch.of(106, "left dash", "dash2_base", 11, "두 번째 돌진 · 날리는 거리 11m");
+    private static final Patch.Val DASH2_BASE = Patch.of(106, "left dash", "dash2_base", 16, "두 번째 돌진 16m");
     private static final Patch.Val DASH2_AP = Patch.of(106, "left dash", "dash2_ap", 3, "+ 마법 3당 1m");
+    private static final Patch.Val FLING_BASE = Patch.of(106, "left dash", "fling_base", 11, "날리는 거리 11m");
+    private static final Patch.Val FLING_AP = Patch.of(106, "left dash", "fling_ap", 3, "+ 마법 3당 1m");
     private static final Patch.Val WINDOW_MS = Patch.ofInt(106, "left dash", "window_ms", 5000, "첫 번째 돌진이 끝난 뒤 5초 안에 두 번째");
     private static final Patch.Val DASH_SPEED = Patch.of(106, "left dash", "dash_speed", 1.2, "블록/틱 (초속 24m) — 임의로 정한 값");
     private static final Patch.Val DASH_RATIO = Patch.of(106, "left dash", "dash_ratio", 1.10, "적중 공격력 110%");
@@ -94,7 +104,21 @@ public class Ability106_Mastermind implements Ability, Listener {
         Dash dash;
         long windowUntil;           // 0 = 두 번째 돌진 기다림 X
         int lastLeftTick = -1;
+        final Map<Block, Fake> fakes = new HashMap<>();   // 나에게만 바꿔 보낸 칸 (발판 · 사다리)
+        Vector lastPos;             // 5초 동안 : 직전 틱 자리
     }
+
+    private static final class Fake {
+        BlockData data;
+        int seen;                   // 마지막으로 필요했던 틱
+    }
+
+    private static final BlockData FLOOR_WATER = Bukkit.createBlockData("minecraft:barrier[waterlogged=true]");   // 물은 그대로 보이고 밟힘
+    private static final BlockData FLOOR_LAVA = Material.MAGMA_BLOCK.createBlockData();
+    private static final BlockData FLOOR_SNOW = Material.SNOW_BLOCK.createBlockData();
+    private static final BlockData AIR = Material.AIR.createBlockData();
+    private static final int FAKE_KEEP = 10;                  // 필요 없어진 칸을 되돌리기까지 (핑 여유, 틱) — 임의로 정한 값
+    private static final double LIFT = 0.25;                  // 이미 잠겨 있으면 떠오르는 속도 (블록/틱) — 임의로 정한 값
 
     private final MinecraftCookieAbility plugin;
     private final NamespacedKey reachKey;
@@ -153,6 +177,10 @@ public class Ability106_Mastermind implements Ability, Listener {
 
     private static double dash2(Player p) {
         return DASH2_BASE.d() + Math.floor(ap(p) / DASH2_AP.d());
+    }
+
+    private static double fling(Player p) {
+        return FLING_BASE.d() + Math.floor(ap(p) / FLING_AP.d());
     }
 
     // =========================================================================
@@ -279,7 +307,7 @@ public class Ability106_Mastermind implements Ability, Listener {
         d.ticks++;
         double speed = Math.min(DASH_SPEED.d(), d.left);
         Vector v = d.dir.clone().multiply(speed);
-        v.setY(Math.min(0, p.getVelocity().getY()));
+        v.setY(sunk(p) ? LIFT : Math.min(0, p.getVelocity().getY()));
         p.setVelocity(v);
         p.setFallDistance(0);
         d.left -= speed;
@@ -345,8 +373,8 @@ public class Ability106_Mastermind implements Ability, Listener {
         p.setFallDistance(0);
         LivingEntity c = d.carried;
         if (c != null && c.isValid() && !c.isDead()) {
-            // 도착한 자리에서 돌진 방향으로 날림 (거리 = 두 번째 돌진 거리)
-            Cc.push(c, Cc.Type.KNOCKBACK, AbilityUtil.knockback(d.dir, dash2(p), FLING_LIFT.d()));
+            // 도착한 자리에서 돌진 방향으로 날림
+            Cc.push(c, Cc.Type.KNOCKBACK, AbilityUtil.knockback(d.dir, fling(p), FLING_LIFT.d()));
             p.getWorld().playSound(c.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 1f, 0.7f);
             p.getWorld().spawnParticle(Particle.SWEEP_ATTACK, c.getLocation().add(0, c.getHeight() / 2, 0), 1);
         }
@@ -363,6 +391,115 @@ public class Ability106_Mastermind implements Ability, Listener {
         double cd = COOLDOWN.d() * Math.max(0, 1 - INFECT_COOL.d() * n);
         m().setCooldown(p, Cool.AB, cd);
         m().showActionBar(p);
+    }
+
+    // =========================================================================
+    // 물 · 용암 · 가루눈 위에 서기, 사다리 · 덩굴에 안 걸리기 (나에게만 블록을 바꿔 보냄 — 진짜 블록은 그대로)
+    // =========================================================================
+
+    /** 빠지는 블록인지 (얕게 흐르는 물 · 용암은 X) */
+    private static boolean sinks(Block b) {
+        return switch (b.getType()) {
+            case POWDER_SNOW, BUBBLE_COLUMN, KELP, KELP_PLANT, SEAGRASS, TALL_SEAGRASS -> true;
+            case WATER, LAVA -> {
+                int level = b.getBlockData() instanceof Levelled l ? l.getLevel() : 0;
+                yield level == 0 || level >= 8 || b.getRelative(BlockFace.DOWN).isLiquid();
+            }
+            default -> false;
+        };
+    }
+
+    private static BlockData floorOf(Block b) {
+        return switch (b.getType()) {
+            case LAVA -> FLOOR_LAVA;
+            case POWDER_SNOW -> FLOOR_SNOW;
+            default -> FLOOR_WATER;
+        };
+    }
+
+    /** 발이 잠겨 있고 수면이 가까움 (1.5블록 안) → 떠오를 수 있음 */
+    private static boolean sunk(Player p) {
+        Block feet = p.getLocation().getBlock();
+        if (!sinks(feet)) return false;
+        Block up = feet.getRelative(BlockFace.UP);
+        if (sinks(up)) up = up.getRelative(BlockFace.UP);
+        return !sinks(up) && up.isPassable();
+    }
+
+    private void tickSurface(Player p, State s) {
+        int now = Bukkit.getCurrentTick();
+        Location at = p.getLocation();
+        World w = p.getWorld();
+        Vector pos = at.toVector();
+        // 5초 동안 잠겨 있으면 걷던 속도는 그대로 두고 떠오르게
+        if (s.dash == null && s.lastPos != null && sunk(p)) p.setVelocity(pos.clone().subtract(s.lastPos).setY(LIFT));
+        s.lastPos = pos;
+        // 지금 자리 둘레 + 돌진할 길
+        want(p, s, w, pos, 2, now);
+        if (s.dash != null)
+            for (double d = 1; d <= Math.min(8, s.dash.left + 1); d++) want(p, s, w, pos.clone().add(s.dash.dir.clone().multiply(d)), 1, now);
+        for (Iterator<Map.Entry<Block, Fake>> it = s.fakes.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<Block, Fake> en = it.next();
+            if (now - en.getValue().seen <= FAKE_KEEP) continue;
+            if (en.getKey().getWorld() == w) p.sendBlockChange(en.getKey().getLocation(), en.getKey().getBlockData());
+            it.remove();
+        }
+        Block under = at.clone().subtract(0, 0.2, 0).getBlock();
+        if (s.fakes.containsKey(under)) p.setFallDistance(0);          // 발판에 내려앉아도 낙하 피해 X
+    }
+
+    private static void want(Player p, State s, World w, Vector c, int r, int now) {
+        double y = c.getY();
+        int cx = (int) Math.floor(c.getX()), cz = (int) Math.floor(c.getZ()), fy = (int) Math.floor(y + 0.01);
+        for (int x = cx - r; x <= cx + r; x++) for (int z = cz - r; z <= cz + r; z++) {
+            if (!w.isChunkLoaded(x >> 4, z >> 4)) continue;
+            // 발판 : 발보다 낮은 칸 가운데 맨 위 (3칸 아래까지, 단단한 바닥이 먼저 나오면 X)
+            for (int by = fy - 1; by >= fy - 3; by--) {
+                Block b = w.getBlockAt(x, by, z);
+                if (sinks(b)) {
+                    if (!sinks(b.getRelative(BlockFace.UP))) send(p, s, b, floorOf(b), now);
+                    break;
+                }
+                if (!b.isPassable()) break;
+            }
+            // 사다리 · 덩굴 : 닿으면 클라이언트가 속도를 초당 3m 로 묶음 → 돌진 중엔 타지지 않는 블록으로
+            if (s.dash == null) continue;
+            for (int by = fy - 1; by <= fy + 1; by++) {
+                Block b = w.getBlockAt(x, by, z);
+                Material m = b.getType();
+                if (!Tag.CLIMBABLE.isTagged(m) || m == Material.SCAFFOLDING && by < fy) continue;
+                send(p, s, b, unclimb(b), now);
+            }
+        }
+    }
+
+    /** 사다리 = 두께가 같은 열린 다락문 (부딪히는 모양이 서버와 같아야 안 튕김), 나머지 (덩굴 등) = 빈칸 */
+    private static BlockData unclimb(Block b) {
+        if (!(b.getBlockData() instanceof Ladder l)) return AIR;
+        TrapDoor t = (TrapDoor) Material.OAK_TRAPDOOR.createBlockData();
+        t.setFacing(l.getFacing());
+        t.setOpen(true);
+        t.setWaterlogged(l.isWaterlogged());
+        return t;
+    }
+
+    private static void send(Player p, State s, Block b, BlockData data, int now) {
+        Fake f = s.fakes.get(b);
+        if (f == null || !f.data.equals(data)) {
+            f = new Fake();
+            f.data = data;
+            s.fakes.put(b, f);
+            p.sendBlockChange(b.getLocation(), data);
+        } else if (now % 10 == 0 && f.seen != now) p.sendBlockChange(b.getLocation(), data);   // 물이 흘러 다시 그려진 칸
+        f.seen = now;
+    }
+
+    /** 바꿔 보낸 칸을 진짜 블록으로 */
+    private static void restore(Player p, State s) {
+        s.lastPos = null;
+        if (s.fakes.isEmpty()) return;
+        if (p != null) for (Block b : s.fakes.keySet()) if (b.getWorld() == p.getWorld()) p.sendBlockChange(b.getLocation(), b.getBlockData());
+        s.fakes.clear();
     }
 
     // =========================================================================
@@ -422,12 +559,14 @@ public class Ability106_Mastermind implements Ability, Listener {
             }
             // 왼손 방패 등을 들어 올리면 우클릭 반복 신호 · 좌클릭이 끊김 → 차지 · 두 번째 돌진을 기다리는 동안 내림
             if ((s.chargeStart != 0 || s.windowUntil != 0) && p.hasActiveItem()) p.clearActiveItem();
+            if (s.dash != null || s.windowUntil != 0) tickSurface(p, s);
             if (s.dash != null) tickDash(p, s, s.dash);
             else if (s.chargeStart != 0) tickCharge(p, s, now);
             if (s.windowUntil != 0 && now >= s.windowUntil) {
                 s.windowUntil = 0;
                 startCooldown(p);
             }
+            if (s.dash == null && s.windowUntil == 0) restore(p, s);
         }
         // 감염 : 끝난 것 지우기 + 표시 (0.5초마다)
         boolean show = Bukkit.getCurrentTick() % 10 == 0;
@@ -454,6 +593,7 @@ public class Ability106_Mastermind implements Ability, Listener {
         s.dash = null;
         s.windowUntil = 0;
         if (p != null) setReach(p, s, true);
+        restore(p, s);
     }
 
     @EventHandler
