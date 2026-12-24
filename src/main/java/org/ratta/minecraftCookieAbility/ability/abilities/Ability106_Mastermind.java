@@ -352,6 +352,7 @@ public class Ability106_Mastermind implements Ability, Listener {
         }
         if (d.stage == 1) {
             s.windowUntil = System.currentTimeMillis() + WINDOW_MS.l();
+            m().showActionBar(p);                              // 아무도 못 맞혔으면 돌진 중에 액션바 갱신이 꺼져 있음
         } else {
             startCooldown(p);
         }
@@ -465,6 +466,19 @@ public class Ability106_Mastermind implements Ability, Listener {
     // 액션바 · 초기화
     // =========================================================================
 
+    /** 두 번째 돌진을 쓸 수 있는 남은 시간 막대 (17번 재돌진과 같은 모양). 2초부터 노랑, 1초부터 빨강 */
+    private static Component windowBar(long leftMs) {
+        int filled = (int) Math.min(10, Math.ceil(leftMs * 10.0 / Math.max(1, WINDOW_MS.l())));
+        NamedTextColor color = leftMs <= 1000 ? NamedTextColor.RED : leftMs <= 2000 ? NamedTextColor.YELLOW : NamedTextColor.GREEN;
+        return Component.text()
+                .append(Component.text("좌클릭 돌진 ", NamedTextColor.YELLOW))
+                .append(Component.text("▮".repeat(filled), color))
+                .append(Component.text("▮".repeat(10 - filled), NamedTextColor.DARK_GRAY))
+                .append(Component.text(" " + Cool.format(leftMs / 1000.0) + "s", color))
+                .append(Component.text("  F 취소", NamedTextColor.GRAY))
+                .build();
+    }
+
     @Override
     public Component actionBar(Player p, AbilityManager m) {
         State s = states.get(p.getUniqueId());
@@ -474,7 +488,7 @@ public class Ability106_Mastermind implements Ability, Listener {
             if (s.charged) parts.add(Component.text("차지 완료 · 좌클릭 돌진", NamedTextColor.GREEN));
             else parts.add(Component.text("차지 " + Math.min(99, (now - s.chargeStart) * 100 / Math.max(1, chargeMs(p))) + "%", NamedTextColor.GREEN));
         } else if (s != null && s.windowUntil != 0) {
-            parts.add(Component.text("좌클릭 두 번째 돌진 " + String.format("%.1f", Math.max(0, s.windowUntil - now) / 1000.0) + "s · F 취소", NamedTextColor.GREEN));
+            parts.add(windowBar(Math.max(0, s.windowUntil - now)));
         }
         int n = infectedCount(p);
         if (n > 0) parts.add(Component.text("감염 " + n, NamedTextColor.GREEN));
