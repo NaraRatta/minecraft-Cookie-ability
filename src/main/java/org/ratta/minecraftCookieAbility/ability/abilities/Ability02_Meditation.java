@@ -71,7 +71,7 @@ public class Ability02_Meditation implements Ability, Listener {
             AddOn.of("공의", Material.MILK_BUCKET, "명상이 시작되면", "모든 해로운 효과를 정화한다."),
             AddOn.of("공도", Material.FEATHER, "명상이 끝나고 나서도", "10초 동안 효과가 유지된다."),
             AddOn.of("대공지정", Material.GOLDEN_APPLE, "체력과 배고픔이 가득할 때", "명상 효과 중 5초마다 흡수 1 을 얻는다.", "최대 체력의 75% 까지"),
-            AddOn.of("추도단수", Material.INK_SAC, "명상이 시작되면 공격하기 전까지", "몬스터가 나를 인식하는 범위가 0m 가 된다."),
+            AddOn.of("추도단수", Material.INK_SAC, "몬스터가 나를 인식하는 범위가 0m 가 된다.", "한 번 공격하면 풀리고, 다시 명상해야 돌아온다."),
             AddOn.of("칼로물베기", Material.IRON_SWORD, "피해를 입으면 6초 동안", "명상 효과가 발동한다.", "6초를 넘겨 이어지지 않는다."),
             AddOn.of("유수부쟁", Material.WATER_BUCKET, "명상 효과가 발동하면", "2초 동안 모든 피해를 받지 않는다.", "명상이 10초 동안 없었어야 다시 발동"));
 
@@ -90,7 +90,9 @@ public class Ability02_Meditation implements Ability, Listener {
         int lastHeal = Integer.MIN_VALUE / 2;
         int lastEffect = Integer.MIN_VALUE / 2;
         int lingerUntil, slashUntil, immuneUntil;
-        boolean hidden;
+        boolean hidden;             // 추도단수가 되고 있음 (평소에 항상, 2026-12-24 사용자)
+        boolean exposed;            // 공격해서 풀림 → 다시 명상해야 돌아옴
+        int calm;                   // 마지막 공격 · 움직임 뒤로 가만히 있던 시간 (0.1초)
         double shield;              // 대공지정으로 얻은 흡수
     }
 
@@ -155,21 +157,27 @@ public class Ability02_Meditation implements Ability, Listener {
         int now = Bukkit.getCurrentTick();
         boolean ready = now - s.lastHeal >= ticks(INNER_COOLDOWN) + STILL_TENTHS.i() * 2;
         if (moved) {
-            s.stillTenths = 0;
+            s.stillTenths = s.calm = 0;
             if (s.self && on(player, KEEP)) s.lingerUntil = now + ticks(LINGER);
             s.self = false;
         } else {
             s.stillTenths++;
+            s.calm++;
             if (!s.self && s.stillTenths >= STILL_TENTHS.i() && (s.effect || ready)) s.self = true;
         }
 
         // 도중에 끈 애드온
         if (!on(player, KEEP)) s.lingerUntil = 0;
         if (!on(player, HURT)) s.slashUntil = 0;
-        if (!on(player, HIDE)) s.hidden = false;
         if (s.shield > 0 && !on(player, SHIELD)) endShield(player, s);
 
-        if (s.hidden && player.getTicksLived() % 20 < 2) forget(player);   // 이벤트 없이 잡힌 대상 (도발 등) 도 1초마다
+        if (s.exposed && s.self && s.calm >= STILL_TENTHS.i()) {                // 공격한 뒤 새로 2초 명상
+            s.exposed = false;
+            player.getWorld().spawnParticle(Particle.SMOKE, loc.clone().add(0, 1, 0), 16, 0.3, 0.6, 0.3, 0.01);
+        }
+        boolean hide = on(player, HIDE) && !s.exposed;
+        if (hide && (!s.hidden || player.getTicksLived() % 20 < 2)) forget(player);   // 이벤트 없이 잡힌 대상 (도발 등) 도 1초마다
+        s.hidden = hide;
 
         boolean effect = s.self || now < s.lingerUntil || now < s.slashUntil;
         if (effect && !s.effect) begin(player, s, now);
@@ -190,11 +198,6 @@ public class Ability02_Meditation implements Ability, Listener {
         if (on(p, PURIFY) && Cleanse.all(p)) {
             p.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, c, 14, 0.4, 0.6, 0.4, 0);
             p.getWorld().playSound(c, Sound.BLOCK_BEACON_ACTIVATE, 0.5f, 1.8f);
-        }
-        if (on(p, HIDE) && !s.hidden) {
-            s.hidden = true;
-            forget(p);
-            p.getWorld().spawnParticle(Particle.SMOKE, c, 16, 0.3, 0.6, 0.3, 0.01);
         }
         if (on(p, FLOW) && now - s.lastEffect >= ticks(IMMUNE_REST)) {
             s.immuneUntil = now + ticks(IMMUNE);
@@ -286,7 +289,11 @@ public class Ability02_Meditation implements Ability, Listener {
                 && event.getEntity() instanceof LivingEntity && !(event.getEntity() instanceof ArmorStand)
                 && event.getCause() != EntityDamageEvent.DamageCause.THORNS) {
             State s = states.get(by.getUniqueId());
-            if (s != null) s.hidden = false;
+            if (s != null && s.hidden) s.exposed = true;
+            if (s != null) {
+                s.hidden = false;
+                s.calm = 0;
+            }
         }
         // 칼로 물베기 : 이미 발동 중이면 늘리지 않음. 효과는 다음 확인 (0.1초 안) 에 켜짐
         if (!(event.getEntity() instanceof Player p)) return;
@@ -317,7 +324,7 @@ public class Ability02_Meditation implements Ability, Listener {
         StringBuilder b = new StringBuilder();
         if (now < s.immuneUntil) b.append("무적 ").append(Cool.format((s.immuneUntil - now) / 20.0)).append("s");
         if (!s.self && left > 0) b.append(b.isEmpty() ? "" : " · ").append("명상 ").append(Cool.format(left / 20.0)).append("s");
-        if (s.hidden) b.append(b.isEmpty() ? "" : " · ").append("기척 없음");
+        if (s.exposed && on(player, HIDE)) b.append(b.isEmpty() ? "" : " · ").append("기척 드러남");   // 평소 (숨은 상태) 에는 안 띄움
         return b.isEmpty() ? null : Component.text(b.toString(), NamedTextColor.AQUA);
     }
 
