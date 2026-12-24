@@ -10,9 +10,12 @@ ability-descriptions.yml 의 설명 줄에서 피해 계수를 뽑음 :
   - 바로 뒤 " + 마법 A당 B" (단위 없음)       → + (마법 / A) × B
   - "피해 N + 마법 A당 B" · "마법 A당 B + 공격력 N%" 같은 고정 피해도 처리
   - 앞에 + · − 가 붙은 % (피해 +50% 같은 증가량), 이동 · 속도 · 체력 · 회복 · 확률 · 감소 문맥은 계수가 아님
+애드온 (2026-12-25) : yml 옆 src/main/java 의 AbilityNN_*.java 에서 AddOn.of(이름, 아이콘, 설명…) 을 읽음 → 게임 문구 그대로.
 HANDOFF.md 5번 표 (번호 · 이름 · 주요 키 · 쿨타임 칸) 도 같이 넣음.
 """
+import glob
 import json
+import os
 import re
 import sys
 
@@ -148,6 +151,32 @@ def load_table(path):
     return rows
 
 
+STR = r'"(?:[^"\\]|\\.)*"'
+ADDON = re.compile(r"AddOn\.of\(\s*(" + STR + r")\s*,\s*Material\.\w+\s*((?:,\s*" + STR + r"\s*)*)\)")
+
+
+def load_addons(yml):
+    """능력 번호 → [{name, lines}]. 게임 폭에 맞춰 끊은 줄은 문장 끝 (. 나 닫는 괄호) 까지 이어 붙임"""
+    root = os.path.join(os.path.dirname(os.path.abspath(yml)), "..", "java")
+    out = {}
+    for path in glob.glob(os.path.join(root, "**", "Ability[0-9]*_*.java"), recursive=True):
+        src = open(path, encoding="utf-8").read()
+        got = []
+        for m in ADDON.finditer(src):
+            lines = []
+            for s in map(json.loads, re.findall(STR, m.group(2))):
+                if lines and not lines[-1].endswith((".", ")")):
+                    lines[-1] += " " + s
+                else:
+                    lines.append(s)
+            got.append({"name": json.loads(m.group(1)), "lines": lines})
+        if len(got) != src.count("AddOn.of("):
+            raise SystemExit("애드온을 다 못 읽음 : " + path)
+        if got:
+            out[int(re.match(r"Ability(\d+)_", os.path.basename(path)).group(1))] = got
+    return out
+
+
 TOKENS = [
     re.compile(r"(?:순수 )?공격력(?:의)? " + NUM + r"%"),
     re.compile(r"(?:발당|알당|화살당|발당 피해|알당 피해)(?:량)? " + NUM + r"%"),
@@ -238,6 +267,7 @@ def main():
     yml, handoff, out = sys.argv[1], sys.argv[2], sys.argv[3]
     abil = load_yml(yml)
     table = load_table(handoff)
+    addons = load_addons(yml)
     data = []
     total = 0
     for i in sorted(abil):
@@ -252,15 +282,14 @@ def main():
             rows += [x for x in extra if x["atk"] or x["apPct"] or x["apPer"] or x["flat"] or x["text"]]
         total += len(rows)
         t = table.get(i, {})
-        data.append({"id": i, "name": a["name"], "keys": t.get("keys", ""), "cool": t.get("cool", ""), "lines": a["lines"], "terms": a["terms"], "dmg": rows})
+        data.append({"id": i, "name": a["name"], "keys": t.get("keys", ""), "cool": t.get("cool", ""), "lines": a["lines"], "terms": a["terms"], "dmg": rows, "addons": addons.get(i, [])})
     json.dump(data, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     if len(sys.argv) > 4:
-        import os
         name = sys.argv[5] if len(sys.argv) > 5 else "damage_calc_template.html"
         tpl = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), encoding="utf-8").read()
         js = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         open(sys.argv[4], "w", encoding="utf-8").write(tpl.replace("/*DATA*/[]", js))
-    print("abilities", len(data), "damage entries", total, "no-damage", sum(1 for d in data if not d["dmg"]))
+    print("abilities", len(data), "damage entries", total, "no-damage", sum(1 for d in data if not d["dmg"]), "add-ons", {k: len(v) for k, v in sorted(addons.items())})
 
 
 if __name__ == "__main__":

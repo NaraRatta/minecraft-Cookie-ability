@@ -63,6 +63,12 @@ td{padding:5px 0;border-top:1px dashed var(--line);vertical-align:top}
 td.c{padding-right:12px;overflow-wrap:anywhere}
 td.f{color:var(--muted);font-size:13px;padding-right:12px;white-space:nowrap}
 td.v{text-align:right;font:700 14px var(--mono);color:var(--dmg);white-space:nowrap;font-variant-numeric:tabular-nums}
+.adds{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.adds h3{font:400 18px/1.2 var(--disp);margin:0 0 8px;color:var(--choco)}
+.adds h3 small{font:500 13px var(--body);color:var(--muted);margin-left:8px}
+.adds ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px 24px}
+.adds b{display:block;font-weight:700}
+.adds span{display:block;font-size:14px;overflow-wrap:anywhere}
 .tag{font-size:12px;padding:0 6px;border-radius:99px;background:var(--chip);color:var(--choco);margin-left:6px}
 .memo{margin-top:12px;display:grid;gap:6px}
 .memo textarea{width:100%;min-height:44px;resize:vertical;background:var(--note);color:var(--note-ink);border:1px solid var(--note-line);border-radius:4px 12px 6px 10px;padding:9px 12px;font-size:16px;line-height:1.5;field-sizing:content;max-height:320px}
@@ -81,7 +87,7 @@ td.v{text-align:right;font:700 14px var(--mono);color:var(--dmg);white-space:now
 <div class="wrap">
   <header>
     <h1>쿠키 능력 도감<small id="range"></small></h1>
-    <p class="sub">능력 설명 · 키 · 쿨타임 · 기술 피해 계산을 한 곳에. 카드마다 노란 칸에 메모를 적어 두면 자동 저장되고, Claude 가 읽고 반영한 뒤 그 아래 초록 칸에 답을 달아요.</p>
+    <p class="sub">능력 설명 · 키 · 쿨타임 · 기술 피해 계산 · 애드온을 한 곳에. 카드마다 노란 칸에 메모를 적어 두면 자동 저장되고, Claude 가 읽고 반영한 뒤 그 아래 초록 칸에 답을 달아요.</p>
     <div class="general memo" data-id="general">
       <h2>전체 메모</h2>
       <textarea data-id="general" placeholder="능력 하나에 묶이지 않는 메모 (예 : 모든 원거리 능력 판정 다시 보기)"></textarea>
@@ -94,9 +100,9 @@ td.v{text-align:right;font:700 14px var(--mono);color:var(--dmg);white-space:now
   <div class="bar" role="group" aria-label="찾기와 계산 조건">
     <div class="field"><label for="atk">공격력</label><input id="atk" type="number" min="0" step="0.5" value="10"></div>
     <div class="field"><label for="ap">마법</label><input id="ap" type="number" min="0" step="1" value="0"></div>
-    <div class="field grow"><label for="q">능력 · 기술 · 메모 찾기</label><input id="q" type="search" placeholder="예 : 방패, 폭발, 94"></div>
+    <div class="field grow"><label for="q">능력 · 기술 · 애드온 · 메모 찾기</label><input id="q" type="search" placeholder="예 : 방패, 폭발, 94"></div>
     <div class="field"><label for="show">보기</label>
-      <select id="show"><option value="all">전체</option><option value="memo">메모 있는 능력</option><option value="open">답 안 단 메모</option></select></div>
+      <select id="show"><option value="all">전체</option><option value="memo">메모 있는 능력</option><option value="addon">애드온 있는 능력</option><option value="open">답 안 단 메모</option></select></div>
     <div class="field"><label for="sort">정렬</label>
       <select id="sort"><option value="id">번호순</option><option value="max">최고 피해순</option></select></div>
     <div class="count" id="count"></div>
@@ -106,7 +112,7 @@ td.v{text-align:right;font:700 14px var(--mono);color:var(--dmg);white-space:now
   <div class="list" id="list"></div>
 
   <p class="foot">피해 = 공격력 × 계수 + 마법 × 마법 계수 + (마법 ÷ A, 내림) × B + 고정 피해. 방어 · 저항 · 치명타 · 오릭 무기 효과는 빠져 있어요.
-    "손으로" 표시는 설명 문장이 달라 직접 넣은 값이에요. 설명은 ability-descriptions.yml, 키 · 쿨타임은 HANDOFF.md 5번 표에서 왔어요.</p>
+    "손으로" 표시는 설명 문장이 달라 직접 넣은 값이에요. 설명은 ability-descriptions.yml, 키 · 쿨타임은 HANDOFF.md 5번 표에서, 애드온은 플러그인 코드에서 왔어요.</p>
 </div>
 
 <script>
@@ -186,6 +192,11 @@ const nameOf = (id) => id === "general" ? "전체 메모" : (DATA.find((a) => St
 
 if (DATA.length) $("range").textContent = DATA[0].id + "~" + DATA[DATA.length - 1].id + "번";
 
+// 애드온 : 게임 메뉴 문구 그대로 (2026-12-25)
+const addText = (a) => (a.addons || []).map((x) => x.name + " " + x.lines.join(" ")).join(" ");
+const addHtml = (a) => (a.addons || []).length ? "<section class=adds><h3>애드온 " + a.addons.length + "개<small>한 번에 2개까지 켤 수 있어요</small></h3><ul>" +
+  a.addons.map((x) => "<li><b>" + esc(x.name) + "</b>" + x.lines.map((l) => "<span>" + esc(l) + "</span>").join("") + "</li>").join("") + "</ul></section>" : "";
+
 function render() {
   const atk = Math.max(0, parseFloat($("atk").value) || 0), ap = Math.max(0, parseFloat($("ap").value) || 0);
   const q = $("q").value.trim().toLowerCase(), show = $("show").value;
@@ -193,8 +204,9 @@ function render() {
     const dmg = a.dmg.map((e) => ({ ...e, v: calc(e, atk, ap) }));
     return { ...a, key: String(a.id), dmg, max: dmg.reduce((m, e) => Math.max(m, e.v), 0) };
   });
-  if (q) rows = rows.filter((a) => a.key === q || (a.name + " " + a.keys + " " + a.cool + " " + a.lines.join(" ") + " " + memoText(a.key)).toLowerCase().includes(q));
+  if (q) rows = rows.filter((a) => a.key === q || (a.name + " " + a.keys + " " + a.cool + " " + a.lines.join(" ") + " " + addText(a) + " " + memoText(a.key)).toLowerCase().includes(q));
   if (show === "memo") rows = rows.filter((a) => hasMemo(a.key));
+  if (show === "addon") rows = rows.filter((a) => (a.addons || []).length);
   if (show === "open") rows = rows.filter((a) => isOpen(a.key));
   if ($("sort").value === "max") rows.sort((x, y) => y.max - x.max || x.id - y.id);
   $("count").textContent = rows.length + "개 능력 · 메모 " + DATA.filter((a) => hasMemo(String(a.id))).length + "개";
@@ -205,7 +217,7 @@ function render() {
     return "<article class=ab id=a" + a.id + "><div class=head><span class=id>" + a.id + "</span><span class=name>" + esc(a.name) + "</span>" +
       (a.dmg.length ? "<span class=max title='이 능력에서 가장 큰 한 번 피해'>최고 " + fmt(a.max) + "</span>" : "") + "</div>" +
       (a.keys ? "<div class=keys>" + esc(a.keys) + (a.cool ? " · " + esc(a.cool) : "") + "</div>" : "") +
-      "<ul class=desc>" + ((TERMS = a.terms || {}), a.lines).map((l) => "<li" + (l.trim().startsWith("※") ? " class=note" : l.startsWith("  ") ? " class=cont" : l.startsWith("[") ? " class=skill" : "") + ">" + descLine(l.trim()) + "</li>").join("") + "</ul>" + dmg +
+      "<ul class=desc>" + ((TERMS = a.terms || {}), a.lines).map((l) => "<li" + (l.trim().startsWith("※") ? " class=note" : l.startsWith("  ") ? " class=cont" : l.startsWith("[") ? " class=skill" : "") + ">" + descLine(l.trim()) + "</li>").join("") + "</ul>" + dmg + addHtml(a) +
       "<div class=memo><textarea data-id=" + a.id + " aria-label='" + a.id + "번 메모' placeholder='메모 (바꿀 점, 버그, 아이디어…)'></textarea>" +
       "<div class=st data-st=" + a.id + "></div><div class=reply data-reply=" + a.id + " hidden></div></div></article>";
   }).join("") : "<p class=empty>맞는 능력이 없어요.</p>";
