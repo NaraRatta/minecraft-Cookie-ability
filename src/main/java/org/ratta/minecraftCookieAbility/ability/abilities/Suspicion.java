@@ -170,6 +170,15 @@ final class Suspicion {
             w("큰 영향력을 행사하지 못함", 10, s -> !s.boss()),
             w("맹해보임", 10, ANY));
 
+    /** 크리에이티브 플레이어 (2026-12-26 사용자) : 노란색, 적힌 순서대로 6개. 피해 증가 · 공격하기 X */
+    static final List<Line> CREATIVE = List.of(
+            w("죽일 수 없는 상대", 0, ANY),
+            w("피해를 줄 수 없을꺼 같다", 0, ANY),
+            w("하늘을 날 수 있는것으로 보인다", 0, ANY),
+            w("굳이 싸우지 말자", 0, ANY),
+            w("크리에이티브 모드로 추정", 0, ANY),
+            w("흠...", 0, ANY));
+
     private Suspicion() {
     }
 

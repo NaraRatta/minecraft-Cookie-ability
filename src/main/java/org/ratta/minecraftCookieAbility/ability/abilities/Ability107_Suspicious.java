@@ -6,6 +6,7 @@ import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -157,13 +158,14 @@ public class Ability107_Suspicious extends CombatStance {
     /** 대상 하나를 관찰한 기록 */
     private static final class Mark {
         final List<Suspicion.Line> lines = new ArrayList<>();
-        final boolean loot;
+        final boolean loot, creative;    // creative = 노란 문구만
         long last;                       // 마지막으로 관찰하거나 때린 시각
         long looked;                     // 마지막으로 바라본 시각
         long strikeUntil;                // 공격하기를 쓸 수 있는 시각까지 (0 = 없음 · 씀)
 
-        Mark(boolean loot) {
+        Mark(boolean loot, boolean creative) {
             this.loot = loot;
+            this.creative = creative;
         }
 
         int reds() {
@@ -903,7 +905,7 @@ public class Ability107_Suspicious extends CombatStance {
     private void tickWatch(Player p, Extra x, long now, int tick) {
         Location eye = p.getEyeLocation();
         RayTraceResult r = p.getWorld().rayTrace(eye, eye.getDirection(), WATCH_RANGE.d(), FluidCollisionMode.NEVER, true, 0.3,
-                e -> AbilityUtil.canHit(p, e) && p.canSee(e));
+                e -> (AbilityUtil.canHit(p, e) || e != p && creative(e) && !e.isDead() && !e.getScoreboardTags().contains(AbilityUtil.GHOST_TAG)) && p.canSee(e));
         LivingEntity e = r != null && r.getHitEntity() instanceof LivingEntity le ? le : null;
         if (e == null) {
             stopWatch(p, x);
@@ -916,6 +918,10 @@ public class Ability107_Suspicious extends CombatStance {
         }
         if (tick % 2 == 0) ClientGlow.show(p, e);
         Mark k = mark(x, e.getUniqueId(), now);
+        if (k != null && k.creative != creative(e)) {                                 // 게임 모드가 바뀜 → 처음부터
+            x.marks.remove(e.getUniqueId());
+            k = null;
+        }
         if (k != null) k.last = now;
         if (++x.watchTicks < WATCH_TICKS.i()) return;
 
@@ -926,20 +932,28 @@ public class Ability107_Suspicious extends CombatStance {
         boolean first = k == null;
         if (first) {
             x.marks.values().removeIf(o -> now - o.last > WATCH_KEEP_MS.l());
-            k = new Mark(Suspicion.dropsLoot(p, e));
+            k = new Mark(Suspicion.dropsLoot(p, e), creative(e));
             k.last = now;
             x.marks.put(e.getUniqueId(), k);
             p.sendMessage(header(e, ""));
         } else if (now - k.looked > WATCH_AGAIN_MS.l() + WATCH_TICKS.i() * 50L) {     // 다시 봄 → 지금까지 나온 것 정리
             p.sendMessage(header(e, " 다시 관찰 (" + k.lines.size() + "/" + WATCH_LINES.i() + ")"));
-            for (Suspicion.Line l : k.lines) p.sendMessage(line(l));
+            for (Suspicion.Line l : k.lines) p.sendMessage(line(k, l));
         }
         k.looked = now;
         if (k.lines.size() >= WATCH_LINES.i()) return;
+        if (k.creative) {
+            if (k.lines.size() >= Suspicion.CREATIVE.size()) return;
+            Suspicion.Line l = Suspicion.CREATIVE.get(k.lines.size());
+            k.lines.add(l);
+            p.sendMessage(line(k, l));
+            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, 1f);
+            return;
+        }
         Suspicion.Line l = Suspicion.pick(k.lines, new Suspicion.Seen(p, e, moving, x.sawAttack, k.loot, WATCH_NEAR.d()));
         if (l == null) return;
         k.lines.add(l);
-        p.sendMessage(line(l));
+        p.sendMessage(line(k, l));
         p.playSound(p.getLocation(), l.red() ? Sound.BLOCK_NOTE_BLOCK_BASS : Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, l.red() ? 0.8f : 1.4f);
         if (k.lines.size() < WATCH_LINES.i()) return;
         k.strikeUntil = now + STRIKE_MS.l();
@@ -952,8 +966,12 @@ public class Ability107_Suspicious extends CombatStance {
         return Component.text("[관찰] ", VIOLET).append(e.name().colorIfAbsent(NamedTextColor.GRAY)).append(Component.text(more, NamedTextColor.GRAY));
     }
 
-    private static Component line(Suspicion.Line l) {
-        return Component.text("• " + l.text(), l.red() ? NamedTextColor.RED : NamedTextColor.WHITE);
+    private static boolean creative(Entity e) {
+        return e instanceof Player q && q.getGameMode() == GameMode.CREATIVE;
+    }
+
+    private static Component line(Mark k, Suspicion.Line l) {
+        return Component.text("• " + l.text(), k.creative ? NamedTextColor.YELLOW : l.red() ? NamedTextColor.RED : NamedTextColor.WHITE);
     }
 
     private static void stopWatch(Player p, Extra x) {
