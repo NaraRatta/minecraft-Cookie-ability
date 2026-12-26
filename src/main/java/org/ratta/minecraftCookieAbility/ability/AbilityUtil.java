@@ -249,7 +249,11 @@ public final class AbilityUtil {
 
     /** 내 모습·장비를 그대로 한 분신(마네킹)을 내 자리에 만듦. 서버가 꺼지면 남지 않음 */
     public static org.bukkit.entity.Mannequin spawnClone(Player player) {
-        org.bukkit.Location loc = player.getLocation();
+        return spawnClone(player, player.getLocation());
+    }
+
+    /** loc 자리에 (이동 잔상처럼 내 자리가 아닌 곳) */
+    public static org.bukkit.entity.Mannequin spawnClone(Player player, org.bukkit.Location loc) {
         return player.getWorld().spawn(loc, org.bukkit.entity.Mannequin.class, m -> {
             m.setProfile(io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile(player.getPlayerProfile()));
             own(m, player);
