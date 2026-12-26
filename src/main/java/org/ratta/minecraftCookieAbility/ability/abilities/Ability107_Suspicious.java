@@ -796,7 +796,7 @@ public class Ability107_Suspicious extends CombatStance {
 
     /** 왼손 리볼버 (쏘면 위로 튐) */
     private void drawGun(Player p, Data d, Extra x, long now) {
-        if (!gun.hasModel()) return;
+        if (gun.model().isEmpty()) return;
         Location at = heldLocation(p, gun, d, true);
         double k = Math.max(0, 1 - (now - x.kickAt) / 220.0);
         Location eye = p.getEyeLocation();
