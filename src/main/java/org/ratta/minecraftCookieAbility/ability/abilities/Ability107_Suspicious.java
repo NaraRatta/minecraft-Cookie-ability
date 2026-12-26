@@ -80,7 +80,8 @@ import java.util.UUID;
  *   [2번 칸, 우클릭 꾹] 관찰 : 망원경으로 한 대상을 끊기지 않고 0.3초 볼 때마다 채팅에 문구 하나 (Suspicion, 대상마다 6개, 나만 봄). 보는 동안 나만 보이는 발광.
  *       6개가 다 나온 대상에게는 이 능력의 피해 +5% × 빨간 문구 수. 때리거나 관찰한 지 1분이 지나면 초기화.
  *       6개가 다 나온 뒤 5초 안 F = 공격하기 : 그 대상에게 150% (탄환 X) + 1번 칸으로. 초기화될 때까지 대상마다 한 번. 그 밖의 좌클릭 · F 는 X
- *       능력 설명에는 일부러 자세히 안 적음 (사용자 : "뭔지 모르게 하기 위함")
+ *   [3번 칸, 좌클릭] 추격만 따로 : 같은 거리 · 속도로 돌진, 공격 X, 대상에게 안 멈춤 (지나감), 쿨타임 9초 (같은 cool_ab), 끝나면 1번 칸으로. F 는 X
+ *   (관찰) 능력 설명에는 일부러 자세히 안 적음 (사용자 : "뭔지 모르게 하기 위함")
  *
  * F 꾹 = 서버에는 누름 · 뗌이 안 오고 키 반복 때문에 F 신호가 이어서 옴 → 2틱 안에 이어지는 신호 = 꾹 누르는 중 (사격 X)
  */
@@ -115,6 +116,7 @@ public class Ability107_Suspicious extends CombatStance {
     private static final Patch.Val CHASE_RATIO = Patch.of(107, "1 chase", "chase_ratio", 1.25, "공격력 125%");
     private static final Patch.Val CHASE_REACH = Patch.of(107, "1 chase", "chase_reach", 1.2, "내 사거리 × 1.2");
     private static final Patch.Val CHASE_AFTER_MS = Patch.ofInt(107, "1 chase", "chase_after_ms", 350, "후딜 0.35초 (검 기준)");
+    private static final Patch.Val MANUAL_COOLDOWN = Patch.of(107, "3 chase", "manual_cooldown", 9, "3번 칸으로 쓴 추격의 쿨타임 (cool_ab)");
     private static final Patch.Val IMAGE_GAP = Patch.of(107, "1 chase", "image_gap", 1.5, "잔상 간격 (m) — 임의로 정한 값");
     private static final Patch.Val IMAGE_TICKS = Patch.ofInt(107, "1 chase", "image_ticks", 4, "잔상 0.2초");
     private static final Patch.Val SNIPE_GAIN = Patch.of(107, "F hold", "snipe_gain", 10, "F 적중 = +10%");
@@ -140,7 +142,7 @@ public class Ability107_Suspicious extends CombatStance {
     private static final long BUFFER_MS = 150;               // 간격이 끝나기 직전 입력은 기억했다가 나감 — 임의로 정한 값
     private static final long FLASH_MS = 800;                // 추격 쿨타임이 줄었을 때 보라색 → 원래 색
     private static final double GUN_SCALE = 0.75;
-    private static final int OFF_SLOT = 40, WATCH_SLOT = 1;
+    private static final int OFF_SLOT = 40, WATCH_SLOT = 1, CHASE_SLOT = 2;
     private static final String LOCK = "suspicious_gun", CHASE = "suspicious_chase";
     private static final TextColor VIOLET = TextColor.color(0xA98BFF), DEEP = TextColor.color(0x8A1CFF), IDLE = TextColor.color(0xAAAAAA);
     private static final Particle.DustTransition SLASH = new Particle.DustTransition(Color.fromRGB(0xF1E9FF), Color.fromRGB(0x6A35E0), 1.1f);
@@ -151,6 +153,7 @@ public class Ability107_Suspicious extends CombatStance {
     private static final class Chase {
         Vector dir;
         double left;
+        boolean manual;                  // 3번 칸 : 공격 X, 대상에게 안 멈춤
         int wait = -1;                   // 다 간 뒤 내 위치가 서버에 도착하길 기다리는 틱 (핑)
         AfterImage trail;
     }
@@ -228,7 +231,8 @@ public class Ability107_Suspicious extends CombatStance {
         offMark = new NamespacedKey(plugin, "suspicious_offhand_saved");
         // 막대기 + 검 모양 : 진짜 검이면 공격속도가 손에 든 것 때문에 두 번 계산됨 (92 와 같은 방식)
         weapons = List.of(new Weapon(0, "총검술", VIOLET, Material.STICK, false, null, new Vector3f(), 1f, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0),
-                new Weapon(WATCH_SLOT, "관찰", VIOLET, Material.SPYGLASS, false, null, new Vector3f(), 1f, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0));
+                new Weapon(WATCH_SLOT, "관찰", VIOLET, Material.SPYGLASS, false, null, new Vector3f(), 1f, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0),
+                new Weapon(CHASE_SLOT, "추격", VIOLET, Material.STICK, false, null, new Vector3f(), 1f, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0));
         gun = new Weapon(OFF_SLOT, "리볼버", VIOLET, Material.IRON_NUGGET, false, CubeModel.load(plugin, "models/violet_revolver.txt"),
                 new Vector3f(3.5f, 0, 0), (float) GUN_SCALE, CubeModel.X_TO_Z, 0.5, -0.38, 0.34, false, 0, 0);
     }
@@ -256,6 +260,7 @@ public class Ability107_Suspicious extends CombatStance {
     @Override
     protected NamespacedKey itemModel(Weapon w) {
         if (w.slot() == 0) return NamespacedKey.minecraft("netherite_sword");
+        if (w.slot() == CHASE_SLOT) return NamespacedKey.minecraft("wind_charge");
         return w.slot() == WATCH_SLOT ? NamespacedKey.minecraft("spyglass") : null;
     }
 
@@ -269,6 +274,10 @@ public class Ability107_Suspicious extends CombatStance {
     public boolean onRightClick(Player p, AbilityManager m) {
         if (inStance(p) && watchSlot(p)) return false;                               // 취소하지 않음 = 망원경을 실제로 씀
         return super.onRightClick(p, m);
+    }
+
+    private static boolean chaseSlot(Player p) {
+        return p.getInventory().getHeldItemSlot() == CHASE_SLOT;
     }
 
     private static boolean watchSlot(Player p) {
@@ -446,11 +455,11 @@ public class Ability107_Suspicious extends CombatStance {
         x.lastSignalTick = tick;
         x.prevSignalAt = x.signalAt;
         x.signalAt = now;
-        if (watchSlot(p)) {                                                           // 2번 칸 : 공격하기만. 꾹 누른 채 1번 칸으로 가도 안 쏘게
+        if (watchSlot(p) || chaseSlot(p)) {                                           // 2번 칸 : 공격하기만, 3번 칸 : X. 꾹 누른 채 1번 칸으로 가도 안 쏘게
             x.repeats = 0;
             x.holdDone = true;
             x.fresh = true;
-            if (!repeat) strike(p, d, x, now);
+            if (!repeat && watchSlot(p)) strike(p, d, x, now);
             return;
         }
         if (repeat) {
@@ -581,7 +590,12 @@ public class Ability107_Suspicious extends CombatStance {
     @Override
     protected void fire(Player p, Data d, int slot) {
         Extra x = extra(p);
-        if (slot != 0 || x.chase != null || x.snipeAt != 0) return;
+        if (x.chase != null || x.snipeAt != 0) return;
+        if (slot == CHASE_SLOT) {
+            manualChase(p, d, x);
+            return;
+        }
+        if (slot != 0) return;
         press(p, d, x, System.currentTimeMillis());
     }
 
@@ -595,7 +609,7 @@ public class Ability107_Suspicious extends CombatStance {
                 x.queueSword = at;
                 return;
             }
-            startChase(p, d, x);
+            startChase(p, d, x, false);
             return;
         }
         long ready = Math.max(x.nextSword, x.nextGun);
@@ -684,7 +698,22 @@ public class Ability107_Suspicious extends CombatStance {
         }.runTaskTimer(plugin, 0L, 1L);
     }
 
-    private void startChase(Player p, Data d, Extra x) {
+    /** 3번 칸 좌클릭 */
+    private void manualChase(Player p, Data d, Extra x) {
+        x.queueSword = 0;
+        if (!m().isReady(p, Cool.AB)) {
+            m().coolSound(p);
+            return;
+        }
+        if (Root.isRooted(p) || Root.isStaggered(p)) return;
+        if (SprintDash.isGhost(p)) {                                                  // 대시가 끝난 바로 뒤에
+            x.queueSword = System.currentTimeMillis();
+            return;
+        }
+        startChase(p, d, x, true);
+    }
+
+    private void startChase(Player p, Data d, Extra x, boolean manual) {
         markAction(d);
         x.queueGun = 0;
         x.gun2At = 0;
@@ -693,11 +722,12 @@ public class Ability107_Suspicious extends CombatStance {
         x.lockUntil = 0;
         PlayerSpeed.clear(p, LOCK);
         Chase c = new Chase();
+        c.manual = manual;
         c.dir = p.getEyeLocation().getDirection().normalize();
         c.left = CHASE_BASE.d() + Math.floor(StatBridge.getMagic(p) / CHASE_AP.d());
         c.trail = new AfterImage(plugin, p, IMAGE_GAP.d(), IMAGE_TICKS.i());
         x.chase = c;
-        m().setCooldown(p, Cool.AB, CHASE_COOLDOWN.d());
+        m().setCooldown(p, Cool.AB, manual ? MANUAL_COOLDOWN.d() : CHASE_COOLDOWN.d());
         SprintDash.hold(p, CHASE);
         Unstoppable.apply(p, CHASE, Math.round(c.left / CHASE_SPEED.d() * 50) + 1000);  // 끝나면 바로 풂
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_WIND_BURST, 0.8f, 1.5f);
@@ -711,7 +741,7 @@ public class Ability107_Suspicious extends CombatStance {
         Vector mid = p.getBoundingBox().getCenter();
         p.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION, mid.getX(), mid.getY(), mid.getZ(), 5, 0.25, 0.45, 0.25, 0, SLASH);
         double ahead = Math.min(CHASE_SPEED.d(), Math.max(0, c.left));
-        if (found(p, mid, mid.clone().add(c.dir.clone().multiply(ahead)))) {
+        if (!c.manual && found(p, mid, mid.clone().add(c.dir.clone().multiply(ahead)))) {
             finishChase(p, d, x);
             return;
         }
@@ -736,7 +766,12 @@ public class Ability107_Suspicious extends CombatStance {
     }
 
     private void finishChase(Player p, Data d, Extra x) {
+        boolean manual = x.chase.manual;
         endChase(p, x);
+        if (manual) {                                                                 // 베지 않고 1번 칸으로
+            p.getInventory().setHeldItemSlot(0);
+            return;
+        }
         long now = System.currentTimeMillis();
         double r = x.reach * CHASE_REACH.d();
         boolean hit = cut(p, r, CHASE_RATIO.d(), 0.5);
@@ -848,7 +883,8 @@ public class Ability107_Suspicious extends CombatStance {
             x.lockUntil = 0;
             PlayerSpeed.clear(p, LOCK);
         }
-        if (watchSlot(p)) x.deferAt = x.queueGun = x.queueSword = 0;
+        if (watchSlot(p)) x.queueSword = 0;
+        if (watchSlot(p) || chaseSlot(p)) x.deferAt = x.queueGun = 0;
         if (x.deferAt != 0 && tick - x.deferTick > REPEAT_TICKS) {                    // 이어지는 신호가 없음 = 새로 누른 것
             long at = x.deferAt;
             x.deferAt = 0;
@@ -864,7 +900,8 @@ public class Ability107_Suspicious extends CombatStance {
                 if (blocked) x.queueGun = 0;
                 else shoot(p, d, x, x.queueGun);
             } else if (x.queueSword != 0 && !dash && (now >= ready || now - x.dashAt <= CHASE_WINDOW_MS.l())) {
-                if (blocked || p.getInventory().getHeldItemSlot() != 0) x.queueSword = 0;
+                if (!blocked && chaseSlot(p)) manualChase(p, d, x);
+                else if (blocked || p.getInventory().getHeldItemSlot() != 0) x.queueSword = 0;
                 else press(p, d, x, x.queueSword);
             }
         }
