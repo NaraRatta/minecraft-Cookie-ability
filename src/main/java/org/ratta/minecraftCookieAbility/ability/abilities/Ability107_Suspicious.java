@@ -72,7 +72,7 @@ import java.util.UUID;
  *       검 간격 동안 F X, F 간격 동안 검 X. 5타 뒤 0.75초 안 F = 바로 3타째 (115%). 검을 쓰면 F 는 1타부터.
  *   [추격] F 2타 뒤 · 공용 대시 뒤 0.3초 안에 좌클릭 : 바라보는 방향으로 8m + 마법 5당 1m (초속 30m, 저지불가, 이속 무시) →
  *       가는 길 1.2m 안에 대상이 있으면 거기서 멈춰 벰, 없으면 끝에서. 사거리 × 1.2 · 125%, 후딜 0.35초.
- *       검 5타로 침 (탄환 +2, F 3타째, 다음 검은 1타부터). 쿨타임 6초 (cool_ab), F 2타 이상 쏠 때마다 −1초, 5타 (추격 포함) 가 맞을 때마다 −2.5초.
+ *       검 5타로 침 (탄환 +2, F 3타째, 다음 검은 1타부터). 쿨타임 5.5초 (cool_ab), F 2타 이상 쏠 때마다 −1초, 5타 (추격 포함) 가 맞을 때마다 −2.5초.
  *       지나온 길에 잔상 (AfterImage, 거리마다, 0.2초)
  *   [공용 대시] 검 · F 모두 1타부터.
  *   [F 꾹 0.6초] 정밀 사격 (F 를 맞힐 때마다 +10%, 100% 일 때. 10초 충전이 없으면 0.2초마다 −1%) :
@@ -106,7 +106,7 @@ public class Ability107_Suspicious extends CombatStance {
     private static final Patch.Val AMMO_5 = Patch.ofInt(107, "1 sword", "ammo_5", 2, "5타 (추격 포함) 적중 = 탄환 +2");
     private static final Patch.Val FINISH_MS = Patch.ofInt(107, "1 sword", "finish_ms", 750, "5타 뒤 0.75초 안 F = 3타째");
     private static final Patch.Val CHASE_WINDOW_MS = Patch.ofInt(107, "1 chase", "chase_window_ms", 300, "F 2타 · 대시 뒤 0.3초 안 좌클릭");
-    private static final Patch.Val CHASE_COOLDOWN = Patch.of(107, "1 chase", "chase_cooldown", 6, "추격 쿨타임 (cool_ab)");
+    private static final Patch.Val CHASE_COOLDOWN = Patch.of(107, "1 chase", "chase_cooldown", 5.5, "추격 쿨타임 (cool_ab)");
     private static final Patch.Val CHASE_CUT_GUN = Patch.of(107, "1 chase", "chase_cut_gun", 1, "F 2타 이상 = −1초");
     private static final Patch.Val CHASE_CUT_HIT = Patch.of(107, "1 chase", "chase_cut_hit", 2.5, "5타 (추격 포함) 적중 = −2.5초");
     private static final Patch.Val CHASE_BASE = Patch.of(107, "1 chase", "chase_base", 8, "8m");
