@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import display_reduce as D  # noqa: E402
 
 D.COLORS.update({
-    'orange_concrete': (224, 97, 1), 'orange_terracotta': (161, 83, 37), 'shroomlight': (240, 146, 70), 'amethyst_block': (133, 97, 191),
+    'oak_planks': (162, 130, 78), 'orange_concrete': (224, 97, 1), 'orange_terracotta': (161, 83, 37), 'shroomlight': (240, 146, 70), 'amethyst_block': (133, 97, 191),
     'pink_concrete': (214, 101, 143), 'purple_concrete': (100, 32, 156), 'purple_terracotta': (118, 70, 86),
     'magenta_concrete': (169, 48, 159), 'raw_gold_block': (221, 169, 46), 'white_concrete': (207, 213, 214),
     'pink_wool': (237, 141, 172), 'blue_terracotta': (74, 59, 91), 'magenta_terracotta': (149, 88, 108),

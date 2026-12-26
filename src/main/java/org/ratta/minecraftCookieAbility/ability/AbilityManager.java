@@ -116,6 +116,7 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability105_GlassBreake
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability106_Mastermind;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability107_Suspicious;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability108_Rival;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability109_No49;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -277,6 +278,7 @@ public class AbilityManager {
         register(new Ability106_Mastermind(plugin)); // 106번 - 마스터마인드
         register(new Ability107_Suspicious(plugin)); // 107번 - 의심돼
         register(new Ability108_Rival(plugin)); // 108번 - 유리구두를 신지 못했지만 입술을 가져간 경쟁자
+        register(new Ability109_No49(plugin)); // 109번 - 49호
     }
 
     private void register(Ability ability) {

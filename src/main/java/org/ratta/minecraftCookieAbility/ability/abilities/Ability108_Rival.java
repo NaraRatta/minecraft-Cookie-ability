@@ -37,6 +37,7 @@ import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
+import org.ratta.minecraftCookieAbility.ability.SoftBurn;
 import org.ratta.minecraftCookieAbility.ability.SprintDash;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 import org.ratta.minecraftCookieAbility.ability.Unstoppable;
@@ -197,25 +198,10 @@ public class Ability108_Rival extends CombatStance {
         }
     }
 
-    /** 연소 하나 (대상마다, 시전자마다) */
-    private static final class Burn {
-        final UUID owner;
-        final LivingEntity e;
-        double atk;
-        long until, next;
-
-        Burn(UUID owner, LivingEntity e) {
-            this.owner = owner;
-            this.e = e;
-        }
-    }
-
     private final Map<UUID, Extra> extras = new HashMap<>();
-    private final Map<String, Burn> burns = new HashMap<>();
     private final Weapon sword;
     private final List<Weapon> weapons;
     private final CubeModel cart;
-    private boolean burning;                 // 지금 주는 피해 = 연소 (쿨타임 감소 · 다시 붙이기 X)
 
     public Ability108_Rival(MinecraftCookieAbility plugin) {
         super(plugin, "rival");
@@ -225,7 +211,7 @@ public class Ability108_Rival extends CombatStance {
                 new Vector3f(), 0.6f, CubeModel.X_TO_Z, 0.5, 0.42, 0.42, false, 0, 0);
         weapons = List.of(sword);
         cart = CubeModel.load(plugin, "models/pumpkin_carriage.txt");
-        Bukkit.getScheduler().runTaskTimer(plugin, this::tickBurns, 1L, 1L);
+        SoftBurn.init(plugin);
     }
 
     @Override
@@ -576,57 +562,14 @@ public class Ability108_Rival extends CombatStance {
     private void damage(Player p, LivingEntity e, double total, AbilityUtil.Kind kind, double knock) {
         e.setNoDamageTicks(0);
         AbilityUtil.noRangedCount(() -> AbilityUtil.withKnockback(knock, () -> AbilityUtil.abilityDamage(e, total, p, kind)));
-        if (e.isDead()) return;
-        long now = System.currentTimeMillis();
-        Burn b = burns.computeIfAbsent(p.getUniqueId() + "/" + e.getUniqueId(), k -> new Burn(p.getUniqueId(), e));
-        if (b.next == 0) b.next = now + 1000;
-        b.atk = atk(p);
-        b.until = now + BURN_MS.l();
-    }
-
-    private void tickBurns() {
-        if (burns.isEmpty()) return;
-        long now = System.currentTimeMillis();
-        boolean fx = Bukkit.getCurrentTick() % 5 == 0;
-        for (Map.Entry<String, Burn> en : List.copyOf(burns.entrySet())) {            // 피해를 주는 동안 목록이 바뀔 수 있음
-            Burn b = en.getValue();
-            Player p = Bukkit.getPlayer(b.owner);
-            if (p == null || !owns(p) || !b.e.isValid() || b.e.isDead() || b.e.getWorld() != p.getWorld() || !AbilityUtil.canHit(p, b.e)) {
-                burns.remove(en.getKey());
-                continue;
-            }
-            if (now >= b.next) {
-                b.next += 1000;
-                double total = b.atk * BURN_RATIO.d() * bonus(extra(p));
-                burning = true;
-                try {
-                    int was = b.e.getNoDamageTicks();
-                    b.e.setNoDamageTicks(0);
-                    AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(b.e, total, p, AbilityUtil.Kind.EXTRA));
-                    b.e.setNoDamageTicks(was);
-                } finally {
-                    burning = false;
-                }
-            }
-            if (now >= b.until && b.next > b.until) burns.remove(en.getKey());
-            else if (fx) burnFx(b.e);
-        }
-    }
-
-    /** 작은 불꽃. 맞은 본인에게는 발밑에만 (시야를 가리지 않게) */
-    private static void burnFx(LivingEntity e) {
-        Location at = e.getLocation(), mid = at.clone().add(0, e.getHeight() / 2, 0);
-        for (Player v : e.getWorld().getPlayers()) {
-            if (v.getLocation().distanceSquared(at) > 48 * 48) continue;
-            if (v == e) v.spawnParticle(Particle.SMALL_FLAME, at, 1, 0.3, 0.05, 0.3, 0.01);
-            else v.spawnParticle(Particle.FLAME, mid, 3, e.getWidth() / 3, e.getHeight() / 4, e.getWidth() / 3, 0.02);
-        }
+        double atk = atk(p);
+        SoftBurn.apply(p, e, "rival", () -> atk * BURN_RATIO.d() * bonus(extra(p)), BURN_MS.l());
     }
 
     /** 피해를 줄 때마다 담금질 쿨타임 −6초 (1초에 한 번, 연소 X) */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDealt(EntityDamageByEntityEvent event) {
-        if (burning || !(event.getDamageSource().getCausingEntity() instanceof Player p) || event.getEntity() == p) return;
+        if (SoftBurn.ticking() || !(event.getDamageSource().getCausingEntity() instanceof Player p) || event.getEntity() == p) return;
         if (!(event.getEntity() instanceof LivingEntity) || event.getEntity() instanceof ArmorStand || event.getFinalDamage() <= 0 || !owns(p)) return;
         double left = m().get(p, Cool.AC);
         Extra x = extra(p);
@@ -1084,6 +1027,6 @@ public class Ability108_Rival extends CombatStance {
     public void clear(UUID uuid) {
         super.clear(uuid);
         extras.remove(uuid);
-        burns.values().removeIf(b -> b.owner.equals(uuid));
+        SoftBurn.clear(uuid, "rival");
     }
 }

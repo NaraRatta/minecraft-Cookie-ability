@@ -1,0 +1,722 @@
+package org.ratta.minecraftCookieAbility.ability.abilities;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.BoundingBox;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
+import org.ratta.minecraftCookieAbility.ability.AbilityManager;
+import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.AfterImage;
+import org.ratta.minecraftCookieAbility.ability.CombatStance;
+import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.CubeModel;
+import org.ratta.minecraftCookieAbility.ability.Patch;
+import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
+import org.ratta.minecraftCookieAbility.ability.Root;
+import org.ratta.minecraftCookieAbility.ability.SoftBurn;
+import org.ratta.minecraftCookieAbility.ability.SprintDash;
+import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.Unstoppable;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * 109번 - 49호 (2026-12-26, 사용자 기획)
+ *   [앉기 + F] 무장 (CombatStance, 활 · 석궁을 들고 있을 때만, 피해 = 그 활의 공격력, 9번 칸 = 끝, 풀고 0.5초 F X). 1번 칸 = 초보자용 산탄총
+ *   [예비탄약] 6개까지, 1초에 0.2개 (빠른 장전이면 더 빨리)
+ *   [좌클릭] 산탄 3타 : 6m, 45% 관통 (몇 알을 맞아도 같은 피해), 0.3초 간격, 앞 발 뒤 0.6초 안에 쏴야 다음 타
+ *       3타 = 예비탄약 1개 사용. 없으면 대신 회전 돌진 (6m, 50% 광역) + 예비탄약 3개
+ *   [우클릭] 0.6초 준비 → 회전 돌진 8m. 처음 닿은 대상에게 예비탄약을 모두 써서 1개당 40% + 나는 위로 도약.
+ *       예비탄약이 없으면 지나가며 50%, 도약 X, 예비탄약 3개. 3초 (cool_ps)
+ *   회전할 때마다 배고픔 −1
+ *   [공용 대시 뒤 0.3초 안 좌클릭] 추격 : 107 과 같은 돌진, 75%. 8초 (cool_ab)
+ *   [F] 예비탄약 1개로 화염 산탄 : 75% + 연소 (SoftBurn, 4초, 1초마다 25%)
+ *   [Q] 화염방사기 : 3초 동안 24번, 10% 씩. 이동만 가능. 경직 · 무장해제 · 침묵이면 끊김. 끝까지 쓰면 예비탄약 6개.
+ *       120초 (cool_ac), 피해를 줄 때마다 −3초 (1초에 한 번, 연소 X)
+ */
+public class Ability109_No49 extends CombatStance {
+
+    // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
+    private static final Patch.Val REARM_MS = Patch.ofInt(109, "sit F", "rearm_ms", 500, "무장을 풀고 이 동안 F X");
+    private static final Patch.Val SPARE_MAX = Patch.ofInt(109, "ammo", "spare_max", 6, "예비탄약 6개");
+    private static final Patch.Val SPARE_REGEN = Patch.of(109, "ammo", "spare_regen", 0.2, "초당 0.2개");
+    private static final Patch.Val SPARE_GAIN = Patch.ofInt(109, "ammo", "spare_gain", 3, "예비탄약 없이 회전 = +3개");
+    private static final Patch.Val GUN_RATIO = Patch.of(109, "left", "gun_ratio", 0.45, "45%");
+    private static final Patch.Val GUN_RANGE = Patch.of(109, "left", "gun_range", 6, "6m");
+    private static final Patch.Val GUN_MS = Patch.ofInt(109, "left", "gun_ms", 300, "발사 간격 0.3초");
+    private static final Patch.Val GUN_CHAIN_MS = Patch.ofInt(109, "left", "gun_chain_ms", 600, "0.6초 안에 다시 = 다음 타");
+    private static final Patch.Val GUN_COST = Patch.ofInt(109, "left", "gun_cost", 1, "3타 = 예비탄약 1개 — 임의로 정한 값");
+    private static final Patch.Val SPREAD_DEG = Patch.of(109, "left", "spread_deg", 9, "산탄이 퍼지는 각도 — 임의로 정한 값");
+    private static final Patch.Val SPIN_RATIO = Patch.of(109, "spin", "spin_ratio", 0.5, "회전 돌진 50%");
+    private static final Patch.Val SPIN_RANGE = Patch.of(109, "spin", "spin_range", 6, "3타 회전 6m — 임의로 정한 값");
+    private static final Patch.Val SPIN_SPEED = Patch.of(109, "spin", "spin_speed", 1.2, "블록/틱 (초속 24m) — 임의로 정한 값");
+    private static final Patch.Val SPIN_FOOD = Patch.ofInt(109, "spin", "spin_food", 1, "배고픔 −1");
+    private static final Patch.Val RUSH_WIND_MS = Patch.ofInt(109, "right", "rush_wind_ms", 600, "준비 0.6초");
+    private static final Patch.Val RUSH_RANGE = Patch.of(109, "right", "rush_range", 8, "우클릭 회전 8m — 임의로 정한 값");
+    private static final Patch.Val RUSH_PER = Patch.of(109, "right", "rush_per", 0.4, "예비탄약 1개당 40%");
+    private static final Patch.Val RUSH_LEAP = Patch.of(109, "right", "rush_leap", 0.85, "위로 도약하는 속도 (약 4m) — 임의로 정한 값");
+    private static final Patch.Val RUSH_COOLDOWN = Patch.of(109, "right", "rush_cooldown", 3, "3초마다 한 번 (cool_ps)");
+    private static final Patch.Val DASH_WINDOW_MS = Patch.ofInt(109, "dash left", "dash_window_ms", 300, "대시 뒤 0.3초 안 좌클릭");
+    private static final Patch.Val CHASE_RATIO = Patch.of(109, "dash left", "chase_ratio", 0.75, "75%");
+    private static final Patch.Val CHASE_COOLDOWN = Patch.of(109, "dash left", "chase_cooldown", 8, "추격 쿨타임 (cool_ab)");
+    private static final Patch.Val CHASE_BASE = Patch.of(109, "dash left", "chase_base", 8, "8m");
+    private static final Patch.Val CHASE_AP = Patch.of(109, "dash left", "chase_ap", 5, "+ 마법 5당 1m");
+    private static final Patch.Val CHASE_SPEED = Patch.of(109, "dash left", "chase_speed", 1.5, "블록/틱 (초속 30m)");
+    private static final Patch.Val CHASE_DETECT = Patch.of(109, "dash left", "chase_detect", 1.2, "이 안에 대상이 있으면 멈춤");
+    private static final Patch.Val CHASE_REACH = Patch.of(109, "dash left", "chase_reach", 1.2, "내 사거리 × 1.2, 앞쪽 120도");
+    private static final Patch.Val FIRE_RATIO = Patch.of(109, "F", "fire_ratio", 0.75, "75%");
+    private static final Patch.Val FIRE_COST = Patch.ofInt(109, "F", "fire_cost", 1, "예비탄약 1개 — 임의로 정한 값");
+    private static final Patch.Val BURN_RATIO = Patch.of(109, "F", "burn_ratio", 0.25, "연소 1초마다 25% — 임의로 정한 값 (108 과 같음)");
+    private static final Patch.Val BURN_MS = Patch.ofInt(109, "F", "burn_ms", 4000, "연소 4초 — 임의로 정한 값 (108 과 같음)");
+    private static final Patch.Val FLAME_RATIO = Patch.of(109, "Q", "flame_ratio", 0.10, "10%");
+    private static final Patch.Val FLAME_HITS = Patch.ofInt(109, "Q", "flame_hits", 24, "24번");
+    private static final Patch.Val FLAME_TICKS = Patch.ofInt(109, "Q", "flame_ticks", 60, "3초");
+    private static final Patch.Val FLAME_RANGE = Patch.of(109, "Q", "flame_range", 7, "7m — 임의로 정한 값");
+    private static final Patch.Val FLAME_HALF_DEG = Patch.of(109, "Q", "flame_half_deg", 20, "앞쪽 40도 — 임의로 정한 값");
+    private static final Patch.Val FLAME_COOLDOWN = Patch.of(109, "Q", "flame_cooldown", 120, "쿨타임 (cool_ac)");
+    private static final Patch.Val FLAME_CUT = Patch.of(109, "Q", "flame_cut", 3, "피해를 줄 때마다 −3초 (1초에 한 번)");
+    // ===== 여기까지 =====
+    private static final int REPEAT_TICKS = 2;
+    private static final long BUFFER_MS = 150;
+    private static final double SPIN_SIZE = 0.8;             // 회전 돌진에 닿는 폭 (몸에서) — 임의로 정한 값
+    private static final String MOVE = "no49_move", CHASE = "no49_chase";
+    private static final TextColor SHELL = TextColor.color(0xFFB347), HOT = TextColor.color(0xFF5A26), IDLE = TextColor.color(0xAAAAAA);
+    private static final Particle.DustOptions PELLET = new Particle.DustOptions(Color.fromRGB(0xFFD27A), 0.6f);
+    private static final Particle.DustOptions EMBER = new Particle.DustOptions(Color.fromRGB(0xFF6A26), 0.8f);
+
+    private enum Mode {NONE, WIND, SPIN, CHASE, FLAME}
+
+    private static final class Extra {
+        double reach = 3;
+        long exitAt;
+        double spare = -1;                   // −1 = 아직 안 정함 (꽉 채움)
+        Mode mode = Mode.NONE;
+        int count;                           // 마지막으로 쏜 타
+        long lastShot, nextShot, queueLeft, kickAt;
+        long until;                          // 준비가 끝나는 시각
+        Vector dir;
+        double left;
+        int wait;
+        boolean rush;                        // 우클릭 회전 + 예비탄약 있음 = 처음 닿은 대상에게 터뜨림
+        final Set<UUID> struck = new HashSet<>();
+        AfterImage trail;
+        long dashAt, cutAt;
+        int lastQTick = -1000, dropTick = -1000;
+        int flameTick;
+        double flameAcc;
+        int airSafe;                         // 도약한 뒤 땅에 닿을 때까지 낙하 피해 X (틱, 0 = 아님)
+    }
+
+    private final Map<UUID, Extra> extras = new HashMap<>();
+    private final Weapon gun, flamer;
+    private final List<Weapon> weapons;
+
+    public Ability109_No49(MinecraftCookieAbility plugin) {
+        super(plugin, "no49");
+        PlayerSpeed.init(plugin);
+        Root.init(plugin);
+        SoftBurn.init(plugin);
+        gun = new Weapon(0, "초보자용 산탄총", SHELL, Material.STICK, false, CubeModel.load(plugin, "models/starter_shotgun.txt"),
+                new Vector3f(), 0.62f, CubeModel.X_TO_Z, 0.55, 0.36, 0.36, false, 0, 0);
+        flamer = new Weapon(0, "화염방사기", HOT, Material.STICK, false, CubeModel.load(plugin, "models/terrifier_flamer.txt"),
+                new Vector3f(1f, -10f, 0), 0.3f, CubeModel.X_TO_Z, 0.5, 0.36, 0.36, false, 0, 0);
+        weapons = List.of(gun);
+    }
+
+    @Override
+    public int id() {
+        return 109;
+    }
+
+    @Override
+    public String name() {
+        return "49호";
+    }
+
+    @Override
+    protected List<Weapon> weapons() {
+        return weapons;
+    }
+
+    @Override
+    protected int maxAmmo(Player p) {
+        return 1;                            // 탄약 대신 예비탄약
+    }
+
+    @Override
+    protected boolean zoomable(int slot) {
+        return false;
+    }
+
+    @Override
+    protected double stanceAttack(Player p) {
+        return StatBridge.getBowAttack(p);
+    }
+
+    /** Q 중에는 화염방사기를 듦 */
+    @Override
+    protected Weapon forcedWeapon(Player p, Data d) {
+        Extra x = extras.get(p.getUniqueId());
+        return x != null && x.mode == Mode.FLAME ? flamer : null;
+    }
+
+    private Extra extra(Player p) {
+        Extra x = extras.computeIfAbsent(p.getUniqueId(), k -> new Extra());
+        if (x.spare < 0) x.spare = SPARE_MAX.i();
+        return x;
+    }
+
+    private AbilityManager m() {
+        return plugin.getAbilityManager();
+    }
+
+    private static int spare(Extra x) {
+        return (int) Math.floor(x.spare + 1e-6);
+    }
+
+    private static void gain(Player p, Extra x, int n) {
+        x.spare = Math.min(SPARE_MAX.i(), x.spare + n);
+        p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.9f, 1.3f);
+    }
+
+    private static boolean weaponSlot(Player p) {
+        return p.getInventory().getHeldItemSlot() == 0;
+    }
+
+    // =========================================================================
+    // 무장
+    // =========================================================================
+
+    @Override
+    public boolean onSwapHand(Player p, AbilityManager m) {
+        Extra x = extra(p);
+        if (inStance(p)) {
+            if (weaponSlot(p) && x.mode == Mode.NONE && !SprintDash.isGhost(p)) fireShell(p, data(p), x);
+            return true;
+        }
+        long now = System.currentTimeMillis();
+        if (now - x.exitAt < REARM_MS.l()) return true;
+        if (!AbilityUtil.isUtilCombo(p)) return false;
+        Material t = p.getInventory().getItemInMainHand().getType();
+        if (t != Material.BOW && t != Material.CROSSBOW) {
+            m.flashError(p, "활이나 석궁을 들고 쓸 수 있습니다");
+            return true;
+        }
+        AttributeInstance reach = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
+        x.reach = reach == null ? 3 : reach.getValue();                              // 무장하면 0 이 되므로 먼저
+        super.onSwapHand(p, m);
+        x.nextShot = Math.max(x.nextShot, now + 1100);                                // 무장할 때 누른 F 를 꾹 누르고 있어도 F 가 안 나가게 (fireShell 만 봄)
+        x.count = 0;
+        return true;
+    }
+
+    @Override
+    protected void onStanceEnd(Player p, Data d) {
+        Extra x = extra(p);
+        x.exitAt = System.currentTimeMillis();
+        stop(p, x);
+        x.count = 0;
+        x.queueLeft = 0;
+        x.airSafe = 0;
+    }
+
+    /** 하던 동작 끝 */
+    private static void stop(Player p, Extra x) {
+        if (x.mode == Mode.SPIN && p.isRiptiding()) p.startRiptideAttack(1, 0f, new ItemStack(Material.TRIDENT));   // 회전을 바로 끝냄
+        if (x.mode == Mode.CHASE) {
+            SprintDash.release(p, CHASE);
+            Unstoppable.release(p, CHASE);
+            p.setVelocity(new Vector());
+        }
+        SprintDash.release(p, MOVE);
+        p.setFallDistance(0);
+        x.mode = Mode.NONE;
+        x.trail = null;
+    }
+
+    private static void begin(Extra x, Mode mode) {
+        x.mode = mode;
+        x.queueLeft = 0;
+    }
+
+    // =========================================================================
+    // 좌클릭 : 산탄 3타 · 추격
+    // =========================================================================
+
+    @Override
+    protected void fire(Player p, Data d, int slot) {
+        Extra x = extra(p);
+        if (slot != 0 || x.mode != Mode.NONE || Bukkit.getCurrentTick() - x.dropTick <= 1) return;   // Q 를 누를 때 같이 오는 팔 휘두름
+        press(p, d, x, System.currentTimeMillis());
+    }
+
+    /** at = 누른 시각 */
+    private void press(Player p, Data d, Extra x, long at) {
+        x.queueLeft = 0;
+        long now = System.currentTimeMillis();
+        if (at - x.dashAt <= DASH_WINDOW_MS.l() && m().isReady(p, Cool.AB) && !Root.isRooted(p) && !Root.isStaggered(p)) {
+            if (SprintDash.isGhost(p)) x.queueLeft = at;                              // 대시가 끝난 바로 뒤에
+            else startChase(p, d, x);
+            return;
+        }
+        long ready = x.lastShot + AbilityUtil.attackInterval(p, GUN_MS.l());
+        if (now < ready) {
+            if (ready - now <= BUFFER_MS) x.queueLeft = at;
+            return;
+        }
+        int n = x.count > 0 && x.count < 3 && at - x.lastShot < GUN_CHAIN_MS.l() ? x.count + 1 : 1;
+        if (n == 3 && spare(x) < GUN_COST.i()) {
+            if (Root.isRooted(p) || SprintDash.isGhost(p)) return;
+            x.count = 0;
+            x.lastShot = now;
+            startSpin(p, d, x, SPIN_RANGE.d(), false);
+            return;
+        }
+        markAction(d);
+        x.count = n;
+        x.lastShot = now;
+        if (n == 3) x.spare -= GUN_COST.i();
+        blast(p, x, GUN_RATIO.d(), false);
+        World w = p.getWorld();
+        w.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 0.5f, n == 3 ? 1.3f : 1.7f);
+        w.playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 0.9f, n == 3 ? 0.7f : 1f);
+    }
+
+    /** 산탄 : 알마다 관통하지만 한 대상에게는 한 번만 (몇 알을 맞아도 같은 피해) */
+    private void blast(Player p, Extra x, double ratio, boolean ignite) {
+        World w = p.getWorld();
+        Location eye = p.getEyeLocation();
+        Vector a = eye.toVector(), look = eye.getDirection().normalize();
+        Vector side = AbilityUtil.horizontalRight(p), up = side.clone().crossProduct(look).normalize();
+        int pellets = AbilityUtil.multishot(p) ? 11 : 9;                              // 다중 발사 : 산탄 +2
+        Set<LivingEntity> hits = new HashSet<>();
+        Vector from = muzzle(p, gun, 0.7).toVector();
+        for (int i = 0; i < pellets; i++) {
+            double r = i == 0 ? 0 : Math.tan(Math.toRadians(i % 2 == 0 ? SPREAD_DEG.d() : SPREAD_DEG.d() / 2)), t = Math.PI * 2 * i / (pellets - 1);
+            Vector dir = look.clone().add(side.clone().multiply(Math.cos(t) * r)).add(up.clone().multiply(Math.sin(t) * r)).normalize();
+            RayTraceResult block = w.rayTraceBlocks(eye, dir, GUN_RANGE.d(), FluidCollisionMode.NEVER, true);
+            Vector b = block != null ? block.getHitPosition() : a.clone().add(dir.multiply(GUN_RANGE.d()));
+            for (LivingEntity e : near(p, a, b, 0.2)) hits.add(e);
+            Vector seg = b.clone().subtract(from);
+            for (double k = 0.15; k < 1; k += 0.17) {
+                Vector q = from.clone().add(seg.clone().multiply(k));
+                if (ignite) w.spawnParticle(Particle.FLAME, q.getX(), q.getY(), q.getZ(), 1, 0.03, 0.03, 0.03, 0.01);
+                else w.spawnParticle(Particle.DUST, q.getX(), q.getY(), q.getZ(), 1, 0, 0, 0, 0, PELLET);
+            }
+        }
+        w.spawnParticle(Particle.SMOKE, from.getX(), from.getY(), from.getZ(), 8, 0.05, 0.05, 0.05, 0.03);
+        x.kickAt = System.currentTimeMillis();
+        AbilityUtil.useWear(p, null);
+        List<LivingEntity> order = new ArrayList<>(hits);
+        order.sort(Comparator.comparingDouble(e -> AbilityUtil.distanceToBody(a, e)));
+        int n = 0;
+        for (LivingEntity e : order) {
+            damage(p, e, ratio * AbilityUtil.pierceStack(p, n++), AbilityUtil.Kind.HITSCAN, 0.3);     // 관통 인챈트 : 뚫을 때마다 +10%
+            w.spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() / 2, 0), 6, 0.2, 0.3, 0.2, 0.15);
+            if (!ignite) continue;
+            double atk = atk(p);
+            SoftBurn.apply(p, e, "no49", () -> atk * BURN_RATIO.d(), BURN_MS.l());
+        }
+    }
+
+    private static List<LivingEntity> near(Player p, Vector a, Vector b, double size) {
+        List<LivingEntity> out = new ArrayList<>();
+        for (Entity o : p.getWorld().getNearbyEntities(BoundingBox.of(a, b).expand(size + 2))) {
+            if (o != p && o instanceof LivingEntity e && AbilityUtil.canHit(p, e) && AbilityUtil.distanceToSegment(a, b, e) <= size) out.add(e);
+        }
+        return out;
+    }
+
+    private void damage(Player p, LivingEntity e, double ratio, AbilityUtil.Kind kind, double knock) {
+        double total = atk(p) * ratio;
+        e.setNoDamageTicks(0);
+        AbilityUtil.noRangedCount(() -> AbilityUtil.withKnockback(knock, () -> AbilityUtil.abilityDamage(e, total, p, kind)));
+    }
+
+    // =========================================================================
+    // F : 화염 산탄
+    // =========================================================================
+
+    private void fireShell(Player p, Data d, Extra x) {
+        long now = System.currentTimeMillis();
+        if (now < Math.max(x.nextShot, x.lastShot + AbilityUtil.attackInterval(p, GUN_MS.l()))) return;
+        if (AbilityUtil.isSilenced(p) || Root.isDisarmed(p)) return;
+        if (spare(x) < FIRE_COST.i()) {
+            x.nextShot = now + GUN_MS.l();                                            // 꾹 누를 때 소리가 겹치지 않게
+            m().coolSound(p);
+            return;
+        }
+        markAction(d);
+        x.spare -= FIRE_COST.i();
+        x.nextShot = now + AbilityUtil.attackInterval(p, GUN_MS.l());
+        blast(p, x, FIRE_RATIO.d(), true);
+        World w = p.getWorld();
+        w.playSound(p.getLocation(), Sound.ITEM_FIRECHARGE_USE, 0.9f, 1.1f);
+        w.playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 0.9f, 0.6f);
+    }
+
+    // =========================================================================
+    // 우클릭 · 3타 : 삼지창 회전 돌진
+    // =========================================================================
+
+    @Override
+    public boolean onRightClick(Player p, AbilityManager m) {
+        if (!inStance(p)) return false;
+        Extra x = extra(p);
+        if (!weaponSlot(p) || !m.isFreshRightClick(p) || x.mode != Mode.NONE || SprintDash.isGhost(p)) return true;
+        if (!m.isReady(p, Cool.PS)) {
+            m.coolSound(p);
+            return true;
+        }
+        if (Root.isRooted(p) || Root.isStaggered(p)) return true;
+        markAction(data(p));
+        begin(x, Mode.WIND);
+        x.count = 0;
+        x.until = System.currentTimeMillis() + AbilityUtil.attackInterval(p, RUSH_WIND_MS.l());
+        m.setCooldown(p, Cool.PS, RUSH_COOLDOWN.d());
+        SprintDash.hold(p, MOVE);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 1f, 0.8f);
+        return true;
+    }
+
+    private void tickWind(Player p, Data d, Extra x, long now) {
+        p.getWorld().spawnParticle(Particle.DUST, p.getLocation().add(0, 0.9, 0), 3, 0.5, 0.5, 0.5, 0, EMBER);
+        if (now < x.until) return;
+        stop(p, x);
+        if (Root.isRooted(p) || Root.isStaggered(p)) return;
+        startSpin(p, d, x, RUSH_RANGE.d(), spare(x) > 0);
+    }
+
+    private void startSpin(Player p, Data d, Extra x, double range, boolean rush) {
+        markAction(d);
+        begin(x, Mode.SPIN);
+        x.rush = rush;
+        x.struck.clear();
+        x.dir = p.getEyeLocation().getDirection().normalize();
+        if (x.dir.getY() < 0 && ((Entity) p).isOnGround()) {                          // 땅에서 아래를 보면 바닥을 따라
+            Vector flat = AbilityUtil.horizontalForward(p);
+            x.dir = flat.normalize();
+        }
+        x.left = range;
+        SprintDash.hold(p, MOVE);
+        if (p.getFoodLevel() > 0) p.setFoodLevel(Math.max(0, p.getFoodLevel() - SPIN_FOOD.i()));
+        spinPose(p, x);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_2, 0.9f, 1.2f);
+    }
+
+    /** 회전 모습만 (피해 0) */
+    private static void spinPose(Player p, Extra x) {
+        p.startRiptideAttack((int) Math.ceil(x.left / SPIN_SPEED.d()) + 1, 0f, new ItemStack(Material.TRIDENT));
+    }
+
+    private void tickSpin(Player p, Extra x) {
+        World w = p.getWorld();
+        p.setFallDistance(0);
+        double step = Math.min(SPIN_SPEED.d(), x.left);
+        boolean end = x.left <= 0.01 || Root.isRooted(p) || p.isInsideVehicle()
+                || !AbilityUtil.canFit(w, p.getBoundingBox(), x.dir.clone().multiply(Math.min(step, 0.4)));
+        BoundingBox body = p.getBoundingBox();
+        BoundingBox box = body.clone().union(body.clone().shift(x.dir.clone().multiply(end ? 0 : step))).expand(SPIN_SIZE);
+        List<LivingEntity> hits = new ArrayList<>();
+        for (Entity o : w.getNearbyEntities(box)) if (o != p && o instanceof LivingEntity e && AbilityUtil.canHit(p, e) && p.hasLineOfSight(e)) hits.add(e);
+        Vector mid = body.getCenter();
+        if (x.rush && !hits.isEmpty()) {
+            hits.sort(Comparator.comparingDouble(e -> AbilityUtil.distanceToBody(mid, e)));
+            burst(p, x, hits.get(0));
+            return;
+        }
+        if (!x.rush) {
+            for (LivingEntity e : hits) {
+                if (!x.struck.add(e.getUniqueId())) continue;
+                damage(p, e, SPIN_RATIO.d(), AbilityUtil.Kind.ATTACK, 0.3);
+                w.spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() / 2, 0), 8, 0.3, 0.4, 0.3, 0.15);
+            }
+        }
+        if (end) {
+            boolean refill = !x.rush;
+            stop(p, x);
+            if (!Root.isRooted(p)) p.setVelocity(x.dir.clone().multiply(0.3));
+            if (refill) gain(p, x, SPARE_GAIN.i());
+            return;
+        }
+        if (!p.isRiptiding()) spinPose(p, x);                                         // 엔티티에 닿으면 회전이 풀림
+        x.left -= step;
+        p.setVelocity(x.dir.clone().multiply(step));
+        w.spawnParticle(Particle.CLOUD, mid.getX(), mid.getY(), mid.getZ(), 3, 0.3, 0.3, 0.3, 0.01);
+        w.spawnParticle(Particle.DUST, mid.getX(), mid.getY(), mid.getZ(), 5, 0.4, 0.4, 0.4, 0, EMBER);
+    }
+
+    /** 닿은 대상에게 예비탄약을 모두 쏟고 위로 도약 */
+    private void burst(Player p, Extra x, LivingEntity e) {
+        int n = spare(x);
+        x.spare -= n;
+        stop(p, x);
+        damage(p, e, RUSH_PER.d() * n, AbilityUtil.Kind.ATTACK, 0.3);
+        AbilityUtil.useWear(p, null);
+        x.kickAt = System.currentTimeMillis();
+        x.airSafe = 1;
+        p.setVelocity(x.dir.clone().setY(0).multiply(-0.15).setY(RUSH_LEAP.d()));
+        World w = p.getWorld();
+        Location at = e.getLocation().add(0, e.getHeight() / 2, 0);
+        w.spawnParticle(Particle.EXPLOSION, at, 1);
+        w.spawnParticle(Particle.FLAME, at, 8 + n * 4, 0.3, 0.4, 0.3, 0.08);
+        w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1f, 1.2f);
+        w.playSound(at, Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1f, 0.6f);
+    }
+
+    // =========================================================================
+    // 추격 (107 과 같은 돌진)
+    // =========================================================================
+
+    private void startChase(Player p, Data d, Extra x) {
+        markAction(d);
+        begin(x, Mode.CHASE);
+        x.dashAt = 0;
+        x.dir = p.getEyeLocation().getDirection().normalize();
+        x.left = CHASE_BASE.d() + Math.floor(StatBridge.getMagic(p) / CHASE_AP.d());
+        x.wait = -1;
+        x.trail = new AfterImage(plugin, p, 1.5, 4);
+        m().setCooldown(p, Cool.AB, CHASE_COOLDOWN.d());
+        SprintDash.hold(p, CHASE);
+        Unstoppable.apply(p, CHASE, Math.round(x.left / CHASE_SPEED.d() * 50) + 1000);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_WIND_BURST, 0.8f, 1.4f);
+    }
+
+    private void tickChase(Player p, Extra x) {
+        p.setFallDistance(0);
+        x.trail.step();
+        Vector mid = p.getBoundingBox().getCenter();
+        double ahead = Math.min(CHASE_SPEED.d(), Math.max(0, x.left));
+        boolean found = false;
+        for (LivingEntity e : near(p, mid, mid.clone().add(x.dir.clone().multiply(ahead)), CHASE_DETECT.d())) found |= p.hasLineOfSight(e);
+        if (!found && x.left > 1e-6) {
+            p.setVelocity(x.dir.clone().multiply(ahead));
+            x.left -= ahead;
+            if (x.left <= 1e-6) x.wait = 1 + Math.min(4, p.getPing() / 50);
+            return;
+        }
+        if (!found) {
+            p.setVelocity(new Vector());
+            if (--x.wait > 0) return;
+        }
+        stop(p, x);
+        double r = x.reach * CHASE_REACH.d();
+        for (LivingEntity e : fan(p, r, 60)) damage(p, e, CHASE_RATIO.d(), AbilityUtil.Kind.ATTACK, 0.5);
+        x.kickAt = System.currentTimeMillis();
+        World w = p.getWorld();
+        Location at = p.getEyeLocation().add(p.getEyeLocation().getDirection().multiply(r * 0.6));
+        w.spawnParticle(Particle.DUST, at, 30, 0.8, 0.5, 0.8, 0, PELLET);
+        w.spawnParticle(Particle.SMOKE, at, 12, 0.4, 0.3, 0.4, 0.05);
+        w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.5f);
+        w.playSound(at, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, 0.8f);
+    }
+
+    /** 앞쪽 부채꼴 안의 모두 (벽 뒤 X) */
+    private static List<LivingEntity> fan(Player p, double reach, double halfDeg) {
+        Location eye = p.getEyeLocation();
+        Vector ev = eye.toVector(), look = eye.getDirection();
+        double cos = Math.cos(Math.toRadians(halfDeg));
+        List<LivingEntity> out = new ArrayList<>();
+        for (LivingEntity e : p.getWorld().getNearbyLivingEntities(eye, reach + 3)) {
+            if (e == p || !AbilityUtil.canHit(p, e) || AbilityUtil.distanceToBody(ev, e) > reach) continue;
+            Vector to = e.getBoundingBox().getCenter().subtract(ev);
+            boolean close = e.getBoundingBox().expand(0.4).overlaps(p.getBoundingBox());
+            if (!close && to.lengthSquared() > 1e-6 && to.normalize().dot(look) < cos) continue;
+            if (p.hasLineOfSight(e)) out.add(e);
+        }
+        return out;
+    }
+
+    // =========================================================================
+    // Q : 화염방사기
+    // =========================================================================
+
+    @Override
+    protected void onDropKey(Player p, Data d) {
+        Extra x = extra(p);
+        int tick = Bukkit.getCurrentTick();
+        boolean repeat = tick - x.lastQTick <= REPEAT_TICKS;
+        x.dropTick = x.lastQTick = tick;
+        if (repeat || !weaponSlot(p) || x.mode != Mode.NONE || AbilityUtil.isSilenced(p) || Root.isDisarmed(p) || Root.isStaggered(p)) return;
+        if (!m().isReady(p, Cool.AC)) {
+            m().coolSound(p);
+            return;
+        }
+        markAction(d);
+        begin(x, Mode.FLAME);
+        x.count = 0;
+        x.flameTick = 0;
+        x.flameAcc = 0;
+        m().setCooldown(p, Cool.AC, FLAME_COOLDOWN.d());
+        SprintDash.hold(p, MOVE);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_FLINTANDSTEEL_USE, 1f, 0.7f);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_FIRECHARGE_USE, 1f, 0.6f);
+    }
+
+    private void tickFlame(Player p, Extra x) {
+        World w = p.getWorld();
+        if (!weaponSlot(p) || AbilityUtil.isSilenced(p) || Root.isDisarmed(p) || Root.isStaggered(p)) {   // 끊김 : 예비탄약 X
+            stop(p, x);
+            w.playSound(p.getLocation(), Sound.BLOCK_FIRE_EXTINGUISH, 0.8f, 1f);
+            return;
+        }
+        x.flameTick++;
+        x.flameAcc += FLAME_HITS.d() / Math.max(1, FLAME_TICKS.i());
+        while (x.flameAcc >= 1 - 1e-6) {
+            x.flameAcc -= 1;
+            for (LivingEntity e : fan(p, FLAME_RANGE.d(), FLAME_HALF_DEG.d())) damage(p, e, FLAME_RATIO.d(), AbilityUtil.Kind.HITSCAN, 0);
+        }
+        Location at = muzzle(p, flamer, 0.8);
+        Vector look = p.getEyeLocation().getDirection();
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        for (int i = 0; i < 10; i++) {                                                // 앞으로 뿜어 나가는 불꽃
+            Vector v = look.clone().add(new Vector(r.nextDouble(-0.3, 0.3), r.nextDouble(-0.25, 0.25), r.nextDouble(-0.3, 0.3))).normalize();
+            w.spawnParticle(Particle.FLAME, at.getX(), at.getY(), at.getZ(), 0, v.getX(), v.getY(), v.getZ(), r.nextDouble(0.25, 0.45));
+        }
+        if (x.flameTick % 5 == 1) {
+            w.playSound(at, Sound.ENTITY_BLAZE_SHOOT, 0.6f, 0.6f);
+            AbilityUtil.useWear(p, null);
+        }
+        if (x.flameTick < FLAME_TICKS.i()) return;
+        stop(p, x);
+        gain(p, x, SPARE_MAX.i());                                                    // 끝까지 씀
+    }
+
+    /** 피해를 줄 때마다 Q 쿨타임 −3초 (1초에 한 번, 연소 X) */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDealt(EntityDamageByEntityEvent event) {
+        if (SoftBurn.ticking() || !(event.getDamageSource().getCausingEntity() instanceof Player p) || event.getEntity() == p) return;
+        if (!(event.getEntity() instanceof LivingEntity) || event.getEntity() instanceof ArmorStand || event.getFinalDamage() <= 0 || !owns(p)) return;
+        double left = m().get(p, Cool.AC);
+        Extra x = extra(p);
+        long now = System.currentTimeMillis();
+        if (left <= 0 || now - x.cutAt < 1000) return;
+        x.cutAt = now;
+        m().set(p, Cool.AC, Math.max(0, left - FLAME_CUT.d()));
+    }
+
+    // =========================================================================
+    // 매 틱
+    // =========================================================================
+
+    @Override
+    protected void tickStance(Player p, Data d) {
+        Extra x = extra(p);
+        long now = System.currentTimeMillis();
+        boolean dash = SprintDash.isGhost(p);
+        if (dash) x.dashAt = now;
+        if (x.airSafe > 0) {
+            p.setFallDistance(0);
+            if (++x.airSafe > 5 && (((Entity) p).isOnGround() || p.isInWater())) x.airSafe = 0;
+        }
+        switch (x.mode) {
+            case WIND -> tickWind(p, d, x, now);
+            case SPIN -> tickSpin(p, x);
+            case CHASE -> tickChase(p, x);
+            case FLAME -> tickFlame(p, x);
+            case NONE -> {
+                if (x.queueLeft == 0 || dash) return;
+                if (!weaponSlot(p) || AbilityUtil.isSilenced(p) || Root.isDisarmed(p)) x.queueLeft = 0;
+                else if (now >= x.lastShot + AbilityUtil.attackInterval(p, GUN_MS.l()) || now - x.dashAt <= DASH_WINDOW_MS.l()) press(p, d, x, x.queueLeft);
+            }
+        }
+    }
+
+    /** 예비탄약 회복 (0.1초마다, 무장과 상관없이) */
+    @Override
+    public void onTick(Player p, AbilityManager m) {
+        Extra x = extra(p);
+        x.spare = Math.min(SPARE_MAX.i(), x.spare + SPARE_REGEN.d() / 10 / AbilityUtil.quickCharge(p));
+        super.onTick(p, m);
+    }
+
+    /** 쏠 때 위로 튐 */
+    @Override
+    protected Quaternionf heldRotation(Player p, Weapon w, Data d) {
+        Extra x = extras.get(p.getUniqueId());
+        double k = x == null ? 0 : Math.max(0, 1 - (System.currentTimeMillis() - x.kickAt) / 220.0);
+        Location eye = p.getEyeLocation();
+        return CubeModel.look(eye.getYaw(), (float) (eye.getPitch() - 25 * k)).mul(w.modelFix());
+    }
+
+    // =========================================================================
+    // 액션바 · 초기화
+    // =========================================================================
+
+    private static Component sep() {
+        return Component.text("  |  ", NamedTextColor.DARK_GRAY);
+    }
+
+    private Component cool(Player p, Cool c, String name) {
+        double left = m().get(p, c);
+        return Component.text(left > 0 ? name + " " + Cool.format(left) + "s" : name, left > 0 ? IDLE : NamedTextColor.WHITE);
+    }
+
+    @Override
+    public Component actionBar(Player p, AbilityManager m) {
+        Data d = data.get(p.getUniqueId());
+        Extra x = extras.get(p.getUniqueId());
+        if (d == null || !d.active || x == null) return idleBar(p);
+        if (x.mode == Mode.FLAME) return Component.text("화염탄 " + Cool.format(Math.max(0, FLAME_TICKS.i() - x.flameTick) / 20.0) + "s", HOT);
+        int n = Math.max(0, spare(x)), max = SPARE_MAX.i();
+        return Component.text("●".repeat(Math.min(n, max)), SHELL).append(Component.text("○".repeat(Math.max(0, max - n)), NamedTextColor.DARK_GRAY))
+                .append(sep()).append(cool(p, Cool.PS, "우클릭"))
+                .append(sep()).append(cool(p, Cool.AB, "추격"))
+                .append(sep()).append(cool(p, Cool.AC, "Q 화염탄"));
+    }
+
+    @Override
+    protected Component idleBar(Player p) {
+        Component out = null;
+        for (Cool c : new Cool[]{Cool.AB, Cool.AC}) {
+            if (m().get(p, c) <= 0) continue;
+            Component one = cool(p, c, c == Cool.AB ? "추격" : "화염탄");
+            out = out == null ? one : out.append(sep()).append(one);
+        }
+        return out;
+    }
+
+    @Override
+    public boolean inUse(Player p) {
+        return inStance(p);
+    }
+
+    /** 능력을 새로 받을 때 : 예비탄약 꽉 채움 */
+    @Override
+    public void clear(UUID uuid) {
+        super.clear(uuid);
+        extras.remove(uuid);
+        SoftBurn.clear(uuid, "no49");
+    }
+}
