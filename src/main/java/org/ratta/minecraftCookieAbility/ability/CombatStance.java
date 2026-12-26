@@ -606,9 +606,14 @@ public abstract class CombatStance implements Ability, Listener {
         Player p = event.getPlayer();
         Data d = data.get(p.getUniqueId());
         if (d != null && d.active) {
-            d.infinity.rearm(p);                            // 무한 : 직접 재장전하면 다시 켜짐
-            startReload(p, d);
+            onDropKey(p, d);
         }
+    }
+
+    /** 태세 중 Q (기본 = 재장전) */
+    protected void onDropKey(Player p, Data d) {
+        d.infinity.rearm(p);                                // 무한 : 직접 재장전하면 다시 켜짐
+        startReload(p, d);
     }
 
     @EventHandler(ignoreCancelled = true)

@@ -575,10 +575,14 @@ public class AbilityManager {
                 continue;
             }
 
-            // 1) 자동 감소 칸만 0.1초씩 줄이기
+            // 1) 자동 감소 칸만 0.1초씩 줄이기 (행동속도가 느리면 그만큼 건너뜀)
+            double rate = ActionSpeed.of(uuid);
+            data.carry = rate >= 1 ? 1 : data.carry + rate;
+            boolean step = data.carry >= 1 - 1e-9;
+            if (step) data.carry -= 1;
             for (Cool cool : Cool.values()) {
                 int i = cool.ordinal();
-                if (cool.autoTick && data.tenths[i] > 0) data.tenths[i]--;
+                if (step && cool.autoTick && data.tenths[i] > 0) data.tenths[i]--;
             }
 
             // 2) 액션바: 안내 메시지(flash)가 있으면 우선, 아니면 능력이 주는 내용. null 이면 (떠 있던 경우에만) 지우기
@@ -631,6 +635,7 @@ public class AbilityManager {
 
     /** 플레이어 1명의 쿨타임 4칸 (0.1초 단위 정수) */
     private static final class PlayerCooldowns {
+        double carry;                                        // 느려진 쿨타임의 남은 조각 (ActionSpeed)
         final int[] tenths = new int[Cool.values().length];
         boolean barShown;
 
