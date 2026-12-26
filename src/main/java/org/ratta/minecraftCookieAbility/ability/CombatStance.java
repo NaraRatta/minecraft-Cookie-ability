@@ -205,6 +205,11 @@ public abstract class CombatStance implements Ability, Listener {
         return false;
     }
 
+    /** true 면 그 무기 아이템의 원래 우클릭을 그대로 씀 (망원경 등) — onRightClick 도 false 를 돌려줘야 함 */
+    protected boolean vanillaUse(Weapon w) {
+        return false;
+    }
+
     /** 태세가 아닐 때 액션바 (쿨타임 등, null = 없음) */
     protected Component idleBar(Player p) {
         return null;
@@ -629,7 +634,7 @@ public abstract class CombatStance implements Ability, Listener {
         Player p = event.getPlayer();
         int slot = p.getInventory().getHeldItemSlot();
         Weapon w = weaponAt(slot);
-        boolean draw = w != null && drawable(w) && event.getAction().isRightClick() && allowItemUse(p, slot);
+        boolean draw = w != null && event.getAction().isRightClick() && (vanillaUse(w) || drawable(w) && allowItemUse(p, slot));
         event.setUseItemInHand(draw ? Event.Result.ALLOW : Event.Result.DENY);   // 장전된 석궁이 실제로 쏘지 않게 (활 당기기는 허용)
     }
 

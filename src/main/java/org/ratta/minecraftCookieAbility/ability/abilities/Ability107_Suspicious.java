@@ -14,14 +14,18 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.inventory.ItemStack;
@@ -38,6 +42,7 @@ import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.AfterImage;
+import org.ratta.minecraftCookieAbility.ability.ClientGlow;
 import org.ratta.minecraftCookieAbility.ability.CombatStance;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
@@ -50,6 +55,7 @@ import org.ratta.minecraftCookieAbility.ability.StatBridge;
 import org.ratta.minecraftCookieAbility.ability.Unstoppable;
 import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,7 +64,7 @@ import java.util.UUID;
 /**
  * 107번 - 의심돼 (2026-12-26, 사용자 기획)
  *   [앉기 + F] 무장 (CombatStance, 9번 칸 = 끝, 풀고 0.5초 동안 F X). 근접 무기를 들고 있을 때만, 피해 = 그 무기 공격력.
- *       왼손 = 리볼버 (원래 왼손 아이템은 보관), 1번 칸 = 검. 2번 칸은 나중에.
+ *       왼손 = 리볼버 (원래 왼손 아이템은 보관), 1번 칸 = 검, 2번 칸 = 관찰 (망원경).
  *   [F] 리볼버 : 즉시 명중 40m, 1 · 2 · 3타 75 · 95 · 115%. 앞 발을 쏜 뒤 0.5초 안에 다시 쏴야 다음 타 (느린 무기는 1타만 — 의도).
  *       간격 = 공격 간격의 절반 (검 0.31초). 쏘는 동안 (0.2초) 못 움직이고 살짝 뒤로 밀림. 6발, 1분 안 쓰면 저절로 참 (표시 X).
  *   [좌클릭] 총검술 : 5타 (60% × 4, 5타 125%), 0.15초 간격, 앞쪽 120도 · 내 사거리 × 1.1. 3타 · 5타를 맞히면 탄환 +1 · +2.
@@ -70,6 +76,10 @@ import java.util.UUID;
  *   [공용 대시] 검 · F 모두 1타부터.
  *   [F 꾹 0.6초] 정밀 사격 (F 를 맞힐 때마다 +10%, 100% 일 때. 10초 충전이 없으면 0.2초마다 −1%) :
  *       0.35초 동안 피해를 안 받고 준비 → 즉시 명중 60m 200% (탄환 X). 모든 타수 0.
+ *   [2번 칸, 우클릭 꾹] 관찰 : 망원경으로 한 대상을 끊기지 않고 0.3초 볼 때마다 채팅에 문구 하나 (Suspicion, 대상마다 6개, 나만 봄). 보는 동안 나만 보이는 발광.
+ *       6개가 다 나온 대상에게는 이 능력의 피해 +5% × 빨간 문구 수. 때리거나 관찰한 지 1분이 지나면 초기화.
+ *       6개가 다 나온 뒤 5초 안 F = 공격하기 : 그 대상에게 150% (탄환 X) + 1번 칸으로. 초기화될 때까지 대상마다 한 번. 그 밖의 좌클릭 · F 는 X
+ *       능력 설명에는 일부러 자세히 안 적음 (사용자 : "뭔지 모르게 하기 위함")
  *
  * F 꾹 = 서버에는 누름 · 뗌이 안 오고 키 반복 때문에 F 신호가 이어서 옴 → 2틱 안에 이어지는 신호 = 꾹 누르는 중 (사격 X)
  */
@@ -113,6 +123,15 @@ public class Ability107_Suspicious extends CombatStance {
     private static final Patch.Val SNIPE_WIND_MS = Patch.ofInt(107, "F hold", "snipe_wind_ms", 350, "선딜 0.35초 (그동안 피해 X)");
     private static final Patch.Val SNIPE_RATIO = Patch.of(107, "F hold", "snipe_ratio", 2.0, "공격력 200%");
     private static final Patch.Val SNIPE_RANGE = Patch.of(107, "F hold", "snipe_range", 60, "사거리 — 임의로 정한 값");
+    private static final Patch.Val WATCH_TICKS = Patch.ofInt(107, "2 watch", "watch_ticks", 6, "0.3초 볼 때마다 문구 하나");
+    private static final Patch.Val WATCH_LINES = Patch.ofInt(107, "2 watch", "watch_lines", 6, "대상마다 6개");
+    private static final Patch.Val WATCH_RANGE = Patch.of(107, "2 watch", "watch_range", 60, "관찰 거리 — 임의로 정한 값");
+    private static final Patch.Val WATCH_BONUS = Patch.of(107, "2 watch", "watch_bonus", 0.05, "빨간 문구 하나당 피해 +5%");
+    private static final Patch.Val WATCH_KEEP_MS = Patch.ofInt(107, "2 watch", "watch_keep_ms", 60_000, "때리거나 관찰한 지 1분 = 초기화");
+    private static final Patch.Val WATCH_AGAIN_MS = Patch.ofInt(107, "2 watch", "watch_again_ms", 1000, "이만큼 안 보다가 다시 보면 채팅에 정리 — 임의로 정한 값");
+    private static final Patch.Val WATCH_NEAR = Patch.of(107, "2 watch", "watch_near", 10, "단독행동 · 화목함 을 보는 거리 — 임의로 정한 값");
+    private static final Patch.Val STRIKE_MS = Patch.ofInt(107, "2 F", "strike_ms", 5000, "6개가 나온 뒤 5초 안 F");
+    private static final Patch.Val STRIKE_RATIO = Patch.of(107, "2 F", "strike_ratio", 1.5, "공격력 150%");
     // ===== 여기까지 =====
     private static final int REPEAT_TICKS = 2;               // F 신호가 이 안에 이어서 오면 꾹 누르는 것
     private static final int REPEAT_MIN = 3;                 // 이만큼 이어져야 꾹으로 인정
@@ -120,7 +139,7 @@ public class Ability107_Suspicious extends CombatStance {
     private static final long BUFFER_MS = 150;               // 간격이 끝나기 직전 입력은 기억했다가 나감 — 임의로 정한 값
     private static final long FLASH_MS = 800;                // 추격 쿨타임이 줄었을 때 보라색 → 원래 색
     private static final double GUN_SCALE = 0.75;
-    private static final int OFF_SLOT = 40;
+    private static final int OFF_SLOT = 40, WATCH_SLOT = 1;
     private static final String LOCK = "suspicious_gun", CHASE = "suspicious_chase";
     private static final TextColor VIOLET = TextColor.color(0xA98BFF), DEEP = TextColor.color(0x8A1CFF), IDLE = TextColor.color(0xAAAAAA);
     private static final Particle.DustTransition SLASH = new Particle.DustTransition(Color.fromRGB(0xF1E9FF), Color.fromRGB(0x6A35E0), 1.1f);
@@ -133,6 +152,25 @@ public class Ability107_Suspicious extends CombatStance {
         double left;
         int wait = -1;                   // 다 간 뒤 내 위치가 서버에 도착하길 기다리는 틱 (핑)
         AfterImage trail;
+    }
+
+    /** 대상 하나를 관찰한 기록 */
+    private static final class Mark {
+        final List<Suspicion.Line> lines = new ArrayList<>();
+        final boolean loot;
+        long last;                       // 마지막으로 관찰하거나 때린 시각
+        long looked;                     // 마지막으로 바라본 시각
+        long strikeUntil;                // 공격하기를 쓸 수 있는 시각까지 (0 = 없음 · 씀)
+
+        Mark(boolean loot) {
+            this.loot = loot;
+        }
+
+        int reds() {
+            int n = 0;
+            for (Suspicion.Line l : lines) if (l.red()) n++;
+            return n;
+        }
     }
 
     private static final class Extra {
@@ -166,6 +204,13 @@ public class Ability107_Suspicious extends CombatStance {
         double charge;
         long lastCharge;
         long snipeAt;                    // 0 = 안 쓰는 중, 쏠 시각
+        // 관찰
+        final Map<UUID, Mark> marks = new HashMap<>();
+        LivingEntity watch;              // 지금 바라보는 대상
+        int watchTicks;                  // 끊기지 않고 본 틱 (문구가 나오면 0)
+        Location watchFrom;              // 이번 0.3초를 시작할 때 대상 위치
+        boolean sawAttack;
+        UUID strikeTarget;
     }
 
     private final NamespacedKey offKey, offMark;
@@ -180,7 +225,8 @@ public class Ability107_Suspicious extends CombatStance {
         offKey = new NamespacedKey(plugin, "suspicious_offhand");
         offMark = new NamespacedKey(plugin, "suspicious_offhand_saved");
         // 막대기 + 검 모양 : 진짜 검이면 공격속도가 손에 든 것 때문에 두 번 계산됨 (92 와 같은 방식)
-        weapons = List.of(new Weapon(0, "총검술", VIOLET, Material.STICK, false, null, new Vector3f(), 1f, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0));
+        weapons = List.of(new Weapon(0, "총검술", VIOLET, Material.STICK, false, null, new Vector3f(), 1f, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0),
+                new Weapon(WATCH_SLOT, "관찰", VIOLET, Material.SPYGLASS, false, null, new Vector3f(), 1f, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0));
         gun = new Weapon(OFF_SLOT, "리볼버", VIOLET, Material.IRON_NUGGET, false, CubeModel.load(plugin, "models/violet_revolver.txt"),
                 new Vector3f(3.5f, 0, 0), (float) GUN_SCALE, CubeModel.X_TO_Z, 0.5, -0.38, 0.34, false, 0, 0);
     }
@@ -207,7 +253,24 @@ public class Ability107_Suspicious extends CombatStance {
 
     @Override
     protected NamespacedKey itemModel(Weapon w) {
-        return w.slot() == 0 ? NamespacedKey.minecraft("netherite_sword") : null;
+        if (w.slot() == 0) return NamespacedKey.minecraft("netherite_sword");
+        return w.slot() == WATCH_SLOT ? NamespacedKey.minecraft("spyglass") : null;
+    }
+
+    /** 2번 칸 = 진짜 망원경 */
+    @Override
+    protected boolean vanillaUse(Weapon w) {
+        return w.slot() == WATCH_SLOT;
+    }
+
+    @Override
+    public boolean onRightClick(Player p, AbilityManager m) {
+        if (inStance(p) && watchSlot(p)) return false;                               // 취소하지 않음 = 망원경을 실제로 씀
+        return super.onRightClick(p, m);
+    }
+
+    private static boolean watchSlot(Player p) {
+        return p.getInventory().getHeldItemSlot() == WATCH_SLOT;
     }
 
     @Override
@@ -348,6 +411,8 @@ public class Ability107_Suspicious extends CombatStance {
         Extra x = extra(p);
         x.exitAt = System.currentTimeMillis();
         endChase(p, x);
+        stopWatch(p, x);
+        x.strikeTarget = null;
         x.snipeAt = 0;
         x.lockUntil = 0;
         PlayerSpeed.clear(p, LOCK);
@@ -379,6 +444,13 @@ public class Ability107_Suspicious extends CombatStance {
         x.lastSignalTick = tick;
         x.prevSignalAt = x.signalAt;
         x.signalAt = now;
+        if (watchSlot(p)) {                                                           // 2번 칸 : 공격하기만. 꾹 누른 채 1번 칸으로 가도 안 쏘게
+            x.repeats = 0;
+            x.holdDone = true;
+            x.fresh = true;
+            if (!repeat) strike(p, d, x, now);
+            return;
+        }
         if (repeat) {
             if (x.repeats++ == 0) {
                 // 누름 → (0.25~1초) → 첫 반복 → 지금. 누른 때 = 첫 반복의 앞 신호
@@ -494,9 +566,10 @@ public class Ability107_Suspicious extends CombatStance {
         return hit;
     }
 
-    private static void damage(Player p, LivingEntity e, double amount) {
+    private void damage(Player p, LivingEntity e, double amount) {
+        double total = amount * watched(p, e);
         e.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(e, amount, p, AbilityUtil.Kind.HITSCAN);
+        AbilityUtil.abilityDamage(e, total, p, AbilityUtil.Kind.HITSCAN);
     }
 
     // =========================================================================
@@ -506,7 +579,7 @@ public class Ability107_Suspicious extends CombatStance {
     @Override
     protected void fire(Player p, Data d, int slot) {
         Extra x = extra(p);
-        if (x.chase != null || x.snipeAt != 0) return;
+        if (slot != 0 || x.chase != null || x.snipeAt != 0) return;
         press(p, d, x, System.currentTimeMillis());
     }
 
@@ -570,8 +643,9 @@ public class Ability107_Suspicious extends CombatStance {
             if (!close && to.lengthSquared() > 1e-6 && to.normalize().dot(look) < cos) continue;
             if (!p.hasLineOfSight(e)) continue;
             hit = true;
+            double total = dmg * watched(p, e);
             e.setNoDamageTicks(0);
-            AbilityUtil.withKnockback(knock, () -> AbilityUtil.abilityDamage(e, dmg, p));
+            AbilityUtil.withKnockback(knock, () -> AbilityUtil.abilityDamage(e, total, p));
         }
         return hit;
     }
@@ -772,6 +846,7 @@ public class Ability107_Suspicious extends CombatStance {
             x.lockUntil = 0;
             PlayerSpeed.clear(p, LOCK);
         }
+        if (watchSlot(p)) x.deferAt = x.queueGun = x.queueSword = 0;
         if (x.deferAt != 0 && tick - x.deferTick > REPEAT_TICKS) {                    // 이어지는 신호가 없음 = 새로 누른 것
             long at = x.deferAt;
             x.deferAt = 0;
@@ -787,11 +862,162 @@ public class Ability107_Suspicious extends CombatStance {
                 if (blocked) x.queueGun = 0;
                 else shoot(p, d, x, x.queueGun);
             } else if (x.queueSword != 0 && !dash && (now >= ready || now - x.dashAt <= CHASE_WINDOW_MS.l())) {
-                if (blocked || weaponAt(p.getInventory().getHeldItemSlot()) == null) x.queueSword = 0;
+                if (blocked || p.getInventory().getHeldItemSlot() != 0) x.queueSword = 0;
                 else press(p, d, x, x.queueSword);
             }
         }
-        drawGun(p, d, x, now);
+        boolean scoping = watchSlot(p) && p.hasActiveItem() && p.getActiveItem().getType() == Material.SPYGLASS;
+        if (scoping) {
+            removeGun(x);                                                             // 망원경 화면을 가리지 않게
+            tickWatch(p, x, now, tick);
+        } else {
+            stopWatch(p, x);
+            drawGun(p, d, x, now);
+        }
+    }
+
+    // =========================================================================
+    // 2번 칸 : 관찰 · 공격하기
+    // =========================================================================
+
+    /** 1분이 안 지난 기록 (없으면 null) */
+    private static Mark mark(Extra x, UUID id, long now) {
+        Mark k = x.marks.get(id);
+        if (k != null && now - k.last > WATCH_KEEP_MS.l()) {
+            x.marks.remove(id);
+            return null;
+        }
+        return k;
+    }
+
+    /** 때린 대상의 피해 배율 (6개가 다 나온 대상만) + 1분 다시 셈 */
+    private double watched(Player p, LivingEntity e) {
+        Extra x = extra(p);
+        long now = System.currentTimeMillis();
+        Mark k = mark(x, e.getUniqueId(), now);
+        if (k == null) return 1;
+        k.last = now;
+        return k.lines.size() >= WATCH_LINES.i() ? 1 + WATCH_BONUS.d() * k.reds() : 1;
+    }
+
+    private void tickWatch(Player p, Extra x, long now, int tick) {
+        Location eye = p.getEyeLocation();
+        RayTraceResult r = p.getWorld().rayTrace(eye, eye.getDirection(), WATCH_RANGE.d(), FluidCollisionMode.NEVER, true, 0.3,
+                e -> AbilityUtil.canHit(p, e) && p.canSee(e));
+        LivingEntity e = r != null && r.getHitEntity() instanceof LivingEntity le ? le : null;
+        if (e == null) {
+            stopWatch(p, x);
+            return;
+        }
+        if (x.watch != e) {
+            stopWatch(p, x);
+            x.watch = e;
+            x.watchFrom = e.getLocation();
+        }
+        if (tick % 2 == 0) ClientGlow.show(p, e);
+        Mark k = mark(x, e.getUniqueId(), now);
+        if (k != null) k.last = now;
+        if (++x.watchTicks < WATCH_TICKS.i()) return;
+
+        // 끊기지 않고 0.3초 봄
+        boolean moving = Suspicion.moved(x.watchFrom, e.getLocation());
+        x.watchTicks = 0;
+        x.watchFrom = e.getLocation();
+        boolean first = k == null;
+        if (first) {
+            x.marks.values().removeIf(o -> now - o.last > WATCH_KEEP_MS.l());
+            k = new Mark(Suspicion.dropsLoot(p, e));
+            k.last = now;
+            x.marks.put(e.getUniqueId(), k);
+            p.sendMessage(header(e, ""));
+        } else if (now - k.looked > WATCH_AGAIN_MS.l() + WATCH_TICKS.i() * 50L) {     // 다시 봄 → 지금까지 나온 것 정리
+            p.sendMessage(header(e, " 다시 관찰 (" + k.lines.size() + "/" + WATCH_LINES.i() + ")"));
+            for (Suspicion.Line l : k.lines) p.sendMessage(line(l));
+        }
+        k.looked = now;
+        if (k.lines.size() >= WATCH_LINES.i()) return;
+        Suspicion.Line l = Suspicion.pick(k.lines, new Suspicion.Seen(p, e, moving, x.sawAttack, k.loot, WATCH_NEAR.d()));
+        if (l == null) return;
+        k.lines.add(l);
+        p.sendMessage(line(l));
+        p.playSound(p.getLocation(), l.red() ? Sound.BLOCK_NOTE_BLOCK_BASS : Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, l.red() ? 0.8f : 1.4f);
+        if (k.lines.size() < WATCH_LINES.i()) return;
+        k.strikeUntil = now + STRIKE_MS.l();
+        x.strikeTarget = e.getUniqueId();
+        p.sendMessage(Component.text("▶ [공격하기(F)]", DEEP));
+        p.playSound(p.getLocation(), Sound.BLOCK_BELL_USE, 0.8f, 0.7f);
+    }
+
+    private static Component header(LivingEntity e, String more) {
+        return Component.text("[관찰] ", VIOLET).append(e.name().colorIfAbsent(NamedTextColor.GRAY)).append(Component.text(more, NamedTextColor.GRAY));
+    }
+
+    private static Component line(Suspicion.Line l) {
+        return Component.text("• " + l.text(), l.red() ? NamedTextColor.RED : NamedTextColor.WHITE);
+    }
+
+    private static void stopWatch(Player p, Extra x) {
+        if (x.watch != null) ClientGlow.hide(p, x.watch);
+        x.watch = null;
+        x.watchTicks = 0;
+        x.watchFrom = null;
+        x.sawAttack = false;
+    }
+
+    /** 공격하기까지 남은 시간 (ms, 0 = 못 씀) */
+    private static long strikeLeft(Extra x, long now) {
+        Mark k = x.strikeTarget == null ? null : x.marks.get(x.strikeTarget);
+        return k == null ? 0 : Math.max(0, k.strikeUntil - now);
+    }
+
+    private void strike(Player p, Data d, Extra x, long now) {
+        if (strikeLeft(x, now) <= 0 || x.chase != null || x.snipeAt != 0) return;
+        World w = p.getWorld();
+        if (!(Bukkit.getEntity(x.strikeTarget) instanceof LivingEntity e) || e.getWorld() != w || !AbilityUtil.canHit(p, e)
+                || e.getLocation().distance(p.getLocation()) > WATCH_RANGE.d() || !p.hasLineOfSight(e)) {
+            m().flashError(p, "대상이 보이지 않습니다");
+            return;
+        }
+        markAction(d);
+        x.marks.get(x.strikeTarget).strikeUntil = 0;
+        x.strikeTarget = null;
+        stopWatch(p, x);
+        p.clearActiveItem();
+        p.getInventory().setHeldItemSlot(0);
+        x.nextGun = Math.max(x.nextGun, now + AbilityUtil.attackInterval(p, GUN_SWORD_MS.l()) / 2);
+        x.kickAt = now;
+        AbilityUtil.useWear(p, null);
+        Location from = muzzle(p, gun, 0.6);
+        Vector to = e.getBoundingBox().getCenter(), seg = to.clone().subtract(from.toVector());
+        double len = seg.length();
+        for (double t = 0.3; t < len; t += 0.3) {
+            Vector q = from.toVector().add(seg.clone().multiply(t / len));
+            w.spawnParticle(Particle.DUST, q.getX(), q.getY(), q.getZ(), 1, 0, 0, 0, 0, BEAM);
+        }
+        w.spawnParticle(Particle.CRIT, to.getX(), to.getY(), to.getZ(), 20, 0.2, 0.3, 0.2, 0.3);
+        w.playSound(from, Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1f, 0.8f);
+        w.playSound(from, Sound.ENTITY_GENERIC_EXPLODE, 0.5f, 1.7f);
+        AbilityUtil.noRangedCount(() -> damage(p, e, atk(p) * STRIKE_RATIO.d()));     // 탄환을 안 쓰므로 무한 인챈트에도 안 셈
+    }
+
+    /** 관찰 중인 대상이 공격하는 것을 봄 */
+    private void sawAttack(Entity e) {
+        for (Extra x : extras.values()) if (x.watch != null && x.watch == e) x.sawAttack = true;
+    }
+
+    @EventHandler
+    public void onWatchedSwing(PlayerAnimationEvent event) {
+        sawAttack(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWatchedHit(EntityDamageByEntityEvent event) {
+        sawAttack(event.getDamager());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWatchedShoot(ProjectileLaunchEvent event) {
+        if (event.getEntity().getShooter() instanceof Entity e) sawAttack(e);
     }
 
     /** 왼손 리볼버 (쏘면 위로 튐) */
@@ -834,6 +1060,12 @@ public class Ability107_Suspicious extends CombatStance {
         if (d == null || !d.active || x == null) return idleBar(p);
         long now = System.currentTimeMillis();
         Component sep = Component.text("  |  ", NamedTextColor.DARK_GRAY);
+        if (watchSlot(p)) {
+            long left = strikeLeft(x, now);
+            if (left > 0) return Component.text("공격하기 F " + Cool.format(left / 1000.0) + "s", DEEP);
+            Mark k = x.watch == null ? null : x.marks.get(x.watch.getUniqueId());
+            return Component.text(k == null ? "우클릭 관찰" : "관찰 " + k.lines.size() + "/" + WATCH_LINES.i(), VIOLET);
+        }
         int max = maxAmmo(p), ammo = Math.max(0, d.ammo);
         Component out = Component.text("●".repeat(Math.min(max, ammo)), VIOLET)
                 .append(Component.text("○".repeat(Math.max(0, max - ammo)), NamedTextColor.DARK_GRAY));
@@ -872,5 +1104,6 @@ public class Ability107_Suspicious extends CombatStance {
         if (x == null) return;
         if (x.lastGun != 0) x.lastGun += offlineMs;
         if (x.lastCharge != 0) x.lastCharge += offlineMs;
+        for (Mark k : x.marks.values()) k.last += offlineMs;
     }
 }
