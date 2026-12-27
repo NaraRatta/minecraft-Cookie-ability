@@ -630,7 +630,7 @@ public class Ability107_Suspicious extends CombatStance {
     @Override
     protected void fire(Player p, Data d, int slot) {
         Extra x = extra(p);
-        if (x.chase != null || x.leap != null || x.snipeAt != 0) return;
+        if (x.chase != null || x.leap != null || x.snipeAt != 0 || Root.isDisarmed(p)) return;
         if (Bukkit.getCurrentTick() - x.dropTick <= 1) return;                       // Q 를 누를 때 같이 오는 팔 휘두름
         if (slot == CHASE_SLOT) {
             manualChase(p, d, x);

@@ -596,7 +596,7 @@ public class Ability108_Rival extends CombatStance {
     @Override
     protected void fire(Player p, Data d, int slot) {
         Extra x = extra(p);
-        if (slot != 0 || Bukkit.getCurrentTick() - x.dropTick <= 1) return;           // Q 를 누를 때 같이 오는 팔 휘두름
+        if (slot != 0 || Root.isDisarmed(p) || Bukkit.getCurrentTick() - x.dropTick <= 1) return;           // Q 를 누를 때 같이 오는 팔 휘두름
         long now = System.currentTimeMillis();
         if (x.mode == Mode.HANG && !x.hangShot) {
             startShot(p, d, x, now, true);
@@ -725,7 +725,7 @@ public class Ability108_Rival extends CombatStance {
     public boolean onRightClick(Player p, AbilityManager m) {
         if (!inStance(p)) return false;
         Extra x = extra(p);
-        if (!weaponSlot(p) || !m.isFreshRightClick(p) || x.mode != Mode.NONE || SprintDash.isGhost(p)) return true;
+        if (!weaponSlot(p) || !m.isFreshRightClick(p) || x.mode != Mode.NONE || SprintDash.isGhost(p) || Root.isDisarmed(p)) return true;
         long now = System.currentTimeMillis();
         if (now < x.nextSword) return true;
         markAction(data(p));
