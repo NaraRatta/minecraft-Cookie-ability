@@ -25,7 +25,7 @@ import java.util.Set;
 public final class PackModel {
 
     private static final Set<ItemDisplay> live = new HashSet<>();
-    private static final Quaternionf TURN = new Quaternionf().rotateY((float) Math.PI);
+    static final Quaternionf TURN = new Quaternionf().rotateY((float) Math.PI);
 
     private PackModel() {
     }

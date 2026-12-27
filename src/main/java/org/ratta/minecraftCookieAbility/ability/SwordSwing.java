@@ -126,14 +126,9 @@ public final class SwordSwing {
         else PackModel.move(blade, at, rot, offset, grip, scale);
     }
 
-    /** 지금 날이 향하는 쪽 (휘두르는 중이 아니면 null) */
-    public Vector direction() {
-        return motion == null ? null : blade(frame, motion, tick);
-    }
-
-    /** 다 휘두르고 거두는 중 */
-    public boolean resting() {
-        return motion != null && tick > motion.total();
+    /** shift 틱 뒤 (− = 앞) 의 날 방향 (휘두르는 중이 아니면 null) */
+    public Vector direction(int shift) {
+        return motion == null ? null : blade(frame, motion, Math.max(0, tick + shift));
     }
 
     /** 모델만 지움 (휘두르기도 멈춤) */

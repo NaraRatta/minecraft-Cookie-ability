@@ -27,6 +27,9 @@ import java.util.List;
  *
  * 그리는 법 : 뿌리 ItemDisplay 하나에 큐브 BlockDisplay 를 전부 태우고, 뿌리를 teleport 해서 옮김 (텔레포트 보간 1틱).
  *   회전은 큐브마다 Transformation 으로 (rotate). 모델 원점 = 뿌리 위치.
+ *
+ * 최적화 (2026-12-28) : txt 맨 위에 "# pack 키 cx cy cz k [블록]" 줄이 있으면 (tools/cube_rp.py) 리소스팩 모델 하나로 그림 → 엔티티 수백 개가 뿌리 하나로.
+ *   그 줄의 [블록] 큐브만 블록 디스플레이로 남음 (parts · loose). revealX (72번) 를 쓰는 모델은 바꾸면 안 됨
  */
 public final class CubeModel {
 
@@ -34,8 +37,30 @@ public final class CubeModel {
 
     public final List<Cube> cubes;
 
+    /** 블록 디스플레이로 그리는 큐브 (팩 모델이 없으면 전부). Instance.parts 와 순서가 같음 */
+    public final List<Cube> loose;
+    private org.bukkit.NamespacedKey pack;                    // 리소스팩 모델 (null = 블록 디스플레이만)
+    private final Vector3f packMid = new Vector3f();
+    private float packK = 1;
+
     private CubeModel(List<Cube> cubes) {
         this.cubes = cubes;
+        this.loose = cubes;
+    }
+
+    private CubeModel(List<Cube> cubes, String[] head) {      // # pack 키 cx cy cz k [블록]
+        this.cubes = cubes;
+        Material keep = head.length > 7 ? Material.matchMaterial(head[7]) : null;
+        this.loose = cubes.stream().filter(c -> c.mat() == keep).toList();
+        this.pack = org.bukkit.NamespacedKey.fromString(head[2]);
+        this.packMid.set(Float.parseFloat(head[3]), Float.parseFloat(head[4]), Float.parseFloat(head[5]));
+        this.packK = Float.parseFloat(head[6]);
+    }
+
+    /** 팩 모델의 변환 (transform 과 같은 자리에 오게. 아이템 디스플레이는 180도 돌려 그리므로 되돌림) */
+    private Transformation packed(Quaternionf base, float scale, Vector3f pivotPx) {
+        Vector3f t = base.transform(new Vector3f(packMid).add(pivotPx).mul(scale / 16f));
+        return new Transformation(t, new Quaternionf(base).mul(PackModel.TURN), new Vector3f(scale / packK), new Quaternionf());
     }
 
     public boolean isEmpty() {
@@ -44,6 +69,7 @@ public final class CubeModel {
 
     public static CubeModel load(JavaPlugin plugin, String path) {
         List<Cube> list = new ArrayList<>();
+        String[] head = null;
         try (InputStream in = plugin.getResource(path)) {
             if (in == null) {
                 plugin.getLogger().warning("모델 파일이 없습니다 (" + path + ")");
@@ -53,6 +79,7 @@ public final class CubeModel {
             String line;
             while ((line = r.readLine()) != null) {
                 line = line.trim();
+                if (line.startsWith("# pack ")) head = line.split("\\s+");
                 if (line.isEmpty() || line.startsWith("#")) continue;
                 String[] t = line.split("\\s+");
                 float[] f = new float[10];
@@ -65,7 +92,7 @@ public final class CubeModel {
         } catch (Exception e) {
             plugin.getLogger().warning("모델을 읽지 못했습니다 (" + path + "): " + e.getMessage());
         }
-        return new CubeModel(list);
+        return head == null || list.isEmpty() ? new CubeModel(list) : new CubeModel(list, head);
     }
 
     /**
@@ -118,16 +145,27 @@ public final class CubeModel {
             lastScale = scale;
             lastReveal = revealX;
             this.scale = scale;
-            for (int i = 0; i < parts.size() && i < model.cubes.size(); i++) {
+            if (model.pack != null) {
+                root.setInterpolationDelay(0);
+                root.setInterpolationDuration(interp);
+                root.setTransformation(model.packed(rot, scale, pivotPx));
+            }
+            for (int i = 0; i < parts.size() && i < model.loose.size(); i++) {
                 BlockDisplay d = parts.get(i);
                 if (!d.isValid()) continue;
-                Cube c = model.cubes.get(i);
+                Cube c = model.loose.get(i);
                 d.setInterpolationDelay(0);
                 d.setInterpolationDuration(interp);
                 boolean shown = Double.isNaN(revealX) || c.corner().x + c.size().x / 2 >= revealX;
                 d.setTransformation(shown ? transform(c, rot, scale, pivotPx, new Vector3f())
                         : new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(), new Quaternionf()));
             }
+        }
+
+        /** 발광 큐브를 뺀 밝기 */
+        public void brightness(Display.Brightness b) {
+            if (model.pack != null) root.setBrightness(b);
+            for (int i = 0; i < parts.size() && i < model.loose.size(); i++) if (!model.loose.get(i).glow()) parts.get(i).setBrightness(b);
         }
 
         public boolean isValid() {
@@ -169,11 +207,16 @@ public final class CubeModel {
         ItemDisplay root = l.getWorld().spawn(l, ItemDisplay.class, d -> {
             d.setPersistent(false);
             d.setTeleportDuration(1);
+            if (pack == null) return;
+            d.setItemStack(PackModel.item(pack));
+            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+            d.setViewRange(viewRange);
+            d.setTransformation(packed(rot, scale, pivotPx));
         });
         Instance inst = new Instance(this, root);
         inst.pivotPx = new Vector3f(pivotPx);
         inst.scale = scale;
-        for (Cube c : cubes) {
+        for (Cube c : loose) {
             BlockDisplay d = l.getWorld().spawn(l, BlockDisplay.class, e -> {
                 e.setBlock(c.mat().createBlockData());
                 e.setPersistent(false);

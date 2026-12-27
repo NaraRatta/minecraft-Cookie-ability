@@ -32,10 +32,7 @@ import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataContainer;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.RayTraceResult;
@@ -50,7 +47,7 @@ import org.ratta.minecraftCookieAbility.ability.AfterImage;
 import org.ratta.minecraftCookieAbility.ability.ClientGlow;
 import org.ratta.minecraftCookieAbility.ability.CombatStance;
 import org.ratta.minecraftCookieAbility.ability.Cool;
-import org.ratta.minecraftCookieAbility.ability.HotbarStash;
+import org.ratta.minecraftCookieAbility.ability.OffhandStash;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
@@ -110,6 +107,7 @@ public class Ability107_Suspicious extends CombatStance {
     private static final Patch.Val GUN_KICK = Patch.of(107, "F gun", "gun_kick", 0.12, "뒤로 밀리는 속도 — 임의로 정한 값");
     private static final Patch.Val SWORD_RATIO = Patch.ofList(107, "1 sword", "sword_ratio", new double[]{0.6, 0.6, 0.6, 0.6, 1.25}, "1~5타");
     private static final Patch.Val SWORD_MS = Patch.ofInt(107, "1 sword", "sword_ms", 230, "공격 간격 0.23초 (검 기준)");
+    private static final Patch.Val LAST_REST_MS = Patch.ofInt(107, "1 sword", "last_rest_ms", 500, "마지막 타 뒤 다음 평타까지 0.5초 더 (검 기준)");
     private static final Patch.Val SWORD_REACH = Patch.of(107, "1 sword", "sword_reach", 1.1, "내 사거리 × 1.1");
     private static final Patch.Val SWORD_KEEP_MS = Patch.ofInt(107, "1 sword", "sword_keep_ms", 1000, "이만큼 쉬면 1타부터 — 임의로 정한 값");
     private static final Patch.Val THRUST_REACH = Patch.of(107, "1 sword", "thrust_reach", 1.3, "3타 찌르기 = 내 사거리 × 1.3 — 임의로 정한 값");
@@ -222,8 +220,6 @@ public class Ability107_Suspicious extends CombatStance {
 
     private static final class Extra {
         double reach = 3;                // 무장 직전 엔티티 사거리
-        boolean offSaved;
-        ItemStack off;                   // 보관한 왼손
         NamespacedKey gunLook;           // 지금 왼손에 보이는 모델 (쏠 때 튀는 모습)
         final SwordSwing swing = new SwordSwing(new Vector3f(3.25f, 8, 8), 1.15f, 0.95);
         boolean swinging;                // 손의 검을 숨기고 디스플레이 검이 휘두르는 중
@@ -244,6 +240,7 @@ public class Ability107_Suspicious extends CombatStance {
         // 검
         int swordCount;
         long lastSword, nextSword, queueSword;
+        long restUntil;                  // 5타 뒤 : 평타만 X (F · 추격은 됨)
         // 추격
         Chase chase;
         long dashAt;
@@ -269,7 +266,7 @@ public class Ability107_Suspicious extends CombatStance {
         UUID strikeTarget;
     }
 
-    private final NamespacedKey offKey, offMark;
+    private final OffhandStash offhand;
     private final Map<UUID, Extra> extras = new HashMap<>();
     private final List<Weapon> weapons;
     private final Weapon gun;
@@ -278,8 +275,7 @@ public class Ability107_Suspicious extends CombatStance {
         super(plugin, "suspicious");
         PlayerSpeed.init(plugin);
         Root.init(plugin);
-        offKey = new NamespacedKey(plugin, "suspicious_offhand");
-        offMark = new NamespacedKey(plugin, "suspicious_offhand_saved");
+        offhand = new OffhandStash(plugin, "suspicious", this::isWeaponItem);
         // 막대기 + 검 모양 : 진짜 검이면 공격속도가 손에 든 것 때문에 두 번 계산됨 (92 와 같은 방식)
         weapons = List.of(new Weapon(0, "총검술", VIOLET, Material.STICK, false, null, new Vector3f(), 1f, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0),
                 new Weapon(WATCH_SLOT, "관찰", VIOLET, Material.SPYGLASS, false, null, new Vector3f(), 1f, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0),
@@ -399,69 +395,24 @@ public class Ability107_Suspicious extends CombatStance {
     }
 
     private void takeOffhand(Player p, Extra x) {
-        PlayerInventory inv = p.getInventory();
-        ItemStack off = inv.getItemInOffHand();
-        PersistentDataContainer pdc = p.getPersistentDataContainer();                // 서버가 갑자기 꺼져도 돌려받게
-        x.off = off.getType().isAir() ? null : off.clone();
-        x.offSaved = true;
-        if (x.off != null) pdc.set(offKey, PersistentDataType.BYTE_ARRAY, x.off.serializeAsBytes());
-        else pdc.remove(offKey);
-        pdc.set(offMark, PersistentDataType.BYTE, (byte) 1);
         ItemStack it = weaponItem(gun);
         ItemMeta meta = it.getItemMeta();
         meta.customName(Component.text("리볼버", VIOLET).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
         it.setItemMeta(meta);
-        inv.setItemInOffHand(it);
+        offhand.take(p, it);
         x.gunLook = GUN_MODEL;
-    }
-
-    private void giveOffhand(Player p, Extra x) {
-        if (!x.offSaved) return;
-        x.offSaved = false;
-        PlayerInventory inv = p.getInventory();
-        if (isWeaponItem(inv.getItemInOffHand())) inv.setItemInOffHand(null);
-        if (x.off != null) {
-            if (inv.getItemInOffHand().getType().isAir()) inv.setItemInOffHand(x.off);
-            else HotbarStash.giveOrDrop(p, x.off);
-        }
-        x.off = null;
-        clearOffPdc(p);
-    }
-
-    private void clearOffPdc(Player p) {
-        p.getPersistentDataContainer().remove(offKey);
-        p.getPersistentDataContainer().remove(offMark);
     }
 
     /** 서버가 갑자기 꺼졌던 경우 */
     @EventHandler
     public void onJoinOffhand(PlayerJoinEvent event) {
-        Player p = event.getPlayer();
-        PersistentDataContainer pdc = p.getPersistentDataContainer();
-        if (!pdc.has(offMark, PersistentDataType.BYTE)) return;
-        Extra x = extra(p);
-        byte[] bytes = pdc.get(offKey, PersistentDataType.BYTE_ARRAY);
-        x.off = bytes == null ? null : ItemStack.deserializeBytes(bytes);
-        x.offSaved = true;
-        giveOffhand(p, x);
+        offhand.onJoin(event.getPlayer());
     }
 
     /** 죽을 때 : 리볼버 대신 보관한 왼손 아이템 (CombatStance 의 정리보다 먼저) */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onDeathOffhand(PlayerDeathEvent event) {
-        Player p = event.getEntity();
-        Extra x = extras.get(p.getUniqueId());
-        if (x == null || !x.offSaved) return;
-        if (event.getKeepInventory()) {
-            giveOffhand(p, x);
-            return;
-        }
-        x.offSaved = false;
-        event.getDrops().removeIf(this::isWeaponItem);
-        p.getInventory().setItemInOffHand(null);
-        if (x.off != null) event.getDrops().add(x.off);
-        x.off = null;
-        clearOffPdc(p);
+        offhand.onDeath(event);
     }
 
     /** 창을 연 채 F 로 리볼버를 옮기는 것 막기 */
@@ -486,7 +437,7 @@ public class Ability107_Suspicious extends CombatStance {
         resetCounts(x);
         x.swing.stop();
         x.swinging = false;
-        giveOffhand(p, x);
+        offhand.give(p);
     }
 
     private static void resetCounts(Extra x) {
@@ -670,7 +621,7 @@ public class Ability107_Suspicious extends CombatStance {
             startChase(p, d, x, false);
             return;
         }
-        long ready = Math.max(x.nextSword, x.nextGun);
+        long ready = Math.max(Math.max(x.nextSword, x.nextGun), x.restUntil);
         if (now < ready) {
             if (ready - now <= BUFFER_MS) x.queueSword = at;
             return;
@@ -698,6 +649,7 @@ public class Ability107_Suspicious extends CombatStance {
                 cutChase(p, x, CHASE_CUT_HIT.d());
             }
             x.swordCount = 0;
+            x.restUntil = now + AbilityUtil.attackInterval(p, SWORD_MS.l() + LAST_REST_MS.l());
             x.finishUntil = now + FINISH_MS.l();
         }
     }
@@ -1328,7 +1280,7 @@ public class Ability107_Suspicious extends CombatStance {
     private void gunLook(Player p, Extra x, long now) {
         long ago = now - x.kickAt;
         NamespacedKey look = ago < 100 ? KICK2 : ago < 200 ? KICK1 : GUN_MODEL;
-        if (!x.offSaved || look.equals(x.gunLook)) return;
+        if (!offhand.holding(p) || look.equals(x.gunLook)) return;
         x.gunLook = look;
         setWeaponModel(p, OFF_SLOT, look);
     }

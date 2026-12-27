@@ -22,6 +22,10 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.BoundingBox;
@@ -35,6 +39,7 @@ import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.AfterImage;
 import org.ratta.minecraftCookieAbility.ability.CombatStance;
 import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.OffhandStash;
 import org.ratta.minecraftCookieAbility.ability.PackModel;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
@@ -56,23 +61,24 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 108번 - 유리구두를 신지 못했지만 입술을 가져간 경쟁자 (2026-12-26, 사용자 기획)
- *   [앉기 + F] 무장 (CombatStance, 107 과 같은 방식 : 근접 무기만, 9번 칸 = 끝, 풀고 0.5초 F X). 1번 칸 = 총이 달린 체인소드
+ *   [앉기 + F] 무장 (CombatStance, 107 과 같은 방식 : 근접 무기만, 9번 칸 = 끝, 풀고 0.5초 F X). 1번 칸 = 검, 왼손 = 개틀링 (원래 왼손 아이템은 보관)
  *   자원 : 복수의 불꽃 = 80 + 마법 10당 20 (최대 240), 1초에 1. 열에너지 = 최대 120
  *   [패시브] 능력으로 맞힌 대상 = 4초 연소 (불은 안 붙고 작은 불꽃만), 1초마다 공격력 25%. 다시 맞히면 갱신
  *   [F] 재용련 : 불꽃 20 이상, 전부 씀. 살짝 떠올라 관통탄 난사 (4 = 1발, 0.06초, 10%, 발당 열 4.5) → 강화 사격 100%. 쓰는 동안 피해 X
  *   [평타 4타 뒤 0.4초 안 F] 차지사격 : 선딜 0.3초 (피해 X) → 100%, 불꽃 +25
  *   [좌클릭] 평타 5타 : 0.23초 간격, 30% 광역. 맞히면 불꽃 +2 · 3 · 5 · 5 · 5
  *       1타 = 오른쪽 아래 → 왼쪽 위로 살짝, 2타 = 왼쪽 아래 → 오른쪽 위로 살짝, 3타 = 찌르기, 4타 = 아래 → 위 (15도 기울임), 5타 = 땅에 X 자 (사용자, 2026-12-28)
- *       모델 = 리소스팩 Eclipse (사용자 제공) : 잔화 eclipse:vesper, 담금질 중 = 불붙은 잔화 eclipse:sol
- *   [우클릭] 차지평타 : 0.5초 → 80%, 불꽃 +10 (누를 때). 맞히면 다음 평타 3타부터. 열 120 이면 전부 쓰고 200%
+ *       모델 = 리소스팩 Eclipse (사용자 제공) : 잔화 eclipse:vesper, 담금질 중 = 불붙은 잔화 eclipse:sol. 왼손 개틀링 = Helios (사용자 제공), 평소 = 총구를 아래로, 쏠 때 = 석궁 자세 + 총열이 돎
+ *       마지막 타 뒤 0.5초 더 평타 · 우클릭 X (107 · 109 도 마지막 타 뒤 평타 +0.5초)
+ *   [우클릭] 차지평타 : 0.5초 → 내 주변 바닥에서 사슬들이 솟아 모두에게 80%, 불꽃 +10 (누를 때). 맞히면 다음 평타 3타부터. 열 120 이면 전부 쓰고 200%
  *   [공용 대시 뒤 0.3초 안 F] 체인소드 : 관통탄 4발 (25%, 불꽃 X), 한 발이라도 맞으면 열 +25. 5초 (cool_ps)
  *   [공용 대시 뒤 0.3초 안 좌클릭] 추격 : 107 과 같은 돌진, 100%. 맞히면 불꽃 +2 · 쿨타임 −4초. 평타 타수 초기화. 6초 (cool_ab)
  *   [Q] 담금질 : 12초, 주는 피해 +24%. 120초 (cool_ac, 켤 때부터), 피해를 줄 때마다 −6초 (1초에 한 번, 연소 X)
- *       벨 때마다 등 뒤에서 일식 사슬검 (eclipse:tether) 4자루가 나와 같은 동작을 따라 함 (모습만, 피해 그대로)
+ *       담금질 동안 등 뒤에 검을 든 사슬 4개. 베면 하나가 내 검보다 먼저 · 멀리, 나머지 셋이 차례로 따라 벰 (모습만, 피해 그대로)
  *       평타 = 4타까지 (찌르기를 뺀 1 · 2 · 4 · 5타 동작), 맞히면 열 +15 · 15 · 30 · 60 / 우클릭을 누르면 (안 맞아도) 다음 평타 3타부터
  *       F = 뒤로 뛰어 난사 (불꽃 전부, 한 번이라도 맞으면 열 +15 — 시전마다 한 번) → 떨어지는 동안 피해 X (땅 · 물 · 용암에 닿거나 4초까지)
  *           그동안 좌클릭 = 차지사격 (열 +30), 그 뒤 2초 안 평타는 4타부터
- *       [Q 다시, 1초 뒤부터] 담금질을 끝내고 마차 : 오른쪽 위에서 나타나 나를 한 바퀴 돌고 앞으로 25m, 끝 (또는 벽) 에서 폭발. 폭 3m, 250% (대상마다 한 번)
+ *       [Q 다시, 1초 뒤부터] 담금질을 끝내고 마차 : 오른쪽 위에서 떨어져 땅을 찍고, 나를 한 바퀴 드리프트한 뒤 앞으로 25m, 끝 (또는 벽) 에서 폭발. 폭 3m, 250% (대상마다 한 번)
  */
 public class Ability108_Rival extends CombatStance {
 
@@ -97,6 +103,7 @@ public class Ability108_Rival extends CombatStance {
     private static final Patch.Val SHOT_RANGE = Patch.of(108, "F shot", "shot_range", 40, "모든 사격의 사거리");
     private static final Patch.Val SWORD_RATIO = Patch.of(108, "left", "sword_ratio", 0.30, "평타 30%");
     private static final Patch.Val SWORD_MS = Patch.ofInt(108, "left", "sword_ms", 230, "평타 간격 0.23초 (검 기준)");
+    private static final Patch.Val LAST_REST_MS = Patch.ofInt(108, "left", "last_rest_ms", 500, "마지막 타 뒤 다음 평타 · 우클릭까지 0.5초 더 (검 기준)");
     private static final Patch.Val SWORD_REACH = Patch.of(108, "left", "sword_reach", 1.1, "내 사거리 × 1.1 — 임의로 정한 값");
     private static final Patch.Val SWORD_KEEP_MS = Patch.ofInt(108, "left", "sword_keep_ms", 1000, "이만큼 쉬면 1타부터 — 임의로 정한 값");
     private static final Patch.Val SWORD_FIRE = Patch.ofList(108, "left", "sword_fire", new double[]{2, 3, 5, 5, 5}, "1~5타 적중 = 불꽃");
@@ -138,7 +145,8 @@ public class Ability108_Rival extends CombatStance {
     private static final Patch.Val CART_RANGE = Patch.of(108, "Q Q", "cart_range", 25, "한 바퀴 돈 뒤 앞으로 25m");
     private static final Patch.Val CART_WIDTH = Patch.of(108, "Q Q", "cart_width", 3, "폭 3m");
     private static final Patch.Val CART_SPEED = Patch.of(108, "Q Q", "cart_speed", 1.2, "블록/틱 (초속 24m) — 임의로 정한 값");
-    private static final Patch.Val CART_LAP_TICKS = Patch.ofInt(108, "Q Q", "cart_lap_ticks", 18, "한 바퀴 도는 시간 0.9초 — 임의로 정한 값");
+    private static final Patch.Val CART_LAP_TICKS = Patch.ofInt(108, "Q Q", "cart_lap_ticks", 18, "한 바퀴 드리프트하는 시간 0.9초 — 임의로 정한 값");
+    private static final Patch.Val CART_DROP_TICKS = Patch.ofInt(108, "Q Q", "cart_drop_ticks", 6, "하늘에서 땅까지 0.3초 — 임의로 정한 값");
     private static final Patch.Val CART_LAP_RADIUS = Patch.of(108, "Q Q", "cart_lap_radius", 3.5, "도는 반지름 — 임의로 정한 값");
     private static final Patch.Val CART_BLAST = Patch.of(108, "Q Q", "cart_blast", 4, "폭발 반지름 (마차에 안 맞은 대상만) — 임의로 정한 값");
     // ===== 여기까지 =====
@@ -147,7 +155,7 @@ public class Ability108_Rival extends CombatStance {
     private static final long BUFFER_MS = 150;
     private static final int HOP_TICKS = 6;                  // 난사 전에 떠오르는 틱
     private static final float CART_SCALE = 2.2f;
-    private static final double CART_HALF = 3, CART_HEIGHT = 4.5;        // 마차 길이의 절반 · 나타나는 높이
+    private static final double CART_HALF = 3, CART_HEIGHT = 8, CART_SLIP = 48;        // 마차 길이의 절반 · 나타나는 높이 · 드리프트로 안쪽을 보는 각도 (도)
     private static final Vector3f CART_PIVOT = new Vector3f(8, -2, 8);   // 바퀴 바닥 한가운데 (모델은 -X 가 앞)
     private static final NamespacedKey CART_MODEL = key("carriage");
     private static final String AIR = "rival_air", CHASE = "rival_chase", LOCK = "rival_shot";
@@ -158,16 +166,20 @@ public class Ability108_Rival extends CombatStance {
     private static final SwordSwing.Motion[] MOTION = {SwordSwing.Motion.sweep(75, -75, -18), SwordSwing.Motion.sweep(-75, 75, 18), SwordSwing.Motion.thrust(),
             SwordSwing.Motion.sweep(-70, 85, 75),
             new SwordSwing.Motion(SwordSwing.Kind.GROUND, 90, -50, 45, 2, new SwordSwing.Motion(SwordSwing.Kind.GROUND, -90, 50, -45, 2, null))};
-    private static final SwordSwing.Motion HEAVY = SwordSwing.Motion.sweep(105, -80, 45);          // 우클릭 : 오른쪽 위 → 왼쪽 아래
+    private static final SwordSwing.Motion HEAVY = SwordSwing.Motion.sweep(-80, 95, 90);           // 우클릭 : 아래 → 위 (사슬이 솟는 것에 맞춰)
     private static final int[] TEMPER_MOTION = {1, 2, 4, 5};             // 담금질 4타 = 찌르기를 뺀 동작
     private static final int THRUST = 3;
-    private static final long KICK_MS = 250;                 // 쏜 뒤 이만큼 겨눈 자세
-    private static final NamespacedKey SWORD_MODEL = key("vesper"), HOT_MODEL = key("sol"), NO_MODEL = key("none"), TETHER = key("tether");
+    private static final long KICK_MS = 250;                 // 쏜 뒤 이만큼 총열이 더 돎
+    private static final int OFF_SLOT = 40;
+    private static final NamespacedKey GUN_MODEL = new NamespacedKey("helios", "aurora");
+    private static final NamespacedKey SWORD_MODEL = key("vesper"), HOT_MODEL = key("sol"), NO_MODEL = key("none"), TETHER = key("tether"), CHAIN = key("chain");
     private static final NamespacedKey[] CUT = {key("ember_cut_01"), key("ember_cut_03"), key("ember_cut_04"), key("ember_cut_06"), key("ember_cut_07"), key("ember_cut_09")};
-    // 일식 사슬검 : 등 뒤 자리 (오른쪽 · 위 · 뒤, 눈 조금 아래에서), 자루 끝 px, 길이 px
-    private static final double[][] BACK = {{0.95, 0.65, 0.7}, {-0.95, 0.65, 0.7}, {0.8, -0.35, 0.7}, {-0.8, -0.35, 0.7}};
-    private static final Vector3f TETHER_PIVOT = new Vector3f(-11, 10, 8);
-    private static final double TETHER_PX = 35, TETHER_REACH = 3.2;
+    // 등 뒤 사슬 4개 (오른쪽 · 위). 0번이 앞장섬
+    private static final double[][] BACK = {{1, 0.75}, {-1, 0.75}, {1, -0.15}, {-1, -0.15}};
+    private static final Vector3f CHAIN_PIVOT = new Vector3f(-5.5f, 9.6f, 8), CHAIN_GRIP = new Vector3f(-10.5f, 8, 8), TETHER_PIVOT = new Vector3f(-11, 10, 8);
+    private static final double CHAIN_PX = 20.6, TETHER_PX = 35;
+    private static final float CHAIN_BLADE = 0.6f;
+    private static final double LEAD_FAR = 2.2, FOLLOW_FAR = 1.45;     // 벨 때 사슬 끝까지 (앞장선 것 · 나머지)
 
     private static NamespacedKey key(String name) {
         return new NamespacedKey("eclipse", name);
@@ -181,6 +193,23 @@ public class Ability108_Rival extends CombatStance {
         HEAVY,                               // 차지평타 선딜
         CHAIN,                               // 체인소드 4발
         CHASE
+    }
+
+    /** 등 뒤 사슬 하나 (끝에 검). tip · dir = 지금 사슬 끝 자리와 검 방향 (눈 조금 아래에서) */
+    private static final class Chain {
+        ItemDisplay link, blade;
+        Vector tip, dir;
+
+        void removeBlade() {
+            PackModel.remove(blade);
+            blade = null;
+        }
+
+        void remove() {
+            PackModel.remove(link);
+            link = null;
+            removeBlade();
+        }
     }
 
     private static final class Extra {
@@ -208,6 +237,7 @@ public class Ability108_Rival extends CombatStance {
         // 평타
         int count;
         long lastSword, nextSword, queueSword, fourAt;
+        long restUntil;                      // 마지막 타 뒤 : 평타 · 우클릭만 X
         int startAt;                         // 다음 평타가 시작할 타 (0 = 없음)
         long startUntil;
         long dashAt;
@@ -217,8 +247,10 @@ public class Ability108_Rival extends CombatStance {
         // 모습
         long kickAt;
         final SwordSwing swing = new SwordSwing(new Vector3f(-6.5f, 8, 8), 0.85f, 0.85);
-        NamespacedKey shown;                 // 손에 보이는 모델
-        final ItemDisplay[] tethers = new ItemDisplay[BACK.length];
+        boolean aiming;                      // 왼손 개틀링을 겨눈 자세로 들고 있음
+        NamespacedKey shown, gunLook;        // 오른손 · 왼손에 보이는 모델
+        boolean heavySwing;                  // 지금 휘두르는 것이 우클릭 (사슬은 땅속으로)
+        final Chain[] chains = new Chain[BACK.length];
 
         boolean tempered() {
             return temperUntil != 0;
@@ -230,15 +262,18 @@ public class Ability108_Rival extends CombatStance {
     }
 
     private final Map<UUID, Extra> extras = new HashMap<>();
-    private final Weapon sword;
+    private final Weapon sword, gatling, gatlingAim;
+    private final OffhandStash offhand;
     private final List<Weapon> weapons;
 
     public Ability108_Rival(MinecraftCookieAbility plugin) {
         super(plugin, "rival");
         PlayerSpeed.init(plugin);
         Root.init(plugin);
-        sword = new Weapon(0, "체인소드", EMBER, Material.STICK, false, null,
-                new Vector3f(), 1f, new Quaternionf(), 0.5, 0.36, 0.5, false, 0, 0);
+        sword = new Weapon(0, "체인소드", EMBER, Material.STICK, false, null, new Vector3f(), 1f, new Quaternionf(), 0.5, 0.36, 0.5, false, 0, 0);
+        gatling = new Weapon(OFF_SLOT, "개틀링", EMBER, Material.IRON_NUGGET, false, null, new Vector3f(), 1f, new Quaternionf(), 0.5, -0.25, 0.42, false, 0, 0);
+        gatlingAim = new Weapon(OFF_SLOT, "개틀링", EMBER, Material.CROSSBOW, true, null, new Vector3f(), 1f, new Quaternionf(), 0.5, -0.25, 0.42, false, 0, 0);
+        offhand = new OffhandStash(plugin, "rival", this::isWeaponItem);
         weapons = List.of(sword);
         SoftBurn.init(plugin);
     }
@@ -260,7 +295,7 @@ public class Ability108_Rival extends CombatStance {
 
     @Override
     protected NamespacedKey itemModel(Weapon w) {
-        return SWORD_MODEL;
+        return w.slot() == OFF_SLOT ? GUN_MODEL : SWORD_MODEL;
     }
 
     @Override
@@ -335,6 +370,11 @@ public class Ability108_Rival extends CombatStance {
         x.reach = reach == null ? 3 : reach.getValue();                              // 무장하면 0 이 되므로 먼저
         super.onSwapHand(p, m);
         x.shown = null;
+        if (inStance(p)) {
+            offhand.take(p, gunItem(false));
+            x.aiming = false;
+            x.gunLook = GUN_MODEL;
+        }
         x.lastSignalTick = Bukkit.getCurrentTick();                                  // 무장할 때 누른 F 를 꾹 누르고 있어도 안 나가게
         x.signalAt = now;
         return true;
@@ -346,10 +386,39 @@ public class Ability108_Rival extends CombatStance {
         x.exitAt = System.currentTimeMillis();
         stop(p, x);
         hideModels(x);
+        offhand.give(p);
         x.temperUntil = 0;
         x.count = 0;
         x.startAt = 0;
         x.fourAt = x.queueF = x.queueSword = x.deferAt = 0;
+    }
+
+    /** 왼손 개틀링. aim = 장전된 석궁 (팔을 들고 겨누는 자세가 나옴), 평소 = 총구를 아래로 늘어뜨림 */
+    private ItemStack gunItem(boolean aim) {
+        ItemStack it = weaponItem(aim ? gatlingAim : gatling);
+        org.bukkit.inventory.meta.ItemMeta meta = it.getItemMeta();
+        meta.customName(Component.text("개틀링", EMBER).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+        if (aim) meta.setHideTooltip(true);                                           // 화살이 적힌 설명 X
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    /** 서버가 갑자기 꺼졌던 경우 */
+    @EventHandler
+    public void onJoinOffhand(PlayerJoinEvent event) {
+        offhand.onJoin(event.getPlayer());
+    }
+
+    /** 죽을 때 : 개틀링 대신 보관한 왼손 아이템 (CombatStance 의 정리보다 먼저) */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onDeathOffhand(PlayerDeathEvent event) {
+        offhand.onDeath(event);
+    }
+
+    /** 창을 연 채 F 로 개틀링을 옮기는 것 막기 */
+    @EventHandler(ignoreCancelled = true)
+    public void onOffhandClick(InventoryClickEvent event) {
+        if (event.getClick() == ClickType.SWAP_OFFHAND && event.getWhoClicked() instanceof Player p && inStance(p)) event.setCancelled(true);
     }
 
     /** 하던 동작 끝 */
@@ -498,7 +567,7 @@ public class Ability108_Rival extends CombatStance {
     private void tickShot(Player p, Extra x, long now) {
         p.setFallDistance(0);
         if (x.fromHang) p.setVelocity(new Vector());
-        Location at = muzzle(p, sword, 0.9);
+        Location at = muzzle(p, gatling, 0.9);
         p.getWorld().spawnParticle(Particle.DUST, at, 4, 0.1, 0.1, 0.1, 0, BEAM);
         if (now < x.until) return;
         strongShot(p, x);
@@ -522,7 +591,7 @@ public class Ability108_Rival extends CombatStance {
         World w = p.getWorld();
         w.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.5f);
         w.playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1f, 0.8f);
-        w.spawnParticle(Particle.FLAME, muzzle(p, sword, 0.9), 14, 0.08, 0.08, 0.08, 0.05);
+        w.spawnParticle(Particle.FLAME, muzzle(p, gatling, 0.9), 14, 0.08, 0.08, 0.08, 0.05);
     }
 
     // ----- 체인소드 (대시 + F) -----
@@ -574,7 +643,7 @@ public class Ability108_Rival extends CombatStance {
         }
         AbilityUtil.useWear(p, null);
         x.kickAt = System.currentTimeMillis();
-        Vector from = muzzle(p, sword, 0.9).toVector(), seg = b.clone().subtract(from);
+        Vector from = muzzle(p, gatling, 0.9).toVector(), seg = b.clone().subtract(from);
         double len = seg.length();
         for (double t = 0.3; t < len; t += step) {
             Vector q = from.clone().add(seg.clone().multiply(t / len));
@@ -649,8 +718,9 @@ public class Ability108_Rival extends CombatStance {
             else startChase(p, d, x);
             return;
         }
-        if (now < x.nextSword) {
-            if (x.nextSword - now <= BUFFER_MS) x.queueSword = at;
+        long ready = Math.max(x.nextSword, x.restUntil);
+        if (now < ready) {
+            if (ready - now <= BUFFER_MS) x.queueSword = at;
             return;
         }
         slash(p, d, x, now);
@@ -666,6 +736,7 @@ public class Ability108_Rival extends CombatStance {
         x.count = n;
         x.lastSword = now;
         x.nextSword = now + AbilityUtil.attackInterval(p, SWORD_MS.l());
+        if (n == max) x.restUntil = now + AbilityUtil.attackInterval(p, SWORD_MS.l() + LAST_REST_MS.l());
         x.fourAt = n == 4 ? now : 0;
         int move = x.tempered() ? TEMPER_MOTION[n - 1] : n;
         double r = x.reach * (move == THRUST ? THRUST_REACH : SWORD_REACH).d();
@@ -764,7 +835,7 @@ public class Ability108_Rival extends CombatStance {
         Extra x = extra(p);
         if (!weaponSlot(p) || !m.isFreshRightClick(p) || x.mode != Mode.NONE || SprintDash.isGhost(p) || Root.isDisarmed(p)) return true;
         long now = System.currentTimeMillis();
-        if (now < x.nextSword) return true;
+        if (now < Math.max(x.nextSword, x.restUntil)) return true;
         markAction(data(p));
         begin(x, Mode.HEAVY);
         x.hotHeavy = x.heat >= HEAT_MAX.d();
@@ -785,8 +856,10 @@ public class Ability108_Rival extends CombatStance {
         boolean hot = x.hotHeavy;
         stop(p, x);
         double r = x.reach * HEAVY_REACH.d();
-        boolean hit = cut(p, x, r, FAN_HALF_DEG.d(), hot ? HEAVY_HOT_RATIO.d() : HEAVY_RATIO.d(), 0.5);
+        boolean hit = cut(p, x, r, 180, hot ? HEAVY_HOT_RATIO.d() : HEAVY_RATIO.d(), 0.5);
         swing(p, x, HEAVY, r);
+        x.heavySwing = true;
+        erupt(p, r, hot);
         p.swingMainHand();
         World w = p.getWorld();
         w.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, hot ? 0.5f : 0.8f);
@@ -847,14 +920,18 @@ public class Ability108_Rival extends CombatStance {
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_FIRE_EXTINGUISH, 0.7f, 1f);
     }
 
-    /** 마차 : 오른쪽 위에서 나타나 나를 한 바퀴 돌며 내려온 뒤 (블록 무시), 처음 바라본 쪽으로 달림. 1.25m 까지 오르고, 끝까지 가거나 벽에 막히면 폭발 */
+    /** 마차 : 오른쪽 위에서 떨어져 땅을 찍고, 나를 한 바퀴 드리프트한 뒤 (벽 무시, 땅 높이를 따라감), 처음 바라본 쪽으로 달림. 1.25m 까지 오르고, 끝까지 가거나 벽에 막히면 폭발 */
     private void launchCart(Player p, double total) {
         World w = p.getWorld();
         Vector dir = AbilityUtil.horizontalForward(p).normalize(), right = AbilityUtil.horizontalRight(p).normalize();
         double radius = CART_LAP_RADIUS.d();
         int lap = Math.max(1, CART_LAP_TICKS.i());
-        Location at = p.getLocation().add(right.clone().multiply(radius)).add(0, CART_HEIGHT, 0);
-        ItemDisplay model = PackModel.spawn(at, CART_MODEL, cartRot(dir), new Vector(), CART_PIVOT, CART_SCALE, false);
+        int fall = Math.max(1, CART_DROP_TICKS.i());
+        Location land = p.getLocation().add(right.clone().multiply(radius));
+        land.setY(floor(land, p.getLocation().getY()));
+        Vector sky = right.clone().multiply(4).subtract(dir.clone().multiply(5)).setY(CART_HEIGHT);     // 오른쪽 뒤 하늘에서 비스듬히
+        Location at = land.clone().add(sky);
+        ItemDisplay model = PackModel.spawn(at, CART_MODEL, cartRot(sky.clone().multiply(-1), 0, right), new Vector(), CART_PIVOT, CART_SCALE, false);
         w.playSound(at, Sound.ENTITY_HORSE_ANGRY, 1f, 0.8f);
         w.playSound(at, Sound.BLOCK_BELL_USE, 1f, 1.2f);
         w.spawnParticle(Particle.FLAME, at.getX(), at.getY() + 1.5, at.getZ(), 40, 1, 0.8, 1, 0.05);
@@ -871,30 +948,78 @@ public class Ability108_Rival extends CombatStance {
                     stop();
                     return;
                 }
-                boolean end = from == null ? lap() : forward();
-                if (t % 3 == 1) w.playSound(at, Sound.ENTITY_HORSE_GALLOP, 1f, 1f);
+                boolean end = t <= fall ? drop() : from == null ? lap() : forward();
+                if (t > fall && t % 3 == 1) w.playSound(at, Sound.ENTITY_HORSE_GALLOP, 1f, 1f);
                 w.spawnParticle(Particle.FLAME, at.getX(), at.getY() + 0.2, at.getZ(), 6, 0.8, 0.1, 0.8, 0.02);
                 if (!end) return;
                 blast();
                 stop();
             }
 
-            /** 오른쪽 → 앞 → 왼쪽 → 뒤 → 오른쪽 */
+            private boolean drop() {
+                double k = t / (double) fall;
+                Vector to = land.toVector().add(sky.clone().multiply(1 - k * k));     // 갈수록 빠르게
+                Vector face = sky.clone().multiply(-1).setY(-CART_HEIGHT * (1 - k));     // 땅에 닿을 때 수평으로
+                go(to, cartRot(slip(face.setY(0).normalize(), right.clone().multiply(-1), k * CART_SLIP).setY(-0.9 * (1 - k)), 0, right), dir);
+                w.spawnParticle(Particle.FLAME, at.getX(), at.getY() + 1.5, at.getZ(), 25, 0.8, 0.8, 0.8, 0.05);
+                w.spawnParticle(Particle.LARGE_SMOKE, at.getX(), at.getY() + 1.5, at.getZ(), 8, 0.8, 0.8, 0.8, 0.02);
+                if (t >= fall) impact();
+                return false;
+            }
+
+            /** 땅을 찍음 : 폭발 · 퍼지는 불 고리 · 튀는 흙 */
+            private void impact() {
+                w.spawnParticle(Particle.EXPLOSION_EMITTER, at.getX(), at.getY() + 0.5, at.getZ(), 1);
+                w.spawnParticle(Particle.LAVA, at.getX(), at.getY() + 0.3, at.getZ(), 20, 1.2, 0.1, 1.2, 0);
+                dust(at, 90, 1.6);
+                for (int i = 0; i < 48; i++) {
+                    double a = 2 * Math.PI * i / 48;
+                    w.spawnParticle(Particle.FLAME, at.getX() + Math.cos(a), at.getY() + 0.15, at.getZ() + Math.sin(a), 0, Math.cos(a), 0.05, Math.sin(a), 0.38);
+                    if (i % 2 == 0) w.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, at.getX() + Math.cos(a), at.getY() + 0.2, at.getZ() + Math.sin(a), 0, Math.cos(a), 0.1, Math.sin(a), 0.12);
+                }
+                w.playSound(at, Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.5f, 0.7f);
+                w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1f, 0.7f);
+                w.playSound(at, Sound.BLOCK_ANVIL_LAND, 0.6f, 0.6f);
+                w.playSound(at, Sound.ENTITY_HORSE_ANGRY, 1.2f, 0.7f);
+            }
+
+            private void dust(Location c, int n, double wide) {
+                org.bukkit.block.Block under = c.clone().subtract(0, 0.1, 0).getBlock();
+                if (!under.isPassable()) w.spawnParticle(Particle.BLOCK, c.getX(), c.getY() + 0.15, c.getZ(), n, wide, 0.1, wide, 0.2, under.getBlockData());
+            }
+
+            /** way 에서 in 쪽으로 deg 도 돌린 방향 */
+            private Vector slip(Vector way, Vector in, double deg) {
+                double a = Math.toRadians(deg);
+                return way.clone().multiply(Math.cos(a)).add(in.clone().multiply(Math.sin(a)));
+            }
+
+            /** 오른쪽 → 앞 → 왼쪽 → 뒤 → 오른쪽. 말 머리는 안쪽을 보고 뒷바퀴가 바깥으로 미끄러짐 */
             private boolean lap() {
-                double k = Math.min(1, t / (double) lap), a = 2 * Math.PI * k;
+                double k = Math.min(1, (t - fall) / (double) lap), a = 2 * Math.PI * k;
                 Location me = p.getLocation();
-                Vector to = me.toVector().add(right.clone().multiply(radius * Math.cos(a))).add(dir.clone().multiply(radius * Math.sin(a)))
-                        .setY(me.getY() + CART_HEIGHT * (1 - k) * (1 - k));
+                Vector out = right.clone().multiply(Math.cos(a)).add(dir.clone().multiply(Math.sin(a)));
+                Location to = me.clone().add(out.clone().multiply(radius));
+                double y = floor(to, me.getY());
+                to.setY(at.getY() + Math.max(-0.9, Math.min(0.9, y - at.getY())));
                 Vector way = right.clone().multiply(-Math.sin(a)).add(dir.clone().multiply(Math.cos(a)));
-                double drop = (to.getY() - at.getY()) / (2 * Math.PI * radius / lap);
-                go(to, way.clone().setY(Math.max(-0.6, Math.min(0.3, drop))), way);
-                if (t >= lap) {
+                Vector face = slip(way, out.clone().multiply(-1), CART_SLIP * Math.min(1, (1 - k) * 4));      // 마지막 1/4 바퀴에서 바로 폄
+                go(to.toVector(), cartRot(face, 9 * Math.min(1, (1 - k) * 4), out), face);
+                Location tail = at.clone().subtract(face.clone().multiply(2.2));
+                dust(tail, 14, 0.5);
+                w.spawnParticle(Particle.FLAME, tail.getX(), tail.getY() + 0.15, tail.getZ(), 0, out.getX(), 0.15, out.getZ(), 0.25);
+                w.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, tail.getX(), tail.getY() + 0.2, tail.getZ(), 0, out.getX(), 0.15, out.getZ(), 0.08);
+                w.spawnParticle(Particle.LAVA, tail, 1);
+                if ((t - fall) % 5 == 1) w.playSound(at, Sound.BLOCK_GRINDSTONE_USE, 0.9f, 0.6f + 0.3f * (float) k);
+                if (k >= 1) {
                     from = me;
                     RayTraceResult wall = w.rayTraceBlocks(me.clone().add(0, 1.3, 0), right, radius + 1, FluidCollisionMode.NEVER, true);
                     side = wall == null ? radius : Math.max(0, wall.getHitPosition().distance(me.toVector().setY(me.getY() + 1.3)) - 1);
                     Vector in = me.toVector().add(right.clone().multiply(side));
                     at.setX(in.getX());
                     at.setZ(in.getZ());
+                    w.playSound(at, Sound.ENTITY_BREEZE_WIND_BURST, 1f, 0.7f);
+                    w.playSound(at, Sound.ITEM_FIRECHARGE_USE, 1f, 0.7f);
                 }
                 return false;
             }
@@ -912,15 +1037,15 @@ public class Ability108_Rival extends CombatStance {
                 RayTraceResult floor = w.rayTraceBlocks(to.toLocation(w).add(0, 1.3, 0), new Vector(0, -1, 0), 2.3, FluidCollisionMode.NEVER, true);
                 to.setY(floor != null ? floor.getHitPosition().getY() : at.getY() - 0.6);         // 바닥이 없으면 천천히 떨어짐
                 gone += step;
-                go(to, way, way);
+                go(to, cartRot(way, 0, right), way.clone().setY(0).normalize());
                 return false;
             }
 
-            private void go(Vector to, Vector face, Vector way) {
+            private void go(Vector to, Quaternionf rot, Vector way) {
                 at.setX(to.getX());
                 at.setY(to.getY());
                 at.setZ(to.getZ());
-                PackModel.move(model, at, cartRot(face), new Vector(), CART_PIVOT, CART_SCALE);
+                PackModel.move(model, at, rot, new Vector(), CART_PIVOT, CART_SCALE);
                 run(at, way);
             }
 
@@ -967,9 +1092,9 @@ public class Ability108_Rival extends CombatStance {
         }.runTaskTimer(plugin, 1L, 1L);
     }
 
-    /** 말 머리 (모델 -X) 가 face 쪽 */
-    private static Quaternionf cartRot(Vector face) {
-        return PackModel.basis(face.clone().multiply(-1), new Vector(0, 1, 0));
+    /** 말 머리 (모델 -X) 가 face 쪽, out 쪽으로 lean 도 기울어짐 */
+    private static Quaternionf cartRot(Vector face, double lean, Vector out) {
+        return PackModel.basis(face.clone().multiply(-1), new Vector(0, 1, 0).add(out.clone().multiply(Math.tan(Math.toRadians(lean)))));
     }
 
     // =========================================================================
@@ -1029,30 +1154,23 @@ public class Ability108_Rival extends CombatStance {
     // 모습
     // =========================================================================
 
-    /** 검 휘두르기 + 참격 (담금질 중에는 사슬검도 같이) */
+    /** 검 휘두르기 + 참격 */
     private void swing(Player p, Extra x, SwordSwing.Motion m, double reach) {
+        x.heavySwing = false;
         x.shown = NO_MODEL;
         setWeaponModel(p, 0, NO_MODEL);
         x.swing.start(p, x.tempered() ? HOT_MODEL : SWORD_MODEL, m);
         SwordSwing.effect(plugin, p, m, reach, CUT, SLASH);
     }
 
-    /** 평소 = 손에 듦. 베는 중 · 쏘는 중 · 힘을 모으는 중 = 손의 검을 숨기고 디스플레이 검 */
+    /** 평소 = 손에 듦. 베는 중 · 힘을 모으는 중 = 손의 검을 숨기고 디스플레이 검 */
     private void tickModels(Player p, Extra x, long now) {
         NamespacedKey model = x.tempered() ? HOT_MODEL : SWORD_MODEL;
         boolean out = weaponSlot(p);
         if (out && !x.swing.running()) {
-            Location eye = p.getEyeLocation();
-            Vector right = AbilityUtil.horizontalRight(p), look = eye.getDirection();
-            double kick = Math.max(0, 1 - (now - x.kickAt) / 150.0);
-            boolean aim = x.mode == Mode.FLURRY || x.mode == Mode.SHOT || x.mode == Mode.CHAIN || now - x.kickAt < KICK_MS;
             if (x.mode == Mode.HEAVY) {
                 Vector dir = SwordSwing.first(p, HEAVY);
-                x.swing.show(p, model, dir, look, right.clone().multiply(0.45).add(dir.clone().multiply(0.2)));
-            } else if (aim) {                                                         // 앞을 겨누고, 쏠 때마다 위로 튐
-                eye.setPitch((float) Math.max(-90, eye.getPitch() - 12 * kick));
-                Vector dir = eye.getDirection(), up = right.clone().crossProduct(dir);
-                x.swing.show(p, model, dir, up, look.clone().multiply(0.35).add(right.clone().multiply(0.36)).add(new Vector(0, -0.12, 0)));
+                x.swing.show(p, model, dir, p.getEyeLocation().getDirection(), AbilityUtil.horizontalRight(p).multiply(0.45).add(dir.clone().multiply(0.2)));
             } else out = false;
         }
         if (!out) x.swing.stop();
@@ -1061,43 +1179,138 @@ public class Ability108_Rival extends CombatStance {
             x.shown = hand;
             setWeaponModel(p, 0, hand);
         }
-        Vector dir = x.tempered() && out ? x.swing.direction() : null;
-        if (dir == null) removeTethers(x);
-        else drawTethers(p, x, dir);
+        boolean firing = x.mode == Mode.FLURRY && x.t > HOP_TICKS || x.mode == Mode.SHOT || x.mode == Mode.CHAIN || now - x.kickAt < KICK_MS;
+        NamespacedKey gun = firing ? new NamespacedKey("helios", "spin_" + Bukkit.getCurrentTick() % 6) : GUN_MODEL;
+        if (offhand.holding(p) && !gun.equals(x.gunLook)) {
+            if (firing != x.aiming && isWeaponItem(p.getInventory().getItemInOffHand())) {
+                x.aiming = firing;
+                p.getInventory().setItemInOffHand(gunItem(firing));
+            }
+            x.gunLook = gun;
+            setWeaponModel(p, OFF_SLOT, gun);
+        }
+        if (x.tempered()) tickChains(p, x);
+        else removeChains(x);
     }
 
-    /** 등 뒤에서 뻗어 나온 사슬검 끝이 내 검과 같은 쪽을 향함. 다 휘두르면 등 뒤로 거둠 */
-    private void drawTethers(Player p, Extra x, Vector dir) {
+    /**
+     * 담금질 동안 등 뒤에 떠 있는 사슬 (끝에 검).
+     * 벨 때 : 0번이 내 검보다 한 틱 먼저 · 더 멀리, 나머지는 한 틱씩 늦게 같은 길을 따라감. 우클릭 : 검을 놓고 땅속으로
+     */
+    private void tickChains(Player p, Extra x) {
         Location at = p.getEyeLocation().subtract(0, 0.35, 0);
         Vector right = AbilityUtil.horizontalRight(p), fwd = AbilityUtil.horizontalForward(p), up = new Vector(0, 1, 0);
-        double far = x.swing.resting() ? 0.3 : 1;
+        boolean heavy = x.mode == Mode.HEAVY || x.heavySwing && x.swing.running();
         for (int i = 0; i < BACK.length; i++) {
-            double[] b = BACK[i];
-            Vector from = right.clone().multiply(b[0]).add(up.clone().multiply(b[1])).subtract(fwd.clone().multiply(b[2]));
-            Vector tip = dir.clone().multiply(TETHER_REACH).add(right.clone().multiply(b[0] * 0.45)).add(up.clone().multiply(b[1] * 0.45));
-            Vector way = tip.subtract(from).multiply(far);
-            Vector3f scale = new Vector3f((float) (way.length() * 16 / TETHER_PX), 1.3f, 1.3f);
-            Quaternionf rot = PackModel.basis(way, up);
-            ItemDisplay d = x.tethers[i];
-            if (d != null && (!d.isValid() || d.getWorld() != p.getWorld())) {
-                PackModel.remove(d);
-                d = null;
+            Chain c = x.chains[i] == null ? x.chains[i] = new Chain() : x.chains[i];
+            double r = BACK[i][0], u = BACK[i][1], sway = 0.07 * Math.sin(Bukkit.getCurrentTick() * 0.13 + i * 1.7);
+            Vector from = right.clone().multiply(r * 0.15).add(up.clone().multiply(u > 0 ? 0.05 : -0.25)).subtract(fwd.clone().multiply(0.3));
+            Vector a = heavy ? null : x.swing.direction(i == 0 ? 1 : -i), tip, dir;
+            double quick;
+            if (a != null) {
+                dir = a;
+                tip = a.clone().multiply(i == 0 ? LEAD_FAR : FOLLOW_FAR);
+                if (i > 0) tip.add(right.clone().multiply(r * 0.25)).add(up.clone().multiply((u - 0.3) * 0.5));
+                quick = 0.8;
+            } else if (heavy) {
+                tip = right.clone().multiply(r * 1.1).add(up.clone().multiply(-2.6)).subtract(fwd.clone().multiply(0.6));
+                dir = new Vector(0, -1, 0);
+                quick = 0.4;
+            } else {
+                tip = right.clone().multiply(r * 1.05).add(up.clone().multiply(u + sway)).subtract(fwd.clone().multiply(0.8));
+                dir = right.clone().multiply(r * 0.7).add(up.clone().multiply(u > 0 ? 1 : -0.45)).subtract(fwd.clone().multiply(0.25)).normalize();
+                quick = 0.35;
             }
-            if (d == null) x.tethers[i] = PackModel.spawn(at, TETHER, rot, from, TETHER_PIVOT, scale, false);
-            else PackModel.move(d, at, rot, from, TETHER_PIVOT, scale);
+            if (c.tip == null) {                                                      // 등에서 뻗어 나옴
+                c.tip = from.clone().add(up.clone().multiply(0.1));
+                c.dir = dir.clone();
+            }
+            c.tip.add(tip.subtract(c.tip).multiply(quick));
+            c.dir.add(dir.clone().subtract(c.dir).multiply(quick));
+            if (c.dir.lengthSquared() < 1e-3) c.dir = dir.clone();
+            Vector way = c.tip.clone().subtract(from);
+            if (way.lengthSquared() < 1e-4) way = up.clone().multiply(0.01);
+            Vector3f scale = new Vector3f((float) (way.length() * 16 / CHAIN_PX), 1.2f, 1.2f);
+            if (c.link != null && (!c.link.isValid() || c.link.getWorld() != p.getWorld())) c.remove();
+            Quaternionf rot = PackModel.basis(way, up);
+            if (c.link == null) c.link = PackModel.spawn(at, CHAIN, rot, from, CHAIN_PIVOT, scale, false);
+            else PackModel.move(c.link, at, rot, from, CHAIN_PIVOT, scale);
+            if (heavy) {
+                c.removeBlade();
+                continue;
+            }
+            Quaternionf hold = PackModel.basis(c.dir, a != null ? up : fwd);
+            if (c.blade == null || !c.blade.isValid()) c.blade = PackModel.spawn(at, SWORD_MODEL, hold, c.tip, CHAIN_GRIP, CHAIN_BLADE, false);
+            else PackModel.move(c.blade, at, hold, c.tip, CHAIN_GRIP, CHAIN_BLADE);
         }
     }
 
-    private static void removeTethers(Extra x) {
-        for (int i = 0; i < x.tethers.length; i++) {
-            PackModel.remove(x.tethers[i]);
-            x.tethers[i] = null;
+    private static void removeChains(Extra x) {
+        for (int i = 0; i < x.chains.length; i++) {
+            if (x.chains[i] != null) x.chains[i].remove();
+            x.chains[i] = null;
         }
+    }
+
+    /** 우클릭 : 내 주변 바닥에서 사슬들이 솟았다가 들어감 (모습만) */
+    private void erupt(Player p, double reach, boolean hot) {
+        World w = p.getWorld();
+        int n = hot ? 10 : 7;
+        float size = hot ? 1.5f : 1.15f;
+        double len = TETHER_PX * size / 16;
+        Location me = p.getLocation();
+        double turn = Math.toRadians(me.getYaw());
+        Location[] at = new Location[n];
+        Vector[] way = new Vector[n];
+        ItemDisplay[] ds = new ItemDisplay[n];
+        for (int i = 0; i < n; i++) {
+            double a = turn + 2 * Math.PI * i / n;
+            Vector out = new Vector(Math.cos(a), 0, Math.sin(a));
+            Location c = me.clone().add(out.clone().multiply(reach * (i % 2 == 0 ? 0.6 : 0.8)));
+            c.setY(floor(c, me.getY()));
+            at[i] = c;
+            way[i] = out.multiply(0.35).setY(1).normalize();
+            org.bukkit.block.Block under = c.clone().subtract(0, 0.1, 0).getBlock();
+            if (!under.isPassable()) w.spawnParticle(Particle.BLOCK, c.getX(), c.getY() + 0.1, c.getZ(), 12, 0.2, 0.1, 0.2, 0.1, under.getBlockData());
+            w.spawnParticle(Particle.FLAME, c.getX(), c.getY() + 0.2, c.getZ(), hot ? 10 : 4, 0.15, 0.3, 0.15, 0.05);
+        }
+        w.playSound(me, Sound.BLOCK_CHAIN_BREAK, 1.2f, 0.6f);
+        w.playSound(me, Sound.ENTITY_EVOKER_FANGS_ATTACK, 0.8f, hot ? 0.7f : 1f);
+        new BukkitRunnable() {
+            int t;
+
+            @Override
+            public void run() {
+                if (t > 10) {
+                    for (ItemDisplay d : ds) PackModel.remove(d);
+                    cancel();
+                    return;
+                }
+                double out = t <= 3 ? 1 - Math.pow(1 - t / 3.0, 2) : t <= 6 ? 1 : 1 - (t - 6) / 4.0;
+                for (int i = 0; i < n; i++) {                                         // 디스플레이는 땅 위 1m (밝기), 모델은 땅속에서 올라옴
+                    Location l = at[i].clone().add(0, 1, 0);
+                    Vector off = way[i].clone().multiply(len * (out - 1)).add(new Vector(0, -1.1, 0));
+                    Quaternionf rot = PackModel.basis(way[i], new Vector(-way[i].getZ(), 0, way[i].getX()));
+                    if (ds[i] == null) ds[i] = PackModel.spawn(l, TETHER, rot, off, TETHER_PIVOT, size, false);
+                    else PackModel.move(ds[i], l, rot, off, TETHER_PIVOT, size);
+                }
+                t++;
+            }
+        }.runTaskTimer(plugin, 0L, 1L);
+    }
+
+    /** at 아래 땅 높이. 막힌 곳이거나 땅이 없으면 base */
+    private static double floor(Location at, double base) {
+        Location top = at.clone();
+        top.setY(base + 1.4);
+        if (!top.getBlock().isPassable()) return base;
+        RayTraceResult r = at.getWorld().rayTraceBlocks(top, new Vector(0, -1, 0), 4.5, FluidCollisionMode.NEVER, true);
+        return r == null ? base : r.getHitPosition().getY();
     }
 
     private static void hideModels(Extra x) {
         x.swing.stop();
-        removeTethers(x);
+        removeChains(x);
         x.shown = null;
     }
 

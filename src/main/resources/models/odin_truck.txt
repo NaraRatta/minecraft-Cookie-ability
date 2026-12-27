@@ -1,3 +1,4 @@
+# pack cookie_cubes:odin_truck 4.75 20.5 0.0 0.4821
 # 79번 보급관 트럭 — Armored_Troop_Truck 몸체 + tools/truck_gen.py 꾸밈 (Claude). 한 줄 = 큐브 하나, 단위 px (16 = 1블록), Y 위, 앞 -X
 # 모서리 위치(xyz) 회전 쿼터니언(xyzw) 크기(xyz) 블록 발광(0/1)
 -40.0000 8.0000 -13.2000 0.00000 0.00000 0.00000 1.00000 76.8000 3.8400 26.4000 GRAY_CONCRETE 0

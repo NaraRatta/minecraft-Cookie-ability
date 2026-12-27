@@ -75,6 +75,7 @@ public class Ability109_No49 extends CombatStance {
     private static final Patch.Val GUN_RATIO = Patch.of(109, "left", "gun_ratio", 0.45, "45%");
     private static final Patch.Val GUN_RANGE = Patch.of(109, "left", "gun_range", 6, "6m");
     private static final Patch.Val GUN_MS = Patch.ofInt(109, "left", "gun_ms", 300, "발사 간격 0.3초");
+    private static final Patch.Val LAST_REST_MS = Patch.ofInt(109, "left", "last_rest_ms", 500, "마지막 타 뒤 다음 평타까지 0.5초 더 (검 기준)");
     private static final Patch.Val GUN_CHAIN_MS = Patch.ofInt(109, "left", "gun_chain_ms", 600, "0.6초 안에 다시 = 다음 타");
     private static final Patch.Val GUN_COST = Patch.ofInt(109, "left", "gun_cost", 1, "3타 = 예비탄약 1개 — 임의로 정한 값");
     private static final Patch.Val SPREAD_DEG = Patch.of(109, "left", "spread_deg", 9, "산탄이 퍼지는 각도 — 임의로 정한 값");
@@ -109,6 +110,7 @@ public class Ability109_No49 extends CombatStance {
     // ===== 여기까지 =====
     private static final int REPEAT_TICKS = 2;
     private static final long BUFFER_MS = 150;
+    private static final long SPIN_REST_MS = 250;            // 3타 회전 돌진 (6m) 이 끝날 때까지
     private static final double SPIN_SIZE = 0.8;             // 회전 돌진에 닿는 폭 (몸에서) — 임의로 정한 값
     private static final String MOVE = "no49_move", CHASE = "no49_chase";
     private static final TextColor SHELL = TextColor.color(0xFFB347), HOT = TextColor.color(0xFF5A26), IDLE = TextColor.color(0xAAAAAA);
@@ -124,6 +126,7 @@ public class Ability109_No49 extends CombatStance {
         Mode mode = Mode.NONE;
         int count;                           // 마지막으로 쏜 타
         long lastShot, nextShot, queueLeft, kickAt;
+        long restUntil;                      // 3타 뒤 : 평타만 X (F · 우클릭 · 추격은 됨)
         long until;                          // 준비가 끝나는 시각
         Vector dir;
         double left;
@@ -290,7 +293,7 @@ public class Ability109_No49 extends CombatStance {
             else startChase(p, d, x);
             return;
         }
-        long ready = x.lastShot + AbilityUtil.attackInterval(p, GUN_MS.l());
+        long ready = Math.max(x.restUntil, x.lastShot + AbilityUtil.attackInterval(p, GUN_MS.l()));
         if (now < ready) {
             if (ready - now <= BUFFER_MS) x.queueLeft = at;
             return;
@@ -300,13 +303,17 @@ public class Ability109_No49 extends CombatStance {
             if (Root.isRooted(p) || SprintDash.isGhost(p)) return;
             x.count = 0;
             x.lastShot = now;
+            x.restUntil = now + SPIN_REST_MS + AbilityUtil.attackInterval(p, GUN_MS.l() + LAST_REST_MS.l());
             startSpin(p, d, x, SPIN_RANGE.d(), false);
             return;
         }
         markAction(d);
         x.count = n;
         x.lastShot = now;
-        if (n == 3) x.spare -= GUN_COST.i();
+        if (n == 3) {
+            x.spare -= GUN_COST.i();
+            x.restUntil = now + AbilityUtil.attackInterval(p, GUN_MS.l() + LAST_REST_MS.l());
+        }
         blast(p, x, GUN_RATIO.d(), false);
         World w = p.getWorld();
         w.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 0.5f, n == 3 ? 1.3f : 1.7f);

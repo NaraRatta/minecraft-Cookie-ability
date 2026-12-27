@@ -177,9 +177,11 @@ public class Ability79_Gunner extends CombatStance {
     private static final Vector3f TURRET = new Vector3f(5.5f, 38f, 0f);     // 포탑 손잡이 자리 (탄통이 지붕에 안 박히게 조금 위)
     private static final float[] HITBOX_X = {-36f, -18f, 0f, 18f, 36f};      // 탑승용 판정 (트럭 길이 따라 5개)
     private static final float HITBOX_W = 2.2f, HITBOX_H = 3.2f;            // 판정 하나 크기 (블록) — 트럭 폭보다 조금 좁게
+    private static final double TRACER_GAP = 2.5;                          // 궤적 입자 간격 (블록)
     private static final float TURRET_SCALE = 0.4f;                         // 포탑 오딘 크기 (손에 드는 것 0.3)
     private static final double TURRET_MUZZLE = 91.4 * TURRET_SCALE / 16;   // 손잡이 → 총구 (블록)
-    private static final double[] HEADLIGHT_AHEAD = {2.5, 8, 14, 20, 26};   // 앞 범퍼에서 이만큼 앞에 빛 (블록) — 임의로 정한 값
+    private static final double[] HEADLIGHT_AHEAD = {3, 11, 20};   // 앞 범퍼에서 이만큼 앞에 빛 (블록) — 임의로 정한 값 (2026-12-28 최적화 : 5곳 → 3곳)
+    private static final int LIGHT_DARK = 11;                              // 트럭 자리 밝기가 이 이하일 때만 전조등 (밝으면 티도 안 나는데 조명 계산만 함)
     private static final int STORAGE_FIRST_SLOT = 4, STORAGE_COUNT = 3;     // 5 · 6 · 7번 칸
 
     // ===== 4 모드 (트럭 포탑 자동 사격) =====
@@ -250,6 +252,9 @@ public class Ability79_Gunner extends CombatStance {
         boolean ending;
         float aimYaw, aimPitch;                 // 자동 사격 때 포탑 방향
         int lightKey = -1;                      // 지금 입힌 밝기 (블록 빛 × 16 + 하늘 빛)
+        Vector litPos;                          // 전조등을 마지막으로 옮긴 자리 · 방향 · 틱
+        double litYaw;
+        int litTick;
         final List<Location> lights = new ArrayList<>();    // 보여 준 가짜 빛 블록
         double wheelF = Double.NaN, wheelR = Double.NaN;    // 앞 · 뒷바퀴가 딛는 바닥 높이 (지난 틱)
         final Map<UUID, Long> roadkill = new HashMap<>();   // 로드킬 마지막 시각
@@ -257,7 +262,7 @@ public class Ability79_Gunner extends CombatStance {
 
     private static final class Extra {
         // 오딘
-        int ammo = -1;
+        int ammo = -1, shots;
         final AbilityUtil.Infinity infinity = new AbilityUtil.Infinity();   // 무한 인챈트
         long reloadUntil, lastShot, nextFire, drawnAt;
         boolean firing;
@@ -695,7 +700,7 @@ public class Ability79_Gunner extends CombatStance {
             b.pos = (turret ? from : eye).toVector();
             b.dir = spreadDir(look, spread);
             b.atk = atk;
-            b.tracer = i == 0;
+            b.tracer = i == 0 && ++x.shots % 2 == 0;         // 궤적은 2발에 하나 (프레임 드랍)
             b.ignore = ignore;
             b.water = new WaterShot(b.range);
             bullets.add(b);
@@ -744,7 +749,7 @@ public class Ability79_Gunner extends CombatStance {
             }
             double moved = end.distance(b.pos);
             if (b.tracer) {
-                for (double t = 0; t < moved; t += 1.0) {
+                for (double t = 0; t < moved; t += TRACER_GAP) {
                     Vector pt = b.pos.clone().add(b.dir.clone().multiply(t));
                     b.world.spawnParticle(Particle.DUST, pt.getX(), pt.getY(), pt.getZ(), 1, 0, 0, 0, 0, b.dust);
                 }
@@ -884,8 +889,8 @@ public class Ability79_Gunner extends CombatStance {
         t.closedModel = closed;
         // 철 블록 (턱 고리) = 설치된 바닥 블록 모양으로 (위장)
         if (t.floor != null) {
-            for (int i = 0; i < t.model.parts.size() && i < m.cubes.size(); i++) {
-                if (m.cubes.get(i).mat() == Material.IRON_BLOCK) t.model.parts.get(i).setBlock(t.floor);
+            for (int i = 0; i < t.model.parts.size() && i < m.loose.size(); i++) {
+                if (m.loose.get(i).mat() == Material.IRON_BLOCK) t.model.parts.get(i).setBlock(t.floor);
             }
         }
     }
@@ -1600,7 +1605,20 @@ public class Ability79_Gunner extends CombatStance {
 
     private static final org.bukkit.block.data.BlockData LIGHT_15 = Material.LIGHT.createBlockData(bd -> ((org.bukkit.block.data.Levelled) bd).setLevel(15));
 
+    /** 빛 블록이 하나 옮겨질 때마다 화면이 둘레 청크를 다시 그림 (프레임 드랍) → 3블록 움직이거나 15도 돌 때만, 0.25초에 한 번까지 */
     private void updateLights(Truck t) {
+        int tick = Bukkit.getCurrentTick();
+        if (tick - t.litTick < 5) return;
+        boolean moved = t.litPos == null || t.litPos.distanceSquared(t.pos) > 0.04 || Math.abs(wrap(t.yaw - t.litYaw)) > 2;
+        boolean far = t.litPos == null || t.litPos.distanceSquared(t.pos) >= 9 || Math.abs(wrap(t.yaw - t.litYaw)) >= 15;
+        if (!far && !(moved && tick - t.litTick >= 20)) return;
+        t.litTick = tick;
+        t.litPos = t.pos.clone();
+        t.litYaw = t.yaw;
+        if (t.pos.clone().add(new Vector(0, 2, 0)).toLocation(t.world).getBlock().getLightLevel() > LIGHT_DARK) {
+            clearLights(t);
+            return;
+        }
         Vector h = heading(t.yaw);
         List<Location> want = new ArrayList<>();
         for (double d : HEADLIGHT_AHEAD) {
@@ -1669,6 +1687,7 @@ public class Ability79_Gunner extends CombatStance {
     }
 
     private void clearLights(Truck t) {
+        t.litPos = null;
         if (t.lights.isEmpty()) return;
         for (Player v : t.world.getPlayers()) {
             for (Location old : t.lights) v.sendBlockChange(old, old.getBlock().getBlockData());
@@ -1690,11 +1709,7 @@ public class Ability79_Gunner extends CombatStance {
         t.lightKey = key;
         org.bukkit.entity.Display.Brightness br = new org.bukkit.entity.Display.Brightness(block, sky);
         for (CubeModel.Instance inst : new CubeModel.Instance[]{t.body, t.turret}) {
-            if (inst == null) continue;
-            for (int i = 0; i < inst.parts.size() && i < inst.model.cubes.size(); i++) {
-                if (inst.model.cubes.get(i).glow()) continue;
-                inst.parts.get(i).setBrightness(br);
-            }
+            if (inst != null) inst.brightness(br);
         }
     }
 

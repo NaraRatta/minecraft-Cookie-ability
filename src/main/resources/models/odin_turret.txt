@@ -1,3 +1,4 @@
+# pack cookie_cubes:odin_turret 43.34 10.1 0.0 0.3652
 # 79번 트럭 포탑 오딘 — odin_mg + 방패 · 탄통 · 조준경 (tools/turret_gen.py, Claude). 한 줄 = 큐브 하나, 단위 px, 총구 -X
 # 모서리 위치(xyz) 회전 쿼터니언(xyzw) 크기(xyz) 블록 발광(0/1)
 97.7600 15.0400 -0.9600 0.00000 0.00000 0.00000 1.00000 9.9200 1.2800 1.9200 BLACK_CONCRETE 0
