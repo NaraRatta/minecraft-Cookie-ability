@@ -50,13 +50,13 @@ import org.ratta.minecraftCookieAbility.ability.AfterImage;
 import org.ratta.minecraftCookieAbility.ability.ClientGlow;
 import org.ratta.minecraftCookieAbility.ability.CombatStance;
 import org.ratta.minecraftCookieAbility.ability.Cool;
-import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.HotbarStash;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.SprintDash;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.SwordSwing;
 import org.ratta.minecraftCookieAbility.ability.Unstoppable;
 import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
@@ -74,7 +74,9 @@ import java.util.UUID;
  *       왼손 = 리볼버 (원래 왼손 아이템은 보관), 1번 칸 = 검, 2번 칸 = 관찰 (망원경).
  *   [F] 리볼버 : 즉시 명중 40m, 1 · 2 · 3타 75 · 95 · 115%. 앞 발을 쏜 뒤 0.5초 안에 다시 쏴야 다음 타 (느린 무기는 1타만 — 의도).
  *       간격 = 공격 간격의 절반 (검 0.31초). 쏘는 동안 (0.2초) 못 움직이고 살짝 뒤로 밀림. 6발, 1분 안 쓰면 저절로 참 (표시 X).
- *   [좌클릭] 총검술 : 5타 (60% × 4, 5타 125%), 0.15초 간격, 앞쪽 120도 · 내 사거리 × 1.1. 3타 · 5타를 맞히면 탄환 +1 · +2.
+ *   [좌클릭] 총검술 : 5타 (60% × 4, 5타 125%), 0.23초 간격, 내 사거리 × 1.1. 3타 · 5타를 맞히면 탄환 +1 · +2.
+ *       1타 = 왼쪽 아래 → 오른쪽 위 (30도), 2타 = 그 반대, 3타 = 찌르기, 4타 = 오른쪽 → 왼쪽 (0도), 5타 = 320도 회전 (사용자, 2026-12-28)
+ *       모델 = 리소스팩 Eclipse (사용자 제공) : 검 eclipse:rift, 리볼버 eclipse:iris. 벨 때는 손의 검을 숨기고 디스플레이 검이 길을 따라 휘두름
  *       검 간격 동안 F X, F 간격 동안 검 X. 5타 뒤 0.75초 안 F = 바로 3타째 (115%). 검을 쓰면 F 는 1타부터.
  *   [추격] F 2타 뒤 · 공용 대시 뒤 0.3초 안에 좌클릭 : 바라보는 방향으로 8m + 마법 5당 1m (초속 30m, 저지불가, 이속 무시) →
  *       가는 길 1.2m 안에 대상이 있으면 거기서 멈춰 벰, 없으면 끝에서. 사거리 × 1.2 · 125%, 후딜 0.35초.
@@ -107,10 +109,12 @@ public class Ability107_Suspicious extends CombatStance {
     private static final Patch.Val GUN_LOCK_MS = Patch.ofInt(107, "F gun", "gun_lock_ms", 200, "쏜 뒤 0.2초 이동 X");
     private static final Patch.Val GUN_KICK = Patch.of(107, "F gun", "gun_kick", 0.12, "뒤로 밀리는 속도 — 임의로 정한 값");
     private static final Patch.Val SWORD_RATIO = Patch.ofList(107, "1 sword", "sword_ratio", new double[]{0.6, 0.6, 0.6, 0.6, 1.25}, "1~5타");
-    private static final Patch.Val SWORD_MS = Patch.ofInt(107, "1 sword", "sword_ms", 150, "공격 간격 0.15초 (검 기준)");
+    private static final Patch.Val SWORD_MS = Patch.ofInt(107, "1 sword", "sword_ms", 230, "공격 간격 0.23초 (검 기준)");
     private static final Patch.Val SWORD_REACH = Patch.of(107, "1 sword", "sword_reach", 1.1, "내 사거리 × 1.1");
     private static final Patch.Val SWORD_KEEP_MS = Patch.ofInt(107, "1 sword", "sword_keep_ms", 1000, "이만큼 쉬면 1타부터 — 임의로 정한 값");
-    private static final Patch.Val FAN_HALF_DEG = Patch.of(107, "1 sword", "fan_half_deg", 60, "부채꼴 120도 — 임의로 정한 값");
+    private static final Patch.Val THRUST_REACH = Patch.of(107, "1 sword", "thrust_reach", 1.3, "3타 찌르기 = 내 사거리 × 1.3 — 임의로 정한 값");
+    private static final Patch.Val HIT_HALF_DEG = Patch.ofList(107, "1 sword", "hit_half_deg", new double[]{60, 60, 30, 90, 160}, "1~5타 판정 각도의 절반 (5타 = 320도, 1~4타는 임의로 정한 값)");
+    private static final Patch.Val CHASE_HALF_DEG = Patch.of(107, "1 chase", "chase_half_deg", 60, "추격 베기 120도 — 임의로 정한 값");
     private static final Patch.Val AMMO_3 = Patch.ofInt(107, "1 sword", "ammo_3", 1, "3타 적중 = 탄환 +1");
     private static final Patch.Val AMMO_5 = Patch.ofInt(107, "1 sword", "ammo_5", 2, "5타 (추격 포함) 적중 = 탄환 +2");
     private static final Patch.Val FINISH_MS = Patch.ofInt(107, "1 sword", "finish_ms", 750, "5타 뒤 0.75초 안 F = 3타째");
@@ -158,14 +162,22 @@ public class Ability107_Suspicious extends CombatStance {
     private static final long FIRST_REPEAT_MS = 1100;        // 누른 뒤 첫 반복 신호까지 걸릴 수 있는 시간 (윈도우 최대 1초)
     private static final long BUFFER_MS = 150;               // 간격이 끝나기 직전 입력은 기억했다가 나감 — 임의로 정한 값
     private static final long FLASH_MS = 800;                // 추격 쿨타임이 줄었을 때 보라색 → 원래 색
-    private static final double GUN_SCALE = 0.75;
     private static final int OFF_SLOT = 40, WATCH_SLOT = 1, CHASE_SLOT = 2;
     private static final String LOCK = "suspicious_gun", CHASE = "suspicious_chase", LEAP = "suspicious_leap";
     private static final TextColor VIOLET = TextColor.color(0xA98BFF), DEEP = TextColor.color(0x8A1CFF), IDLE = TextColor.color(0xAAAAAA);
     private static final Particle.DustTransition SLASH = new Particle.DustTransition(Color.fromRGB(0xF1E9FF), Color.fromRGB(0x6A35E0), 1.1f);
     private static final Particle.DustOptions BULLET = new Particle.DustOptions(Color.fromRGB(0xB79BFF), 0.6f);
     private static final Particle.DustOptions BEAM = new Particle.DustOptions(Color.fromRGB(0x8A4DFF), 1.3f);
-    private static final double[] ROLL = {-25, 25, 0, 155, -40};      // 타마다 베는 기울기 (도) — 임의로 정한 값
+    /** 1~5타 (사용자) : 왼쪽 아래 → 오른쪽 위 (30도) · 그 반대 · 찌르기 · 오른쪽 → 왼쪽 (0도) · 320도 회전 */
+    private static final SwordSwing.Motion[] MOTION = {SwordSwing.Motion.sweep(-75, 75, 30), SwordSwing.Motion.sweep(75, -75, 30), SwordSwing.Motion.thrust(),
+            SwordSwing.Motion.sweep(100, -100, 0), new SwordSwing.Motion(SwordSwing.Kind.SPIN, 160, -160, 0, 5, null)};
+    private static final int THRUST = 3, SPIN = 5;
+    private static final NamespacedKey SWORD_MODEL = key("rift"), NO_MODEL = key("none"), GUN_MODEL = key("iris"), KICK1 = key("iris_kick1"), KICK2 = key("iris_kick2");
+    private static final NamespacedKey[] CUT = {key("cut_01"), key("cut_03"), key("cut_04"), key("cut_06"), key("cut_07"), key("cut_09")};
+
+    private static NamespacedKey key(String name) {
+        return new NamespacedKey("eclipse", name);
+    }
 
     private static final class Chase {
         Vector dir;
@@ -212,7 +224,9 @@ public class Ability107_Suspicious extends CombatStance {
         double reach = 3;                // 무장 직전 엔티티 사거리
         boolean offSaved;
         ItemStack off;                   // 보관한 왼손
-        CubeModel.Instance gunModel;
+        NamespacedKey gunLook;           // 지금 왼손에 보이는 모델 (쏠 때 튀는 모습)
+        final SwordSwing swing = new SwordSwing(new Vector3f(3.25f, 8, 8), 1.15f, 0.95);
+        boolean swinging;                // 손의 검을 숨기고 디스플레이 검이 휘두르는 중
         long exitAt;
         // F
         int gunCount;                    // 마지막으로 쏜 타 (0 = 없음)
@@ -270,8 +284,8 @@ public class Ability107_Suspicious extends CombatStance {
         weapons = List.of(new Weapon(0, "총검술", VIOLET, Material.STICK, false, null, new Vector3f(), 1f, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0),
                 new Weapon(WATCH_SLOT, "관찰", VIOLET, Material.SPYGLASS, false, null, new Vector3f(), 1f, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0),
                 new Weapon(CHASE_SLOT, "추격", VIOLET, Material.STICK, false, null, new Vector3f(), 1f, new Quaternionf(), 0.55, 0.4, 0.45, false, 0, 0));
-        gun = new Weapon(OFF_SLOT, "리볼버", VIOLET, Material.IRON_NUGGET, false, CubeModel.load(plugin, "models/violet_revolver.txt"),
-                new Vector3f(3.5f, 0, 0), (float) GUN_SCALE, CubeModel.X_TO_Z, 0.5, -0.38, 0.34, false, 0, 0);
+        gun = new Weapon(OFF_SLOT, "리볼버", VIOLET, Material.IRON_NUGGET, false, null,
+                new Vector3f(), 1f, new Quaternionf(), 0.5, -0.36, 0.26, false, 0, 0);
     }
 
     @Override
@@ -296,7 +310,8 @@ public class Ability107_Suspicious extends CombatStance {
 
     @Override
     protected NamespacedKey itemModel(Weapon w) {
-        if (w.slot() == 0) return NamespacedKey.minecraft("netherite_sword");
+        if (w.slot() == 0) return SWORD_MODEL;
+        if (w.slot() == OFF_SLOT) return GUN_MODEL;
         if (w.slot() == CHASE_SLOT) return NamespacedKey.minecraft("wind_charge");
         return w.slot() == WATCH_SLOT ? NamespacedKey.minecraft("spyglass") : null;
     }
@@ -397,6 +412,7 @@ public class Ability107_Suspicious extends CombatStance {
         meta.customName(Component.text("리볼버", VIOLET).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
         it.setItemMeta(meta);
         inv.setItemInOffHand(it);
+        x.gunLook = GUN_MODEL;
     }
 
     private void giveOffhand(Player p, Extra x) {
@@ -468,7 +484,8 @@ public class Ability107_Suspicious extends CombatStance {
         x.lockUntil = 0;
         PlayerSpeed.clear(p, LOCK);
         resetCounts(x);
-        removeGun(x);
+        x.swing.stop();
+        x.swinging = false;
         giveOffhand(p, x);
     }
 
@@ -669,12 +686,13 @@ public class Ability107_Suspicious extends CombatStance {
         x.nextSword = now + AbilityUtil.attackInterval(p, SWORD_MS.l());
         x.gunCount = 0;                                                               // 다른 공격 = F 는 1타부터
         x.gun2At = 0;
-        double r = x.reach * SWORD_REACH.d();
-        boolean hit = cut(p, r, SWORD_RATIO.d(n - 1), n == 5 ? 0.5 : 0);
-        arc(p, r, ROLL[n - 1], n == 5);
+        double r = x.reach * (n == THRUST ? THRUST_REACH : SWORD_REACH).d();
+        boolean hit = cut(p, r, SWORD_RATIO.d(n - 1), HIT_HALF_DEG.d(n - 1), n == SPIN ? 0.5 : 0);
+        swing(p, x, n, r);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.7f, n == 5 ? 0.9f : 1.3f + n * 0.08f);
         if (hit && n == 3) gain(p, d, AMMO_3.i());
-        if (n == 5) {
+        if (n == THRUST) p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_THROW, 0.5f, 1.7f);
+        if (n == SPIN) {
             if (hit) {
                 gain(p, d, AMMO_5.i());
                 cutChase(p, x, CHASE_CUT_HIT.d());
@@ -690,15 +708,17 @@ public class Ability107_Suspicious extends CombatStance {
         if (d.ammo > was) p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_MIDDLE, 0.7f, 1.8f);
     }
 
-    /** 앞쪽 부채꼴의 모두를 벰. 하나라도 맞으면 true */
-    private boolean cut(Player p, double reach, double ratio, double knock) {
+    /** 앞쪽 부채꼴 (halfDeg = 각도의 절반) 의 모두를 벰. 90도가 넘으면 위아래는 안 보고 수평 방향으로만 잼. 하나라도 맞으면 true */
+    private boolean cut(Player p, double reach, double ratio, double halfDeg, double knock) {
         Location eye = p.getEyeLocation();
-        Vector ev = eye.toVector(), look = eye.getDirection();
-        double cos = Math.cos(Math.toRadians(FAN_HALF_DEG.d())), dmg = atk(p) * ratio;
+        boolean around = halfDeg > 90;
+        Vector ev = eye.toVector(), look = around ? AbilityUtil.horizontalForward(p) : eye.getDirection();
+        double cos = Math.cos(Math.toRadians(halfDeg)), dmg = atk(p) * ratio;
         boolean hit = false;
         for (LivingEntity e : p.getWorld().getNearbyLivingEntities(eye, reach + 3)) {
             if (e == p || !AbilityUtil.canHit(p, e) || AbilityUtil.distanceToBody(ev, e) > reach) continue;
             Vector to = e.getBoundingBox().getCenter().subtract(ev);
+            if (around) to.setY(0);
             boolean close = e.getBoundingBox().expand(0.4).overlaps(p.getBoundingBox());   // 몸이 붙어 있으면 각도와 상관없이
             if (!close && to.lengthSquared() > 1e-6 && to.normalize().dot(look) < cos) continue;
             if (!p.hasLineOfSight(e)) continue;
@@ -710,36 +730,19 @@ public class Ability107_Suspicious extends CombatStance {
         return hit;
     }
 
-    /** 초승달 궤적 (3틱 동안 오른쪽 → 왼쪽, 끝으로 갈수록 가늘게) */
-    private void arc(Player p, double reach, double rollDeg, boolean big) {
-        Location eye = p.getEyeLocation().subtract(0, 0.35, 0);
-        Vector look = eye.getDirection(), right = AbilityUtil.horizontalRight(p), up = right.clone().crossProduct(look).normalize();
-        double roll = Math.toRadians(rollDeg);
-        Vector side = right.clone().multiply(Math.cos(roll)).add(up.multiply(Math.sin(roll)));
-        World w = p.getWorld();
-        int points = big ? 45 : 27, rows = big ? 4 : 2;
-        double half = big ? 80 : 60;
-        new BukkitRunnable() {
-            int t;
+    /** n 타의 검 휘두르기 + 참격 */
+    private void swing(Player p, Extra x, int n, double reach) {
+        x.swinging = true;
+        setWeaponModel(p, 0, NO_MODEL);
+        x.swing.start(p, SWORD_MODEL, MOTION[n - 1]);
+        SwordSwing.effect(plugin, p, MOTION[n - 1], reach, CUT, SLASH);
+    }
 
-            @Override
-            public void run() {
-                for (int i = t * points / 3; i < (t + 1) * points / 3; i++) {
-                    double k = i / (double) (points - 1), a = Math.toRadians(half - 2 * half * k);
-                    Vector d = look.clone().multiply(Math.cos(a)).add(side.clone().multiply(Math.sin(a)));
-                    double thick = Math.sin(Math.PI * Math.min(1, k * 1.15)) * (big ? 0.7 : 0.35);
-                    for (int j = 0; j < rows; j++) {
-                        Vector q = d.clone().multiply(reach - thick * j / rows);
-                        w.spawnParticle(Particle.DUST_COLOR_TRANSITION, eye.getX() + q.getX(), eye.getY() + q.getY(), eye.getZ() + q.getZ(), 1, 0, 0, 0, 0, SLASH);
-                    }
-                    if (big && i % 6 == 0) {
-                        Vector q = d.clone().multiply(reach);
-                        w.spawnParticle(Particle.END_ROD, eye.getX() + q.getX(), eye.getY() + q.getY(), eye.getZ() + q.getZ(), 1, 0, 0, 0, 0.02);
-                    }
-                }
-                if (++t >= 3) cancel();
-            }
-        }.runTaskTimer(plugin, 0L, 1L);
+    private void tickSwing(Player p, Extra x) {
+        if (!x.swinging || p.getInventory().getHeldItemSlot() == 0 && x.swing.tick(p)) return;
+        x.swinging = false;
+        x.swing.stop();
+        setWeaponModel(p, 0, SWORD_MODEL);
     }
 
     /** 3번 칸 좌클릭 */
@@ -818,8 +821,8 @@ public class Ability107_Suspicious extends CombatStance {
         }
         long now = System.currentTimeMillis();
         double r = x.reach * CHASE_REACH.d();
-        boolean hit = cut(p, r, CHASE_RATIO.d(), 0.5);
-        arc(p, r, ROLL[4], true);
+        boolean hit = cut(p, r, CHASE_RATIO.d(), CHASE_HALF_DEG.d(), 0.5);
+        swing(p, x, 1, r);                                                            // 1타와 같은 올려 베기
         p.swingMainHand();
         World w = p.getWorld();
         w.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, 0.7f);
@@ -1117,6 +1120,8 @@ public class Ability107_Suspicious extends CombatStance {
             m().set(p, Cool.AC, 0);                                                   // 저절로 장전되면 Q 도 초기화
         }
         tickAim(p, x, tick);
+        tickSwing(p, x);
+        gunLook(p, x, now);
         // 공용 대시 : 타수 처음부터, 끝난 뒤 0.3초까지 추격
         boolean dash = SprintDash.isGhost(p);
         if (dash) {
@@ -1155,13 +1160,8 @@ public class Ability107_Suspicious extends CombatStance {
             }
         }
         boolean scoping = watchSlot(p) && p.hasActiveItem() && p.getActiveItem().getType() == Material.SPYGLASS;
-        if (scoping) {
-            removeGun(x);                                                             // 망원경 화면을 가리지 않게
-            tickWatch(p, x, now, tick);
-        } else {
-            stopWatch(p, x);
-            drawGun(p, d, x, now);
-        }
+        if (scoping) tickWatch(p, x, now, tick);
+        else stopWatch(p, x);
     }
 
     // =========================================================================
@@ -1324,28 +1324,13 @@ public class Ability107_Suspicious extends CombatStance {
         if (event.getEntity().getShooter() instanceof Entity e) sawAttack(e);
     }
 
-    /** 왼손 리볼버 (쏘면 위로 튐) */
-    private void drawGun(Player p, Data d, Extra x, long now) {
-        if (gun.model().isEmpty()) return;
-        Location at = heldLocation(p, gun, d, true);
-        double k = Math.max(0, 1 - (now - x.kickAt) / 220.0);
-        Location eye = p.getEyeLocation();
-        Quaternionf rot = CubeModel.look(eye.getYaw(), (float) (eye.getPitch() - 28 * k)).mul(gun.modelFix());
-        if (x.gunModel != null && (!x.gunModel.isValid() || x.gunModel.location().getWorld() != p.getWorld())) removeGun(x);
-        if (x.gunModel == null) {
-            x.gunModel = gun.model().spawn(at, rot, gun.scale(), gun.pivotPx(), 1.5f);
-            trackModel(x.gunModel);
-            return;
-        }
-        x.gunModel.moveTo(at);
-        x.gunModel.pose(rot, gun.scale(), 1);
-    }
-
-    private void removeGun(Extra x) {
-        if (x.gunModel == null) return;
-        x.gunModel.remove();
-        untrackModel(x.gunModel);
-        x.gunModel = null;
+    /** 왼손 리볼버 : 쏜 뒤 0.1초 크게 → 0.1초 작게 위로 튐 */
+    private void gunLook(Player p, Extra x, long now) {
+        long ago = now - x.kickAt;
+        NamespacedKey look = ago < 100 ? KICK2 : ago < 200 ? KICK1 : GUN_MODEL;
+        if (!x.offSaved || look.equals(x.gunLook)) return;
+        x.gunLook = look;
+        setWeaponModel(p, OFF_SLOT, look);
     }
 
     @EventHandler
@@ -1408,7 +1393,8 @@ public class Ability107_Suspicious extends CombatStance {
     @Override
     public void clear(UUID uuid) {
         super.clear(uuid);
-        extras.remove(uuid);
+        Extra x = extras.remove(uuid);
+        if (x != null) x.swing.stop();
     }
 
     /** 나가 있는 동안은 충전 · 감소 X */

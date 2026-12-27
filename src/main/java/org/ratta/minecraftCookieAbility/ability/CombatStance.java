@@ -522,6 +522,17 @@ public abstract class CombatStance implements Ability, Listener {
         p.getInventory().setItem(w.slot(), weaponItem(w));
     }
 
+    /** 그 칸 무기 아이템의 모양만 바꿈 (칸 40 = 왼손) */
+    protected void setWeaponModel(Player p, int slot, NamespacedKey model) {
+        ItemStack it = p.getInventory().getItem(slot);
+        if (!isWeaponItem(it)) return;
+        ItemMeta meta = it.getItemMeta();
+        if (meta.hasItemModel() && model.equals(meta.getItemModel())) return;
+        meta.setItemModel(model);
+        it.setItemMeta(meta);
+        p.getInventory().setItem(slot, it);
+    }
+
     // ===== 아이템 =====
 
     protected ItemStack weaponItem(Weapon w) {

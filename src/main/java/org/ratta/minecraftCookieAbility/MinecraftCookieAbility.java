@@ -76,6 +76,7 @@ public final class MinecraftCookieAbility extends JavaPlugin {
     @Override
     public void onDisable() {
         org.ratta.minecraftCookieAbility.ability.SprintDash.shutdown();
+        org.ratta.minecraftCookieAbility.ability.PackModel.removeAll();
         if (abilityManager != null) {
             abilityManager.stop();
         }
