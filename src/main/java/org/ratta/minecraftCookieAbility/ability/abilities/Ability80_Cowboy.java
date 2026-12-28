@@ -545,7 +545,8 @@ public class Ability80_Cowboy extends CombatStance {
 
     /** 화살 n 개 쓰기 (모자라면 있는 만큼). 쓴 개수 */
     private int takeArrows(Player p, Extra x, int n) {
-        if (x.arrows <= 0) x.arrows += x.inf.refund(p, maxArrows(p));   // 무한 : 0발에서 쏘려 하면 (날아가던 화살까지 센 뒤) 한 번, 자동 충전으로 꽉 차야 다시
+        // 돌려받는 수 = 최대 화살의 25 · 50 · 75% 까지 (꽉 차기 전에 조금씩 충전한 화살 · 다중 발사 덤 알로 맞힌 수가 더 쌓여도)
+        if (x.arrows <= 0) x.arrows += Math.min(x.inf.refund(p, maxArrows(p)), AbilityUtil.infinityShare(p, maxArrows(p)));   // 무한 : 0발에서 쏘려 하면 (날아가던 화살까지 센 뒤) 한 번, 자동 충전으로 꽉 차야 다시
         int got = Math.min(n, x.arrows);
         if (got <= 0) {
             x.noArrowUntil = System.currentTimeMillis() + NO_ARROW_SHOW_MS;      // 액션바를 바꾸지 않고 맨 오른쪽에
