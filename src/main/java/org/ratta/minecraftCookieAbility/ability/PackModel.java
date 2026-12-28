@@ -89,9 +89,16 @@ public final class PackModel {
     public static void move(ItemDisplay d, Location at, Quaternionf rot, Vector offset, Vector3f pivotPx, Vector3f scale) {
         if (!d.isValid()) return;
         d.teleport(flat(at));
+        Transformation to = pose(rot, offset, pivotPx, scale);
+        if (same(d.getTransformation(), to)) return;      // 그대로인데 보간만 다시 시작하면 클라이언트가 직전 움직임을 매 틱 되풀이함 = 떨림
         d.setInterpolationDelay(0);
         d.setInterpolationDuration(1);
-        d.setTransformation(pose(rot, offset, pivotPx, scale));
+        d.setTransformation(to);
+    }
+
+    private static boolean same(Transformation a, Transformation b) {
+        return a.getTranslation().distanceSquared(b.getTranslation()) < 1e-8f && a.getScale().distanceSquared(b.getScale()) < 1e-8f
+                && Math.abs(a.getLeftRotation().dot(b.getLeftRotation())) > 0.999999f;
     }
 
     public static void remove(ItemDisplay d) {
