@@ -1179,7 +1179,7 @@ public class Ability80_Cowboy extends CombatStance {
                 RayTraceResult eh = pass ? a.world.rayTraceEntities(cur.toLocation(a.world), dir, rest, 0.1, filter) : first;
                 if (eh == null || !(eh.getHitEntity() instanceof LivingEntity le)) break;
                 a.hit.add(le.getUniqueId());
-                AbilityUtil.addRangedHits(p, 1);                       // 무한 : 화살 · 산탄 알마다 1 (피해는 대상별로 합쳐 한 번이라 따로 셈)
+                if (a.hit.size() == 1) AbilityUtil.addRangedHits(p, 1);   // 무한 : 화살 · 산탄 알마다 1 (여럿을 뚫어도 1, 피해는 대상별로 합쳐 한 번이라 따로 셈)
                 double dmg = a.dmg * (a.pierce ? AbilityUtil.pierceStack(p, a.hit.size() - 1) : a.pc.mult());   // 관통 인챈트
                 if (a.fallPer2m > 0 && a.origin != null) {
                     double dist = eh.getHitPosition().distance(a.origin);
