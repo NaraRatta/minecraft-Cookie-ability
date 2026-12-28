@@ -70,7 +70,8 @@ import java.util.concurrent.ThreadLocalRandom;
  *       1타 = 오른쪽 아래 → 왼쪽 위로 살짝, 2타 = 왼쪽 아래 → 오른쪽 위로 살짝, 3타 = 찌르기, 4타 = 아래 → 위 (15도 기울임), 5타 = 땅에 X 자 (사용자, 2026-12-28)
  *       모델 = 리소스팩 Eclipse (사용자 제공) : 잔화 eclipse:vesper, 담금질 중 = 불붙은 잔화 eclipse:sol. 왼손 개틀링 = Helios (사용자 제공), 평소 = 총구를 아래로, 쏠 때 = 석궁 자세 + 총열이 돎
  *       마지막 타 뒤 0.5초 더 평타 · 우클릭 X (107 · 109 도 마지막 타 뒤 평타 +0.5초)
- *   [우클릭] 차지평타 : 0.5초 → 내 주변 바닥에서 사슬들이 솟아 모두에게 80%, 불꽃 +10 (누를 때). 맞히면 다음 평타 3타부터. 열 120 이면 전부 쓰고 200%
+ *   [우클릭] 차지평타 : 0.5초 동안 검에 기를 모음 → 오른쪽에서 왼쪽으로 크게 벰 (앞쪽 180도), 80%. 맞히면 불꽃 +10 · 다음 평타 3타부터
+ *       열 120 이면 전부 쓰고 강화 : 내 주변 바닥에서 사슬들이 솟아 모두에게 200% (사용자, 2026-12-28 : 사슬은 열이 꽉 찼을 때만)
  *   [공용 대시 뒤 0.3초 안 F] 체인소드 : 관통탄 4발 (25%, 불꽃 X), 한 발이라도 맞으면 열 +25. 5초 (cool_ps)
  *   [공용 대시 뒤 0.3초 안 좌클릭] 추격 : 107 과 같은 돌진, 100%. 맞히면 불꽃 +2 · 쿨타임 −4초. 평타 타수 초기화. 6초 (cool_ab)
  *   [Q] 담금질 : 12초, 주는 피해 +24%. 120초 (cool_ac, 켤 때부터), 피해를 줄 때마다 −6초 (1초에 한 번, 연소 X)
@@ -113,7 +114,8 @@ public class Ability108_Rival extends CombatStance {
     private static final Patch.Val HEAVY_RATIO = Patch.of(108, "right", "heavy_ratio", 0.80, "차지평타 80%");
     private static final Patch.Val HEAVY_HOT_RATIO = Patch.of(108, "right", "heavy_hot_ratio", 2.0, "강화 200%");
     private static final Patch.Val HEAVY_WIND_MS = Patch.ofInt(108, "right", "heavy_wind_ms", 500, "시전 0.5초 (검 기준)");
-    private static final Patch.Val HEAVY_FIRE = Patch.of(108, "right", "heavy_fire", 10, "불꽃 +10");
+    private static final Patch.Val HEAVY_FIRE = Patch.of(108, "right", "heavy_fire", 10, "맞히면 불꽃 +10 (한 번에 한 번)");
+    private static final Patch.Val HEAVY_HALF_DEG = Patch.of(108, "right", "heavy_half_deg", 90, "강화가 아닐 때 = 앞쪽 180도 — 임의로 정한 값");
     private static final Patch.Val HEAVY_REACH = Patch.of(108, "right", "heavy_reach", 1.2, "내 사거리 × 1.2 — 임의로 정한 값");
     private static final Patch.Val HEAVY_NEXT_MS = Patch.ofInt(108, "right", "heavy_next_ms", 3000, "3타부터 시작을 기억하는 시간 — 임의로 정한 값");
     private static final Patch.Val DASH_WINDOW_MS = Patch.ofInt(108, "dash", "dash_window_ms", 300, "대시 뒤 0.3초 안 F · 좌클릭");
@@ -167,6 +169,7 @@ public class Ability108_Rival extends CombatStance {
             SwordSwing.Motion.sweep(-70, 85, 75),
             new SwordSwing.Motion(SwordSwing.Kind.GROUND, 90, -50, 45, 2, new SwordSwing.Motion(SwordSwing.Kind.GROUND, -90, 50, -45, 2, null))};
     private static final SwordSwing.Motion HEAVY = SwordSwing.Motion.sweep(-80, 95, 90);           // 우클릭 : 아래 → 위 (사슬이 솟는 것에 맞춰)
+    private static final SwordSwing.Motion HEAVY_CUT = new SwordSwing.Motion(SwordSwing.Kind.SWEEP, 105, -125, 8, 5, null);     // 열이 꽉 차지 않은 우클릭 : 오른쪽 → 왼쪽으로 크게
     private static final int[] TEMPER_MOTION = {1, 2, 4, 5};             // 담금질 4타 = 찌르기를 뺀 동작
     private static final int THRUST = 3;
     private static final long KICK_MS = 250;                 // 쏜 뒤 이만큼 총열이 더 돎
@@ -226,6 +229,7 @@ public class Ability108_Rival extends CombatStance {
         long hangUntil;
         boolean hangShot, fromHang;          // 떨어지며 차지사격을 이미 씀 / 지금 선딜이 그것
         boolean hotHeavy;
+        long windMs = 500;                   // 우클릭 시전 시간
         // 추격
         Vector dir;
         double left;
@@ -249,7 +253,7 @@ public class Ability108_Rival extends CombatStance {
         final SwordSwing swing = new SwordSwing(new Vector3f(-6.5f, 8, 8), 0.85f, 0.85);
         boolean aiming;                      // 왼손 개틀링을 겨눈 자세로 들고 있음
         NamespacedKey shown, gunLook;        // 오른손 · 왼손에 보이는 모델
-        boolean heavySwing;                  // 지금 휘두르는 것이 우클릭 (사슬은 땅속으로)
+        boolean heavySwing;                  // 지금 휘두르는 것이 강화 우클릭 (사슬은 땅속으로)
         final Chain[] chains = new Chain[BACK.length];
 
         boolean tempered() {
@@ -843,23 +847,27 @@ public class Ability108_Rival extends CombatStance {
         x.count = 0;
         x.startAt = 0;
         x.fourAt = 0;
-        x.until = now + AbilityUtil.attackInterval(p, HEAVY_WIND_MS.l());
-        addFire(p, x, HEAVY_FIRE.d());
+        x.windMs = Math.max(1, AbilityUtil.attackInterval(p, HEAVY_WIND_MS.l()));
+        x.until = now + x.windMs;
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_GRINDSTONE_USE, 0.7f, x.hotHeavy ? 0.8f : 1.4f);
         if (x.hotHeavy) p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BLAZE_SHOOT, 1f, 0.6f);
         return true;
     }
 
     private void tickHeavy(Player p, Extra x, long now) {
-        p.getWorld().spawnParticle(x.hotHeavy ? Particle.FLAME : Particle.SMALL_FLAME, muzzle(p, sword, 0.5), x.hotHeavy ? 4 : 1, 0.1, 0.1, 0.1, 0.02);
+        if (x.hotHeavy) p.getWorld().spawnParticle(Particle.FLAME, muzzle(p, sword, 0.5), 4, 0.1, 0.1, 0.1, 0.02);
+        else gather(p, x, now);
         if (now < x.until) return;
         boolean hot = x.hotHeavy;
         stop(p, x);
         double r = x.reach * HEAVY_REACH.d();
-        boolean hit = cut(p, x, r, 180, hot ? HEAVY_HOT_RATIO.d() : HEAVY_RATIO.d(), 0.5);
-        swing(p, x, HEAVY, r);
-        x.heavySwing = true;
-        erupt(p, r, hot);
+        boolean hit = cut(p, x, r, hot ? 180 : HEAVY_HALF_DEG.d(), hot ? HEAVY_HOT_RATIO.d() : HEAVY_RATIO.d(), 0.5);
+        if (hit) addFire(p, x, HEAVY_FIRE.d());
+        swing(p, x, hot ? HEAVY : HEAVY_CUT, r);
+        if (hot) {
+            x.heavySwing = true;
+            erupt(p, r);
+        }
         p.swingMainHand();
         World w = p.getWorld();
         w.playSound(p.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, hot ? 0.5f : 0.8f);
@@ -873,6 +881,34 @@ public class Ability108_Rival extends CombatStance {
             x.startAt = 3;
             x.startUntil = now + HEAVY_NEXT_MS.l();
         }
+    }
+
+    /** 기를 모으는 검 방향 : 오른쪽 앞에 비스듬히 세웠다가 끝에 뒤로 당김 → HEAVY_CUT 의 시작 자리 */
+    private static Vector windDir(Player p, Extra x, long now) {
+        double k = Math.max(0, Math.min(1, 1 - (x.until - now) / (double) x.windMs)), pull = k * k * k;
+        Vector ready = p.getEyeLocation().getDirection().multiply(0.8).add(AbilityUtil.horizontalRight(p).multiply(0.45)).add(new Vector(0, 0.45, 0)).normalize();
+        Vector dir = ready.multiply(1 - pull).add(SwordSwing.first(p, HEAVY_CUT).multiply(pull));
+        return dir.lengthSquared() < 1e-4 ? SwordSwing.first(p, HEAVY_CUT) : dir.normalize();
+    }
+
+    private static Vector windOffset(Player p, Vector dir) {
+        return AbilityUtil.horizontalRight(p).multiply(0.45).add(dir.clone().multiply(0.35));
+    }
+
+    /** 불꽃이 사방에서 검날로 빨려 들어감 */
+    private static void gather(Player p, Extra x, long now) {
+        World w = p.getWorld();
+        Vector dir = windDir(p, x, now);
+        Location grip = p.getEyeLocation().subtract(0, 0.35, 0).add(windOffset(p, dir));
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        for (int i = 0; i < 4; i++) {
+            Location to = grip.clone().add(dir.clone().multiply(r.nextDouble(0.3, 1.5)));
+            Vector out = new Vector(r.nextDouble(-1, 1), r.nextDouble(-1, 1), r.nextDouble(-1, 1)).multiply(0.7);
+            w.spawnParticle(Particle.SMALL_FLAME, to.getX() + out.getX(), to.getY() + out.getY(), to.getZ() + out.getZ(), 0, -out.getX(), -out.getY(), -out.getZ(), 0.12);
+        }
+        Location tip = grip.add(dir.multiply(r.nextDouble(0.3, 1.5)));
+        w.spawnParticle(Particle.DUST_COLOR_TRANSITION, tip, 1, 0.03, 0.03, 0.03, 0, SLASH);
+        if (now >= x.until) w.playSound(p.getLocation(), Sound.ITEM_FIRECHARGE_USE, 0.6f, 1.4f);
     }
 
     // =========================================================================
@@ -1169,8 +1205,9 @@ public class Ability108_Rival extends CombatStance {
         boolean out = weaponSlot(p);
         if (out && !x.swing.running()) {
             if (x.mode == Mode.HEAVY) {
-                Vector dir = SwordSwing.first(p, HEAVY);
-                x.swing.show(p, model, dir, p.getEyeLocation().getDirection(), AbilityUtil.horizontalRight(p).multiply(0.45).add(dir.clone().multiply(0.2)));
+                Vector dir = x.hotHeavy ? SwordSwing.first(p, HEAVY) : windDir(p, x, now);
+                if (!x.hotHeavy) x.swing.show(p, model, dir, AbilityUtil.horizontalRight(p).multiply(-1), windOffset(p, dir));
+                else x.swing.show(p, model, dir, p.getEyeLocation().getDirection(), AbilityUtil.horizontalRight(p).multiply(0.45).add(dir.clone().multiply(0.2)));
             } else out = false;
         }
         if (!out) x.swing.stop();
@@ -1195,12 +1232,12 @@ public class Ability108_Rival extends CombatStance {
 
     /**
      * 담금질 동안 등 뒤에 떠 있는 사슬 (끝에 검).
-     * 벨 때 : 0번이 내 검보다 한 틱 먼저 · 더 멀리, 나머지는 한 틱씩 늦게 같은 길을 따라감. 우클릭 : 검을 놓고 땅속으로
+     * 벨 때 : 0번이 내 검보다 한 틱 먼저 · 더 멀리, 나머지는 한 틱씩 늦게 같은 길을 따라감. 강화 우클릭 : 검을 놓고 땅속으로
      */
     private void tickChains(Player p, Extra x) {
         Location at = p.getEyeLocation().subtract(0, 0.35, 0);
         Vector right = AbilityUtil.horizontalRight(p), fwd = AbilityUtil.horizontalForward(p), up = new Vector(0, 1, 0);
-        boolean heavy = x.mode == Mode.HEAVY || x.heavySwing && x.swing.running();
+        boolean heavy = x.mode == Mode.HEAVY && x.hotHeavy || x.heavySwing && x.swing.running();
         for (int i = 0; i < BACK.length; i++) {
             Chain c = x.chains[i] == null ? x.chains[i] = new Chain() : x.chains[i];
             double r = BACK[i][0], u = BACK[i][1], sway = 0.07 * Math.sin(Bukkit.getCurrentTick() * 0.13 + i * 1.7);
@@ -1252,11 +1289,11 @@ public class Ability108_Rival extends CombatStance {
         }
     }
 
-    /** 우클릭 : 내 주변 바닥에서 사슬들이 솟았다가 들어감 (모습만) */
-    private void erupt(Player p, double reach, boolean hot) {
+    /** 강화 우클릭 : 내 주변 바닥에서 사슬들이 솟았다가 들어감 (모습만) */
+    private void erupt(Player p, double reach) {
         World w = p.getWorld();
-        int n = hot ? 10 : 7;
-        float size = hot ? 1.5f : 1.15f;
+        int n = 10;
+        float size = 1.5f;
         double len = TETHER_PX * size / 16;
         Location me = p.getLocation();
         double turn = Math.toRadians(me.getYaw());
@@ -1272,10 +1309,10 @@ public class Ability108_Rival extends CombatStance {
             way[i] = out.multiply(0.35).setY(1).normalize();
             org.bukkit.block.Block under = c.clone().subtract(0, 0.1, 0).getBlock();
             if (!under.isPassable()) w.spawnParticle(Particle.BLOCK, c.getX(), c.getY() + 0.1, c.getZ(), 12, 0.2, 0.1, 0.2, 0.1, under.getBlockData());
-            w.spawnParticle(Particle.FLAME, c.getX(), c.getY() + 0.2, c.getZ(), hot ? 10 : 4, 0.15, 0.3, 0.15, 0.05);
+            w.spawnParticle(Particle.FLAME, c.getX(), c.getY() + 0.2, c.getZ(), 10, 0.15, 0.3, 0.15, 0.05);
         }
         w.playSound(me, Sound.BLOCK_CHAIN_BREAK, 1.2f, 0.6f);
-        w.playSound(me, Sound.ENTITY_EVOKER_FANGS_ATTACK, 0.8f, hot ? 0.7f : 1f);
+        w.playSound(me, Sound.ENTITY_EVOKER_FANGS_ATTACK, 0.8f, 0.7f);
         new BukkitRunnable() {
             int t;
 
