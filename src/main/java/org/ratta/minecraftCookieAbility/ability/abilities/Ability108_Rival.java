@@ -125,6 +125,8 @@ public class Ability108_Rival extends CombatStance {
     private static final Patch.Val LEAP_HEIGHT = Patch.of(108, "right", "leap_height", 2, "도약 높이 — 임의로 정한 값");
     private static final Patch.Val HEAVY_HALF_DEG = Patch.of(108, "right", "heavy_half_deg", 90, "강화가 아닐 때 = 앞쪽 180도 — 임의로 정한 값");
     private static final Patch.Val HEAVY_REACH = Patch.of(108, "right", "heavy_reach", 1.2, "내 사거리 × 1.2 — 임의로 정한 값");
+    private static final Patch.Val HEAVY_UP = Patch.of(108, "right", "heavy_up", 1.0, "베는 면 (눈높이, 위를 보면 같이 기울어짐) 에서 위로 1m 까지만 맞음 — 임의로 정한 값");
+    private static final Patch.Val HEAVY_HOT_UP = Patch.of(108, "right", "heavy_hot_up", 2.0, "강화 = 눈높이에서 위로 2m 까지 (사슬이 솟으니 조금 더) — 임의로 정한 값");
     private static final Patch.Val HEAVY_NEXT_MS = Patch.ofInt(108, "right", "heavy_next_ms", 3000, "3타부터 시작을 기억하는 시간 — 임의로 정한 값");
     private static final Patch.Val DASH_WINDOW_MS = Patch.ofInt(108, "dash", "dash_window_ms", 300, "대시 뒤 0.3초 안 F · 좌클릭");
     private static final Patch.Val CHAIN_COOLDOWN = Patch.of(108, "dash F", "chain_cooldown", 5, "체인소드 쿨타임 (cool_ps)");
@@ -768,6 +770,11 @@ public class Ability108_Rival extends CombatStance {
 
     /** 앞쪽 부채꼴의 모두를 벰. 하나라도 맞으면 true */
     private boolean cut(Player p, Extra x, double reach, double halfDeg, double ratio, double knock) {
+        return cut(p, x, reach, halfDeg, ratio, knock, Double.MAX_VALUE);
+    }
+
+    /** maxUp = 베는 면보다 위로 이만큼 (몸에서 가장 가까운 곳) 까지만. 아래쪽은 제한 X */
+    private boolean cut(Player p, Extra x, double reach, double halfDeg, double ratio, double knock, double maxUp) {
         Location eye = p.getEyeLocation();
         Vector ev = eye.toVector(), look = eye.getDirection();
         double cos = Math.cos(Math.toRadians(halfDeg));
@@ -777,11 +784,21 @@ public class Ability108_Rival extends CombatStance {
             Vector to = e.getBoundingBox().getCenter().subtract(ev);
             boolean close = e.getBoundingBox().expand(0.4).overlaps(p.getBoundingBox());
             if (!close && to.lengthSquared() > 1e-6 && to.normalize().dot(look) < cos) continue;
+            if (above(p, ev, halfDeg >= 180 ? 0 : Math.max(0, look.getY()), e) > maxUp) continue;
             if (!p.hasLineOfSight(e)) continue;
             hit = true;
             damage(p, x, e, ratio, AbilityUtil.Kind.ATTACK, knock);
         }
         return hit;
+    }
+
+    /** 베는 면에서 위로 떨어진 거리. 면은 눈을 지나고, rise (시선의 위쪽 기울기) 만큼 기울어짐. 아래를 볼 때 · 둘레 전체를 칠 때 = 수평 */
+    private static double above(Player p, Vector eye, double rise, LivingEntity e) {
+        double flat = Math.sqrt(1 - Math.min(1, rise * rise));
+        Vector n = AbilityUtil.horizontalForward(p).normalize().multiply(-rise).setY(flat);
+        BoundingBox b = e.getBoundingBox();
+        double half = Math.abs(n.getX()) * b.getWidthX() / 2 + n.getY() * b.getHeight() / 2 + Math.abs(n.getZ()) * b.getWidthZ() / 2;
+        return b.getCenter().subtract(eye).dot(n) - half;
     }
 
     private void startChase(Player p, Data d, Extra x) {
@@ -887,7 +904,7 @@ public class Ability108_Rival extends CombatStance {
         boolean hot = x.hotHeavy;
         stop(p, x);
         double r = x.reach * HEAVY_REACH.d();
-        boolean hit = cut(p, x, r, hot ? 180 : HEAVY_HALF_DEG.d(), hot ? HEAVY_HOT_RATIO.d() : HEAVY_RATIO.d(), 0.5);
+        boolean hit = cut(p, x, r, hot ? 180 : HEAVY_HALF_DEG.d(), hot ? HEAVY_HOT_RATIO.d() : HEAVY_RATIO.d(), 0.5, hot ? HEAVY_HOT_UP.d() : HEAVY_UP.d());
         if (hit) addFire(p, x, HEAVY_FIRE.d());
         swing(p, x, hot ? HEAVY : HEAVY_CUT, r);
         if (hot) {
