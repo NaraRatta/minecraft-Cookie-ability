@@ -73,12 +73,13 @@ public class Ability03_SpeedPotion implements Ability, Listener {
     private static final Patch.Val AMMONIA_RADIUS = Patch.of(3, "addon", "ammonia_radius", 2.0, "암모니아수 : 구름 반지름 배율");
     // ===== 여기까지 =====
     // 애드온 순서 (ADD_ONS 와 같게)
-    private static final int GLOVE = 0, CORK = 1, OIL = 2, AMMONIA = 3;
+    private static final int GLOVE = 0, CORK = 1, OIL = 2, AMMONIA = 3, RAINBOW = 4;
     private static final List<AddOn> ADD_ONS = List.of(
             AddOn.of("행사용 핑거리스 장갑", Material.LEATHER, "던진 병이 날아가는 거리가 15% 늘어난다."),
             AddOn.of("두꺼운 코르크 마개", Material.OAK_BUTTON, "포션을 직격으로 맞히면", "포션 1개를 돌려받는다. (5초마다 한 번)"),
             AddOn.of("등유통", Material.LAVA_BUCKET, "포션을 직격으로 맞히면", "공격력의 25% 피해를 준다."),
-            AddOn.of("암모니아수", Material.DRAGON_BREATH, "병이 깨지고 남는 구름의 범위가 100% 늘어난다."));
+            AddOn.of("암모니아수", Material.DRAGON_BREATH, "병이 깨지고 남는 구름의 범위가 100% 늘어난다."),
+            AddOn.of("무지개 병", Material.PINK_DYE, "병과 구름의 색이 던질 때마다 바뀐다."));
     private static final double GRAVITY = 0.05, DRAG = 0.99;   // 바닐라 투척 포션
     private static final double SWITCH_DISPLAY = 1.5;         // 모드 전환 후 액션바 표시 시간 (cool_ac)
     // 잔류형 포션 구름은 원래 효과 시간의 1/4 만 걸어 주므로, 실제로 걸릴 시간 × 4 로 넣습니다.
@@ -89,6 +90,7 @@ public class Ability03_SpeedPotion implements Ability, Listener {
         int potions = MAX_POTIONS.i();  // 처음엔 가득 찬 상태로 시작
         long lastSneak;             // 마지막으로 앉아 있던 시각
         long corkReady;             // 코르크 마개가 다시 되는 시각
+        float hue;                  // 무지개 병 : 지난번 색
     }
 
     /** 날아가는 병 : 던질 때의 무기 · 공격력 */
@@ -185,6 +187,11 @@ public class Ability03_SpeedPotion implements Ability, Listener {
         } else {
             meta.addCustomEffect(new PotionEffect(PotionEffectType.SPEED, SPEED_TICKS.i(), SPEED_LEVEL.i()), true);
             meta.setColor(Color.fromRGB(0x33EBFF)); // 신속 포션 색
+        }
+        if (on(player, RAINBOW)) {
+            State s = state(player);
+            s.hue = (s.hue + 0.381966f) % 1f;                    // 바로 앞 색과 늘 뚜렷이 다르게
+            meta.setColor(Color.fromRGB(java.awt.Color.HSBtoRGB(s.hue, 0.85f, 1f) & 0xFFFFFF));
         }
         item.setItemMeta(meta);
 

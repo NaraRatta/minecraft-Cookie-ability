@@ -7,6 +7,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
@@ -22,6 +23,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AddOn;
+import org.ratta.minecraftCookieAbility.ability.AddOns;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -29,6 +32,7 @@ import org.ratta.minecraftCookieAbility.ability.StatBridge;
 import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -76,6 +80,19 @@ public class Ability09_HandAxe implements Ability {
     private static final Patch.Val HOP_PER_AP = Patch.ofInt(9, "sit F hop", "hop_per_ap", 15, "마법 15당 +1m");
     private static final Patch.Val HOP_WINDUP_TICKS = Patch.ofInt(9, "sit F hop", "hop_windup_ticks", 10, "선딜 0.5초");
     // ===== 여기까지 =====
+    // 애드온 (구상안에서 사용자가 고름, 허수아비는 사용자 메모대로, 2026-12-29)
+    private static final Patch.Val HOOK_PULL = Patch.of(9, "addon", "hook_pull", 3.0, "갈고리 도끼날 : 회수할 때 맞은 대상을 당기는 거리 (m)");
+    private static final Patch.Val LIGHT_CHARGE = Patch.of(9, "addon", "light_charge", 3.0, "가벼운 자루 : 최대 차징 (초)");
+    private static final Patch.Val LIGHT_SPEED = Patch.of(9, "addon", "light_speed", 1.3, "가벼운 자루 : 날아가는 속도 배율");
+    private static final Patch.Val SCARECROW_TICKS = Patch.ofInt(9, "addon", "scarecrow_ticks", 120, "허수아비 : 맞은 대상 발광 6초");
+    // 애드온 순서 (ADD_ONS 와 같게)
+    private static final int SENSE = 0, HOOK = 1, LIGHT = 2, SCARECROW = 3;
+    private static final List<AddOn> ADD_ONS = List.of(
+            AddOn.of("나무꾼의 감", Material.OAK_SAPLING, "차징하는 동안 도끼가 떨어질 곳이", "나에게만 보인다."),
+            AddOn.of("갈고리 도끼날", Material.TRIPWIRE_HOOK, "도끼를 회수할 때 맞은 대상을", "내 쪽으로 3m 당긴다."),
+            AddOn.of("가벼운 자루", Material.STICK, "최대 차징이 5초에서 3초로 줄고", "날아가는 속도가 30% 빨라진다.", "최대 피해도 3초만큼이다."),
+            AddOn.of("허수아비", Material.CARVED_PUMPKIN, "도끼에 맞은 대상을", "6초 동안 발광시킨다."));
+    private static final Particle.DustOptions LANDING = new Particle.DustOptions(Color.fromRGB(0xFFB347), 1.2f);
     private static final double MIN_CHARGE_SPEED = 0.4;      // 최소 차징일 때 던지는 속도 비율 (5초 = 100%)
     private static final double GRAVITY = 0.05;              // 곡선 (틱당 아래로 당기는 힘)
     private static final double DRAG = 0.99;                 // 공기저항
@@ -105,6 +122,7 @@ public class Ability09_HandAxe implements Ability {
         Vector stuckOffset;
         LivingEntity hitTarget;
         boolean returning;
+        boolean pulled;             // 직접 회수하며 맞은 대상을 이미 끌어옴
         AbilityUtil.Pierce pierce;   // 관통 인챈트
         boolean extra;          // 다중 발사 추가 도끼 = 돌아오지 않고 꽂힌 뒤 사라짐
         final java.util.Set<UUID> returnHits = new java.util.HashSet<>();
@@ -141,8 +159,27 @@ public class Ability09_HandAxe implements Ability {
         return states.computeIfAbsent(player.getUniqueId(), id -> new State());
     }
 
-    private static double chargeSeconds(State s) {
-        return Math.min(MAX_CHARGE.d(), (System.currentTimeMillis() - s.chargeStart) / 1000.0);
+    @Override
+    public List<AddOn> addOns() {
+        return ADD_ONS;
+    }
+
+    private boolean on(Player p, int addOn) {
+        return plugin.getAbilityManager().getAbility(p) == this && AddOns.on(p, 9, addOn);
+    }
+
+    @Override
+    public boolean inUse(Player player) {
+        State s = states.get(player.getUniqueId());
+        return s != null && (s.chargeStart > 0 || s.axe != null);
+    }
+
+    private double maxCharge(Player p) {
+        return on(p, LIGHT) ? LIGHT_CHARGE.d() : MAX_CHARGE.d();
+    }
+
+    private double chargeSeconds(Player p, State s) {
+        return Math.min(maxCharge(p), (System.currentTimeMillis() - s.chargeStart) / 1000.0);
     }
 
     // =========================================================================
@@ -184,7 +221,7 @@ public class Ability09_HandAxe implements Ability {
             return false;
         }
 
-        double charge = chargeSeconds(s);
+        double charge = chargeSeconds(player, s);
         if (charge < MIN_CHARGE) return true; // 아직 1초가 안 됨 (공격도 막음)
 
         throwAxe(player, s, charge);
@@ -212,12 +249,51 @@ public class Ability09_HandAxe implements Ability {
                     && manager.isHoldingRightClick(player);
             if (!stillCharging) {
                 s.chargeStart = 0; // 우클릭을 놓으면 차징이 풀림
-            } else if (!s.dinged && chargeSeconds(s) >= MAX_CHARGE.d()) {
+            } else if (!s.dinged && chargeSeconds(player, s) >= maxCharge(player)) {
                 s.dinged = true;
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1.0f, 2.0f); // 띵!
             }
         }
+        if (s.chargeStart > 0 && s.axe == null && on(player, SENSE)) showLanding(player, chargeSeconds(player, s));
         if (s.chargeStart > 0 || s.axe != null) manager.showActionBar(player);
+    }
+
+    /** 던지는 속도 (블록/틱) */
+    private double launchSpeed(Player player, double charge) {
+        double chargeRatio = MIN_CHARGE_SPEED + (1 - MIN_CHARGE_SPEED) * Math.max(0, charge - MIN_CHARGE) / (maxCharge(player) - MIN_CHARGE);
+        double baseSpeed = StatBridge.getPureAttack(player) * PURE_SPEED_RATIO.d()
+                + StatBridge.getWeaponAttack(player) * WEAPON_SPEED_RATIO.d();
+        double speed = Math.max(MIN_SPEED.d(), Math.min(MAX_SPEED.d(), baseSpeed * chargeRatio)) + BONUS_SPEED.d();
+        return on(player, LIGHT) ? speed * LIGHT_SPEED.d() : speed;
+    }
+
+    /** 나무꾼의 감 : 지금 던지면 닿을 곳을 나에게만 (던질 때와 같은 계산, 물속 감속은 뺌) */
+    private void showLanding(Player player, double charge) {
+        World w = player.getWorld();
+        Vector pos = player.getEyeLocation().toVector();
+        double af = AbilityUtil.arcSlow(player), gone = 0;
+        Vector v = player.getEyeLocation().getDirection().multiply(launchSpeed(player, charge) / af);
+        for (int i = 0; i < 400 && gone < MAX_TRAVEL.d() && pos.getY() > w.getMinHeight(); i++) {
+            if (!w.isChunkLoaded(pos.getBlockX() >> 4, pos.getBlockZ() >> 4)) return;
+            double len = v.length();
+            RayTraceResult hit = w.rayTrace(pos.toLocation(w), v, len, FluidCollisionMode.NEVER, true, 0.3, e -> AbilityUtil.canHit(player, e));
+            if (hit != null) {
+                Vector c = hit.getHitPosition();
+                for (int k = 0; k < 12; k++) {
+                    double a = Math.PI * 2 * k / 12;
+                    player.spawnParticle(Particle.DUST, c.getX() + Math.cos(a) * 0.6, c.getY() + 0.1, c.getZ() + Math.sin(a) * 0.6, 1, 0, 0, 0, 0, LANDING, true);
+                }
+                for (int k = 0; k < 5; k++) player.spawnParticle(Particle.DUST, c.getX(), c.getY() + 0.2 + k * 0.3, c.getZ(), 1, 0, 0, 0, 0, LANDING, true);
+                return;
+            }
+            pos.add(v);
+            gone += len;
+            v.multiply(DRAG).setY(v.getY() - GRAVITY * af);
+        }
+    }
+
+    private void light(Player owner, LivingEntity e) {
+        if (on(owner, SCARECROW)) e.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.GLOWING, SCARECROW_TICKS.i(), 0, false, false, true));
     }
 
     // =========================================================================
@@ -235,10 +311,7 @@ public class Ability09_HandAxe implements Ability {
         Location eye = player.getEyeLocation().setDirection(aim);
         World world = eye.getWorld();
 
-        double chargeRatio = MIN_CHARGE_SPEED + (1 - MIN_CHARGE_SPEED) * Math.max(0, charge - MIN_CHARGE) / (MAX_CHARGE.d() - MIN_CHARGE);
-        double baseSpeed = StatBridge.getPureAttack(player) * PURE_SPEED_RATIO.d()
-                + StatBridge.getWeaponAttack(player) * WEAPON_SPEED_RATIO.d();
-        double speed = Math.max(MIN_SPEED.d(), Math.min(MAX_SPEED.d(), baseSpeed * chargeRatio)) + BONUS_SPEED.d();
+        double speed = launchSpeed(player, charge);
 
         ItemStack look = AbilityUtil.mainHand(player).clone();
         look.setAmount(1);
@@ -347,6 +420,7 @@ public class Ability09_HandAxe implements Ability {
             if (hit.getHitEntity() instanceof LivingEntity victim) {
                 if (t.damage > 0) AbilityUtil.throwDamage(victim, t.damage * t.water.damage() * t.pierce.mult(), player, t.look, t.pos.clone());
                 Cc.push(victim, Cc.Type.KNOCKBACK, AbilityUtil.knockback(dir, t.knockback, 0.35));
+                light(player, victim);
                 t.hitTarget = victim;
                 if (t.pierce.after(victim)) {           // 관통 : 꽂히지 않고 계속 날아감
                     t.world.playSound(at.toLocation(t.world), Sound.ITEM_TRIDENT_HIT, 1.0f, 1.2f);
@@ -389,6 +463,7 @@ public class Ability09_HandAxe implements Ability {
 
         if (byPlayer && t.hitTarget != null && t.hitTarget.isValid() && t.hitTarget.getWorld().equals(player.getWorld())) {
             Vector toMe = player.getLocation().toVector().subtract(t.hitTarget.getLocation().toVector());
+            t.pulled = true;
             Cc.push(t.hitTarget, Cc.Type.PULL, AbilityUtil.knockback(toMe, RECALL_PULL.d(), 0.35));
         }
         t.stuckEntity = null;
@@ -419,6 +494,12 @@ public class Ability09_HandAxe implements Ability {
             e.setNoDamageTicks(0);
             if (t.damage > 0) AbilityUtil.throwDamage(e, t.damage * t.water.damage() * t.returnWater.damage(), owner, t.look, from);
             e.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOWNESS, RETURN_SLOW_TICKS.i(), 1));
+            light(owner, e);
+            if (on(owner, HOOK)) {                                  // 직접 회수로 이미 끌려오는 대상은 4 + 3m
+                Vector toMe = owner.getLocation().toVector().subtract(e.getLocation().toVector()).setY(0);
+                double far = HOOK_PULL.d() + (t.pulled && e == t.hitTarget ? RECALL_PULL.d() : 0);
+                Cc.push(e, Cc.Type.PULL, AbilityUtil.knockback(toMe, Math.min(far, Math.max(0, toMe.length() - 1)), 0.35));
+            }
             t.world.playSound(e.getLocation(), Sound.ITEM_TRIDENT_HIT, 0.8f, 1.3f);
         }
     }
@@ -559,9 +640,9 @@ public class Ability09_HandAxe implements Ability {
     public Component actionBar(Player player, AbilityManager manager) {
         State s = states.get(player.getUniqueId());
         if (s != null && s.chargeStart > 0 && s.axe == null) {
-            double charge = chargeSeconds(s);
-            if (charge >= MAX_CHARGE.d()) return Component.text("차징 완료! 좌클릭으로 던지기", NamedTextColor.GOLD);
-            return Component.text("차징 : " + Cool.format(charge) + " / " + Cool.format(MAX_CHARGE.d()) + "s", NamedTextColor.YELLOW);
+            double charge = chargeSeconds(player, s);
+            if (charge >= maxCharge(player)) return Component.text("차징 완료! 좌클릭으로 던지기", NamedTextColor.GOLD);
+            return Component.text("차징 : " + Cool.format(charge) + " / " + Cool.format(maxCharge(player)) + "s", NamedTextColor.YELLOW);
         }
         // 손도끼 : n.ns / 깜짝폴짝 : n.ns  (둘 다 쿨타임이 아니면 표시 안 함)
         double ab = manager.get(player, Cool.AB), ac = manager.get(player, Cool.AC);
