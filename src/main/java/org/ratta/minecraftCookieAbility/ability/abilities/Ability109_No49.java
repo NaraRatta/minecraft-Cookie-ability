@@ -8,6 +8,7 @@ import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
@@ -15,6 +16,7 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -33,6 +35,7 @@ import org.ratta.minecraftCookieAbility.ability.AfterImage;
 import org.ratta.minecraftCookieAbility.ability.CombatStance;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
+import org.ratta.minecraftCookieAbility.ability.PackModel;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
@@ -126,6 +129,13 @@ public class Ability109_No49 extends CombatStance {
     private static final int REPEAT_TICKS = 2;
     private static final long BUFFER_MS = 150;
     private static final double SPIN_SIZE = 0.8;             // 회전 돌진에 닿는 폭 (몸에서) — 임의로 정한 값
+    // 산탄총 (리소스팩 rosette, tools/rosette_rp.py) : 총구 +X, 손잡이를 손 자리에
+    private static final Vector3f GUN_GRIP = new Vector3f(-2.2f, 7.2f, 8);
+    private static final float GUN_SIZE = 0.55f;             // 약 1.6m — 임의로 정한 값
+    private static final double MUZZLE = 1.12;               // 손잡이 → 총구
+    private static final NamespacedKey GUN_MODEL = new NamespacedKey("rosette", "briar");
+    private static final NamespacedKey[] PUMP = {new NamespacedKey("rosette", "pump_03"), new NamespacedKey("rosette", "pump_05"),
+            new NamespacedKey("rosette", "pump_07"), new NamespacedKey("rosette", "pump_09"), new NamespacedKey("rosette", "pump_11")};
     private static final String MOVE = "no49_move", CHASE = "no49_chase";
     private static final TextColor SHELL = TextColor.color(0xFFB347), HOT = TextColor.color(0xFF5A26), IDLE = TextColor.color(0xAAAAAA);
     private static final Particle.DustOptions PELLET = new Particle.DustOptions(Color.fromRGB(0xFFD27A), 0.6f);
@@ -155,6 +165,8 @@ public class Ability109_No49 extends CombatStance {
         boolean rush;                        // 우클릭 회전 + 예비탄약 있음 = 처음 닿은 대상에게 터뜨림
         final Set<UUID> struck = new HashSet<>();
         AfterImage trail;
+        ItemDisplay view;                    // 손에 든 산탄총
+        NamespacedKey look;
         long dashAt, cutAt;
         int lastQTick = -1000, dropTick = -1000;
         int flameTick;
@@ -171,8 +183,8 @@ public class Ability109_No49 extends CombatStance {
         PlayerSpeed.init(plugin);
         Root.init(plugin);
         SoftBurn.init(plugin);
-        gun = new Weapon(0, "초보자용 산탄총", SHELL, Material.STICK, false, CubeModel.load(plugin, "models/starter_shotgun.txt"),
-                new Vector3f(), 0.62f, CubeModel.X_TO_Z, 0.55, 0.36, 0.36, false, 0, 0);
+        gun = new Weapon(0, "초보자용 산탄총", SHELL, Material.STICK, false, null,
+                new Vector3f(), 1f, CubeModel.X_TO_Z, 0.55, 0.36, 0.36, false, 0, 0);
         flamer = new Weapon(0, "화염방사기", HOT, Material.STICK, false, CubeModel.load(plugin, "models/terrifier_flamer.txt"),
                 new Vector3f(1f, -10f, 0), 0.3f, CubeModel.X_TO_Z, 0.5, 0.36, 0.36, false, 0, 0);
         weapons = List.of(gun);
@@ -284,6 +296,7 @@ public class Ability109_No49 extends CombatStance {
         x.pendF = 0;
         x.misfireAt = 0;
         x.airSafe = 0;
+        hideGun(x);
     }
 
     /** 하던 동작 끝 */
@@ -376,7 +389,7 @@ public class Ability109_No49 extends CombatStance {
         Vector side = AbilityUtil.horizontalRight(p), up = side.clone().crossProduct(look).normalize();
         int pellets = AbilityUtil.multishot(p) ? 11 : 9;                              // 다중 발사 : 산탄 +2
         Set<LivingEntity> hits = new HashSet<>();
-        Vector from = muzzle(p, gun, 0.7).toVector();
+        Vector from = muzzle(p, gun, MUZZLE).toVector();
         for (int i = 0; i < pellets; i++) {
             double r = i == 0 ? 0 : Math.tan(Math.toRadians(i % 2 == 0 ? SPREAD_DEG.d() : SPREAD_DEG.d() / 2)), t = Math.PI * 2 * i / (pellets - 1);
             Vector dir = look.clone().add(side.clone().multiply(Math.cos(t) * r)).add(up.clone().multiply(Math.sin(t) * r)).normalize();
@@ -480,7 +493,7 @@ public class Ability109_No49 extends CombatStance {
             return;
         }
         World w = p.getWorld();
-        w.spawnParticle(Particle.FLAME, muzzle(p, gun, 0.7), 3, 0.1, 0.1, 0.1, 0.02);
+        w.spawnParticle(Particle.FLAME, muzzle(p, gun, MUZZLE), 3, 0.1, 0.1, 0.1, 0.02);
         if (now < x.until) return;
         stop(p, x);
         x.special = 0;
@@ -489,7 +502,7 @@ public class Ability109_No49 extends CombatStance {
         x.stepUntil = now + STEP_MS.l();
         x.misfireAt = now + MISFIRE_MS.l();
         if (!Root.isRooted(p)) p.setVelocity(AbilityUtil.horizontalForward(p).normalize().multiply(-0.5).setY(0.2));     // 서툴러서 뒤로 밀림
-        w.spawnParticle(Particle.EXPLOSION, muzzle(p, gun, 0.7), 1);
+        w.spawnParticle(Particle.EXPLOSION, muzzle(p, gun, MUZZLE), 1);
         w.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1f, 0.9f);
         w.playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1f, 0.5f);
     }
@@ -499,7 +512,7 @@ public class Ability109_No49 extends CombatStance {
         x.misfireAt = 0;
         x.kickAt = System.currentTimeMillis();
         World w = p.getWorld();
-        w.spawnParticle(Particle.SMOKE, muzzle(p, gun, 0.7), 15, 0.1, 0.1, 0.1, 0.05);
+        w.spawnParticle(Particle.SMOKE, muzzle(p, gun, MUZZLE), 15, 0.1, 0.1, 0.1, 0.05);
         w.playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_BLAST, 0.8f, 1.4f);
     }
 
@@ -803,6 +816,11 @@ public class Ability109_No49 extends CombatStance {
             tapF(p, d, x);
         }
         if (x.misfireAt > 0 && now >= x.misfireAt) misfire(p, x);
+        act(p, d, x, now, dash);
+        if (d.active) showGun(p, d, x, now);
+    }
+
+    private void act(Player p, Data d, Extra x, long now, boolean dash) {
         switch (x.mode) {
             case WIND -> tickWind(p, d, x, now);
             case SPIN -> tickSpin(p, x);
@@ -826,6 +844,32 @@ public class Ability109_No49 extends CombatStance {
         if (x.spare >= SPARE_MAX.i()) x.lastGain = now;
         else if (now - x.lastGain >= AbilityUtil.quick(p, SPARE_REFILL_MS.l())) gain(p, x, SPARE_MAX.i());
         super.onTick(p, m);
+    }
+
+    /** 손에 든 산탄총. 쏜 뒤 앞손잡이를 뒤로 당겼다가 밀어 넣음 (화염방사기를 드는 동안은 X) */
+    private void showGun(Player p, Data d, Extra x, long now) {
+        if (!weaponSlot(p) || x.mode == Mode.FLAME) {
+            hideGun(x);
+            return;
+        }
+        long frame = (now - x.kickAt) / 50 - 1;
+        NamespacedKey look = frame >= 0 && frame < PUMP.length ? PUMP[(int) frame] : GUN_MODEL;
+        Location at = p.getEyeLocation();                                             // 벽에 묻혀도 어두워지지 않게 눈 자리 + 떨어진 만큼
+        Vector off = heldLocation(p, gun, d, true).toVector().subtract(at.toVector());
+        Quaternionf rot = heldRotation(p, gun, d);
+        if (x.view != null && (!x.view.isValid() || x.view.getWorld() != p.getWorld())) hideGun(x);
+        if (x.view == null) x.view = PackModel.spawn(at, look, rot, off, GUN_GRIP, GUN_SIZE, false);
+        else {
+            if (!look.equals(x.look)) x.view.setItemStack(PackModel.item(look));
+            PackModel.move(x.view, at, rot, off, GUN_GRIP, GUN_SIZE);
+        }
+        x.look = look;
+    }
+
+    private static void hideGun(Extra x) {
+        PackModel.remove(x.view);
+        x.view = null;
+        x.look = null;
     }
 
     /** 쏠 때 위로 튐 */
@@ -884,7 +928,8 @@ public class Ability109_No49 extends CombatStance {
     @Override
     public void clear(UUID uuid) {
         super.clear(uuid);
-        extras.remove(uuid);
+        Extra x = extras.remove(uuid);
+        if (x != null) hideGun(x);
         SoftBurn.clear(uuid, "no49");
     }
 }
