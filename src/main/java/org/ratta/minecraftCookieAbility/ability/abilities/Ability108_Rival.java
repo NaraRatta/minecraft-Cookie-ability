@@ -16,6 +16,7 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -31,6 +32,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -52,6 +54,7 @@ import org.ratta.minecraftCookieAbility.ability.SwordSwing;
 import org.ratta.minecraftCookieAbility.ability.Unstoppable;
 import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -72,7 +75,8 @@ import java.util.concurrent.ThreadLocalRandom;
  *       모델 = 리소스팩 Eclipse (사용자 제공) : 잔화 eclipse:vesper, 담금질 중 = 불붙은 잔화 eclipse:sol. 왼손 개틀링 = Helios (사용자 제공), 평소 = 총구를 아래로, 쏠 때 = 석궁 자세 + 총열이 돎
  *       마지막 타 뒤 0.5초 더 평타 · 우클릭 X (107 · 109 도 마지막 타 뒤 평타 +0.5초)
  *   [우클릭] 차지평타 : 0.5초 동안 제자리에서 (이동 · 점프 · 대시 X, 공중이면 떠 있음) 검에 기를 모음 → 오른쪽에서 왼쪽으로 크게 벰 (앞쪽 180도), 80%. 맞히면 불꽃 +10 · 다음 평타 3타부터
- *       열 120 이면 전부 쓰고 강화 : 내 주변 바닥에서 사슬들이 솟아 모두에게 200% (사용자, 2026-12-28 : 사슬은 열이 꽉 찼을 때만)
+ *       열 120 이면 전부 쓰고 강화 : 바라보는 쪽으로 3m + 마법 20당 1m 도약 (94번 Q 와 같은 방식, 직접 움직이기 X) →
+ *       땅에 닿는 순간 내려치며 주변 바닥에서 사슬들이 솟아 모두에게 200% (사용자, 2026-12-28 : 사슬은 열이 꽉 찼을 때만)
  *   [공용 대시 뒤 0.3초 안 F] 체인소드 : 관통탄 4발 (25%, 불꽃 X), 한 발이라도 맞으면 열 +25. 5초 (cool_ps)
  *   [공용 대시 뒤 0.3초 안 좌클릭] 추격 : 107 과 같은 돌진, 100%. 맞히면 불꽃 +2 · 쿨타임 −4초. 평타 타수 초기화. 6초 (cool_ab)
  *   [Q] 담금질 : 12초, 주는 피해 +24%. 120초 (cool_ac, 켤 때부터), 피해를 줄 때마다 −6초 (1초에 한 번, 연소 X)
@@ -116,6 +120,9 @@ public class Ability108_Rival extends CombatStance {
     private static final Patch.Val HEAVY_HOT_RATIO = Patch.of(108, "right", "heavy_hot_ratio", 2.0, "강화 200%");
     private static final Patch.Val HEAVY_WIND_MS = Patch.ofInt(108, "right", "heavy_wind_ms", 500, "시전 0.5초 (검 기준)");
     private static final Patch.Val HEAVY_FIRE = Patch.of(108, "right", "heavy_fire", 10, "맞히면 불꽃 +10 (한 번에 한 번)");
+    private static final Patch.Val LEAP_DIST = Patch.of(108, "right", "leap_dist", 3, "강화 = 3m 도약");
+    private static final Patch.Val LEAP_AP = Patch.of(108, "right", "leap_ap", 20, "+ 마법 20당 1m");
+    private static final Patch.Val LEAP_HEIGHT = Patch.of(108, "right", "leap_height", 2, "도약 높이 — 임의로 정한 값");
     private static final Patch.Val HEAVY_HALF_DEG = Patch.of(108, "right", "heavy_half_deg", 90, "강화가 아닐 때 = 앞쪽 180도 — 임의로 정한 값");
     private static final Patch.Val HEAVY_REACH = Patch.of(108, "right", "heavy_reach", 1.2, "내 사거리 × 1.2 — 임의로 정한 값");
     private static final Patch.Val HEAVY_NEXT_MS = Patch.ofInt(108, "right", "heavy_next_ms", 3000, "3타부터 시작을 기억하는 시간 — 임의로 정한 값");
@@ -169,10 +176,12 @@ public class Ability108_Rival extends CombatStance {
     private static final SwordSwing.Motion[] MOTION = {SwordSwing.Motion.sweep(75, -75, -18), SwordSwing.Motion.sweep(-75, 75, 18), SwordSwing.Motion.thrust(),
             SwordSwing.Motion.sweep(-70, 85, 75),
             new SwordSwing.Motion(SwordSwing.Kind.GROUND, 90, -50, 45, 2, new SwordSwing.Motion(SwordSwing.Kind.GROUND, -90, 50, -45, 2, null))};
-    private static final SwordSwing.Motion HEAVY = SwordSwing.Motion.sweep(-80, 95, 90);           // 우클릭 : 아래 → 위 (사슬이 솟는 것에 맞춰)
+    private static final SwordSwing.Motion HEAVY = SwordSwing.Motion.sweep(100, -75, 90);          // 강화 우클릭 : 위 → 아래로 내려침
     private static final SwordSwing.Motion HEAVY_CUT = new SwordSwing.Motion(SwordSwing.Kind.SWEEP, 105, -125, 8, 5, null);     // 열이 꽉 차지 않은 우클릭 : 오른쪽 → 왼쪽으로 크게
     private static final int[] TEMPER_MOTION = {1, 2, 4, 5};             // 담금질 4타 = 찌르기를 뺀 동작
     private static final int THRUST = 3;
+    private static final int ERUPT_TICKS = 22;               // 강화 우클릭의 사슬이 나왔다 들어갈 때까지 (전 : 0.5초) — 임의로 정한 값
+    private static final long LAND_WAIT_MS = 600;            // 도약 뒤 땅에 닿기를 기다리는 시간 (넘으면 공중에서 침)
     private static final long KICK_MS = 250;                 // 쏜 뒤 이만큼 총열이 더 돎
     private static final int OFF_SLOT = 40;
     private static final NamespacedKey GUN_MODEL = new NamespacedKey("helios", "aurora");
@@ -230,6 +239,8 @@ public class Ability108_Rival extends CombatStance {
         long hangUntil;
         boolean hangShot, fromHang;          // 떨어지며 차지사격을 이미 씀 / 지금 선딜이 그것
         boolean hotHeavy;
+        Vector leapFrom, leapDir;            // 강화 우클릭 도약 (null = 안 함 · 막힘)
+        double leapDist;
         long windMs = 500;                   // 우클릭 시전 시간
         // 추격
         Vector dir;
@@ -854,15 +865,25 @@ public class Ability108_Rival extends CombatStance {
         PlayerSpeed.lock(p, LOCK);
         p.setVelocity(new Vector(0, ((Entity) p).isOnGround() ? p.getVelocity().getY() : 0, 0));
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_GRINDSTONE_USE, 0.7f, x.hotHeavy ? 0.8f : 1.4f);
-        if (x.hotHeavy) p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BLAZE_SHOOT, 1f, 0.6f);
+        x.leapDir = null;
+        if (x.hotHeavy) {
+            p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BLAZE_SHOOT, 1f, 0.6f);
+            if (!Root.isRooted(p) && !p.isInsideVehicle()) startLeap(p, x);
+        }
         return true;
     }
 
     private void tickHeavy(Player p, Extra x, long now) {
-        if (!((Entity) p).isOnGround() && !p.isInsideVehicle()) p.setVelocity(new Vector());         // 공중에서도 그 자리
-        if (x.hotHeavy) p.getWorld().spawnParticle(Particle.FLAME, muzzle(p, sword, 0.5), 4, 0.1, 0.1, 0.1, 0.02);
+        if (x.leapDir != null) tickLeap(p, x, now);
+        else if (now < x.until && !((Entity) p).isOnGround() && !p.isInsideVehicle()) p.setVelocity(new Vector());         // 공중에서도 그 자리
+        if (x.hotHeavy) p.getWorld().spawnParticle(Particle.FLAME, muzzle(p, sword, 0.5), 8, 0.2, 0.3, 0.2, 0.03);
         else gather(p, x, now);
         if (now < x.until) return;
+        if (x.hotHeavy && !((Entity) p).isOnGround() && !p.isInWater() && !p.isInsideVehicle() && !Root.isRooted(p) && now < x.until + LAND_WAIT_MS) {
+            p.setFallDistance(0);
+            p.setVelocity(new Vector(0, -1.2, 0));                                    // 땅에 닿는 순간 침
+            return;
+        }
         boolean hot = x.hotHeavy;
         stop(p, x);
         double r = x.reach * HEAVY_REACH.d();
@@ -886,6 +907,33 @@ public class Ability108_Rival extends CombatStance {
             x.startAt = 3;
             x.startUntil = now + HEAVY_NEXT_MS.l();
         }
+    }
+
+    /** 94번 Q 와 같은 도약 : 바라보는 쪽 (땅에서 아래를 보면 수평) 으로 정해진 거리만큼 */
+    private void startLeap(Player p, Extra x) {
+        x.leapFrom = p.getLocation().toVector();
+        x.leapDir = p.getEyeLocation().getDirection().normalize();
+        if (((Entity) p).isOnGround() && x.leapDir.getY() < 0) x.leapDir = AbilityUtil.horizontalForward(p).normalize();
+        x.leapDist = LEAP_DIST.d() + Math.floor(Math.max(0, StatBridge.getMagic(p)) / LEAP_AP.d());
+        World w = p.getWorld();
+        w.playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, 1f, 0.7f);
+        w.spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.2, 0), 15, 0.4, 0.1, 0.4, 0.05);
+        w.spawnParticle(Particle.FLAME, p.getLocation().add(0, 0.2, 0), 20, 0.4, 0.1, 0.4, 0.08);
+    }
+
+    /** 시전 시간에 걸쳐 포물선으로. 벽에 막히면 그 자리에서 떨어짐 */
+    private void tickLeap(Player p, Extra x, long now) {
+        p.setFallDistance(0);
+        double k = Math.min(1, 1 - (x.until - now) / (double) x.windMs);
+        Vector want = x.leapFrom.clone().add(x.leapDir.clone().multiply(x.leapDist * k)).add(new Vector(0, 4 * LEAP_HEIGHT.d() * k * (1 - k), 0));
+        Vector step = want.subtract(p.getLocation().toVector());
+        if (step.lengthSquared() > 9) step.normalize().multiply(3);
+        boolean blocked = Root.isRooted(p) || p.isInsideVehicle()
+                || !AbilityUtil.canFit(p.getWorld(), p.getBoundingBox(), step.clone().setY(Math.max(0, step.getY())));
+        if (blocked || k >= 1) x.leapDir = null;
+        p.setVelocity(blocked ? new Vector(0, Math.min(0, p.getVelocity().getY()), 0) : step);
+        if (blocked) x.until = now;
+        p.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION, p.getLocation().add(0, 1, 0), 6, 0.25, 0.4, 0.25, 0, SLASH);
     }
 
     /** 기를 모으는 검 방향 : 오른쪽 앞에 비스듬히 세웠다가 끝에 뒤로 당김 → HEAVY_CUT 의 시작 자리 */
@@ -1294,51 +1342,129 @@ public class Ability108_Rival extends CombatStance {
         }
     }
 
-    /** 강화 우클릭 : 내 주변 바닥에서 사슬들이 솟았다가 들어감 (모습만) */
+    /** 강화 우클릭에서 솟는 사슬 하나 */
+    private static final class Spike {
+        Location at;
+        Vector way, side;
+        float size;
+        int delay;
+        double spin;
+        ItemDisplay view;
+    }
+
+    /** 솟아오른 땅 조각 하나 */
+    private static final class Rock {
+        BlockDisplay view;
+        Quaternionf rot;
+        float size;
+        int delay;
+    }
+
+    /** 강화 우클릭 : 안쪽 → 바깥쪽 차례로 굵은 사슬이 비틀리며 솟고, 땅이 깨져 들리고, 불길이 퍼짐 (모습만, 약 1.1초) */
     private void erupt(Player p, double reach) {
         World w = p.getWorld();
-        int n = 10;
-        float size = 1.5f;
-        double len = TETHER_PX * size / 16;
         Location me = p.getLocation();
         double turn = Math.toRadians(me.getYaw());
-        Location[] at = new Location[n];
-        Vector[] way = new Vector[n];
-        ItemDisplay[] ds = new ItemDisplay[n];
-        for (int i = 0; i < n; i++) {
-            double a = turn + 2 * Math.PI * i / n;
-            Vector out = new Vector(Math.cos(a), 0, Math.sin(a));
-            Location c = me.clone().add(out.clone().multiply(reach * (i % 2 == 0 ? 0.6 : 0.8)));
-            c.setY(floor(c, me.getY()));
-            at[i] = c;
-            way[i] = out.multiply(0.35).setY(1).normalize();
-            org.bukkit.block.Block under = c.clone().subtract(0, 0.1, 0).getBlock();
-            if (!under.isPassable()) w.spawnParticle(Particle.BLOCK, c.getX(), c.getY() + 0.1, c.getZ(), 12, 0.2, 0.1, 0.2, 0.1, under.getBlockData());
-            w.spawnParticle(Particle.FLAME, c.getX(), c.getY() + 0.2, c.getZ(), 10, 0.15, 0.3, 0.15, 0.05);
+        ThreadLocalRandom rnd = ThreadLocalRandom.current();
+        List<Spike> spikes = new ArrayList<>();
+        List<Rock> rocks = new ArrayList<>();
+        for (int ring = 0; ring < 2; ring++) {
+            int n = ring == 0 ? 6 : 10;
+            for (int i = 0; i < n; i++) {
+                double a = turn + 2 * Math.PI * (i + ring * 0.5) / n;
+                Vector out = new Vector(Math.cos(a), 0, Math.sin(a));
+                Spike c = new Spike();
+                c.at = me.clone().add(out.clone().multiply(reach * (ring == 0 ? 0.5 : 0.95)));
+                c.at.setY(floor(c.at, me.getY()));
+                c.side = new Vector(-out.getZ(), 0, out.getX());
+                c.way = out.clone().multiply(ring == 0 ? 0.25 : 0.45).add(c.side.clone().multiply(i % 2 == 0 ? 0.18 : -0.18)).setY(1).normalize();
+                c.size = (float) ((ring == 0 ? 1.4 : 2.0) * rnd.nextDouble(0.9, 1.15));
+                c.delay = ring * 2;
+                c.spin = i % 2 == 0 ? 14 : -14;
+                spikes.add(c);
+                org.bukkit.block.Block under = c.at.clone().subtract(0, 0.1, 0).getBlock();
+                if (under.isPassable()) continue;
+                w.spawnParticle(Particle.BLOCK, c.at.getX(), c.at.getY() + 0.2, c.at.getZ(), 25, 0.35, 0.25, 0.35, 0.2, under.getBlockData());
+                if (ring == 0 || !under.getType().isOccluding()) continue;
+                Rock r = new Rock();
+                r.size = (float) rnd.nextDouble(0.7, 1.1);
+                r.delay = c.delay;
+                r.rot = new Quaternionf().rotateAxis((float) Math.toRadians(rnd.nextDouble(25, 45)), c.side.clone().multiply(-1).toVector3f()).rotateY((float) rnd.nextDouble(Math.PI));
+                r.view = w.spawn(flat(c.at.clone().add(0, 0.6, 0)), BlockDisplay.class, b -> {
+                    b.setPersistent(false);
+                    b.setBlock(under.getBlockData());
+                    b.setTransformation(rockPose(r, 0));
+                });
+                rocks.add(r);
+            }
         }
-        w.playSound(me, Sound.BLOCK_CHAIN_BREAK, 1.2f, 0.6f);
-        w.playSound(me, Sound.ENTITY_EVOKER_FANGS_ATTACK, 0.8f, 0.7f);
+        w.playSound(me, Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.4f, 0.7f);
+        w.playSound(me, Sound.BLOCK_CHAIN_BREAK, 1.4f, 0.5f);
+        w.playSound(me, Sound.ENTITY_EVOKER_FANGS_ATTACK, 1f, 0.6f);
+        w.spawnParticle(Particle.EXPLOSION, me.clone().add(0, 0.4, 0), 3, 0.8, 0.1, 0.8, 0);
+        w.spawnParticle(Particle.LAVA, me.clone().add(0, 0.3, 0), 20, reach * 0.4, 0.1, reach * 0.4, 0);
         new BukkitRunnable() {
             int t;
 
             @Override
             public void run() {
-                if (t > 10) {
-                    for (ItemDisplay d : ds) PackModel.remove(d);
+                if (t > ERUPT_TICKS + 2) {
+                    for (Spike c : spikes) PackModel.remove(c.view);
+                    for (Rock r : rocks) r.view.remove();
                     cancel();
                     return;
                 }
-                double out = t <= 3 ? 1 - Math.pow(1 - t / 3.0, 2) : t <= 6 ? 1 : 1 - (t - 6) / 4.0;
-                for (int i = 0; i < n; i++) {                                         // 디스플레이는 땅 위 1m (밝기), 모델은 땅속에서 올라옴
-                    Location l = at[i].clone().add(0, 1, 0);
-                    Vector off = way[i].clone().multiply(len * (out - 1)).add(new Vector(0, -1.1, 0));
-                    Quaternionf rot = PackModel.basis(way[i], new Vector(-way[i].getZ(), 0, way[i].getX()));
-                    if (ds[i] == null) ds[i] = PackModel.spawn(l, TETHER, rot, off, TETHER_PIVOT, size, false);
-                    else PackModel.move(ds[i], l, rot, off, TETHER_PIVOT, size);
+                if (t < 5) {                                                          // 바닥을 따라 퍼지는 불길
+                    double rad = reach * (t + 1) / 5;
+                    for (int i = 0; i < 28; i++) {
+                        double a = 2 * Math.PI * i / 28;
+                        w.spawnParticle(Particle.FLAME, me.getX() + Math.cos(a) * rad, me.getY() + 0.15, me.getZ() + Math.sin(a) * rad, 0, Math.cos(a) * 0.5, 0.6, Math.sin(a) * 0.5, 0.12);
+                    }
+                }
+                for (Spike c : spikes) {
+                    int age = t - c.delay;
+                    if (age < 0) continue;
+                    double out = height(age), thick = c.size * 1.7;
+                    if (age < 6) for (int i = 0; i < 3; i++)                          // 솟는 자리마다 불기둥
+                        w.spawnParticle(Particle.FLAME, c.at.getX(), c.at.getY() + 0.2, c.at.getZ(), 0, c.way.getX(), c.way.getY(), c.way.getZ(), 0.18 + 0.08 * i);
+                    // 디스플레이는 땅 위 1m, 모델은 땅속에서 비틀리며 올라옴
+                    double spin = Math.toRadians(c.spin * Math.min(age, 8));
+                    Location l = c.at.clone().add(0, 1, 0);
+                    Vector off = c.way.clone().multiply(TETHER_PX * c.size / 16 * (out - 1)).add(new Vector(0, -1.1, 0));
+                    Quaternionf rot = PackModel.basis(c.way, c.side.clone().rotateAroundAxis(c.way, spin));
+                    Vector3f scale = new Vector3f(c.size, (float) thick, (float) thick);
+                    if (c.view == null) c.view = PackModel.spawn(l, TETHER, rot, off, TETHER_PIVOT, scale, true);
+                    else PackModel.move(c.view, l, rot, off, TETHER_PIVOT, scale);
+                }
+                for (Rock r : rocks) {
+                    if (t < r.delay || !r.view.isValid()) continue;
+                    r.view.setInterpolationDelay(0);
+                    r.view.setInterpolationDuration(1);
+                    r.view.setTransformation(rockPose(r, height(t - r.delay)));
                 }
                 t++;
             }
         }.runTaskTimer(plugin, 0L, 1L);
+    }
+
+    /** 0 → 1 (빠르게 솟았다가 조금 내려앉음) → 버팀 → 0 */
+    private static double height(int age) {
+        if (age <= 3) return 1.12 * (1 - Math.pow(1 - age / 3.0, 2));
+        if (age <= 5) return 1.12 - 0.06 * (age - 3);
+        if (age <= ERUPT_TICKS - 6) return 1;
+        return Math.max(0, (ERUPT_TICKS - age) / 6.0);
+    }
+
+    /** 땅 조각 : 가운데를 축으로 기울어짐, up = 0 (땅속) ~ 1 */
+    private static Transformation rockPose(Rock r, double up) {
+        Vector3f mid = r.rot.transform(new Vector3f(r.size / -2));
+        return new Transformation(mid.add(0, (float) (-0.6 - r.size * 0.8 + r.size * up), 0), new Quaternionf(r.rot), new Vector3f(r.size), new Quaternionf());
+    }
+
+    private static Location flat(Location at) {
+        at.setYaw(0);
+        at.setPitch(0);
+        return at;
     }
 
     /** at 아래 땅 높이. 막힌 곳이거나 땅이 없으면 base */
