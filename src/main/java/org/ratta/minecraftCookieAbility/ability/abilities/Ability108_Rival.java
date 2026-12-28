@@ -14,6 +14,7 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
@@ -70,7 +71,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *       1타 = 오른쪽 아래 → 왼쪽 위로 살짝, 2타 = 왼쪽 아래 → 오른쪽 위로 살짝, 3타 = 찌르기, 4타 = 아래 → 위 (15도 기울임), 5타 = 땅에 X 자 (사용자, 2026-12-28)
  *       모델 = 리소스팩 Eclipse (사용자 제공) : 잔화 eclipse:vesper, 담금질 중 = 불붙은 잔화 eclipse:sol. 왼손 개틀링 = Helios (사용자 제공), 평소 = 총구를 아래로, 쏠 때 = 석궁 자세 + 총열이 돎
  *       마지막 타 뒤 0.5초 더 평타 · 우클릭 X (107 · 109 도 마지막 타 뒤 평타 +0.5초)
- *   [우클릭] 차지평타 : 0.5초 동안 검에 기를 모음 → 오른쪽에서 왼쪽으로 크게 벰 (앞쪽 180도), 80%. 맞히면 불꽃 +10 · 다음 평타 3타부터
+ *   [우클릭] 차지평타 : 0.5초 동안 제자리에서 (이동 · 점프 · 대시 X, 공중이면 떠 있음) 검에 기를 모음 → 오른쪽에서 왼쪽으로 크게 벰 (앞쪽 180도), 80%. 맞히면 불꽃 +10 · 다음 평타 3타부터
  *       열 120 이면 전부 쓰고 강화 : 내 주변 바닥에서 사슬들이 솟아 모두에게 200% (사용자, 2026-12-28 : 사슬은 열이 꽉 찼을 때만)
  *   [공용 대시 뒤 0.3초 안 F] 체인소드 : 관통탄 4발 (25%, 불꽃 X), 한 발이라도 맞으면 열 +25. 5초 (cool_ps)
  *   [공용 대시 뒤 0.3초 안 좌클릭] 추격 : 107 과 같은 돌진, 100%. 맞히면 불꽃 +2 · 쿨타임 −4초. 평타 타수 초기화. 6초 (cool_ab)
@@ -849,12 +850,16 @@ public class Ability108_Rival extends CombatStance {
         x.fourAt = 0;
         x.windMs = Math.max(1, AbilityUtil.attackInterval(p, HEAVY_WIND_MS.l()));
         x.until = now + x.windMs;
+        SprintDash.hold(p, AIR);                                                       // 시전하는 동안 제자리 (stop 에서 풀림)
+        PlayerSpeed.lock(p, LOCK);
+        p.setVelocity(new Vector(0, ((Entity) p).isOnGround() ? p.getVelocity().getY() : 0, 0));
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_GRINDSTONE_USE, 0.7f, x.hotHeavy ? 0.8f : 1.4f);
         if (x.hotHeavy) p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BLAZE_SHOOT, 1f, 0.6f);
         return true;
     }
 
     private void tickHeavy(Player p, Extra x, long now) {
+        if (!((Entity) p).isOnGround() && !p.isInsideVehicle()) p.setVelocity(new Vector());         // 공중에서도 그 자리
         if (x.hotHeavy) p.getWorld().spawnParticle(Particle.FLAME, muzzle(p, sword, 0.5), 4, 0.1, 0.1, 0.1, 0.02);
         else gather(p, x, now);
         if (now < x.until) return;
