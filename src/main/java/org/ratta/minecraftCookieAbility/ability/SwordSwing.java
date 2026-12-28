@@ -188,7 +188,7 @@ public final class SwordSwing {
                 arc(plugin, p, f, m, reach, dust);
             }
             case SWEEP -> {
-                slash(plugin, at, f, m, 0, 1.2f, 0, cut);
+                slash(plugin, at, f, m, 0, Math.abs(m.to() - m.from()) > 220 ? 1.8f : 1.2f, 0, cut);      // 크게 벨수록 큰 참격
                 arc(plugin, p, f, m, reach, dust);
             }
         }

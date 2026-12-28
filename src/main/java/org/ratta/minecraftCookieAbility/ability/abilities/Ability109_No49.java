@@ -8,6 +8,7 @@ import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
@@ -15,6 +16,7 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -33,6 +35,7 @@ import org.ratta.minecraftCookieAbility.ability.AfterImage;
 import org.ratta.minecraftCookieAbility.ability.CombatStance;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
+import org.ratta.minecraftCookieAbility.ability.PackModel;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
@@ -54,15 +57,19 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * 109번 - 49호 (2026-12-26, 사용자 기획)
  *   [앉기 + F] 무장 (CombatStance, 활 · 석궁을 들고 있을 때만, 피해 = 그 활의 공격력, 9번 칸 = 끝, 풀고 0.5초 F X). 1번 칸 = 초보자용 산탄총
- *   [예비탄약] 6개까지, 1초에 0.2개 (빠른 장전이면 더 빨리)
- *   [좌클릭] 산탄 3타 : 6m, 45% 관통 (몇 알을 맞아도 같은 피해), 0.3초 간격, 앞 발 뒤 0.6초 안에 쏴야 다음 타
- *       3타 = 예비탄약 1개 사용. 없으면 대신 회전 돌진 (6m, 50% 광역) + 예비탄약 3개
+ *   [예비탄약] 6개까지. 저절로 안 참 — 얻지 못한 채 60초가 지나면 한 번에 꽉 참 (빠른 장전이면 더 빨리)
+ *   [전용탄약] 6개까지. F 연사 1발마다 1개, Q 를 끝까지 쓰면 6개 → F 꾹 = 서툰 일격에 모두 씀
+ *   [좌클릭] 산탄 3타 : 6m, 45% 관통 (몇 알을 맞아도 같은 피해), 0.3초 간격, 앞 발 뒤 0.6초 안에 쏴야 다음 타. 쏠 때마다 예비탄약 1 · 2 · 3개
+ *       3타 뒤 0.6초 안 좌클릭 = 바로 F 연사로 이어짐
  *   [우클릭] 0.6초 준비 → 회전 돌진 8m. 처음 닿은 대상에게 예비탄약을 모두 써서 1개당 40% + 나는 위로 도약.
  *       예비탄약이 없으면 지나가며 50%, 도약 X, 예비탄약 3개. 3초 (cool_ps)
  *   회전할 때마다 배고픔 −1
- *   [공용 대시 뒤 0.3초 안 좌클릭] 추격 : 107 과 같은 돌진, 75%. 8초 (cool_ab)
- *   [F] 예비탄약 1개로 화염 산탄 : 75% + 연소 (SoftBurn, 4초, 1초마다 25%)
- *   [Q] 화염방사기 : 3초 동안 24번, 10% 씩. 이동만 가능. 경직 · 무장해제 · 침묵이면 끊김. 끝까지 쓰면 예비탄약 6개.
+ *   [공용 대시 뒤 0.3초 안 좌클릭] 추격 : 107 과 같은 돌진, 75%, 맞히면 예비탄약 1개. 8초 (cool_ab)
+ *   [F] 6m 미끄러지며 예비탄약을 모두 0.15초 간격으로 연사 : 1발에 75% + 연소 (SoftBurn, 4초, 1초마다 25%).
+ *       다 쏘고 1초 안 좌클릭 = 바로 회전 돌진 (박치기, 6m, 50% 광역 + 예비탄약 3개). 예비탄약이 없을 때 F 도 같음
+ *   [F 꾹] 전용탄약 6개 : 서툰 일격 (0.4초 준비, 200% 관통 + 연소, 뒤로 밀림). 3초 가만히 있으면 오발 (모습만)
+ *   회전 돌진 · 서툰 일격 뒤 1초 안의 1타 = 앞으로 1.5m 이동
+ *   [Q] 화염방사기 : 3초 동안 24번, 10% 씩. 이동만 가능. 경직 · 무장해제 · 침묵이면 끊김. 끝까지 쓰면 전용탄약 6개.
  *       120초 (cool_ac), 피해를 줄 때마다 −3초 (1초에 한 번, 연소 X)
  */
 public class Ability109_No49 extends CombatStance {
@@ -70,17 +77,20 @@ public class Ability109_No49 extends CombatStance {
     // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
     private static final Patch.Val REARM_MS = Patch.ofInt(109, "sit F", "rearm_ms", 500, "무장을 풀고 이 동안 F X");
     private static final Patch.Val SPARE_MAX = Patch.ofInt(109, "ammo", "spare_max", 6, "예비탄약 6개");
-    private static final Patch.Val SPARE_REGEN = Patch.of(109, "ammo", "spare_regen", 0.2, "초당 0.2개");
+    private static final Patch.Val SPARE_REFILL_MS = Patch.ofInt(109, "ammo", "spare_refill_ms", 60000, "60초 동안 못 얻으면 꽉 참");
+    private static final Patch.Val SPECIAL_MAX = Patch.ofInt(109, "ammo", "special_max", 6, "전용탄약 6개");
     private static final Patch.Val SPARE_GAIN = Patch.ofInt(109, "ammo", "spare_gain", 3, "예비탄약 없이 회전 = +3개");
     private static final Patch.Val GUN_RATIO = Patch.of(109, "left", "gun_ratio", 0.45, "45%");
     private static final Patch.Val GUN_RANGE = Patch.of(109, "left", "gun_range", 6, "6m");
     private static final Patch.Val GUN_MS = Patch.ofInt(109, "left", "gun_ms", 300, "발사 간격 0.3초");
     private static final Patch.Val LAST_REST_MS = Patch.ofInt(109, "left", "last_rest_ms", 500, "마지막 타 뒤 다음 평타까지 0.5초 더 (검 기준)");
     private static final Patch.Val GUN_CHAIN_MS = Patch.ofInt(109, "left", "gun_chain_ms", 600, "0.6초 안에 다시 = 다음 타");
-    private static final Patch.Val GUN_COST = Patch.ofInt(109, "left", "gun_cost", 1, "3타 = 예비탄약 1개 — 임의로 정한 값");
+    private static final Patch.Val GUN_GAIN = Patch.ofList(109, "left", "gun_gain", new double[]{1, 2, 3}, "1 · 2 · 3타 = 예비탄약 1 · 2 · 3개");
+    private static final Patch.Val STEP_MS = Patch.ofInt(109, "left", "step_ms", 1000, "회전 돌진 · 서툰 일격 뒤 1초 안 1타 = 앞으로 이동 — 임의로 정한 값");
+    private static final Patch.Val STEP_SPEED = Patch.of(109, "left", "step_speed", 0.7, "그 이동 (약 1.5m) — 임의로 정한 값");
     private static final Patch.Val SPREAD_DEG = Patch.of(109, "left", "spread_deg", 9, "산탄이 퍼지는 각도 — 임의로 정한 값");
     private static final Patch.Val SPIN_RATIO = Patch.of(109, "spin", "spin_ratio", 0.5, "회전 돌진 50%");
-    private static final Patch.Val SPIN_RANGE = Patch.of(109, "spin", "spin_range", 6, "3타 회전 6m — 임의로 정한 값");
+    private static final Patch.Val SPIN_RANGE = Patch.of(109, "spin", "spin_range", 6, "박치기 6m — 임의로 정한 값");
     private static final Patch.Val SPIN_SPEED = Patch.of(109, "spin", "spin_speed", 1.2, "블록/틱 (초속 24m) — 임의로 정한 값");
     private static final Patch.Val SPIN_FOOD = Patch.ofInt(109, "spin", "spin_food", 1, "배고픔 −1");
     private static final Patch.Val RUSH_WIND_MS = Patch.ofInt(109, "right", "rush_wind_ms", 600, "준비 0.6초");
@@ -96,8 +106,16 @@ public class Ability109_No49 extends CombatStance {
     private static final Patch.Val CHASE_SPEED = Patch.of(109, "dash left", "chase_speed", 1.5, "블록/틱 (초속 30m)");
     private static final Patch.Val CHASE_DETECT = Patch.of(109, "dash left", "chase_detect", 1.2, "이 안에 대상이 있으면 멈춤");
     private static final Patch.Val CHASE_REACH = Patch.of(109, "dash left", "chase_reach", 1.2, "내 사거리 × 1.2, 앞쪽 120도");
-    private static final Patch.Val FIRE_RATIO = Patch.of(109, "F", "fire_ratio", 0.75, "75%");
-    private static final Patch.Val FIRE_COST = Patch.ofInt(109, "F", "fire_cost", 1, "예비탄약 1개 — 임의로 정한 값");
+    private static final Patch.Val CHASE_GAIN = Patch.ofInt(109, "dash left", "chase_gain", 1, "맞히면 예비탄약 1개");
+    private static final Patch.Val STRIKE_RATIO = Patch.of(109, "F hold", "strike_ratio", 2.0, "서툰 일격 200% — 임의로 정한 값");
+    private static final Patch.Val STRIKE_WIND_MS = Patch.ofInt(109, "F hold", "strike_wind_ms", 400, "준비 0.4초 — 임의로 정한 값");
+    private static final Patch.Val MISFIRE_MS = Patch.ofInt(109, "F hold", "misfire_ms", 3000, "3초 가만히 있으면 오발 (모습만) — 임의로 정한 값");
+    private static final Patch.Val FIRE_RATIO = Patch.of(109, "F", "fire_ratio", 0.75, "1발에 75%");
+    private static final Patch.Val FIRE_COST = Patch.ofInt(109, "F", "fire_cost", 1, "1발 = 예비탄약 1개");
+    private static final Patch.Val FIRE_MS = Patch.ofInt(109, "F", "fire_ms", 150, "연사 간격 0.15초");
+    private static final Patch.Val SLIDE_RANGE = Patch.of(109, "F", "slide_range", 6, "6m 미끄러짐");
+    private static final Patch.Val SLIDE_SPEED = Patch.of(109, "F", "slide_speed", 1.0, "블록/틱 (초속 20m) — 임의로 정한 값");
+    private static final Patch.Val SPIN_AFTER_MS = Patch.ofInt(109, "F", "spin_after_ms", 1000, "다 쏘고 1초 안 좌클릭 = 회전 돌진 — 임의로 정한 값");
     private static final Patch.Val BURN_RATIO = Patch.of(109, "F", "burn_ratio", 0.25, "연소 1초마다 25% — 임의로 정한 값 (108 과 같음)");
     private static final Patch.Val BURN_MS = Patch.ofInt(109, "F", "burn_ms", 4000, "연소 4초 — 임의로 정한 값 (108 과 같음)");
     private static final Patch.Val FLAME_RATIO = Patch.of(109, "Q", "flame_ratio", 0.10, "10%");
@@ -110,23 +128,36 @@ public class Ability109_No49 extends CombatStance {
     // ===== 여기까지 =====
     private static final int REPEAT_TICKS = 2;
     private static final long BUFFER_MS = 150;
-    private static final long SPIN_REST_MS = 250;            // 3타 회전 돌진 (6m) 이 끝날 때까지
     private static final double SPIN_SIZE = 0.8;             // 회전 돌진에 닿는 폭 (몸에서) — 임의로 정한 값
+    // 산탄총 (리소스팩 rosette, tools/rosette_rp.py) : 총구 +X, 손잡이를 손 자리에
+    private static final Vector3f GUN_GRIP = new Vector3f(-2.2f, 7.2f, 8);
+    private static final float GUN_SIZE = 0.55f;             // 약 1.6m — 임의로 정한 값
+    private static final double MUZZLE = 1.12;               // 손잡이 → 총구
+    private static final NamespacedKey GUN_MODEL = new NamespacedKey("rosette", "briar");
+    private static final NamespacedKey[] PUMP = {new NamespacedKey("rosette", "pump_03"), new NamespacedKey("rosette", "pump_05"),
+            new NamespacedKey("rosette", "pump_07"), new NamespacedKey("rosette", "pump_09"), new NamespacedKey("rosette", "pump_11")};
     private static final String MOVE = "no49_move", CHASE = "no49_chase";
     private static final TextColor SHELL = TextColor.color(0xFFB347), HOT = TextColor.color(0xFF5A26), IDLE = TextColor.color(0xAAAAAA);
     private static final Particle.DustOptions PELLET = new Particle.DustOptions(Color.fromRGB(0xFFD27A), 0.6f);
     private static final Particle.DustOptions EMBER = new Particle.DustOptions(Color.fromRGB(0xFF6A26), 0.8f);
 
-    private enum Mode {NONE, WIND, SPIN, CHASE, FLAME}
+    private enum Mode {NONE, WIND, SPIN, CHASE, FLAME, BARRAGE, STRIKE}
 
     private static final class Extra {
         double reach = 3;
         long exitAt;
         double spare = -1;                   // −1 = 아직 안 정함 (꽉 채움)
+        long lastGain = System.currentTimeMillis();       // 예비탄약을 마지막으로 얻은 (또는 꽉 차 있던) 시각
+        int special;                         // 전용탄약
+        int lastFTick = -1000, pendF;        // F 톡 · 꾹
+        long lastFAt;
+        boolean tappedF;
+        long stepUntil, misfireAt;
         Mode mode = Mode.NONE;
         int count;                           // 마지막으로 쏜 타
         long lastShot, nextShot, queueLeft, kickAt;
         long restUntil;                      // 3타 뒤 : 평타만 X (F · 우클릭 · 추격은 됨)
+        long spinUntil;                      // 이때까지 좌클릭 = 회전 돌진 (F 를 다 쏜 뒤)
         long until;                          // 준비가 끝나는 시각
         Vector dir;
         double left;
@@ -134,6 +165,8 @@ public class Ability109_No49 extends CombatStance {
         boolean rush;                        // 우클릭 회전 + 예비탄약 있음 = 처음 닿은 대상에게 터뜨림
         final Set<UUID> struck = new HashSet<>();
         AfterImage trail;
+        ItemDisplay view;                    // 손에 든 산탄총
+        NamespacedKey look;
         long dashAt, cutAt;
         int lastQTick = -1000, dropTick = -1000;
         int flameTick;
@@ -150,8 +183,8 @@ public class Ability109_No49 extends CombatStance {
         PlayerSpeed.init(plugin);
         Root.init(plugin);
         SoftBurn.init(plugin);
-        gun = new Weapon(0, "초보자용 산탄총", SHELL, Material.STICK, false, CubeModel.load(plugin, "models/starter_shotgun.txt"),
-                new Vector3f(), 0.62f, CubeModel.X_TO_Z, 0.55, 0.36, 0.36, false, 0, 0);
+        gun = new Weapon(0, "초보자용 산탄총", SHELL, Material.STICK, false, null,
+                new Vector3f(), 1f, CubeModel.X_TO_Z, 0.55, 0.36, 0.36, false, 0, 0);
         flamer = new Weapon(0, "화염방사기", HOT, Material.STICK, false, CubeModel.load(plugin, "models/terrifier_flamer.txt"),
                 new Vector3f(1f, -10f, 0), 0.3f, CubeModel.X_TO_Z, 0.5, 0.36, 0.36, false, 0, 0);
         weapons = List.of(gun);
@@ -208,8 +241,13 @@ public class Ability109_No49 extends CombatStance {
         return (int) Math.floor(x.spare + 1e-6);
     }
 
-    private static void gain(Player p, Extra x, int n) {
+    private static void load(Extra x, int n) {
         x.spare = Math.min(SPARE_MAX.i(), x.spare + n);
+        x.lastGain = System.currentTimeMillis();
+    }
+
+    private static void gain(Player p, Extra x, int n) {
+        load(x, n);
         p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.9f, 1.3f);
     }
 
@@ -225,7 +263,7 @@ public class Ability109_No49 extends CombatStance {
     public boolean onSwapHand(Player p, AbilityManager m) {
         Extra x = extra(p);
         if (inStance(p)) {
-            if (weaponSlot(p) && x.mode == Mode.NONE && !SprintDash.isGhost(p)) fireShell(p, data(p), x);
+            keyF(p, data(p), x);
             return true;
         }
         long now = System.currentTimeMillis();
@@ -239,7 +277,10 @@ public class Ability109_No49 extends CombatStance {
         AttributeInstance reach = p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
         x.reach = reach == null ? 3 : reach.getValue();                              // 무장하면 0 이 되므로 먼저
         super.onSwapHand(p, m);
-        x.nextShot = Math.max(x.nextShot, now + 1100);                                // 무장할 때 누른 F 를 꾹 누르고 있어도 F 가 안 나가게 (fireShell 만 봄)
+        x.lastFAt = now;                                                              // 무장할 때 누른 F 를 꾹 누르고 있어도 F 가 안 나가게
+        x.lastFTick = Bukkit.getCurrentTick();
+        x.tappedF = false;
+        x.pendF = 0;
         x.count = 0;
         return true;
     }
@@ -251,7 +292,11 @@ public class Ability109_No49 extends CombatStance {
         stop(p, x);
         x.count = 0;
         x.queueLeft = 0;
+        x.spinUntil = 0;
+        x.pendF = 0;
+        x.misfireAt = 0;
         x.airSafe = 0;
+        hideGun(x);
     }
 
     /** 하던 동작 끝 */
@@ -271,6 +316,7 @@ public class Ability109_No49 extends CombatStance {
     private static void begin(Extra x, Mode mode) {
         x.mode = mode;
         x.queueLeft = 0;
+        x.misfireAt = 0;
     }
 
     // =========================================================================
@@ -280,6 +326,7 @@ public class Ability109_No49 extends CombatStance {
     @Override
     protected void fire(Player p, Data d, int slot) {
         Extra x = extra(p);
+        if (slot == 0 && x.mode == Mode.BARRAGE) x.queueLeft = System.currentTimeMillis();            // 다 쏘는 순간에 맞춰 누른 것 기억
         if (slot != 0 || x.mode != Mode.NONE || Root.isDisarmed(p) || Bukkit.getCurrentTick() - x.dropTick <= 1) return;   // Q 를 누를 때 같이 오는 팔 휘두름
         press(p, d, x, System.currentTimeMillis());
     }
@@ -293,31 +340,45 @@ public class Ability109_No49 extends CombatStance {
             else startChase(p, d, x);
             return;
         }
-        long ready = Math.max(x.restUntil, x.lastShot + AbilityUtil.attackInterval(p, GUN_MS.l()));
+        if (at <= x.spinUntil) {                                                       // F 를 다 쏜 뒤 (후딜과 상관없이)
+            if (!Root.isRooted(p) && !SprintDash.isGhost(p)) comboSpin(p, d, x, now);
+            return;
+        }
+        boolean link = x.count == 3 && at - x.lastShot < GUN_CHAIN_MS.l() && spare(x) >= FIRE_COST.i();   // 3타 → 바로 연사
+        long ready = Math.max(link ? 0 : x.restUntil, x.lastShot + AbilityUtil.attackInterval(p, GUN_MS.l()));
         if (now < ready) {
             if (ready - now <= BUFFER_MS) x.queueLeft = at;
             return;
         }
         int n = x.count > 0 && x.count < 3 && at - x.lastShot < GUN_CHAIN_MS.l() ? x.count + 1 : 1;
-        if (n == 3 && spare(x) < GUN_COST.i()) {
-            if (Root.isRooted(p) || SprintDash.isGhost(p)) return;
-            x.count = 0;
-            x.lastShot = now;
-            x.restUntil = now + SPIN_REST_MS + AbilityUtil.attackInterval(p, GUN_MS.l() + LAST_REST_MS.l());
-            startSpin(p, d, x, SPIN_RANGE.d(), false);
+        if (link) {
+            if (!SprintDash.isGhost(p)) startBarrage(p, d, x, now);
             return;
         }
         markAction(d);
+        x.misfireAt = 0;
         x.count = n;
         x.lastShot = now;
         if (n == 3) {
-            x.spare -= GUN_COST.i();
             x.restUntil = now + AbilityUtil.attackInterval(p, GUN_MS.l() + LAST_REST_MS.l());
         }
         blast(p, x, GUN_RATIO.d(), false);
+        load(x, GUN_GAIN.i(n - 1));
+        if (n == 1 && at <= x.stepUntil && !Root.isRooted(p) && !SprintDash.isGhost(p) && !p.isInsideVehicle())
+            p.setVelocity(AbilityUtil.horizontalForward(p).normalize().multiply(STEP_SPEED.d()).setY(p.getVelocity().getY()));
+        x.stepUntil = 0;
         World w = p.getWorld();
         w.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 0.5f, n == 3 ? 1.3f : 1.7f);
         w.playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 0.9f, n == 3 ? 0.7f : 1f);
+    }
+
+    /** 박치기 = 예비탄약이 없을 때 F · F 를 다 쏜 뒤 좌클릭 */
+    private void comboSpin(Player p, Data d, Extra x, long now) {
+        x.spinUntil = 0;
+        x.count = 0;
+        x.lastShot = now;
+        x.restUntil = 0;                                                              // 끝나면 바로 1타 (앞으로 이동)
+        startSpin(p, d, x, SPIN_RANGE.d(), false);
     }
 
     /** 산탄 : 알마다 관통하지만 한 대상에게는 한 번만 (몇 알을 맞아도 같은 피해) */
@@ -328,7 +389,7 @@ public class Ability109_No49 extends CombatStance {
         Vector side = AbilityUtil.horizontalRight(p), up = side.clone().crossProduct(look).normalize();
         int pellets = AbilityUtil.multishot(p) ? 11 : 9;                              // 다중 발사 : 산탄 +2
         Set<LivingEntity> hits = new HashSet<>();
-        Vector from = muzzle(p, gun, 0.7).toVector();
+        Vector from = muzzle(p, gun, MUZZLE).toVector();
         for (int i = 0; i < pellets; i++) {
             double r = i == 0 ? 0 : Math.tan(Math.toRadians(i % 2 == 0 ? SPREAD_DEG.d() : SPREAD_DEG.d() / 2)), t = Math.PI * 2 * i / (pellets - 1);
             Vector dir = look.clone().add(side.clone().multiply(Math.cos(t) * r)).add(up.clone().multiply(Math.sin(t) * r)).normalize();
@@ -372,29 +433,128 @@ public class Ability109_No49 extends CombatStance {
     }
 
     // =========================================================================
-    // F : 화염 산탄
+    // F : 화염 산탄 (예비탄약을 모두 연사)
     // =========================================================================
 
-    private void fireShell(Player p, Data d, Extra x) {
+    /**
+     * F 신호 하나. 꾹 누르면 신호가 1~2틱마다 이어짐 (첫 반복은 0.25~1초 뒤) → 앞 F 뒤 1.1초 안의 새 신호는 0.1초 남짓 기다려 톡인지 꾹인지 확인
+     *   톡 = 연사 (예비탄약이 없으면 회전 돌진) / 꾹 + 전용탄약 6개 = 서툰 일격
+     */
+    private void keyF(Player p, Data d, Extra x) {
+        long now = System.currentTimeMillis();
+        int tick = Bukkit.getCurrentTick();
+        boolean held = tick - x.lastFTick <= REPEAT_TICKS, soon = now - x.lastFAt < 1100;
+        x.lastFTick = tick;
+        x.lastFAt = now;
+        if (held) {
+            x.pendF = 0;
+            if (x.tappedF && x.mode == Mode.NONE && x.special >= SPECIAL_MAX.i() && weaponSlot(p) && !SprintDash.isGhost(p)
+                    && !AbilityUtil.isSilenced(p) && !Root.isDisarmed(p) && !Root.isStaggered(p)) startStrike(p, d, x, now);
+        } else if (soon) x.pendF = tick + REPEAT_TICKS + 1;
+        else tapF(p, d, x);
+    }
+
+    private void tapF(Player p, Data d, Extra x) {
+        x.tappedF = true;                                                             // 무장할 때부터 누르고 있던 F 가 아님
+        if (!weaponSlot(p) || x.mode != Mode.NONE || SprintDash.isGhost(p)) return;
         long now = System.currentTimeMillis();
         if (now < Math.max(x.nextShot, x.lastShot + AbilityUtil.attackInterval(p, GUN_MS.l()))) return;
-        if (AbilityUtil.isSilenced(p) || Root.isDisarmed(p)) return;
-        if (spare(x) < FIRE_COST.i()) {
-            x.nextShot = now + GUN_MS.l();                                            // 꾹 누를 때 소리가 겹치지 않게
-            m().coolSound(p);
+        if (AbilityUtil.isSilenced(p) || Root.isDisarmed(p) || Root.isStaggered(p)) return;
+        if (spare(x) >= FIRE_COST.i()) startBarrage(p, d, x, now);
+        else if (!Root.isRooted(p)) comboSpin(p, d, x, now);                          // 박치기
+    }
+
+    private void startBarrage(Player p, Data d, Extra x, long now) {
+        markAction(d);
+        begin(x, Mode.BARRAGE);
+        x.count = 0;
+        x.dir = AbilityUtil.horizontalForward(p).normalize();
+        x.left = SLIDE_RANGE.d();
+        SprintDash.hold(p, MOVE);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_SLIDE, 0.8f, 1.3f);
+        shell(p, x, now);
+    }
+
+    // ----- 서툰 일격 (F 꾹, 전용탄약 6개) -----
+
+    private void startStrike(Player p, Data d, Extra x, long now) {
+        markAction(d);
+        begin(x, Mode.STRIKE);
+        x.count = 0;
+        x.spinUntil = 0;
+        x.until = now + AbilityUtil.attackInterval(p, STRIKE_WIND_MS.l());
+        SprintDash.hold(p, MOVE);
+        p.getWorld().playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 1f, 0.6f);
+    }
+
+    private void tickStrike(Player p, Extra x, long now) {
+        if (!weaponSlot(p) || AbilityUtil.isSilenced(p) || Root.isDisarmed(p) || Root.isStaggered(p)) {   // 끊김 : 전용탄약 그대로
+            stop(p, x);
             return;
         }
-        markAction(d);
+        World w = p.getWorld();
+        w.spawnParticle(Particle.FLAME, muzzle(p, gun, MUZZLE), 3, 0.1, 0.1, 0.1, 0.02);
+        if (now < x.until) return;
+        stop(p, x);
+        x.special = 0;
+        blast(p, x, STRIKE_RATIO.d(), true);
+        x.lastShot = now;
+        x.stepUntil = now + STEP_MS.l();
+        x.misfireAt = now + MISFIRE_MS.l();
+        if (!Root.isRooted(p)) p.setVelocity(AbilityUtil.horizontalForward(p).normalize().multiply(-0.5).setY(0.2));     // 서툴러서 뒤로 밀림
+        w.spawnParticle(Particle.EXPLOSION, muzzle(p, gun, MUZZLE), 1);
+        w.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1f, 0.9f);
+        w.playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1f, 0.5f);
+    }
+
+    /** 서툰 일격 뒤 가만히 있으면 총이 오발 (모습만, 피해 X) */
+    private void misfire(Player p, Extra x) {
+        x.misfireAt = 0;
+        x.kickAt = System.currentTimeMillis();
+        World w = p.getWorld();
+        w.spawnParticle(Particle.SMOKE, muzzle(p, gun, MUZZLE), 15, 0.1, 0.1, 0.1, 0.05);
+        w.playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_BLAST, 0.8f, 1.4f);
+    }
+
+    private void shell(Player p, Extra x, long now) {
         x.spare -= FIRE_COST.i();
-        x.nextShot = now + AbilityUtil.attackInterval(p, GUN_MS.l());
+        x.special = Math.min(SPECIAL_MAX.i(), x.special + 1);
+        x.nextShot = now + AbilityUtil.attackInterval(p, FIRE_MS.l());
         blast(p, x, FIRE_RATIO.d(), true);
         World w = p.getWorld();
-        w.playSound(p.getLocation(), Sound.ITEM_FIRECHARGE_USE, 0.9f, 1.1f);
+        w.playSound(p.getLocation(), Sound.ITEM_FIRECHARGE_USE, 0.7f, 1.1f);
         w.playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 0.9f, 0.6f);
     }
 
+    /** 미끄러지면서 남은 예비탄약을 모두 쏨 → 다 쏘고 바로 좌클릭 = 회전 돌진 */
+    private void tickBarrage(Player p, Extra x, long now) {
+        if (!weaponSlot(p) || AbilityUtil.isSilenced(p) || Root.isDisarmed(p) || Root.isStaggered(p)) {
+            stop(p, x);
+            return;
+        }
+        if (x.left > 1e-6) {
+            if (Root.isRooted(p) || p.isInsideVehicle()) x.left = 0;
+            else {
+                double step = Math.min(SLIDE_SPEED.d(), x.left);
+                x.left -= step;
+                p.setVelocity(x.dir.clone().multiply(step).setY(Math.min(0, p.getVelocity().getY())));      // 바닥을 따라
+                p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.1, 0), 3, 0.2, 0.05, 0.2, 0.02);
+                if (x.left <= 1e-6) x.dir.multiply(0.2);
+            }
+        }
+        if (spare(x) >= FIRE_COST.i()) {
+            if (now + 25 >= x.nextShot) shell(p, x, now);                             // 틱 (0.05초) 단위로 반올림
+            return;
+        }
+        if (x.left > 1e-6) return;                                                    // 탄약이 적으면 미끄러짐까지 끝내고
+        long click = x.queueLeft;
+        stop(p, x);
+        x.spinUntil = now + SPIN_AFTER_MS.l();
+        x.queueLeft = now - click <= BUFFER_MS ? click : 0;                           // 끝나기 직전에 누른 좌클릭만
+    }
+
     // =========================================================================
-    // 우클릭 · 3타 : 삼지창 회전 돌진
+    // 우클릭 · 박치기 : 삼지창 회전 돌진
     // =========================================================================
 
     @Override
@@ -474,6 +634,7 @@ public class Ability109_No49 extends CombatStance {
             boolean refill = !x.rush;
             stop(p, x);
             if (!Root.isRooted(p)) p.setVelocity(x.dir.clone().multiply(0.3));
+            x.stepUntil = System.currentTimeMillis() + STEP_MS.l();
             if (refill) gain(p, x, SPARE_GAIN.i());
             return;
         }
@@ -539,7 +700,9 @@ public class Ability109_No49 extends CombatStance {
         }
         stop(p, x);
         double r = x.reach * CHASE_REACH.d();
-        for (LivingEntity e : fan(p, r, 60)) damage(p, e, CHASE_RATIO.d(), AbilityUtil.Kind.ATTACK, 0.5);
+        List<LivingEntity> hits = fan(p, r, 60);
+        for (LivingEntity e : hits) damage(p, e, CHASE_RATIO.d(), AbilityUtil.Kind.ATTACK, 0.5);
+        if (!hits.isEmpty()) gain(p, x, CHASE_GAIN.i());
         x.kickAt = System.currentTimeMillis();
         World w = p.getWorld();
         Location at = p.getEyeLocation().add(p.getEyeLocation().getDirection().multiply(r * 0.6));
@@ -617,7 +780,8 @@ public class Ability109_No49 extends CombatStance {
         }
         if (x.flameTick < FLAME_TICKS.i()) return;
         stop(p, x);
-        gain(p, x, SPARE_MAX.i());                                                    // 끝까지 씀
+        x.special = SPECIAL_MAX.i();                                                  // 끝까지 씀
+        p.playSound(p.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.9f, 1f);
     }
 
     /** 피해를 줄 때마다 Q 쿨타임 −3초 (1초에 한 번, 연소 X) */
@@ -647,11 +811,23 @@ public class Ability109_No49 extends CombatStance {
             p.setFallDistance(0);
             if (++x.airSafe > 5 && (((Entity) p).isOnGround() || p.isInWater())) x.airSafe = 0;
         }
+        if (x.pendF > 0 && Bukkit.getCurrentTick() >= x.pendF) {
+            x.pendF = 0;
+            tapF(p, d, x);
+        }
+        if (x.misfireAt > 0 && now >= x.misfireAt) misfire(p, x);
+        act(p, d, x, now, dash);
+        if (d.active) showGun(p, d, x, now);
+    }
+
+    private void act(Player p, Data d, Extra x, long now, boolean dash) {
         switch (x.mode) {
             case WIND -> tickWind(p, d, x, now);
             case SPIN -> tickSpin(p, x);
             case CHASE -> tickChase(p, x);
             case FLAME -> tickFlame(p, x);
+            case BARRAGE -> tickBarrage(p, x, now);
+            case STRIKE -> tickStrike(p, x, now);
             case NONE -> {
                 if (x.queueLeft == 0 || dash) return;
                 if (!weaponSlot(p) || AbilityUtil.isSilenced(p) || Root.isDisarmed(p)) x.queueLeft = 0;
@@ -660,12 +836,40 @@ public class Ability109_No49 extends CombatStance {
         }
     }
 
-    /** 예비탄약 회복 (0.1초마다, 무장과 상관없이) */
+    /** 60초 동안 못 얻으면 예비탄약 꽉 참 (0.1초마다, 무장과 상관없이) */
     @Override
     public void onTick(Player p, AbilityManager m) {
         Extra x = extra(p);
-        x.spare = Math.min(SPARE_MAX.i(), x.spare + SPARE_REGEN.d() / 10 / AbilityUtil.quickCharge(p));
+        long now = System.currentTimeMillis();
+        if (x.spare >= SPARE_MAX.i()) x.lastGain = now;
+        else if (now - x.lastGain >= AbilityUtil.quick(p, SPARE_REFILL_MS.l())) gain(p, x, SPARE_MAX.i());
         super.onTick(p, m);
+    }
+
+    /** 손에 든 산탄총. 쏜 뒤 앞손잡이를 뒤로 당겼다가 밀어 넣음 (화염방사기를 드는 동안은 X) */
+    private void showGun(Player p, Data d, Extra x, long now) {
+        if (!weaponSlot(p) || x.mode == Mode.FLAME) {
+            hideGun(x);
+            return;
+        }
+        long frame = (now - x.kickAt) / 50 - 1;
+        NamespacedKey look = frame >= 0 && frame < PUMP.length ? PUMP[(int) frame] : GUN_MODEL;
+        Location at = p.getEyeLocation();                                             // 벽에 묻혀도 어두워지지 않게 눈 자리 + 떨어진 만큼
+        Vector off = heldLocation(p, gun, d, true).toVector().subtract(at.toVector());
+        Quaternionf rot = heldRotation(p, gun, d);
+        if (x.view != null && (!x.view.isValid() || x.view.getWorld() != p.getWorld())) hideGun(x);
+        if (x.view == null) x.view = PackModel.spawn(at, look, rot, off, GUN_GRIP, GUN_SIZE, false);
+        else {
+            if (!look.equals(x.look)) x.view.setItemStack(PackModel.item(look));
+            PackModel.move(x.view, at, rot, off, GUN_GRIP, GUN_SIZE);
+        }
+        x.look = look;
+    }
+
+    private static void hideGun(Extra x) {
+        PackModel.remove(x.view);
+        x.view = null;
+        x.look = null;
     }
 
     /** 쏠 때 위로 튐 */
@@ -698,6 +902,7 @@ public class Ability109_No49 extends CombatStance {
         if (x.mode == Mode.FLAME) return Component.text("화염탄 " + Cool.format(Math.max(0, FLAME_TICKS.i() - x.flameTick) / 20.0) + "s", HOT);
         int n = Math.max(0, spare(x)), max = SPARE_MAX.i();
         return Component.text("●".repeat(Math.min(n, max)), SHELL).append(Component.text("○".repeat(Math.max(0, max - n)), NamedTextColor.DARK_GRAY))
+                .append(Component.text("  " + "◆".repeat(x.special), HOT)).append(Component.text("◇".repeat(Math.max(0, SPECIAL_MAX.i() - x.special)), NamedTextColor.DARK_GRAY))
                 .append(sep()).append(cool(p, Cool.PS, "우클릭"))
                 .append(sep()).append(cool(p, Cool.AB, "추격"))
                 .append(sep()).append(cool(p, Cool.AC, "Q 화염탄"));
@@ -723,7 +928,8 @@ public class Ability109_No49 extends CombatStance {
     @Override
     public void clear(UUID uuid) {
         super.clear(uuid);
-        extras.remove(uuid);
+        Extra x = extras.remove(uuid);
+        if (x != null) hideGun(x);
         SoftBurn.clear(uuid, "no49");
     }
 }
