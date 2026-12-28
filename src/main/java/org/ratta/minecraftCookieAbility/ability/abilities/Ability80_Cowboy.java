@@ -275,6 +275,8 @@ public class Ability80_Cowboy extends CombatStance {
         final Map<LivingEntity, Integer> hits = new HashMap<>();
         final List<Arrow> members = new ArrayList<>();
         UUID owner;
+        boolean power;                                  // F (강사) : 여럿을 맞혀도 소리는 한 번씩만 (2026-12-28)
+        boolean heardHit, heardBlock;                   // 이미 난 소리 (맞은 소리 · 블록에 박히는 소리)
     }
 
     /** 날아가는 화살 하나 */
@@ -853,6 +855,7 @@ public class Ability80_Cowboy extends CombatStance {
         Vector look = p.getEyeLocation().getDirection().normalize();
         Volley v = new Volley();
         v.sumAtEnd = true;
+        v.power = true;
         if (slot == S_PIERCE) {
             v.dot = true;
             double dmg = atk(p) * POWER_DMG_PIERCE.d();
@@ -1049,9 +1052,11 @@ public class Ability80_Cowboy extends CombatStance {
         if (v.dot) {                                                           // 관통 : 합계를 3번에 나눈 뒤 0.1 피해들
             Dot dt = new Dot(v.owner, le, t / PIERCE_DOT_HITS.i());
             dt.tail = Math.max(0, extra);
+            dt.volley = v;
             dots.add(dt);
             return;
         }
+        if (t > 0 && v.power) powerHits.put(le, v);
         if (t > 0) pending.computeIfAbsent(v.owner, k -> new HashMap<>()).merge(le, t, Double::sum);
         if (extra > 0) stackTicks.merge(le, new Object[]{v.owner, extra}, (o, nn) -> new Object[]{o[0], (int) o[1] + (int) nn[1]});
     }
@@ -1091,6 +1096,7 @@ public class Ability80_Cowboy extends CombatStance {
         final LivingEntity target;
         final double each;
         int left = PIERCE_DOT_HITS.i(), wait = 0, tail;
+        Volley volley;
 
         Dot(UUID owner, LivingEntity target, double each) {
             this.owner = owner;
@@ -1100,6 +1106,22 @@ public class Ability80_Cowboy extends CombatStance {
     }
 
     private final List<Dot> dots = new ArrayList<>();
+
+    /** 이번 틱에 강사 (F) 로 맞은 대상 → 그 묶음 (소리를 한 번만 내려고) */
+    private final Map<LivingEntity, Volley> powerHits = new HashMap<>();
+
+    /** 강사 피해 : 묶음에서 처음 맞은 대상만 소리가 남 (나머지는 맞는 소리 없이 피해만). 소리가 났으면 true */
+    private static boolean hitOnceLoud(Volley v, LivingEntity le, Runnable damage) {
+        boolean mute = v != null && v.power && v.heardHit, was = le.isSilent();
+        if (v != null) v.heardHit = true;
+        if (mute) le.setSilent(true);
+        try {
+            damage.run();
+        } finally {
+            if (mute) le.setSilent(was);
+        }
+        return !mute;
+    }
 
     private void tickDots() {
         for (Iterator<Dot> it = dots.iterator(); it.hasNext(); ) {
@@ -1111,7 +1133,7 @@ public class Ability80_Cowboy extends CombatStance {
             }
             if (d.wait-- > 0) continue;
             d.target.setNoDamageTicks(0);
-            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(d.target, d.each * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE_EXTRA));
+            hitOnceLoud(d.volley, d.target, () -> AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(d.target, d.each * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE_EXTRA)));
             d.target.getWorld().spawnParticle(Particle.CRIT, d.target.getLocation().add(0, d.target.getHeight() * 0.6, 0), 3, 0.2, 0.2, 0.2, 0.05);
             d.wait = PIERCE_DOT_GAP.i() - 1;
             if (--d.left <= 0) {
@@ -1200,7 +1222,9 @@ public class Ability80_Cowboy extends CombatStance {
             a.traveled += len;
             if (!entityStop && blockHit != null && blockHit.getHitBlock() != null) {
                 a.world.spawnParticle(Particle.BLOCK, end.getX(), end.getY(), end.getZ(), 3, 0.05, 0.05, 0.05, 0, blockHit.getHitBlock().getBlockData());
-                a.world.playSound(end.toLocation(a.world), Sound.ENTITY_ARROW_HIT, 0.5f, 1.2f);
+                boolean power = a.volley != null && a.volley.power;
+                if (!power || !a.volley.heardBlock) a.world.playSound(end.toLocation(a.world), Sound.ENTITY_ARROW_HIT, 0.5f, 1.2f);
+                if (power) a.volley.heardBlock = true;
             }
             if (stop || a.left <= 1e-6) {
                 finish(a, pending);
@@ -1220,10 +1244,11 @@ public class Ability80_Cowboy extends CombatStance {
                 LivingEntity le = h.getKey();
                 if (le.isDead()) continue;
                 le.setNoDamageTicks(0);
-                AbilityUtil.noRangedCount(() -> AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, h.getValue() * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE)));   // 맞은 알 합계 × 0.9 (무한은 위에서 알마다 셈)
-                p.playSound(p.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);
+                boolean loud = hitOnceLoud(powerHits.get(le), le, () -> AbilityUtil.noRangedCount(() -> AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, h.getValue() * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE))));   // 맞은 알 합계 × 0.9 (무한은 위에서 알마다 셈)
+                if (loud) p.playSound(p.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);
             }
         }
+        powerHits.clear();
         for (Map.Entry<LivingEntity, Long> en : roots.entrySet()) {
             if (en.getKey().isDead()) continue;
             Root.apply(en.getKey(), en.getValue());
