@@ -145,6 +145,13 @@ public class Ability109_No49 extends CombatStance {
     private static final NamespacedKey[] CUT = {new NamespacedKey("eclipse", "ember_cut_01"), new NamespacedKey("eclipse", "ember_cut_03"), new NamespacedKey("eclipse", "ember_cut_04"),
             new NamespacedKey("eclipse", "ember_cut_06"), new NamespacedKey("eclipse", "ember_cut_07"), new NamespacedKey("eclipse", "ember_cut_09")};
     private static final Particle.DustTransition TRAIL = new Particle.DustTransition(Color.fromRGB(0xFFD27A), Color.fromRGB(0xFF5A26), 1f);
+    // Q 화염방사기 = 홍련 (리소스팩 cinder, 사용자 제공, tools/cinder_rp.py) : 총구 +X. 불길은 따로 그려서 길이를 늘림
+    private static final NamespacedKey FLAMER_MODEL = new NamespacedKey("cinder", "solstice"), JET_MODEL = new NamespacedKey("cinder", "flame");
+    private static final Vector3f FLAMER_GRIP = new Vector3f(9, 10, 8), JET_ROOT = new Vector3f(-12, 8, 8);
+    private static final float FLAMER_SIZE = 0.6f;           // 약 1.5m — 임의로 정한 값
+    private static final Vector3f FLAMER_TIP = new Vector3f(21, 2.6f, 0).mul(FLAMER_SIZE / 16);   // 손잡이 → 총구
+    private static final float JET_LENGTH = 2.5f, JET_WIDE = 2f;       // 불길 모델의 원래 길이 (m) / 굵기 배율 — 임의로 정한 값
+    private static final int JET_GROW = 5;                   // 불길이 다 뻗을 때까지 (틱) — 임의로 정한 값
     private static final String MOVE = "no49_move", CHASE = "no49_chase";
     private static final TextColor SHELL = TextColor.color(0xFFB347), HOT = TextColor.color(0xFF5A26), IDLE = TextColor.color(0xAAAAAA);
     private static final Particle.DustOptions PELLET = new Particle.DustOptions(Color.fromRGB(0xFFD27A), 0.6f);
@@ -176,6 +183,7 @@ public class Ability109_No49 extends CombatStance {
         AfterImage trail;
         ItemDisplay view;                    // 손에 든 산탄총
         NamespacedKey look;
+        ItemDisplay jet;                     // Q 의 불길
         final SwordSwing swing = new SwordSwing(GUN_GRIP, GUN_SIZE, 0.7);       // 평타로 휘두르는 동안의 총
         long dashAt, cutAt;
         int lastQTick = -1000, dropTick = -1000;
@@ -185,7 +193,7 @@ public class Ability109_No49 extends CombatStance {
     }
 
     private final Map<UUID, Extra> extras = new HashMap<>();
-    private final Weapon gun, flamer;
+    private final Weapon gun;
     private final List<Weapon> weapons;
 
     public Ability109_No49(MinecraftCookieAbility plugin) {
@@ -195,8 +203,6 @@ public class Ability109_No49 extends CombatStance {
         SoftBurn.init(plugin);
         gun = new Weapon(0, "초보자용 산탄총", SHELL, Material.STICK, false, null,
                 new Vector3f(), 1f, CubeModel.X_TO_Z, 0.55, 0.36, 0.36, false, 0, 0);
-        flamer = new Weapon(0, "화염방사기", HOT, Material.STICK, false, CubeModel.load(plugin, "models/terrifier_flamer.txt"),
-                new Vector3f(1f, -10f, 0), 0.3f, CubeModel.X_TO_Z, 0.5, 0.36, 0.36, false, 0, 0);
         weapons = List.of(gun);
     }
 
@@ -228,13 +234,6 @@ public class Ability109_No49 extends CombatStance {
     @Override
     protected double stanceAttack(Player p) {
         return StatBridge.getBowAttack(p);
-    }
-
-    /** Q 중에는 화염방사기를 듦 */
-    @Override
-    protected Weapon forcedWeapon(Player p, Data d) {
-        Extra x = extras.get(p.getUniqueId());
-        return x != null && x.mode == Mode.FLAME ? flamer : null;
     }
 
     private Extra extra(Player p) {
@@ -802,10 +801,10 @@ public class Ability109_No49 extends CombatStance {
             x.flameAcc -= 1;
             for (LivingEntity e : fan(p, FLAME_RANGE.d(), FLAME_HALF_DEG.d())) damage(p, e, FLAME_RATIO.d(), AbilityUtil.Kind.HITSCAN, 0);
         }
-        Location at = muzzle(p, flamer, 0.8);
+        Location at = heldLocation(p, gun, data(p), true).add(tip(p, data(p)));
         Vector look = p.getEyeLocation().getDirection();
         ThreadLocalRandom r = ThreadLocalRandom.current();
-        for (int i = 0; i < 10; i++) {                                                // 앞으로 뿜어 나가는 불꽃
+        for (int i = 0; i < 4; i++) {                                                 // 불길 둘레로 튀는 불꽃 (불길은 showGun)
             Vector v = look.clone().add(new Vector(r.nextDouble(-0.3, 0.3), r.nextDouble(-0.25, 0.25), r.nextDouble(-0.3, 0.3))).normalize();
             w.spawnParticle(Particle.FLAME, at.getX(), at.getY(), at.getZ(), 0, v.getX(), v.getY(), v.getZ(), r.nextDouble(0.25, 0.45));
         }
@@ -882,9 +881,9 @@ public class Ability109_No49 extends CombatStance {
         super.onTick(p, m);
     }
 
-    /** 손에 든 산탄총. 쏜 뒤 앞손잡이를 뒤로 당겼다가 밀어 넣음 (화염방사기를 드는 동안은 X) */
+    /** 손에 든 산탄총 (쏜 뒤 앞손잡이를 뒤로 당겼다가 밀어 넣음). Q 중에는 홍련 + 불길 */
     private void showGun(Player p, Data d, Extra x, long now) {
-        if (!weaponSlot(p) || x.mode == Mode.FLAME) {
+        if (!weaponSlot(p)) {
             hideGun(x);
             x.swing.stop();
             return;
@@ -894,23 +893,47 @@ public class Ability109_No49 extends CombatStance {
             return;
         }
         x.swing.stop();
+        boolean flame = x.mode == Mode.FLAME;
         long frame = (now - x.kickAt) / 50 - 1;
-        NamespacedKey look = frame >= 0 && frame < PUMP.length ? PUMP[(int) frame] : GUN_MODEL;
+        NamespacedKey look = flame ? FLAMER_MODEL : frame >= 0 && frame < PUMP.length ? PUMP[(int) frame] : GUN_MODEL;
+        Vector3f grip = flame ? FLAMER_GRIP : GUN_GRIP;
+        float size = flame ? FLAMER_SIZE : GUN_SIZE;
         Location at = p.getEyeLocation();                                             // 벽에 묻혀도 어두워지지 않게 눈 자리 + 떨어진 만큼
         Vector off = heldLocation(p, gun, d, true).toVector().subtract(at.toVector());
         Quaternionf rot = heldRotation(p, gun, d);
-        if (x.view != null && (!x.view.isValid() || x.view.getWorld() != p.getWorld())) hideGun(x);
-        if (x.view == null) x.view = PackModel.spawn(at, look, rot, off, GUN_GRIP, GUN_SIZE, false);
+        if (x.view != null && (!x.view.isValid() || x.view.getWorld() != p.getWorld() || flame != FLAMER_MODEL.equals(x.look))) hideGun(x);
+        if (x.view == null) x.view = PackModel.spawn(at, look, rot, off, grip, size, false);
         else {
             if (!look.equals(x.look)) x.view.setItemStack(PackModel.item(look));
-            PackModel.move(x.view, at, rot, off, GUN_GRIP, GUN_SIZE);
+            PackModel.move(x.view, at, rot, off, grip, size);
         }
         x.look = look;
+        if (flame) showJet(p, x, at, off.clone().add(tip(p, d)), rot);
+    }
+
+    /** 홍련의 손잡이 → 총구 */
+    private Vector tip(Player p, Data d) {
+        return Vector.fromJOML(heldRotation(p, gun, d).transform(new Vector3f(FLAMER_TIP)));
+    }
+
+    /** 총구에서 뻗는 불길 (모습만) : 판정 거리 (눈에서 7m) 까지, 벽이 있으면 벽까지 */
+    private void showJet(Player p, Extra x, Location eye, Vector tip, Quaternionf rot) {
+        Vector look = eye.getDirection();
+        double far = Math.max(0.3, FLAME_RANGE.d() - tip.dot(look));
+        RayTraceResult wall = eye.getWorld().rayTraceBlocks(eye.clone().add(tip), look, far, FluidCollisionMode.NEVER, true);
+        if (wall != null) far = Math.max(0.3, wall.getHitPosition().distance(eye.toVector().add(tip)));
+        double grow = Math.min(1, (x.flameTick + 1) / (double) JET_GROW);
+        float wide = (float) (JET_WIDE * Math.min(grow, 0.3 + far / 3));
+        Vector3f scale = new Vector3f((float) (far * grow / JET_LENGTH), wide, wide);
+        if (x.jet == null || !x.jet.isValid()) x.jet = PackModel.spawn(eye, JET_MODEL, rot, tip, JET_ROOT, scale, true);
+        else PackModel.move(x.jet, eye, rot, tip, JET_ROOT, scale);
     }
 
     private static void hideGun(Extra x) {
         PackModel.remove(x.view);
+        PackModel.remove(x.jet);
         x.view = null;
+        x.jet = null;
         x.look = null;
     }
 
