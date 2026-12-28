@@ -15,6 +15,9 @@ import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Interaction;
+import org.bukkit.entity.Marker;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -32,6 +35,9 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AddOn;
+import org.ratta.minecraftCookieAbility.ability.AddOns;
+import org.ratta.minecraftCookieAbility.ability.ClientGlow;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
@@ -112,6 +118,24 @@ public class Ability55_Judge implements Ability, Listener {
     private static final int RISE_TICKS = 20;                // 1초 동안 천천히 떠오름 — 임의로 정한 값
     private static final double RISE_SPEED = 0.18;           // — 임의로 정한 값
     private static final int ARRIVE_PILLAR_TICKS = 14;       // 도착 빛기둥 유지 — 임의로 정한 값
+    // 애드온 (2026-12-29, 사용자)
+    private static final Patch.Val MIRROR_WALL = Patch.of(55, "addon", "mirror_wall", 3, "회개의 거울 : 이만큼 (블록) 이상 솟은 곳 = 벽");
+    private static final Patch.Val MIRROR_BOUNCES = Patch.ofInt(55, "addon", "mirror_bounces", 2, "회개의 거울 : 반사 횟수");
+    private static final Patch.Val BLIND_TICKS = Patch.ofInt(55, "addon", "blind_ticks", 240, "헌신자의 눈가리개 : 어둠 12초");
+    private static final Patch.Val HERESY_TICKS = Patch.ofInt(55, "addon", "heresy_ticks", 120, "이단 심판 : 발광 +6초");
+    private static final Patch.Val EYE_RANGE = Patch.of(55, "addon", "eye_range", 8, "게르하르트의 눈 : 표시선 주변 (m)");
+    private static final Patch.Val GUIDE_TICKS = Patch.ofInt(55, "addon", "guide_ticks", 14, "빛의 인도서 : 빛기둥이 나간 뒤 더 조종하는 0.7초");
+    private static final Patch.Val THESIS_RADIUS = Patch.of(55, "addon", "thesis_radius", -0.5, "판론서 : 빛기둥 반지름 (m)");
+    private static final Patch.Val THESIS_SPEED = Patch.of(55, "addon", "thesis_speed", 2.0, "판론서 : 빛기둥 속도 배율");
+    // 애드온 순서 (ADD_ONS 와 같게)
+    private static final int MIRROR = 0, BLIND = 1, HERESY = 2, EYE = 3, GUIDE = 4, THESIS = 5;
+    private static final List<AddOn> ADD_ONS = List.of(
+            AddOn.of("회개의 거울", Material.GLASS, "빛기둥이 3블록 이상 솟은 곳을 벽으로 보고", "넘어가지 않고 튕겨 나간다. (최대 2번)"),
+            AddOn.of("헌신자의 눈가리개", Material.BLACK_WOOL, "빛기둥에 맞은 대상에게", "12초 동안 어둠 효과를 건다."),
+            AddOn.of("이단 심판", Material.GLOWSTONE_DUST, "빛기둥에 맞은 대상의 발광이", "6초 더 이어진다."),
+            AddOn.of("게르하르트의 눈", Material.ENDER_EYE, "표시선을 조종하는 동안", "그 주변 8m 안의 모든 엔티티가 보인다.", "나에게만 보이는 발광"),
+            AddOn.of("빛의 인도서", Material.BOOK, "빛기둥이 나간 뒤에도 0.7초 동안", "내가 바라보는 쪽으로 방향이 바뀐다."),
+            AddOn.of("판론서", Material.WRITABLE_BOOK, "빛기둥의 반지름이 0.5m 줄어든다.", "빛기둥의 속도가 100% 빨라진다."));
     // 소리
     private static final String SND_CHARGE = "auric:judge.charge";
     static final String SND_USE = "auric:judge.use";
@@ -134,6 +158,8 @@ public class Ability55_Judge implements Ability, Listener {
         Vector aim;                 // 지금 보는 지점
         boolean behind;             // 보는 지점이 표시선 뒤쪽 (연결선 숨김)
         final Set<UUID> heard = new HashSet<>();     // 차징 소리를 들은 다른 사람
+        Player viewer;              // 게르하르트의 눈 : 발광을 보는 사람
+        Set<Entity> lit = Set.of();
     }
 
     private static final class State {
@@ -169,6 +195,21 @@ public class Ability55_Judge implements Ability, Listener {
     @Override
     public String name() {
         return "심판";
+    }
+
+    @Override
+    public List<AddOn> addOns() {
+        return ADD_ONS;
+    }
+
+    private boolean on(Player p, int addOn) {
+        return plugin.getAbilityManager().getAbility(p) == this && AddOns.on(p, 55, addOn);
+    }
+
+    @Override
+    public boolean inUse(Player player) {
+        State s = states.get(player.getUniqueId());
+        return s != null && (s.cast != null || s.riseTick >= 0);
     }
 
     private State state(Player p) {
@@ -294,23 +335,53 @@ public class Ability55_Judge implements Ability, Listener {
         return dirQuat(dir).transform(new Vector3f(-LINE_THICK, 0.03f, 0));
     }
 
+    /** 게르하르트의 눈 : 표시선 둘레의 엔티티를 나에게만 발광으로 (2틱마다), 벗어나면 끔 */
+    private void showNear(Player q, Cast c) {
+        c.viewer = q;
+        Set<Entity> now = new HashSet<>();
+        double r = EYE_RANGE.d();
+        if (q.getWorld().equals(c.world)) {
+            for (Entity e : c.world.getNearbyEntities(c.pos.toLocation(c.world), r, r, r)) {
+                if (e == q || e instanceof Display || e instanceof Interaction || e instanceof Marker || !q.canSee(e)) continue;
+                if (nearest(c.pos, e) > r) continue;
+                now.add(e);
+                ClientGlow.show(q, e);
+            }
+        }
+        for (Entity e : c.lit) if (!now.contains(e)) ClientGlow.hide(q, e);
+        c.lit = now;
+    }
+
+    /** 점에서 몸통 상자까지의 거리 */
+    private static double nearest(Vector v, Entity e) {
+        BoundingBox b = e.getBoundingBox();
+        return v.distance(new Vector(Math.clamp(v.getX(), b.getMinX(), b.getMaxX()), Math.clamp(v.getY(), b.getMinY(), b.getMaxY()),
+                Math.clamp(v.getZ(), b.getMinZ(), b.getMaxZ())));
+    }
+
+    private static void endGlow(Cast c) {
+        for (Entity e : c.lit) ClientGlow.hide(c.viewer, e);
+        c.lit = Set.of();
+    }
+
     private static void removeLines(Cast c) {
+        endGlow(c);
         if (c.marker != null) c.marker.remove();
         if (c.dirLine != null) c.dirLine.remove();
     }
 
     /** 내가 보는 지점 (시선이 닿는 블록, 없으면 표시선 높이의 평면, 위를 보면 아주 먼 수평 지점) */
-    private static Vector aimPoint(Player p, Cast c) {
+    private static Vector aimPoint(Player p, Vector pos) {
         Location eye = p.getEyeLocation();
         Vector d = eye.getDirection().normalize();
         RayTraceResult r = p.getWorld().rayTraceBlocks(eye, d, AIM_RANGE.d(), FluidCollisionMode.NEVER, true);
         if (r != null) return r.getHitPosition();
         if (d.getY() < -0.02) {
-            double t = (eye.getY() - c.pos.getY()) / -d.getY();
+            double t = (eye.getY() - pos.getY()) / -d.getY();
             return eye.toVector().add(d.clone().multiply(Math.min(t, AIM_RANGE.d())));
         }
         Vector h = d.clone().setY(0);
-        if (h.lengthSquared() < 1e-6) return c.pos.clone();
+        if (h.lengthSquared() < 1e-6) return pos.clone();
         return eye.toVector().add(h.normalize().multiply(AIM_RANGE.d()));
     }
 
@@ -320,6 +391,7 @@ public class Ability55_Judge implements Ability, Listener {
             if (++c.stuck >= STUCK_TICKS) finish(q, s, "현재 시전하는 기술 백터가 올바르지 않습니다.");
             return;
         }
+        if (c.ticks % 2 == 0 && on(q, EYE)) showNear(q, c);
         if (c.ticks <= MOVE_DELAY_TICKS.i()) {
             plugin.getAbilityManager().showActionBar(q);
             return;
@@ -329,7 +401,7 @@ public class Ability55_Judge implements Ability, Listener {
             return;
         }
         if (q.getWorld().equals(c.world)) {
-            Vector aim = aimPoint(q, c);
+            Vector aim = aimPoint(q, c.pos);
             c.aim = aim;
             Vector look = AbilityUtil.horizontalForward(q);
             Vector to = aim.clone().subtract(c.pos).setY(0);
@@ -397,6 +469,7 @@ public class Ability55_Judge implements Ability, Listener {
         s.cast = null;
         if (c.task != null) c.task.cancel();
         if (c.dirLine != null) c.dirLine.remove();
+        endGlow(c);
         boolean heatNow = System.currentTimeMillis() < s.heatUntil;
         if (c.marker != null && c.marker.isValid()) {             // 표시선이 빛기둥 색으로
             c.marker.setBlock((heatNow ? Material.BLUE_CONCRETE : Material.YELLOW_CONCRETE).createBlockData());
@@ -411,7 +484,10 @@ public class Ability55_Judge implements Ability, Listener {
         if (dir.lengthSquared() < 1e-6) dir = AbilityUtil.horizontalForward(p);
         dir.normalize();
         boolean heat = System.currentTimeMillis() < s.heatUntil;
-        double radius = BEAM_RADIUS.d() + (heat ? HEAT_RADIUS_PLUS.d() : 0);
+        boolean mirror = on(p, MIRROR), blind = on(p, BLIND), guide = on(p, GUIDE), thesis = on(p, THESIS);
+        int glow = GLOW_TICKS.i() + (on(p, HERESY) ? HERESY_TICKS.i() : 0);
+        double radius = BEAM_RADIUS.d() + (heat ? HEAT_RADIUS_PLUS.d() : 0) + (thesis ? THESIS_RADIUS.d() : 0);
+        double topSpeed = BEAM_SPEED.d() * (thesis ? THESIS_SPEED.d() : 1);
         double damage = StatBridge.getAttackDamage(p) * (BEAM_RATIO.d() + (heat ? HEAT_RATIO_PLUS.d() : 0));
         UUID owner = p.getUniqueId();
         Vector start = c.pos.clone();
@@ -429,7 +505,8 @@ public class Ability55_Judge implements Ability, Listener {
             private BeamFx fx;
             private int wait = CONFIRM_DELAY.i();                   // 0.3초 동안 색만 바뀐 표시선
             private Vector pos = start.clone();
-            private int moveTick;
+            private int moveTick, steerTick, bounces;
+            private Vector heading = beamDir;
             private double travelled = 0;
             private final Set<UUID> hit = new HashSet<>();
             private boolean counted;
@@ -458,23 +535,65 @@ public class Ability55_Judge implements Ability, Listener {
                     }
                     return;
                 }
-                Vector prev = pos.clone();
-                double speed = BEAM_SPEED.d();
+                double speed = topSpeed;
                 if (quick) {
                     double k = Math.min(1.0, moveTick++ / (double) QUICK_RAMP_TICKS.i());
-                    speed = BEAM_SPEED.d() * (QUICK_SLOW.d() + (1 - QUICK_SLOW.d()) * k);
+                    speed = topSpeed * (QUICK_SLOW.d() + (1 - QUICK_SLOW.d()) * k);
                 }
-                Vector next = walk(w, pos, beamDir, speed, true);
-                boolean stop = next == null;
-                if (!stop) {
+                Player src = plugin.getServer().getPlayer(owner);
+                if (guide && steerTick++ < GUIDE_TICKS.i() && bounces == 0 && src != null && !src.isDead() && src.getWorld().equals(w)) {
+                    heading = steer(src, pos, heading);         // 빛의 인도서 (튕긴 뒤에는 그대로 나아감)
+                }
+                int before = hit.size();
+                boolean stop = false;
+                double left = speed;
+                while (left > 1e-6) {
+                    Vector prev = pos.clone();
+                    Vector next;
+                    boolean flipX = false, flipZ = false;
+                    if (mirror) {                               // 회개의 거울 : 벽을 만나면 거기까지 가고 튕김
+                        next = pos.clone();
+                        while (left > 1e-6) {
+                            double d = Math.min(STEP, left);
+                            double nx = next.getX() + heading.getX() * d, nz = next.getZ() + heading.getZ() * d;
+                            if (wallAt(w, next, nx, nz)) {
+                                flipX = wallAt(w, next, nx, next.getZ());
+                                flipZ = wallAt(w, next, next.getX(), nz);
+                                if (flipX == flipZ) flipX = flipZ = true;      // 모서리 = 온 길로
+                                break;
+                            }
+                            Vector one = walk(w, next, heading, d, true);
+                            if (one == null) {
+                                stop = true;
+                                break;
+                            }
+                            next = one;
+                            left -= d;
+                            travelled += d;
+                        }
+                    } else {
+                        next = walk(w, pos, heading, speed, true);
+                        left = 0;
+                        if (next == null) {
+                            stop = true;
+                            next = pos;
+                        } else travelled += speed;
+                    }
                     pos = next;
-                    travelled += speed;
+                    if (src != null) damageAlong(w, prev, pos, src, damage, hit, radius, s, glow, blind);
+                    if (stop) break;
+                    if (flipX || flipZ) {
+                        if (bounces++ >= MIRROR_BOUNCES.i()) {   // 다 튕긴 뒤의 벽 = 거기서 끝
+                            stop = true;
+                            break;
+                        }
+                        heading = new Vector(heading.getX() * (flipX ? -1 : 1), 0, heading.getZ() * (flipZ ? -1 : 1));
+                        w.playSound(pos.toLocation(w), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.5f, 1.2f);
+                        w.spawnParticle(Particle.END_ROD, pos.getX(), pos.getY() + 1.5, pos.getZ(), 20, 0.3, 1.2, 0.3, 0.12, null, true);
+                    }
                 }
                 fx.moveTo(pos);
                 drawBeam(w, pos, radius, heat);
-                Player src = plugin.getServer().getPlayer(owner);
-                int before = hit.size();
-                if (src != null) damageAlong(w, prev, pos, src, damage, hit, radius, s);
                 if (src != null && hit.size() > before) {          // 맞혔다는 소리 (나에게만)
                     src.playSound(src, Sound.ENTITY_ARROW_HIT_PLAYER, SoundCategory.PLAYERS, 1.0f, 1.0f);
                 }
@@ -504,7 +623,8 @@ public class Ability55_Judge implements Ability, Listener {
     }
 
     /** 이번 틱에 지나간 구간 (수평) 에서 반지름 안, 높이 전체 */
-    private static void damageAlong(World w, Vector a, Vector b, Player src, double damage, Set<UUID> hit, double radius, State s) {
+    private static void damageAlong(World w, Vector a, Vector b, Player src, double damage, Set<UUID> hit, double radius, State s,
+                                    int glow, boolean blind) {
         long now = System.currentTimeMillis();
         Vector mid = a.clone().add(b).multiply(0.5);
         double half = a.distance(b) / 2 + radius + 2;
@@ -520,7 +640,8 @@ public class Ability55_Judge implements Ability, Listener {
             boolean rehit = s.recent.containsKey(e.getUniqueId());     // 30초 안에 다시 맞힘 → +25%, 30초 갱신
             s.recent.put(e.getUniqueId(), now);
             AbilityUtil.abilityDamage(e, rehit ? damage * REHIT_MULT.d() : damage, src);
-            e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, GLOW_TICKS.i(), 0, false, false, true));
+            e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, glow, 0, false, false, true));
+            if (blind) e.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, BLIND_TICKS.i(), 0, false, false, true));
             w.spawnParticle(Particle.END_ROD, e.getLocation().add(0, 1, 0), 10, 0.3, 0.5, 0.3, 0.05);
         }
     }
@@ -770,6 +891,26 @@ public class Ability55_Judge implements Ability, Listener {
             cur = new Vector(nx, blockTop(w.getBlockAt(bx, top, bz)), nz);
         }
         return cur;
+    }
+
+    /** 회개의 거울 : cur 에서 (x, z) 로 가는 앞이 3블록 이상 솟은 벽인지 */
+    private static boolean wallAt(World w, Vector cur, double x, double z) {
+        int bx = (int) Math.floor(x), bz = (int) Math.floor(z), by = (int) Math.floor(cur.getY() + 0.01);
+        if (by < w.getMinHeight() || by >= w.getMaxHeight()) return false;
+        double need = MIRROR_WALL.d() - 0.01;
+        for (int y = by; y < w.getMaxHeight(); y++) {
+            Block b = w.getBlockAt(bx, y, bz);
+            if (b.isPassable()) return false;
+            if (blockTop(b) - cur.getY() >= need) return true;
+        }
+        return true;
+    }
+
+    /** 빛의 인도서 : 지금 보는 지점 쪽 (시선 뒤쪽이면 바라보는 방향) — 표시선 조종과 같은 규칙 */
+    private static Vector steer(Player q, Vector pos, Vector now) {
+        Vector to = aimPoint(q, pos).subtract(pos).setY(0), look = AbilityUtil.horizontalForward(q);
+        Vector dir = to.lengthSquared() > 0.0025 ? to.normalize() : now;
+        return dir.dot(look) < 0 ? look : dir;
     }
 
     /** 지금 칸 위 (by ~ top) 에 처음 만나는 천장의 두께가 2블록 이상인지 */

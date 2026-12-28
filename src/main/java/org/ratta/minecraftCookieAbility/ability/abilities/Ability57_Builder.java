@@ -72,6 +72,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AddOn;
+import org.ratta.minecraftCookieAbility.ability.AddOns;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
@@ -181,6 +183,24 @@ public class Ability57_Builder implements Ability, Listener {
     private static final Patch.Val UI_WORK_TICKS = Patch.ofInt(57, "craft", "ui_work_ticks", 30, "모루 등 한 번 1.5초 — 임의로 정한 값");
     private static final Patch.Val DELIVER_RANGE = Patch.of(57, "craft", "deliver_range", 2.5, "주인과 이만큼 가까우면 건네줌");
     private static final Patch.Val STATION_REACH = Patch.of(57, "craft", "station_reach", 3.5, "작업 블록과 이만큼 가까우면 일함");
+    // 애드온 (2026-12-29, 사용자)
+    private static final Patch.Val SAFETY_HEALTH = Patch.of(57, "addon", "safety_health", 1.15, "안전교육 : 마네킹 체력 배율");
+    private static final Patch.Val PLAN_AREA = Patch.of(57, "addon", "plan_area", 1.2, "설계도 : 고를 수 있는 거리 · 최대 칸 수 배율");
+    private static final Patch.Val CONTRACT_SPEED = Patch.of(57, "addon", "contract_speed", 1.1, "노동계약서 : 파괴 속도 배율");
+    private static final Patch.Val HANDKERCHIEF = Patch.of(57, "addon", "handkerchief", 0.2, "베테랑의 손수건 : 내구도가 안 닳을 확률");
+    private static final Patch.Val RUSH_SPEED = Patch.of(57, "addon", "rush_speed", 1.15, "마감 주문서 : 파괴 · 건축 속도 배율");
+    private static final Patch.Val RUSH_REST = Patch.of(57, "addon", "rush_rest", 2.0, "마감 주문서 : 휴식시간 배율 (쓰러졌을 때의 20분은 그대로)");
+    private static final Patch.Val COFFEE_TICKS = Patch.ofInt(57, "addon", "coffee_ticks", 600, "커피 : 30초마다 체력 1 회복");
+    private static final Patch.Val COFFEE_HIT = Patch.of(57, "addon", "coffee_hit", 1.25, "커피 : 마네킹의 첫 타격 배율 (부를 때마다 한 번)");
+    // 애드온 순서 (ADD_ONS 와 같게)
+    private static final int SAFETY = 0, PLAN = 1, CONTRACT = 2, KERCHIEF = 3, RUSH = 4, COFFEE = 5;
+    private static final List<AddOn> ADD_ONS = List.of(
+            AddOn.of("안전교육", Material.IRON_HELMET, "마네킹의 체력이 15% 증가한다."),
+            AddOn.of("설계도", Material.MAP, "영역을 고를 때 작업할 수 있는 영역이", "20% 증가한다. (거리 · 최대 칸 수)"),
+            AddOn.of("노동계약서", Material.PAPER, "마네킹의 파괴 속도가 10% 빨라진다."),
+            AddOn.of("베테랑의 손수건", Material.WHITE_WOOL, "마네킹이 도구를 쓸 때", "20% 확률로 내구도가 닳지 않는다."),
+            AddOn.of("마감 주문서", Material.CLOCK, "마네킹의 파괴 · 건축 속도가 15% 빨라진다.", "휴식시간이 100% 증가한다."),
+            AddOn.of("커피", Material.COCOA_BEANS, "마네킹이 30초마다 체력을 1 회복한다.", "마네킹의 첫 공격은 피해가 25% 증가한다."));
     // ===== 여기까지 =====
     private static final int BUILD_LOOKAHEAD = 3;           // 걸어가는 목표 = 3칸 앞 칸 — 임의로 정한 값 (2026-12-06)
     private static final double BUILD_WALK_KEEP = 2.5;      // 놓을 칸이 이보다 멀면 놓으면서도 계속 걸음 — 임의로 정한 값
@@ -401,6 +421,9 @@ public class Ability57_Builder implements Ability, Listener {
         int index;
         int progress;
         int needed;
+        double spare;               // 빨라진 작업 시간의 소수 부분 (다음 블록으로 넘김)
+        int placeNeed;              // 이번 칸을 놓는 데 걸리는 틱 (0 = 아직 안 정함)
+        boolean rush, coffeeUsed;   // 마감 주문서로 시작함 · 커피 첫 공격을 씀
         boolean finishing;
         // 2026-12-08 : 주인이 멀리 가도 계속 일하게 지금 있는 청크를 붙잡아 둠
         World ticketWorld;
@@ -437,6 +460,7 @@ public class Ability57_Builder implements Ability, Listener {
     private static final class Sel {
         int worker;
         boolean build;
+        double area = 1;            // 설계도 : 영역 배율
         Mannequin decoy;
         Location anchor;
         int ticks;
@@ -604,6 +628,48 @@ public class Ability57_Builder implements Ability, Listener {
     @Override
     public String name() {
         return "빌더";
+    }
+
+    @Override
+    public List<AddOn> addOns() {
+        return ADD_ONS;
+    }
+
+    private boolean on(Player p, int addOn) {
+        return p != null && owns(p) && AddOns.on(p, 57, addOn);
+    }
+
+    @Override
+    public boolean inUse(Player player) {
+        State s = states.get(player.getUniqueId());
+        if (s == null) return false;
+        for (Worker w : s.workers) if (w != null) return true;
+        return s.menu != Menu.NONE;
+    }
+
+    private static int destroyMax(Sel sel) {
+        return (int) (DESTROY_MAX_VOLUME.i() * sel.area);
+    }
+
+    private static int buildMax(Sel sel) {
+        return (int) (BUILD_MAX_VOLUME.i() * sel.area);
+    }
+
+    /** 노동계약서 (파괴만) · 마감 주문서 : 걸리는 틱. 반올림으로 사라지지 않게 소수는 다음 블록으로 넘김 */
+    private int workTicks(Player owner, Worker w, int ticks, boolean breaking) {
+        double speed = (breaking && on(owner, CONTRACT) ? CONTRACT_SPEED.d() : 1) * (on(owner, RUSH) ? RUSH_SPEED.d() : 1);
+        if (speed == 1 || ticks <= 1) return ticks;
+        double want = ticks / speed + w.spare;
+        int n = Math.max(1, (int) Math.floor(want + 1e-9));
+        w.spare = Math.max(0, want - n);
+        return n;
+    }
+
+    /** 커피 : 부른 마네킹의 첫 타격만 */
+    private double firstHit(Player owner, Worker w) {
+        if (w.coffeeUsed || !on(owner, COFFEE)) return 1;
+        w.coffeeUsed = true;
+        return COFFEE_HIT.d();
     }
 
     private boolean owns(Player p) {
@@ -1569,10 +1635,16 @@ public class Ability57_Builder implements Ability, Listener {
         if (s.tools == null) return false;
         ItemStack it = s.tools.getItem(slot);
         if (it == null || it.getType().isAir()) return false;
+        if (sparesTool(owner)) return true;
         ItemStack worn = wornTool(owner, it);
         s.tools.setItem(slot, worn);
         saveToolsIfOnline(owner, s);
         return worn != null;
+    }
+
+    /** 베테랑의 손수건 : 이번에는 내구도가 안 닳음 */
+    private boolean sparesTool(Player owner) {
+        return on(owner, KERCHIEF) && java.util.concurrent.ThreadLocalRandom.current().nextDouble() < HANDKERCHIEF.d();
     }
 
     private static ItemStack wornTool(Player owner, ItemStack it) {
@@ -1765,7 +1837,7 @@ public class Ability57_Builder implements Ability, Listener {
      */
     private static final Attribute[] MIRROR = {Attribute.MAX_HEALTH, Attribute.ARMOR, Attribute.ARMOR_TOUGHNESS, Attribute.KNOCKBACK_RESISTANCE};
 
-    private static void mirrorOwner(Player owner, Mannequin m, Worker w) {
+    private void mirrorOwner(Player owner, Mannequin m, Worker w) {
         for (Attribute a : MIRROR) {
             org.bukkit.attribute.AttributeInstance from = owner.getAttribute(a);
             if (from == null) continue;
@@ -1777,7 +1849,7 @@ public class Ability57_Builder implements Ability, Listener {
             }
             double want = from.getValue();
             if (a == Attribute.MAX_HEALTH) {                         // 체력 · 방어력 = 시전 당시 본체 (갑옷 포함) × 75%
-                if (w.snapHealth < 0) w.snapHealth = want * STAT_SHARE.d();
+                if (w.snapHealth < 0) w.snapHealth = want * STAT_SHARE.d() * (on(owner, SAFETY) ? SAFETY_HEALTH.d() : 1);
                 want = w.snapHealth;
             } else if (a == Attribute.ARMOR) {
                 if (w.snapArmor < 0) w.snapArmor = want * STAT_SHARE.d();
@@ -1823,7 +1895,7 @@ public class Ability57_Builder implements Ability, Listener {
         m.swingMainHand();
         w.target.setNoDamageTicks(0);
         // 피해 = 내 순수 공격력 + 마네킹 무기 공격력 + 인챈트. 무기 효과(시리즈 등) = 마네킹이 든 무기 기준 (2026-12-10, 전에는 내 손 무기)
-        workerHit(w.target, workerDamage(owner, hand, w.target), owner, hand);
+        workerHit(w.target, workerDamage(owner, hand, w.target) * firstHit(owner, w), owner, hand);
         hitEnchants(m, w.target, hand);
         m.getWorld().playSound(m.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 1f);
         if (w.target instanceof org.bukkit.entity.Mob mob && w.target instanceof org.bukkit.entity.Enemy) mob.setTarget(m);   // 적대 몹은 마네킹에게 반격
@@ -1840,6 +1912,7 @@ public class Ability57_Builder implements Ability, Listener {
         Sel sel = new Sel();
         sel.worker = s.picked;
         sel.build = build;
+        sel.area = on(p, PLAN) ? PLAN_AREA.d() : 1;
         sel.shape = shape;
         sel.onTop = s.optTop;
         sel.onCeiling = s.optCeiling;
@@ -2065,7 +2138,7 @@ public class Ability57_Builder implements Ability, Listener {
             return;
         }
         // 기준점(본체)에서 50m + 마법 1당 4m 밖으로 못 나감
-        double range = SEL_RANGE_BASE.d() + Math.floor(StatBridge.getMagic(p)) * SEL_RANGE_PER_MAGIC.d();
+        double range = (SEL_RANGE_BASE.d() + Math.floor(StatBridge.getMagic(p)) * SEL_RANGE_PER_MAGIC.d()) * sel.area;
         Location loc = p.getLocation();
         if (loc.distance(sel.anchor) > range) {
             Vector back = loc.toVector().subtract(sel.anchor.toVector()).normalize().multiply(range - 0.5);
@@ -2262,7 +2335,7 @@ public class Ability57_Builder implements Ability, Listener {
             long vol = (long) (box[1][0] - box[0][0] + 1) * (box[1][1] - box[0][1] + 1) * (box[1][2] - box[0][2] + 1);
             boolean red = sel.buildError != null;
             String key = (sel.cellsKey == null ? "" : sel.cellsKey) + "|rec";
-            if (vol > BUILD_MAX_VOLUME.i()) showCells(p, sel, boxEdges(box[0], box[1]), true, key);
+            if (vol > buildMax(sel)) showCells(p, sel, boxEdges(box[0], box[1]), true, key);
             else showCells(p, sel, recordCells(sel), red, key);
             return;
         }
@@ -2280,7 +2353,7 @@ public class Ability57_Builder implements Ability, Listener {
         }
         int[][] box = buildBox(sel);
         long vol = box == null ? 0 : (long) (box[1][0] - box[0][0] + 1) * (box[1][1] - box[0][1] + 1) * (box[1][2] - box[0][2] + 1);
-        if (box != null && vol > BUILD_MAX_VOLUME.i()) {               // 너무 커서 계산 안 함 → 빨간 테두리만 (사라지지 않게)
+        if (box != null && vol > buildMax(sel)) {               // 너무 커서 계산 안 함 → 빨간 테두리만 (사라지지 않게)
             showCells(p, sel, boxEdges(box[0], box[1]), true, (sel.cellsKey == null ? "" : sel.cellsKey) + "|big");
             return;
         }
@@ -2331,8 +2404,8 @@ public class Ability57_Builder implements Ability, Listener {
         Sel sel = s.sel;
         int[] lo = min(a, b), hi = max(a, b);
         long volume = (long) (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1);
-        if (volume > DESTROY_MAX_VOLUME.i()) {
-            sel.planError = "영역이 너무 큽니다 (최대 " + DESTROY_MAX_VOLUME.i() + "칸)";
+        if (volume > destroyMax(sel)) {
+            sel.planError = "영역이 너무 큽니다 (최대 " + destroyMax(sel) + "칸)";
             return null;
         }
         Inventory inv = tools(p, s);
@@ -2417,8 +2490,8 @@ public class Ability57_Builder implements Ability, Listener {
         Sel sel = s.sel;
         int[] lo = min(sel.a, sel.b), hi = max(sel.a, sel.b);
         long volume = (long) (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1);
-        if (volume > DESTROY_MAX_VOLUME.i()) {
-            plugin.getAbilityManager().flashError(p, "영역이 너무 큽니다 (최대 " + DESTROY_MAX_VOLUME.i() + "칸)");
+        if (volume > destroyMax(sel)) {
+            plugin.getAbilityManager().flashError(p, "영역이 너무 큽니다 (최대 " + destroyMax(sel) + "칸)");
             return;
         }
         World w = p.getWorld();
@@ -2646,6 +2719,7 @@ public class Ability57_Builder implements Ability, Listener {
             if (w.progress == 0) {
                 w.needed = breakTicks(blk, toolItem);
                 if (w.digMode == DM_GOLD) w.needed = Math.max(1, w.needed / 2);   // 금 곡괭이 : 채굴속도 100% 증가
+                w.needed = workTicks(owner, w, w.needed, true);
             }
             if (!animateMining(blk, w)) return;
             if (allowWorkerBreak(blk, owner)) {
@@ -3031,7 +3105,7 @@ public class Ability57_Builder implements Ability, Listener {
         int[][] box = buildBox(sel);
         if (box == null) return "지점이 없습니다.";
         long volume = (long) (box[1][0] - box[0][0] + 1) * (box[1][1] - box[0][1] + 1) * (box[1][2] - box[0][2] + 1);
-        if (volume > BUILD_MAX_VOLUME.i()) return "영역이 너무 큽니다.";
+        if (volume > buildMax(sel)) return "영역이 너무 큽니다.";
         sel.needed = cells.size();
         if (needsReplaceTarget(sel)) return "바꿀 블록을 먼저 골라주세요.";
         if (cells.isEmpty()) return "작업할 칸이 없습니다.";
@@ -3569,7 +3643,7 @@ public class Ability57_Builder implements Ability, Listener {
         w.cooldown = attackInterval(owner, hand);
         m.swingMainHand();
         target.setNoDamageTicks(0);
-        workerHit(target, workerDamage(owner, hand, target), owner, hand);
+        workerHit(target, workerDamage(owner, hand, target) * firstHit(owner, w), owner, hand);
         hitEnchants(m, target, hand);
         world.playSound(m.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.8f, 1f);
         if (target instanceof org.bukkit.entity.Mob mob) mob.setTarget(m);
@@ -4937,7 +5011,7 @@ public class Ability57_Builder implements Ability, Listener {
         if (box == null) return "지점이 없습니다.";
         int[] lo = box[0], hi = box[1];
         long volume = (long) (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1);
-        if (volume > BUILD_MAX_VOLUME.i()) return "영역이 너무 큽니다.";
+        if (volume > buildMax(sel)) return "영역이 너무 큽니다.";
         int limit = terrainLimit(p);
         String key = sel.shape + java.util.Arrays.toString(lo) + java.util.Arrays.toString(hi) + "|" + sel.thickness + "|" + sel.sidesIndex
                 + "|" + sel.rotation + "|" + limit + "|" + (sel.ticks / 40);
@@ -5375,7 +5449,7 @@ public class Ability57_Builder implements Ability, Listener {
         int ax1 = third == 0 ? (polygon == 3 ? 2 : 1) : 0;
         int ax2 = third == 2 || (third == 0 && polygon == 3) ? 1 : 2;
         int n1 = hi[ax1] - lo[ax1] + 1, n2 = hi[ax2] - lo[ax2] + 1, n3 = hi[third] - lo[third] + 1;
-        if ((long) n1 * n2 * n3 > BUILD_MAX_VOLUME.i()) return out;
+        if ((long) n1 * n2 * n3 > buildMax(sel)) return out;
         int[] stripeLo = lo, stripeHi = hi;
         if (rotateWall) {
             int[] cornerA = rotateWallTriangle(lo, lo, hi, sel.rotation);
@@ -5558,7 +5632,8 @@ public class Ability57_Builder implements Ability, Listener {
         if (reach > BUILD_WALK_KEEP) moveSmart(m, w, walkTo);
         face(m, center);
         holdItem(m, new ItemStack(rules.item()));
-        if (++w.progress < BUILD_INTERVAL.i()) return;
+        if (w.placeNeed == 0) w.placeNeed = workTicks(owner, w, BUILD_INTERVAL.i(), false);
+        if (++w.progress < w.placeNeed) return;
         if (rules.shovel() != ShovelMode.OFF) {
             ShovelSlot shovel = findShovel(owner, s, rules.item(), w.shovelStartSlot);
             if (shovel == null) {
@@ -5619,7 +5694,7 @@ public class Ability57_Builder implements Ability, Listener {
             }
             w.miningData = data;
             w.miningTool = inv.getItem(w.curTool).clone();
-            w.needed = breakTicks(blk, w.miningTool);
+            w.needed = workTicks(owner, w, breakTicks(blk, w.miningTool), true);
         }
         holdItem(w.body, w.miningTool);
         if (!animateMining(blk, w)) return;
@@ -5651,6 +5726,7 @@ public class Ability57_Builder implements Ability, Listener {
         w.miningData = null;
         w.miningTool = null;
         w.progress = 0;
+        w.placeNeed = 0;
     }
 
     private static void nextBuildCell(Block blk, Worker w) {
@@ -5726,7 +5802,7 @@ public class Ability57_Builder implements Ability, Listener {
 
     private void wearShovel(Player owner, State s, ShovelSlot source) {
         ItemStack shovel = source.item(s);
-        if (shovel == null || !shovel.getType().name().endsWith("_SHOVEL")) return;
+        if (shovel == null || !shovel.getType().name().endsWith("_SHOVEL") || sparesTool(owner)) return;
         ItemStack worn = wornTool(owner, shovel);
         if (source.inventory() == null) {
             s.saved[source.slot()] = worn;
@@ -6001,12 +6077,14 @@ public class Ability57_Builder implements Ability, Listener {
                 }
                 if (w.ticks == 1 || w.ticks % 20 == 0) {
                     boolean first = w.ticks == 1;
+                    if (first) w.rush = on(o, RUSH);
                     mirrorOwner(o, w.body, w);                    // 본체 스펙 따라감
                     if (first) {
                         var mh = w.body.getAttribute(Attribute.MAX_HEALTH);
                         if (mh != null) w.body.setHealth(mh.getValue());   // 처음엔 꽉 찬 체력
                     }
                 }
+                if (w.ticks % COFFEE_TICKS.i() == 0 && on(o, COFFEE)) w.body.heal(1);
                 if (retaliate(o, s, w)) return;                   // 맞았으면 먼저 반격
                 switch (w.kind) {
                     case ATTACK -> tickAttack(o, s, slot, w);
@@ -6031,7 +6109,8 @@ public class Ability57_Builder implements Ability, Listener {
         releaseChunk(w);
         // 근무시간 : 일한 시간 (몸이 불러와져 움직인 틱) 의 50% 동안 쉼. 쓰러졌으면 25% + 20분
         long worked = w.ticks * 50L;
-        long rest = w.died ? (long) (worked * DEATH_REST.d()) + WORKER_DEATH_LOCK_MS.l() : (long) (worked * WORK_REST.d());
+        double share = (w.died ? DEATH_REST.d() : WORK_REST.d()) * (w.rush ? RUSH_REST.d() : 1);
+        long rest = (long) (worked * share) + (w.died ? WORKER_DEATH_LOCK_MS.l() : 0);
         if (rest >= 1000) {
             s.lockUntil[slot] = Math.max(s.lockUntil[slot], System.currentTimeMillis() + rest);
             if (owner != null) {
@@ -6121,8 +6200,7 @@ public class Ability57_Builder implements Ability, Listener {
         if (item == null || item.getType().isAir()) {
             if (!cur.getType().isAir()) eq.setItemInMainHand(null);
         } else if (!cur.isSimilar(item)) {
-            eq.setItemInMainHand(item.asOne());
-            eq.setDropChance(EquipmentSlot.HAND, 0f);
+            eq.setItemInMainHand(item.asOne());                  // 드롭 확률은 마네킹에 못 씀 (오류) — 쓰러질 때 드롭은 onWorkerDeath 에서 지움
         }
     }
 

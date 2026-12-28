@@ -29,13 +29,17 @@ import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AddOn;
+import org.ratta.minecraftCookieAbility.ability.AddOns;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -84,6 +88,23 @@ public class Ability56_Hillbilly implements Ability, Listener {
     private static final Patch.Val HEAT_IDLE_MS = Patch.ofInt(56, "overdrive", "heat_idle_ms", 1000, "HEAT_IDLE_MS");
     private static final Patch.Val OD_BASE_SEC = Patch.of(56, "overdrive", "od_base_sec", 60, "OD_BASE_SEC");
     private static final Patch.Val OVERHEAT_MS = Patch.ofInt(56, "overdrive", "overheat_ms", 45_000, "OVERHEAT_MS");
+    // 애드온 (2026-12-29, 사용자)
+    private static final Patch.Val LUBE_TURN = Patch.of(56, "addon", "lube_turn", 1.1, "발화된 윤활제 : 처음 (선회율이 높은 동안) 선회율 배율");
+    private static final Patch.Val COOLANT_LIMIT = Patch.of(56, "addon", "coolant_limit", 120, "냉각수 : 과열되는 수치 (%)");
+    private static final Patch.Val COOLANT_TIME = Patch.of(56, "addon", "coolant_time", 0.7, "냉각수 : 과열 시간 배율");
+    private static final Patch.Val OIL_SPEED = Patch.of(56, "addon", "oil_speed", 1.15, "엔진오일 : 돌진 속도 배율");
+    private static final Patch.Val BUMPER_MS = Patch.ofInt(56, "addon", "bumper_ms", 700, "범퍼 : 벽 충돌 정지 (오버드라이브면 원래 비율대로 더 짧음)");
+    private static final Patch.Val GEAR_TIME = Patch.of(56, "addon", "gear_time", 1.3, "엔진 기어 : 오버드라이브 시간 배율");
+    private static final Patch.Val RUST_TICKS = Patch.ofInt(56, "addon", "rust_ticks", 160, "부식된 쇳돌 : 위더 I 8초");
+    // 애드온 순서 (ADD_ONS 와 같게)
+    private static final int LUBE = 0, COOLANT = 1, OIL = 2, BUMPER = 3, GEAR = 4, RUST = 5;
+    private static final List<AddOn> ADD_ONS = List.of(
+            AddOn.of("발화된 윤활제", Material.BLAZE_POWDER, "돌진 처음 2초 동안", "선회율이 10% 증가한다."),
+            AddOn.of("냉각수", Material.WATER_BUCKET, "과열되기까지의 허용치가 20% 증가한다.", "과열 시간이 30% 감소한다."),
+            AddOn.of("엔진오일", Material.INK_SAC, "돌진 속도가 15% 증가한다."),
+            AddOn.of("범퍼", Material.SHIELD, "벽 충돌 정지가 1.26초에서", "0.7초로 줄어든다."),
+            AddOn.of("엔진 기어", Material.COMPARATOR, "오버드라이브의 지속시간이", "30% 증가한다."),
+            AddOn.of("부식된 쇳돌", Material.RAW_IRON, "톱에 맞은 대상에게", "8초 동안 위더 효과를 건다."));
     // ===== 여기까지 =====
     private static final double BLOCKS_PER_TICK_PER_SPEED = 2.1585;   // 이동속도 속성 0.1 = 걷기 초당 약 4.3m
 
@@ -141,6 +162,27 @@ public class Ability56_Hillbilly implements Ability, Listener {
 
     private boolean owns(Player p) {
         return plugin.getAbilityManager().getAbility(p) == this;
+    }
+
+    @Override
+    public List<AddOn> addOns() {
+        return ADD_ONS;
+    }
+
+    private boolean on(Player p, int addOn) {
+        return owns(p) && AddOns.on(p, 56, addOn);
+    }
+
+    @Override
+    public boolean inUse(Player player) {
+        State s = states.get(player.getUniqueId());
+        long now = System.currentTimeMillis();
+        return s != null && (s.dash != null || s.charge > 0 || od(s, now) || overheated(s, now) || now < s.freezeUntil);
+    }
+
+    /** 과열되는 수치 */
+    private double heatLimit(Player p) {
+        return on(p, COOLANT) ? COOLANT_LIMIT.d() : 100;
     }
 
     /** 돌진으로 맞힌 뒤 후딜 동안 받는 피해 X */
@@ -251,7 +293,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
         // 오버드라이브 끝 → 과열 수치가 게이지로
         if (s.odUntil != 0 && now >= s.odUntil) {
             s.odUntil = 0;
-            s.gauge = s.heat;
+            s.gauge = Math.min(100, s.heat);
             s.heat = 0;
             s.gaugeRoseAt = now;
             p.playSound(p.getLocation(), Sound.BLOCK_FIRE_EXTINGUISH, 0.8f, 0.8f);
@@ -290,9 +332,10 @@ public class Ability56_Hillbilly implements Ability, Listener {
         // 게이지 / 과열
         if (od(s, now)) {
             if (used && !overheated(s, now)) {
-                s.heat = Math.min(100, s.heat + GAUGE_UP.d());
+                double limit = heatLimit(p);
+                s.heat = Math.min(limit, s.heat + GAUGE_UP.d());
                 s.heatUsedAt = now;
-                if (s.heat >= 100) {
+                if (s.heat >= limit) {
                     if (s.dash != null) s.pendingOverheat = true;   // 돌진 중이면 100% 유지 → 끝날 때 적용
                     else applyOverheat(p, s, now);
                 }
@@ -330,7 +373,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
     }
 
     private void enterOverdrive(Player p, State s, long now) {
-        double sec = OD_BASE_SEC.d() + Math.floor(StatBridge.getMagic(p));
+        double sec = (OD_BASE_SEC.d() + Math.floor(StatBridge.getMagic(p))) * (on(p, GEAR) ? GEAR_TIME.d() : 1);
         s.odUntil = now + (long) (sec * 1000);
         s.gauge = 100;
         s.heat = 0;
@@ -345,7 +388,8 @@ public class Ability56_Hillbilly implements Ability, Listener {
 
     private void applyOverheat(Player p, State s, long now) {
         s.pendingOverheat = false;
-        s.overheatUntil = now + OVERHEAT_MS.l();
+        long ms = Math.round(OVERHEAT_MS.l() * (on(p, COOLANT) ? COOLANT_TIME.d() : 1));
+        s.overheatUntil = now + ms;
         s.heat = 0;
         s.charge = 0;
         if (s.charging) {
@@ -356,7 +400,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
         w.playSound(p.getLocation(), Sound.BLOCK_FIRE_EXTINGUISH, 1.0f, 0.6f);
         w.playSound(p.getLocation(), Sound.ENTITY_IRON_GOLEM_DAMAGE, 0.8f, 0.6f);
         w.spawnParticle(Particle.LARGE_SMOKE, p.getLocation().add(0, 1.2, 0), 25, 0.3, 0.4, 0.3, 0.02);
-        plugin.getAbilityManager().flash(p, Component.text("과열! 45초 동안 사용할 수 없습니다", NamedTextColor.RED), 2.0);
+        plugin.getAbilityManager().flash(p, Component.text("과열! " + Cool.format(ms / 1000.0) + "초 동안 사용할 수 없습니다", NamedTextColor.RED), 2.0);
     }
 
     // =========================================================================
@@ -393,6 +437,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
         // 방향 꺾기 (최대 선회율)
         double mult = d.od ? DASH_MULT_OD.d() : DASH_MULT.d();
         double rate = (d.ticks <= TURN_FAST_TICKS.i() ? TURN_FAST.d() : TURN_SLOW.d()) * (mult / DASH_MULT.d()) / 20.0;
+        if (d.ticks <= TURN_FAST_TICKS.i() && on(p, LUBE)) rate *= LUBE_TURN.d();
         Vector want = AbilityUtil.horizontalForward(p);
         double cur = Math.atan2(d.dir.getZ(), d.dir.getX());
         double tgt = Math.atan2(want.getZ(), want.getX());
@@ -404,7 +449,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
         d.dir = new Vector(Math.cos(na), 0, Math.sin(na));
 
         // 속도 = 지금 이동속도 (신속 등 포함, 이 능력의 감속은 뺌) × 배율
-        double speed = baseSpeed(p) * BLOCKS_PER_TICK_PER_SPEED * mult;
+        double speed = baseSpeed(p) * BLOCKS_PER_TICK_PER_SPEED * mult * (on(p, OIL) ? OIL_SPEED.d() : 1);
 
         // 엔티티 적중 → 멈추고 피해
         Vector front = p.getLocation().toVector().add(new Vector(0, 0.9, 0)).add(d.dir.clone().multiply(0.6));
@@ -413,6 +458,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
             if (AbilityUtil.distanceToBody(front, e) > HIT_RANGE.d() + speed * 0.5) continue;
             e.setNoDamageTicks(0);
             AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * (d.od ? DAMAGE_OD.d() : DAMAGE.d()), p);
+            if (on(p, RUST)) e.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, RUST_TICKS.i(), 0));
             w.spawnParticle(Particle.DAMAGE_INDICATOR, e.getLocation().add(0, 1, 0), 8, 0.3, 0.3, 0.3, 0.1);
             w.spawnParticle(Particle.BLOCK, e.getLocation().add(0, 1, 0), 20, 0.3, 0.4, 0.3, 0,
                     Material.REDSTONE_BLOCK.createBlockData());
@@ -468,7 +514,8 @@ public class Ability56_Hillbilly implements Ability, Listener {
         removeMod(p, Attribute.STEP_HEIGHT, stepKey);
         long cut = isOd ? OD_RECOVERY_CUT.l() : 0;
         if (reason == StopReason.CRASH) {
-            s.freezeUntil = now + Math.round((CRASH_MS.l() - cut) * RECOVERY_MULT.d());
+            s.freezeUntil = now + (on(p, BUMPER) ? Math.round(BUMPER_MS.d() * (CRASH_MS.l() - cut) / CRASH_MS.d())
+                    : Math.round((CRASH_MS.l() - cut) * RECOVERY_MULT.d()));
             setMod(p, Attribute.MOVEMENT_SPEED, freezeKey, -1.0);
             setMod(p, Attribute.JUMP_STRENGTH, freezeKey, -1.0);
             p.setVelocity(new Vector(0, Math.min(0, p.getVelocity().getY()), 0));
@@ -543,7 +590,7 @@ public class Ability56_Hillbilly implements Ability, Listener {
         Component sep = Component.text(" | ", NamedTextColor.DARK_GRAY);
         Component odTime = Component.text("오버드라이브 " + Math.max(0, (s.odUntil - now) / 1000) + "s", NamedTextColor.BLUE);
         Component gauge = isOd
-                ? Component.text("과열 : " + (int) s.heat + "%", s.heat >= 70 ? NamedTextColor.RED : NamedTextColor.WHITE)
+                ? Component.text("과열 : " + (int) s.heat + "%", s.heat >= heatLimit(player) * 0.7 ? NamedTextColor.RED : NamedTextColor.WHITE)
                 : Component.text("오버드라이브 : " + (int) s.gauge + "%", NamedTextColor.BLUE);
         if (s.dash != null) return isOd ? odTime.append(sep).append(gauge) : gauge;   // 돌진 중 : 오버드라이브 시간 + 과열 (또는 게이지)
         if (overheated(s, now)) {
