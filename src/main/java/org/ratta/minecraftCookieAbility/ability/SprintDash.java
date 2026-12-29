@@ -117,7 +117,7 @@ public final class SprintDash implements Listener {
         if (s != null) s.readyTick = Math.min(s.readyTick, Bukkit.getCurrentTick());   // 소리는 다음 틱에 원래대로 남
     }
 
-    /** 제자리에 고정하지만 대시로는 풀 수 있는 자세 (109 사격 자세) : 대시가 나가기 직전에 release 를 부름 */
+    /** 제자리에 고정하지만 대시로는 풀 수 있는 자세 (109 사격 자세) : 달리기 한 번으로 대시, 나가기 직전에 release 를 부름 */
     public static void anchor(Player p, Runnable release) {
         anchors.put(p.getUniqueId(), release);
     }
@@ -145,13 +145,14 @@ public final class SprintDash implements Listener {
         if (!pressed) return;
         int now = Bukkit.getCurrentTick();
         boolean onGround = p.isOnGround();
-        if (now - s.firstTick > GAP_TICKS.i() || !s.grounded) {           // 첫 번째 누름
+        boolean anchored = anchors.containsKey(p.getUniqueId());          // 고정된 자세에서는 한 번만 눌러도 대시
+        if (!anchored && (now - s.firstTick > GAP_TICKS.i() || !s.grounded)) {   // 첫 번째 누름
             s.firstTick = now;
             s.grounded = onGround;
             return;
         }
         s.firstTick = -1000;                                              // 두 번째 누름 (세 번째는 다시 첫 번째)
-        if (!onGround || !s.grounded) return;
+        if (!onGround || !anchored && !s.grounded) return;
         Vector dir = direction(p, in);
         if (dir == null) return;                                          // 제자리
         if (now < s.readyTick) return;                                    // 쿨타임 : 표시 · 소리 X (달리기를 자주 눌러서)

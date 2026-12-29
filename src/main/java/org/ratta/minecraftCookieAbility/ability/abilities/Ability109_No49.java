@@ -14,6 +14,7 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
@@ -58,7 +59,7 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * 109번 - 49호 (2026-12-26, 사용자 기획)
  *   [앉기 + F] 무장 (CombatStance, 활 · 석궁을 들고 있을 때만, 피해 = 그 활의 공격력, 9번 칸 = 끝, 풀고 0.5초 F X). 1번 칸 = 초보자용 산탄총
- *   [예비탄약] 6개까지. 평타를 맞히면 1개 (한 번 휘두를 때, 몇 명이 맞아도). 저절로 안 참 — 얻지 못한 채 60초가 지나면 한 번에 꽉 참 (빠른 장전이면 더 빨리)
+ *   [예비탄약] 6개까지. 평타를 맞히면 1개 (한 번 휘두를 때, 몇 명이 맞아도). 스킬 (F · 우클릭 · 추격 · Q) 을 2초 동안 안 쓰면 초당 0.2개씩 참 (빠른 장전이면 더 빨리)
  *   [전용탄약] 6개까지. 예비탄약을 1개 쓸 때마다 (어디에 쓰든) 1개, Q 를 쓰면 바로 6개
  *       6개일 때 평타 = 휘두르는 대신 서툰 일격 (산탄총, 220% 관통 + 연소, 뒤로 밀림), 전용탄약 모두 씀. 3초 가만히 있으면 오발 (모습만)
  *   [좌클릭] 산탄총을 휘둘러 3타 : 45% 광역 (내 사거리 × 1.2, 앞쪽 120도), 0.3초 간격, 앞 타 뒤 0.6초 안에 눌러야 다음 타. 쏘는 것은 스킬만 (사용자 2026-12-29)
@@ -69,8 +70,9 @@ import java.util.concurrent.ThreadLocalRandom;
  *   [공용 대시 뒤 0.3초 안 좌클릭] 추격 : 107 과 같은 돌진, 75%, 맞히면 예비탄약 1개. 8초 (cool_ab)
  *   [F] 땅에서만. 12m (+ 마법 10당 1m) 슬라이드. 미끄러지는 중 좌클릭 = 산탄총 125% + 그 자리에 고정 + 대시 쿨타임 초기화 (사격 자세)
  *       사격 자세 : F · 좌클릭 = 35% 씩 (0.35초 간격). 1발에 예비탄약 1개, 관통 + 연소 (SoftBurn, 4초, 1초마다 25%)
- *       예비탄약을 다 쓰거나 3초 동안 안 쏘면 풀림, 대시하면 바로 풀림. 다 쓰고 1초 안 좌클릭 = 회전 돌진 (박치기, 전용탄약 6개면 서툰 일격이 먼저)
- *       예비탄약이 없을 때 F = 박치기 (6m, 50% 광역 + 예비탄약 3개)
+ *       예비탄약을 다 쓰거나 3초 동안 안 쏘면 풀림, 대시하면 바로 풀림. 다 쓰고 1초 안 좌클릭 = 박치기 (전용탄약 6개면 서툰 일격이 먼저, 못 쓰면 평타)
+ *       슬라이드 중에는 1.5블록 턱까지 걸어 오름
+ *       예비탄약이 없을 때 F = 박치기 : 조준점 6m 안에 대상이 있어야 회전 돌진 (6m, 50% 광역) + 예비탄약 3개. 내부 쿨타임 2초 (표시 X)
  *   회전 돌진 · 서툰 일격 뒤 1초 안의 1타 = 앞으로 1.5m 이동
  *   [Q] 화염방사기 : 3초 동안 24번, 10% 씩. 이동만 가능. 경직 · 무장해제 · 침묵이면 끊김. 쓰는 순간 전용탄약 6개.
  *       120초 (cool_ac), 피해를 줄 때마다 −3초 (1초에 한 번, 연소 X)
@@ -80,7 +82,8 @@ public class Ability109_No49 extends CombatStance {
     // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
     private static final Patch.Val REARM_MS = Patch.ofInt(109, "sit F", "rearm_ms", 500, "무장을 풀고 이 동안 F X");
     private static final Patch.Val SPARE_MAX = Patch.ofInt(109, "ammo", "spare_max", 6, "예비탄약 6개");
-    private static final Patch.Val SPARE_REFILL_MS = Patch.ofInt(109, "ammo", "spare_refill_ms", 60000, "60초 동안 못 얻으면 꽉 참");
+    private static final Patch.Val REGEN_WAIT_MS = Patch.ofInt(109, "ammo", "regen_wait_ms", 2000, "스킬을 2초 동안 안 쓰면");
+    private static final Patch.Val REGEN = Patch.of(109, "ammo", "regen", 0.2, "예비탄약이 초당 0.2개씩 참");
     private static final Patch.Val SPECIAL_MAX = Patch.ofInt(109, "ammo", "special_max", 6, "전용탄약 6개");
     private static final Patch.Val SPARE_GAIN = Patch.ofInt(109, "ammo", "spare_gain", 3, "예비탄약 없이 회전 = +3개");
     private static final Patch.Val GUN_RATIO = Patch.of(109, "left", "gun_ratio", 0.45, "45%");
@@ -123,7 +126,10 @@ public class Ability109_No49 extends CombatStance {
     private static final Patch.Val SLIDE_BASE = Patch.of(109, "F", "slide_base", 12, "12m 슬라이드");
     private static final Patch.Val SLIDE_AP = Patch.of(109, "F", "slide_ap", 10, "+ 마법 10당 1m");
     private static final Patch.Val SLIDE_SPEED = Patch.of(109, "F", "slide_speed", 1.0, "블록/틱 (초속 20m) — 임의로 정한 값");
-    private static final Patch.Val SPIN_AFTER_MS = Patch.ofInt(109, "F", "spin_after_ms", 1000, "다 쏘고 1초 안 좌클릭 = 회전 돌진 — 임의로 정한 값");
+    private static final Patch.Val SPIN_AFTER_MS = Patch.ofInt(109, "F", "spin_after_ms", 1000, "다 쏘고 1초 안 좌클릭 = 박치기 — 임의로 정한 값");
+    private static final Patch.Val HEAD_MS = Patch.ofInt(109, "F", "head_ms", 2000, "박치기 내부 쿨타임 2초 (표시 X)");
+    private static final Patch.Val HEAD_AIM = Patch.of(109, "F", "head_aim", 6, "조준점 6m 안에 대상이 있어야 — 임의로 정한 값");
+    private static final Patch.Val SLIDE_STEP = Patch.of(109, "F", "slide_step", 1.5, "슬라이드 중 걸어 오르는 높이 (블록)");
     private static final Patch.Val BURN_RATIO = Patch.of(109, "F", "burn_ratio", 0.25, "연소 1초마다 25% — 임의로 정한 값 (108 과 같음)");
     private static final Patch.Val BURN_MS = Patch.ofInt(109, "F", "burn_ms", 4000, "연소 4초 — 임의로 정한 값 (108 과 같음)");
     private static final Patch.Val FLAME_RATIO = Patch.of(109, "Q", "flame_ratio", 0.10, "10%");
@@ -156,6 +162,8 @@ public class Ability109_No49 extends CombatStance {
     private static final Vector3f FLAMER_TIP = new Vector3f(21, 2.6f, 0).mul(FLAMER_SIZE / 16);   // 손잡이 → 총구
     private static final float JET_LENGTH = 2.5f, JET_WIDE = 2f;       // 불길 모델의 원래 길이 (m) / 굵기 배율 — 임의로 정한 값
     private static final int JET_GROW = 5;                   // 불길이 다 뻗을 때까지 (틱) — 임의로 정한 값
+    private static final double AIM_SIZE = 0.3;             // 조준 여유 — 임의로 정한 값
+    private static final NamespacedKey STEP_KEY = new NamespacedKey("no49", "slide_step");
     private static final String MOVE = "no49_move", LOCK = "no49_anchor", CHASE = "no49_chase";
     private static final TextColor SHELL = TextColor.color(0xFFB347), HOT = TextColor.color(0xFF5A26), IDLE = TextColor.color(0xAAAAAA);
     private static final Particle.DustOptions PELLET = new Particle.DustOptions(Color.fromRGB(0xFFD27A), 0.6f);
@@ -167,7 +175,7 @@ public class Ability109_No49 extends CombatStance {
         double reach = 3;
         long exitAt;
         double spare = -1;                   // −1 = 아직 안 정함 (꽉 채움)
-        long lastGain = System.currentTimeMillis();       // 예비탄약을 마지막으로 얻은 (또는 꽉 차 있던) 시각
+        long skillAt, regenAt, headAt;       // 마지막으로 스킬을 쓴 시각 / 예비탄약을 채운 시각 / 박치기한 시각
         int special;                         // 전용탄약
         int lastFTick = -1000, pendF;        // F 를 새로 눌렀는지
         long lastFAt;
@@ -257,7 +265,6 @@ public class Ability109_No49 extends CombatStance {
 
     private static void load(Extra x, int n) {
         x.spare = Math.min(SPARE_MAX.i(), x.spare + n);
-        x.lastGain = System.currentTimeMillis();
     }
 
     /** 예비탄약을 씀 → 쓴 만큼 전용탄약 */
@@ -331,6 +338,7 @@ public class Ability109_No49 extends CombatStance {
             SprintDash.unanchor(p);
             PlayerSpeed.clear(p, LOCK);
         }
+        if (x.mode == Mode.SLIDE) step(p, false);
         SprintDash.release(p, MOVE);
         p.setFallDistance(0);
         x.mode = Mode.NONE;
@@ -369,8 +377,10 @@ public class Ability109_No49 extends CombatStance {
         }
         boolean strike = x.special >= SPECIAL_MAX.i();                                 // 전용탄약 6개 = 평타 대신 산탄총
         if (!strike && at <= x.spinUntil) {                                                       // 사격 자세에서 다 쏜 뒤 (후딜과 상관없이)
-            if (!Root.isRooted(p) && !SprintDash.isGhost(p)) comboSpin(p, d, x, now);
-            return;
+            if (!Root.isRooted(p) && !SprintDash.isGhost(p) && headReady(x, now) && aimed(p)) {   // 못 쓰면 평타
+                headbutt(p, d, x, now);
+                return;
+            }
         }
         long ready = Math.max(x.restUntil, x.lastShot + AbilityUtil.attackInterval(p, GUN_MS.l()));
         if (now < ready) {
@@ -424,7 +434,25 @@ public class Ability109_No49 extends CombatStance {
         w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.6f, 1.4f);
     }
 
-    /** 박치기 = 예비탄약이 없을 때 3타 · F, 사격 자세에서 다 쏜 뒤 좌클릭 */
+    private static boolean headReady(Extra x, long now) {
+        return now - x.headAt >= HEAD_MS.l();
+    }
+
+    /** 조준점에 박치기할 대상이 있는지 (벽 뒤 X) */
+    private static boolean aimed(Player p) {
+        Location eye = p.getEyeLocation();
+        RayTraceResult hit = p.getWorld().rayTrace(eye, eye.getDirection(), HEAD_AIM.d(), FluidCollisionMode.NEVER, true, AIM_SIZE,
+                e -> e != p && e instanceof LivingEntity le && AbilityUtil.canHit(p, le));
+        return hit != null && hit.getHitEntity() != null;
+    }
+
+    /** 박치기 = 예비탄약이 없을 때 F, 사격 자세에서 다 쏜 뒤 좌클릭 */
+    private void headbutt(Player p, Data d, Extra x, long now) {
+        x.headAt = x.skillAt = now;
+        comboSpin(p, d, x, now);
+    }
+
+    /** 회전 돌진 = 예비탄약이 없을 때 3타 · 박치기 */
     private void comboSpin(Player p, Data d, Extra x, long now) {
         x.spinUntil = 0;
         x.count = 0;
@@ -511,7 +539,9 @@ public class Ability109_No49 extends CombatStance {
             return;
         }
         if (spare(x) >= FIRE_COST.i()) startSlide(p, d, x);
-        else comboSpin(p, d, x, now);                                                 // 박치기
+        else if (!headReady(x, now)) return;                                          // 내부 쿨타임은 알리지 않음
+        else if (aimed(p)) headbutt(p, d, x, now);
+        else m().flashError(p, "알프! 머리박치기해서 기절시킬 사람이 없어요!");
     }
 
     private void startSlide(Player p, Data d, Extra x) {
@@ -522,7 +552,17 @@ public class Ability109_No49 extends CombatStance {
         x.dir = AbilityUtil.horizontalForward(p).normalize();
         x.left = SLIDE_BASE.d() + Math.floor(StatBridge.getMagic(p) / SLIDE_AP.d());
         SprintDash.hold(p, MOVE);
+        step(p, true);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_SLIDE, 0.8f, 1.3f);
+    }
+
+    /** 슬라이드 중 1.5블록 턱까지 걸어 오름 (이미 더 높으면 그대로) */
+    private static void step(Player p, boolean on) {
+        AttributeInstance a = p.getAttribute(Attribute.STEP_HEIGHT);
+        if (a == null) return;
+        a.removeModifier(STEP_KEY);
+        double add = SLIDE_STEP.d() - a.getValue();
+        if (on && add > 0) a.addTransientModifier(new AttributeModifier(STEP_KEY, add, AttributeModifier.Operation.ADD_NUMBER));
     }
 
     private boolean broken(Player p) {
@@ -537,12 +577,13 @@ public class Ability109_No49 extends CombatStance {
         }
         double step = Math.min(SLIDE_SPEED.d(), x.left);
         x.left -= step;
-        p.setVelocity(x.dir.clone().multiply(step).setY(Math.min(0, p.getVelocity().getY())));      // 바닥을 따라
+        p.setVelocity(x.dir.clone().multiply(step).setY(Math.min(-0.1, p.getVelocity().getY())));   // 바닥에 붙어서 (떠 있으면 턱을 못 오름)
         p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.1, 0), 3, 0.2, 0.05, 0.2, 0.02);
     }
 
     /** 슬라이드 중 좌클릭 : 첫 사격 + 그 자리에 고정 + 대시 쿨타임 초기화 */
     private void startAnchor(Player p, Data d, Extra x) {
+        step(p, false);
         begin(x, Mode.ANCHOR);
         SprintDash.release(p, MOVE);
         PlayerSpeed.lock(p, LOCK);
@@ -642,6 +683,7 @@ public class Ability109_No49 extends CombatStance {
         if (now < x.until) return;
         stop(p, x);
         if (Root.isRooted(p) || Root.isStaggered(p)) return;
+        x.skillAt = now;
         startSpin(p, d, x, RUSH_RANGE.d(), spare(x) > 0);
     }
 
@@ -898,13 +940,16 @@ public class Ability109_No49 extends CombatStance {
         }
     }
 
-    /** 60초 동안 못 얻으면 예비탄약 꽉 참 (0.1초마다, 무장과 상관없이) */
+    /** 스킬을 2초 동안 안 쓰면 예비탄약이 천천히 참 (0.1초마다, 무장과 상관없이) */
     @Override
     public void onTick(Player p, AbilityManager m) {
         Extra x = extra(p);
         long now = System.currentTimeMillis();
-        if (x.spare >= SPARE_MAX.i()) x.lastGain = now;
-        else if (now - x.lastGain >= AbilityUtil.quick(p, SPARE_REFILL_MS.l())) gain(p, x, SPARE_MAX.i());
+        if (x.mode != Mode.NONE && x.mode != Mode.SPIN) x.skillAt = now;               // 회전은 3타일 수도 있어서 쓰는 순간에
+        long from = Math.max(x.regenAt, x.skillAt + REGEN_WAIT_MS.l());
+        if (now > from && x.regenAt > 0 && x.spare < SPARE_MAX.i())
+            x.spare = Math.min(SPARE_MAX.i(), x.spare + (now - from) / (double) AbilityUtil.quick(p, 1000L) * REGEN.d());
+        x.regenAt = now;
         super.onTick(p, m);
     }
 
