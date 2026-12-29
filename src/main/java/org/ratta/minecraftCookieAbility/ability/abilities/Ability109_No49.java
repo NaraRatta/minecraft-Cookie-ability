@@ -63,7 +63,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *   [전용탄약] 6개까지. 예비탄약을 1개 쓸 때마다 (어디에 쓰든) 1개, Q 를 쓰면 바로 6개
  *       6개일 때 평타 = 휘두르는 대신 서툰 일격 (산탄총, 220% 관통 + 연소, 뒤로 밀림), 전용탄약 모두 씀. 3초 가만히 있으면 오발 (모습만)
  *   [좌클릭] 산탄총을 휘둘러 3타 : 45% 광역 (내 사거리 × 1.2, 앞쪽 120도), 0.3초 간격, 앞 타 뒤 0.6초 안에 눌러야 다음 타. 쏘는 것은 스킬만 (사용자 2026-12-29)
- *       3타 = 내려치며 예비탄약 1개를 터뜨림 (피해는 같음). 없으면 대신 회전 돌진 (6m, 50% 광역), 누군가 맞으면 예비탄약 3개 (빗나가면 X) (원작대로, 사용자 2026-12-29)
+ *       3타 = 내려치며 예비탄약 1개를 터뜨림 (피해는 같음). 없으면 대신 박치기 (F 와 같은 조건 · 쿨타임. 대상이 없으면 안내만, 쿨타임이면 1타) (원작대로, 사용자 2026-12-29)
  *   [우클릭] 0.6초 준비 → 회전 돌진 8m. 처음 닿은 대상에게 예비탄약을 모두 써서 1개당 40% + 나는 위로 도약.
  *       예비탄약이 없으면 지나가며 50%, 도약 X, 예비탄약 3개. 3초 (cool_ps)
  *   회전할 때마다 배고픔 −1
@@ -398,13 +398,21 @@ public class Ability109_No49 extends CombatStance {
             return;
         }
         int n = x.count > 0 && x.count < 3 && at - x.lastShot < GUN_CHAIN_MS.l() ? x.count + 1 : 1;
+        if (!strike && n == 3 && spare(x) < GUN_COST.i()) {                            // 예비탄약 없음 : 3타 대신 박치기 (조건은 F 와 같음)
+            if (Root.isRooted(p) || SprintDash.isGhost(p)) return;
+            if (!headReady(x, now)) n = 1;                                            // 내부 쿨타임 : 알리지 않고 1타부터
+            else if (aimed(p)) {
+                headbutt(p, d, x, now);
+                return;
+            } else {
+                x.count = 0;                                                          // 다음 클릭은 1타부터
+                m().flashError(p, "알프! 누구한테 박아야 할지 모르겠어요!");
+                return;
+            }
+        }
         x.skillAt = now;                                                              // 평타를 쳐도 2초 동안 예비탄약이 안 참
         if (strike) {
             strike(p, d, x, now);
-            return;
-        }
-        if (n == 3 && spare(x) < GUN_COST.i()) {                                       // 예비탄약 없음 : 3타 대신 회전 돌진
-            if (!Root.isRooted(p) && !SprintDash.isGhost(p)) comboSpin(p, d, x, now);
             return;
         }
         markAction(d);
@@ -457,14 +465,14 @@ public class Ability109_No49 extends CombatStance {
         return hit != null && hit.getHitEntity() != null;
     }
 
-    /** 박치기 = 예비탄약이 없을 때 F, 사격 자세에서 다 쏜 뒤 좌클릭 */
+    /** 박치기 = 예비탄약이 없을 때 3타 · F, 사격 자세에서 다 쏜 뒤 좌클릭 */
     private void headbutt(Player p, Data d, Extra x, long now) {
         x.headAt = x.skillAt = now;
         m().clearFlash(p);
         comboSpin(p, d, x, now);
     }
 
-    /** 회전 돌진 = 예비탄약이 없을 때 3타 · 박치기 */
+    /** 박치기의 회전 돌진 */
     private void comboSpin(Player p, Data d, Extra x, long now) {
         x.spinUntil = 0;
         x.count = 0;
