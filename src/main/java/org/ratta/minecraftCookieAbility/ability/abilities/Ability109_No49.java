@@ -40,6 +40,7 @@ import org.ratta.minecraftCookieAbility.ability.PackModel;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
+import org.ratta.minecraftCookieAbility.ability.ShotTouch;
 import org.ratta.minecraftCookieAbility.ability.SoftBurn;
 import org.ratta.minecraftCookieAbility.ability.SprintDash;
 import org.ratta.minecraftCookieAbility.ability.SwordSwing;
@@ -62,10 +63,11 @@ import java.util.concurrent.ThreadLocalRandom;
  *   [예비탄약] 6개까지. 평타를 맞히면 1개 (한 번 휘두를 때, 몇 명이 맞아도). 평타 · 스킬 (F · 우클릭 · 추격 · Q) 을 2초 동안 안 쓰면 초당 0.2개씩 참 (빠른 장전이면 더 빨리)
  *   [전용탄약] 6개까지. 예비탄약을 1개 쓸 때마다 (어디에 쓰든) 1개, Q 를 쓰면 바로 6개
  *       6개일 때 평타 = 휘두르는 대신 서툰 일격 (산탄총, 220% 관통 + 연소, 뒤로 밀림), 전용탄약 모두 씀. 3초 가만히 있으면 오발 (모습만)
- *   [좌클릭] 산탄총을 휘둘러 3타 : 45% 광역 (내 사거리 × 1.2, 앞쪽 120도), 0.3초 간격, 앞 타 뒤 0.6초 안에 눌러야 다음 타. 쏘는 것은 스킬만 (사용자 2026-12-29)
+ *   [좌클릭] 산탄총을 휘둘러 3타 : 45% 광역 (내 사거리, 앞쪽 120도, 위로는 바라보는 높이에서 1m), 0.3초 간격, 앞 타 뒤 0.6초 안에 눌러야 다음 타. 쏘는 것은 스킬만 (사용자 2026-12-29)
  *       3타 = 내려치며 예비탄약 1개를 터뜨림 (피해는 같음). 없으면 대신 박치기 (F 와 같은 조건 · 쿨타임. 대상이 없으면 안내만, 쿨타임이면 1타) (원작대로, 사용자 2026-12-29)
  *   [우클릭] 0.6초 준비 → 회전 돌진 8m. 처음 닿은 대상에게 예비탄약을 모두 써서 1개당 40% + 나는 위로 도약.
  *       예비탄약이 없으면 지나가며 50%, 도약 X, 예비탄약 3개. 3초 (cool_ps)
+ *       돌진하는 동안 둘레 1.5m 의 문 · 다락문 · 버튼 · 레버를 한 번씩 작동 (ShotTouch, 열려 있던 문은 지나간 뒤 닫음, 철문 X)
  *   회전할 때마다 배고픔 −1
  *   [공용 대시 뒤 0.3초 안 좌클릭] 추격 : 107 과 같은 돌진, 75%, 맞히면 예비탄약 1개. 8초 (cool_ab)
  *   [F] 땅에서만. 12m (+ 마법 10당 1m) 슬라이드. 미끄러지는 중 좌클릭 (끝까지 가면 저절로) = 산탄총 125% + 그 자리에 고정 + 대시 쿨타임 초기화 (사격 자세)
@@ -88,7 +90,7 @@ public class Ability109_No49 extends CombatStance {
     private static final Patch.Val SPECIAL_MAX = Patch.ofInt(109, "ammo", "special_max", 6, "전용탄약 6개");
     private static final Patch.Val SPARE_GAIN = Patch.ofInt(109, "ammo", "spare_gain", 3, "예비탄약 없이 회전 = +3개 (3타 · 박치기는 누군가 맞아야)");
     private static final Patch.Val GUN_RATIO = Patch.of(109, "left", "gun_ratio", 0.45, "45%");
-    private static final Patch.Val SWING_REACH = Patch.of(109, "left", "swing_reach", 1.2, "휘두르기 = 내 사거리 × 1.2 — 임의로 정한 값");
+    private static final Patch.Val SWING_REACH = Patch.of(109, "left", "swing_reach", 1.0, "휘두르기 = 내 사거리 × 1.0");
     private static final Patch.Val SWING_HALF_DEG = Patch.of(109, "left", "swing_half_deg", 60, "앞쪽 120도 — 임의로 정한 값");
     private static final Patch.Val GUN_RANGE = Patch.of(109, "left", "gun_range", 6, "화염 산탄 · 서툰 일격 6m");
     private static final Patch.Val GUN_MS = Patch.ofInt(109, "left", "gun_ms", 300, "평타 간격 0.3초");
@@ -115,7 +117,8 @@ public class Ability109_No49 extends CombatStance {
     private static final Patch.Val CHASE_AP = Patch.of(109, "dash left", "chase_ap", 5, "+ 마법 5당 1m");
     private static final Patch.Val CHASE_SPEED = Patch.of(109, "dash left", "chase_speed", 1.5, "블록/틱 (초속 30m)");
     private static final Patch.Val CHASE_DETECT = Patch.of(109, "dash left", "chase_detect", 1.2, "이 안에 대상이 있으면 멈춤");
-    private static final Patch.Val CHASE_REACH = Patch.of(109, "dash left", "chase_reach", 1.2, "내 사거리 × 1.2, 앞쪽 120도");
+    private static final Patch.Val CHASE_REACH = Patch.of(109, "dash left", "chase_reach", 1.0, "내 사거리 × 1.0, 앞쪽 120도");
+    private static final Patch.Val MELEE_UP = Patch.of(109, "left", "melee_up", 1.0, "평타 · 추격 : 눈높이 (위를 보면 같이 기울어짐) 에서 위로 1m 까지만 — 임의로 정한 값");
     private static final Patch.Val CHASE_GAIN = Patch.ofInt(109, "dash left", "chase_gain", 1, "맞히면 예비탄약 1개");
     private static final Patch.Val STRIKE_RATIO = Patch.of(109, "left", "strike_ratio", 2.2, "전용탄약 6개 평타 = 서툰 일격 220%");
     private static final Patch.Val MISFIRE_MS = Patch.ofInt(109, "left", "misfire_ms", 3000, "3초 가만히 있으면 오발 (모습만) — 임의로 정한 값");
@@ -153,9 +156,13 @@ public class Ability109_No49 extends CombatStance {
             new NamespacedKey("rosette", "pump_07"), new NamespacedKey("rosette", "pump_09"), new NamespacedKey("rosette", "pump_11")};
     // 평타 : 오른쪽 → 왼쪽, 왼쪽 → 오른쪽, 위 → 아래로 내려침 — 임의로 정한 값
     private static final SwordSwing.Motion[] SWING = {SwordSwing.Motion.sweep(75, -75, -12), SwordSwing.Motion.sweep(-75, 75, 12), SwordSwing.Motion.sweep(95, -60, 90)};
-    private static final NamespacedKey[] CUT = {new NamespacedKey("eclipse", "ember_cut_01"), new NamespacedKey("eclipse", "ember_cut_03"), new NamespacedKey("eclipse", "ember_cut_04"),
-            new NamespacedKey("eclipse", "ember_cut_06"), new NamespacedKey("eclipse", "ember_cut_07"), new NamespacedKey("eclipse", "ember_cut_09")};
-    private static final Particle.DustTransition TRAIL = new Particle.DustTransition(Color.fromRGB(0xFFD27A), Color.fromRGB(0xFF5A26), 1f);
+    // 이펙트는 모두 핑크색 (사용자 2026-12-30). 참격 · Q 불길 그림 = 리소스팩 v69 (tools/no49_pink_rp.py)
+    private static final NamespacedKey[] CUT = {new NamespacedKey("no49", "cut_01"), new NamespacedKey("no49", "cut_03"), new NamespacedKey("no49", "cut_04"),
+            new NamespacedKey("no49", "cut_06"), new NamespacedKey("no49", "cut_07"), new NamespacedKey("no49", "cut_09")};
+    private static final Particle.DustTransition TRAIL = new Particle.DustTransition(Color.fromRGB(0xFFD0E6), Color.fromRGB(0xFF4F9A), 1f);
+    private static final Particle.DustTransition SPARK = new Particle.DustTransition(Color.fromRGB(0xFFB3D6), Color.fromRGB(0xFF3D8E), 1f);      // 불꽃 · 불똥
+    private static final Particle.DustTransition BLOOM = new Particle.DustTransition(Color.fromRGB(0xFFF0F7), Color.fromRGB(0xFF6FB0), 2.4f);    // 폭발
+    private static final Particle.DustTransition HAZE = new Particle.DustTransition(Color.fromRGB(0xFFE1EE), Color.fromRGB(0xE8A9C6), 1.2f);     // 연기
     // Q 화염방사기 = 홍련 (리소스팩 cinder, 사용자 제공, tools/cinder_rp.py) : 총구 +X. 불길은 따로 그려서 길이를 늘림
     private static final NamespacedKey FLAMER_MODEL = new NamespacedKey("cinder", "solstice"), JET_MODEL = new NamespacedKey("cinder", "flame");
     private static final Vector3f FLAMER_GRIP = new Vector3f(9, 10, 8), JET_ROOT = new Vector3f(-12, 8, 8);
@@ -169,10 +176,11 @@ public class Ability109_No49 extends CombatStance {
     private static final double AIM_DOWN = 0.22;             // 사격 자세 : 총을 화면 가운데로, 눈 아래 — 임의로 정한 값
     private static final NamespacedKey LOW_KEY = new NamespacedKey("no49", "slide_low");
     private static final int SLIDE_CELLS = 10;
+    private static final double TOUCH_SIZE = 1.5;            // 우클릭 돌진 중 문 · 버튼이 작동하는 둘레 — 임의로 정한 값
     private static final String MOVE = "no49_move", LOCK = "no49_anchor", CHASE = "no49_chase";
-    private static final TextColor SHELL = TextColor.color(0xFFB347), HOT = TextColor.color(0xFF5A26), IDLE = TextColor.color(0xAAAAAA);
-    private static final Particle.DustOptions PELLET = new Particle.DustOptions(Color.fromRGB(0xFFD27A), 0.6f);
-    private static final Particle.DustOptions EMBER = new Particle.DustOptions(Color.fromRGB(0xFF6A26), 0.8f);
+    private static final TextColor SHELL = TextColor.color(0xFFA6CF), HOT = TextColor.color(0xFF4F9A), IDLE = TextColor.color(0xAAAAAA);
+    private static final Particle.DustOptions PELLET = new Particle.DustOptions(Color.fromRGB(0xFFB3D6), 0.6f);
+    private static final Particle.DustOptions EMBER = new Particle.DustOptions(Color.fromRGB(0xFF5FA5), 0.8f);
 
     private enum Mode {NONE, WIND, SPIN, CHASE, FLAME, SLIDE, ANCHOR}
 
@@ -200,6 +208,7 @@ public class Ability109_No49 extends CombatStance {
         boolean needHit;                     // 맞혀야 예비탄약 3개 (3타 · 박치기)
         boolean rush;                        // 우클릭 회전 + 예비탄약 있음 = 처음 닿은 대상에게 터뜨림
         final Set<UUID> struck = new HashSet<>();
+        final Set<org.bukkit.block.Block> touched = new HashSet<>(), closeLater = new HashSet<>();     // 우클릭 돌진 중 건드린 문 · 버튼
         AfterImage trail;
         ItemDisplay view;                    // 손에 든 산탄총
         NamespacedKey look;
@@ -262,6 +271,10 @@ public class Ability109_No49 extends CombatStance {
         Extra x = extras.computeIfAbsent(p.getUniqueId(), k -> new Extra());
         if (x.spare < 0) x.spare = SPARE_MAX.i();
         return x;
+    }
+
+    private static void pink(World w, Location at, int n, double dx, double dy, double dz, Particle.DustTransition color) {
+        w.spawnParticle(Particle.DUST_COLOR_TRANSITION, at, n, dx, dy, dz, 0, color);
     }
 
     private AbilityManager m() {
@@ -349,6 +362,9 @@ public class Ability109_No49 extends CombatStance {
             PlayerSpeed.clear(p, LOCK);
         }
         if (x.mode == Mode.SLIDE) crouch(p, false);
+        x.closeLater.forEach(ShotTouch::touch);                                       // 열려 있던 문은 지나간 뒤에
+        x.closeLater.clear();
+        x.touched.clear();
         SprintDash.release(p, MOVE);
         p.setFallDistance(0);
         x.mode = Mode.NONE;
@@ -432,11 +448,11 @@ public class Ability109_No49 extends CombatStance {
     /** 산탄총을 휘둘러 앞쪽 모두를 침. 3타는 내려치는 곳에서 예비탄약이 터지는 모습 */
     private void smash(Player p, Extra x, int n) {
         double r = x.reach * SWING_REACH.d();
-        List<LivingEntity> hits = fan(p, r, SWING_HALF_DEG.d());
+        List<LivingEntity> hits = fan(p, r, SWING_HALF_DEG.d(), MELEE_UP.d());
         World w = p.getWorld();
         for (LivingEntity e : hits) {
             damage(p, e, GUN_RATIO.d(), AbilityUtil.Kind.ATTACK, 0.3);
-            w.spawnParticle(Particle.FLAME, e.getLocation().add(0, e.getHeight() / 2, 0), 8, 0.25, 0.35, 0.25, 0.04);      // 불꽃은 모습만 (연소는 F 만)
+            pink(w, e.getLocation().add(0, e.getHeight() / 2, 0), 8, 0.25, 0.35, 0.25, SPARK);      // 불꽃은 모습만 (연소는 F 만)
         }
         if (!hits.isEmpty()) load(x, HIT_GAIN.i());                                   // 맞혔을 때만 예비탄약
         AbilityUtil.useWear(p, null);
@@ -448,8 +464,8 @@ public class Ability109_No49 extends CombatStance {
         if (n < 3) return;
         Location at = hits.isEmpty() ? p.getEyeLocation().subtract(0, 0.5, 0).add(p.getEyeLocation().getDirection().multiply(r * 0.6))
                 : hits.get(0).getLocation().add(0, hits.get(0).getHeight() / 2, 0);
-        w.spawnParticle(Particle.EXPLOSION, at, 1);
-        w.spawnParticle(Particle.FLAME, at, 20, 0.3, 0.3, 0.3, 0.08);
+        pink(w, at, 14, 0.35, 0.35, 0.35, BLOOM);
+        pink(w, at, 20, 0.3, 0.3, 0.3, SPARK);
         w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.6f, 1.4f);
     }
 
@@ -500,10 +516,10 @@ public class Ability109_No49 extends CombatStance {
             Vector seg = b.clone().subtract(from);
             for (double k = 0.15; k < 1; k += 0.17) {
                 Vector q = from.clone().add(seg.clone().multiply(k));
-                w.spawnParticle(Particle.FLAME, q.getX(), q.getY(), q.getZ(), 1, 0.03, 0.03, 0.03, 0.01);
+                pink(w, new Location(w, q.getX(), q.getY(), q.getZ()), 1, 0.03, 0.03, 0.03, SPARK);
             }
         }
-        w.spawnParticle(Particle.SMOKE, from.getX(), from.getY(), from.getZ(), 8, 0.05, 0.05, 0.05, 0.03);
+        pink(w, new Location(w, from.getX(), from.getY(), from.getZ()), 8, 0.05, 0.05, 0.05, HAZE);
         x.kickAt = System.currentTimeMillis();
         AbilityUtil.useWear(p, null);
         List<LivingEntity> order = new ArrayList<>(hits);
@@ -511,9 +527,9 @@ public class Ability109_No49 extends CombatStance {
         int n = 0;
         for (LivingEntity e : order) {
             damage(p, e, ratio * AbilityUtil.pierceStack(p, n++), AbilityUtil.Kind.HITSCAN, 0.3);     // 관통 인챈트 : 뚫을 때마다 +10%
-            w.spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() / 2, 0), 6, 0.2, 0.3, 0.2, 0.15);
+            pink(w, e.getLocation().add(0, e.getHeight() / 2, 0), 6, 0.2, 0.3, 0.2, SPARK);
             double atk = atk(p);
-            SoftBurn.apply(p, e, "no49", () -> atk * BURN_RATIO.d(), BURN_MS.l());
+            SoftBurn.apply(p, e, "no49", () -> atk * BURN_RATIO.d(), BURN_MS.l(), SPARK);
         }
     }
 
@@ -637,10 +653,10 @@ public class Ability109_No49 extends CombatStance {
         p.setVelocity(x.dir.clone().multiply(step).setY(Math.min(-0.1, p.getVelocity().getY())));   // 바닥에 붙어서 (떠 있으면 턱을 못 오름)
         World w = p.getWorld();
         Location at = p.getLocation().add(0, 0.1, 0);
-        w.spawnParticle(Particle.CLOUD, at, 3, 0.2, 0.05, 0.2, 0.02);
+        pink(w, at, 3, 0.2, 0.05, 0.2, HAZE);
         var ground = p.getLocation().subtract(0, 0.3, 0).getBlock();
         if (!ground.isEmpty() && !ground.isLiquid()) w.spawnParticle(Particle.BLOCK, at, 8, 0.25, 0.05, 0.25, 0, ground.getBlockData());   // 바닥이 긁힘
-        w.spawnParticle(Particle.FLAME, at, 2, 0.2, 0.02, 0.2, 0.03);
+        pink(w, at, 2, 0.2, 0.02, 0.2, SPARK);
     }
 
     /** 슬라이드 중 좌클릭 · 끝까지 감 : 첫 사격 + 그 자리에 고정 + 대시 쿨타임 초기화 */
@@ -702,7 +718,7 @@ public class Ability109_No49 extends CombatStance {
         x.misfireAt = now + MISFIRE_MS.l();
         World w = p.getWorld();
         if (!Root.isRooted(p)) p.setVelocity(AbilityUtil.horizontalForward(p).normalize().multiply(-0.5).setY(0.2));     // 서툴러서 뒤로 밀림
-        w.spawnParticle(Particle.EXPLOSION, muzzle(p, gun, MUZZLE), 1);
+        pink(w, muzzle(p, gun, MUZZLE), 14, 0.35, 0.35, 0.35, BLOOM);
         w.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1f, 0.9f);
         w.playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1f, 0.5f);
     }
@@ -712,7 +728,7 @@ public class Ability109_No49 extends CombatStance {
         x.misfireAt = 0;
         x.kickAt = System.currentTimeMillis();
         World w = p.getWorld();
-        w.spawnParticle(Particle.SMOKE, muzzle(p, gun, MUZZLE), 15, 0.1, 0.1, 0.1, 0.05);
+        pink(w, muzzle(p, gun, MUZZLE), 15, 0.1, 0.1, 0.1, HAZE);
         w.playSound(p.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_BLAST, 0.8f, 1.4f);
     }
 
@@ -776,8 +792,9 @@ public class Ability109_No49 extends CombatStance {
         World w = p.getWorld();
         p.setFallDistance(0);
         double step = Math.min(SPIN_SPEED.d(), x.left);
+        boolean opening = !x.needHit && ShotTouch.around(w, p.getBoundingBox().union(p.getBoundingBox().shift(x.dir.clone().multiply(step))).expand(TOUCH_SIZE), x.touched, x.closeLater);
         boolean end = x.left <= 0.01 || Root.isRooted(p) || p.isInsideVehicle()
-                || !AbilityUtil.canFit(w, p.getBoundingBox(), x.dir.clone().multiply(Math.min(step, 0.4)));
+                || !opening && !AbilityUtil.canFit(w, p.getBoundingBox(), x.dir.clone().multiply(Math.min(step, 0.4)));
         BoundingBox body = p.getBoundingBox();
         BoundingBox box = body.clone().union(body.clone().shift(x.dir.clone().multiply(end ? 0 : step))).expand(SPIN_SIZE);
         List<LivingEntity> hits = new ArrayList<>();
@@ -792,7 +809,7 @@ public class Ability109_No49 extends CombatStance {
             for (LivingEntity e : hits) {
                 if (!x.struck.add(e.getUniqueId())) continue;
                 damage(p, e, SPIN_RATIO.d(), AbilityUtil.Kind.ATTACK, 0.3);
-                w.spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() / 2, 0), 8, 0.3, 0.4, 0.3, 0.15);
+                pink(w, e.getLocation().add(0, e.getHeight() / 2, 0), 8, 0.3, 0.4, 0.3, SPARK);
             }
         }
         if (end) {
@@ -806,8 +823,8 @@ public class Ability109_No49 extends CombatStance {
         if (!p.isRiptiding()) spinPose(p, x);                                         // 엔티티에 닿으면 회전이 풀림
         x.left -= step;
         p.setVelocity(x.dir.clone().multiply(step));
-        w.spawnParticle(Particle.FLAME, mid.getX(), mid.getY(), mid.getZ(), 5, 0.35, 0.35, 0.35, 0.03);
-        w.spawnParticle(Particle.CLOUD, mid.getX(), mid.getY(), mid.getZ(), 3, 0.3, 0.3, 0.3, 0.01);
+        pink(w, new Location(w, mid.getX(), mid.getY(), mid.getZ()), 5, 0.35, 0.35, 0.35, SPARK);
+        pink(w, new Location(w, mid.getX(), mid.getY(), mid.getZ()), 3, 0.3, 0.3, 0.3, HAZE);
         w.spawnParticle(Particle.DUST, mid.getX(), mid.getY(), mid.getZ(), 5, 0.4, 0.4, 0.4, 0, EMBER);
     }
 
@@ -823,8 +840,8 @@ public class Ability109_No49 extends CombatStance {
         p.setVelocity(x.dir.clone().setY(0).multiply(-0.15).setY(RUSH_LEAP.d()));
         World w = p.getWorld();
         Location at = e.getLocation().add(0, e.getHeight() / 2, 0);
-        w.spawnParticle(Particle.EXPLOSION, at, 1);
-        w.spawnParticle(Particle.FLAME, at, 8 + n * 4, 0.3, 0.4, 0.3, 0.08);
+        pink(w, at, 14, 0.35, 0.35, 0.35, BLOOM);
+        pink(w, at, 8 + n * 4, 0.3, 0.4, 0.3, SPARK);
         w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1f, 1.2f);
         w.playSound(at, Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1f, 0.6f);
     }
@@ -866,26 +883,27 @@ public class Ability109_No49 extends CombatStance {
         }
         stop(p, x);
         double r = x.reach * CHASE_REACH.d();
-        List<LivingEntity> hits = fan(p, r, 60);
+        List<LivingEntity> hits = fan(p, r, 60, MELEE_UP.d());
         for (LivingEntity e : hits) damage(p, e, CHASE_RATIO.d(), AbilityUtil.Kind.ATTACK, 0.5);
         if (!hits.isEmpty()) gain(p, x, CHASE_GAIN.i());
         x.kickAt = System.currentTimeMillis();
         World w = p.getWorld();
         Location at = p.getEyeLocation().add(p.getEyeLocation().getDirection().multiply(r * 0.6));
         w.spawnParticle(Particle.DUST, at, 30, 0.8, 0.5, 0.8, 0, PELLET);
-        w.spawnParticle(Particle.SMOKE, at, 12, 0.4, 0.3, 0.4, 0.05);
+        pink(w, at, 12, 0.4, 0.3, 0.4, HAZE);
         w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.5f);
         w.playSound(at, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1f, 0.8f);
     }
 
     /** 앞쪽 부채꼴 안의 모두 (벽 뒤 X) */
-    private static List<LivingEntity> fan(Player p, double reach, double halfDeg) {
+    private static List<LivingEntity> fan(Player p, double reach, double halfDeg, double maxUp) {
         Location eye = p.getEyeLocation();
         Vector ev = eye.toVector(), look = eye.getDirection();
         double cos = Math.cos(Math.toRadians(halfDeg));
         List<LivingEntity> out = new ArrayList<>();
         for (LivingEntity e : p.getWorld().getNearbyLivingEntities(eye, reach + 3)) {
             if (e == p || !AbilityUtil.canHit(p, e) || AbilityUtil.distanceToBody(ev, e) > reach) continue;
+            if (AbilityUtil.above(p, ev, Math.max(0, look.getY()), e) > maxUp) continue;
             Vector to = e.getBoundingBox().getCenter().subtract(ev);
             boolean close = e.getBoundingBox().expand(0.4).overlaps(p.getBoundingBox());
             if (!close && to.lengthSquared() > 1e-6 && to.normalize().dot(look) < cos) continue;
@@ -932,14 +950,14 @@ public class Ability109_No49 extends CombatStance {
         x.flameAcc += FLAME_HITS.d() / Math.max(1, FLAME_TICKS.i());
         while (x.flameAcc >= 1 - 1e-6) {
             x.flameAcc -= 1;
-            for (LivingEntity e : fan(p, FLAME_RANGE.d(), FLAME_HALF_DEG.d())) damage(p, e, FLAME_RATIO.d(), AbilityUtil.Kind.HITSCAN, 0);
+            for (LivingEntity e : fan(p, FLAME_RANGE.d(), FLAME_HALF_DEG.d(), Double.MAX_VALUE)) damage(p, e, FLAME_RATIO.d(), AbilityUtil.Kind.HITSCAN, 0);
         }
         Location at = heldLocation(p, gun, data(p), true).add(tip(p, data(p)));
         Vector look = p.getEyeLocation().getDirection();
         ThreadLocalRandom r = ThreadLocalRandom.current();
-        for (int i = 0; i < 4; i++) {                                                 // 불길 둘레로 튀는 불꽃 (불길은 showGun)
-            Vector v = look.clone().add(new Vector(r.nextDouble(-0.3, 0.3), r.nextDouble(-0.25, 0.25), r.nextDouble(-0.3, 0.3))).normalize();
-            w.spawnParticle(Particle.FLAME, at.getX(), at.getY(), at.getZ(), 0, v.getX(), v.getY(), v.getZ(), r.nextDouble(0.25, 0.45));
+        for (int i = 0; i < 5; i++) {                                                 // 불길 둘레로 튀는 불똥 (불길은 showGun)
+            Vector v = look.clone().add(new Vector(r.nextDouble(-0.2, 0.2), r.nextDouble(-0.17, 0.17), r.nextDouble(-0.2, 0.2))).normalize().multiply(r.nextDouble(0.5, FLAME_RANGE.d() - 1.5));
+            pink(w, at.clone().add(v), 1, 0.05, 0.05, 0.05, SPARK);
         }
         if (x.flameTick % 5 == 1) {
             w.playSound(at, Sound.ENTITY_BLAZE_SHOOT, 0.6f, 0.6f);

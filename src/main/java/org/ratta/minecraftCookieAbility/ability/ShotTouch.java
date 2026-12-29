@@ -134,6 +134,37 @@ public final class ShotTouch {
         });
     }
 
+    /**
+     * 상자 안의 문 · 버튼 · 레버를 모두 한 번씩 작동 (109 우클릭 돌진). done = 이미 본 것.
+     * 이미 열려 있는 문은 later 에 담기만 함 → 지나간 뒤 touch 로 닫기 (눈앞에서 닫혀 막히지 않게). 부서지는 능력 블록은 X
+     * @return 닫혀 있던 문이 이제 열리는지
+     */
+    public static boolean around(World w, org.bukkit.util.BoundingBox box, Set<Block> done, Set<Block> later) {
+        if (plugin == null) return false;
+        boolean opening = false;
+        int y0 = Math.max(w.getMinHeight(), (int) Math.floor(box.getMinY())), y1 = Math.min(w.getMaxHeight() - 1, (int) Math.floor(box.getMaxY()));
+        for (int x = (int) Math.floor(box.getMinX()); x <= Math.floor(box.getMaxX()); x++) {
+            for (int z = (int) Math.floor(box.getMinZ()); z <= Math.floor(box.getMaxZ()); z++) {
+                if (!w.isChunkLoaded(x >> 4, z >> 4)) continue;
+                for (int y = y0; y <= y1; y++) {
+                    Block b = w.getBlockAt(x, y, z);
+                    if (!usable.contains(b.getType()) || breakables.containsKey(b)) continue;
+                    b = lower(b);
+                    if (!done.add(b)) continue;
+                    if (b.getBlockData() instanceof Openable o) {
+                        if (o.isOpen()) {
+                            later.add(b);
+                            continue;
+                        }
+                        opening = true;
+                    }
+                    touch(b);
+                }
+            }
+        }
+        return opening;
+    }
+
     /** 문은 아래 칸 하나로 침 */
     private static Block lower(Block b) {
         return b.getBlockData() instanceof Door d && d.getHalf() == Bisected.Half.TOP ? b.getRelative(0, -1, 0) : b;

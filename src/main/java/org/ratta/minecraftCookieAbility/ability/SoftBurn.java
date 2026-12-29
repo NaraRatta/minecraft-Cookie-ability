@@ -29,6 +29,7 @@ public final class SoftBurn {
         final LivingEntity e;
         DoubleSupplier damage;
         long until, next;
+        Particle.DustTransition dust;        // null = 불꽃, 아니면 이 색 가루 (109 핑크)
 
         Burn(UUID owner, String source, LivingEntity e, long next) {
             this.owner = owner;
@@ -51,11 +52,16 @@ public final class SoftBurn {
     }
 
     public static void apply(Player owner, LivingEntity e, String source, DoubleSupplier perSecond, long ms) {
+        apply(owner, e, source, perSecond, ms, null);
+    }
+
+    public static void apply(Player owner, LivingEntity e, String source, DoubleSupplier perSecond, long ms, Particle.DustTransition dust) {
         if (e.isDead()) return;
         long now = System.currentTimeMillis();
         Burn b = burns.computeIfAbsent(owner.getUniqueId() + "/" + source + "/" + e.getUniqueId(), k -> new Burn(owner.getUniqueId(), source, e, now + 1000));
         b.damage = perSecond;
         b.until = now + ms;
+        b.dust = dust;
     }
 
     public static void clear(UUID owner, String source) {
@@ -91,15 +97,18 @@ public final class SoftBurn {
                 }
             }
             if (now >= b.until && b.next > b.until) burns.remove(en.getKey());
-            else if (fx) flames(b.e);
+            else if (fx) flames(b.e, b.dust);
         }
     }
 
-    private static void flames(LivingEntity e) {
+    private static void flames(LivingEntity e, Particle.DustTransition dust) {
         Location at = e.getLocation(), mid = at.clone().add(0, e.getHeight() / 2, 0);
         for (Player v : e.getWorld().getPlayers()) {
             if (v.getLocation().distanceSquared(at) > 48 * 48) continue;
-            if (v == e) v.spawnParticle(Particle.SMALL_FLAME, at, 1, 0.3, 0.05, 0.3, 0.01);
+            if (dust != null) {
+                if (v == e) v.spawnParticle(Particle.DUST_COLOR_TRANSITION, at, 1, 0.3, 0.05, 0.3, 0, dust);
+                else v.spawnParticle(Particle.DUST_COLOR_TRANSITION, mid, 3, e.getWidth() / 3, e.getHeight() / 4, e.getWidth() / 3, 0, dust);
+            } else if (v == e) v.spawnParticle(Particle.SMALL_FLAME, at, 1, 0.3, 0.05, 0.3, 0.01);
             else v.spawnParticle(Particle.FLAME, mid, 3, e.getWidth() / 3, e.getHeight() / 4, e.getWidth() / 3, 0.02);
         }
     }

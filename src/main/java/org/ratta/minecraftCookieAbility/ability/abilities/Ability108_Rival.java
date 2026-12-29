@@ -784,21 +784,12 @@ public class Ability108_Rival extends CombatStance {
             Vector to = e.getBoundingBox().getCenter().subtract(ev);
             boolean close = e.getBoundingBox().expand(0.4).overlaps(p.getBoundingBox());
             if (!close && to.lengthSquared() > 1e-6 && to.normalize().dot(look) < cos) continue;
-            if (above(p, ev, halfDeg >= 180 ? 0 : Math.max(0, look.getY()), e) > maxUp) continue;
+            if (AbilityUtil.above(p, ev, halfDeg >= 180 ? 0 : Math.max(0, look.getY()), e) > maxUp) continue;
             if (!p.hasLineOfSight(e)) continue;
             hit = true;
             damage(p, x, e, ratio, AbilityUtil.Kind.ATTACK, knock);
         }
         return hit;
-    }
-
-    /** 베는 면에서 위로 떨어진 거리. 면은 눈을 지나고, rise (시선의 위쪽 기울기) 만큼 기울어짐. 아래를 볼 때 · 둘레 전체를 칠 때 = 수평 */
-    private static double above(Player p, Vector eye, double rise, LivingEntity e) {
-        double flat = Math.sqrt(1 - Math.min(1, rise * rise));
-        Vector n = AbilityUtil.horizontalForward(p).normalize().multiply(-rise).setY(flat);
-        BoundingBox b = e.getBoundingBox();
-        double half = Math.abs(n.getX()) * b.getWidthX() / 2 + n.getY() * b.getHeight() / 2 + Math.abs(n.getZ()) * b.getWidthZ() / 2;
-        return b.getCenter().subtract(eye).dot(n) - half;
     }
 
     private void startChase(Player p, Data d, Extra x) {
