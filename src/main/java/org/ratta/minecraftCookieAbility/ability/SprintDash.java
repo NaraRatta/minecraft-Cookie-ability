@@ -67,6 +67,7 @@ public final class SprintDash implements Listener {
 
     private static final class State {
         boolean sprint;
+        boolean moving;             // 방향키를 누르고 있었는지
         int firstTick = -1000;      // 첫 번째 누른 틱
         boolean grounded;           // 첫 번째부터 지금까지 계속 땅 위
         int readyTick;              // 이 틱부터 다시 사용 가능
@@ -117,7 +118,7 @@ public final class SprintDash implements Listener {
         if (s != null) s.readyTick = Math.min(s.readyTick, Bukkit.getCurrentTick());   // 소리는 다음 틱에 원래대로 남
     }
 
-    /** 제자리에 고정하지만 대시로는 풀 수 있는 자세 (109 사격 자세) : 달리기 한 번으로 대시, 나가기 직전에 release 를 부름 */
+    /** 제자리에 고정하지만 대시로는 풀 수 있는 자세 (109 사격 자세) : 달리기 한 번으로 대시 (방향키 → 달리기, 달리기 → 방향키 둘 다), 나가기 직전에 release 를 부름 */
     public static void anchor(Player p, Runnable release) {
         anchors.put(p.getUniqueId(), release);
     }
@@ -142,10 +143,12 @@ public final class SprintDash implements Listener {
         Input in = event.getInput();
         boolean pressed = in.isSprint() && !s.sprint;
         s.sprint = in.isSprint();
-        if (!pressed) return;
+        boolean moving = direction(p, in) != null, steered = moving && !s.moving;
+        s.moving = moving;
+        boolean anchored = anchors.containsKey(p.getUniqueId());          // 고정된 자세에서는 한 번만 눌러도 대시 (달리기를 누른 채 방향키를 눌러도)
+        if (!pressed && !(anchored && s.sprint && steered)) return;
         int now = Bukkit.getCurrentTick();
         boolean onGround = p.isOnGround();
-        boolean anchored = anchors.containsKey(p.getUniqueId());          // 고정된 자세에서는 한 번만 눌러도 대시
         if (!anchored && (now - s.firstTick > GAP_TICKS.i() || !s.grounded)) {   // 첫 번째 누름
             s.firstTick = now;
             s.grounded = onGround;
