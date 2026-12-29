@@ -80,6 +80,7 @@ public final class SprintDash implements Listener {
 
     private final Map<UUID, State> states = new HashMap<>();
     private static final Map<UUID, Set<String>> holds = new HashMap<>();
+    private static final Map<UUID, Runnable> anchors = new HashMap<>();
 
     private SprintDash(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
@@ -116,6 +117,15 @@ public final class SprintDash implements Listener {
         if (s != null) s.readyTick = Math.min(s.readyTick, Bukkit.getCurrentTick());   // 소리는 다음 틱에 원래대로 남
     }
 
+    /** 제자리에 고정하지만 대시로는 풀 수 있는 자세 (109 사격 자세) : 대시가 나가기 직전에 release 를 부름 */
+    public static void anchor(Player p, Runnable release) {
+        anchors.put(p.getUniqueId(), release);
+    }
+
+    public static void unanchor(Player p) {
+        anchors.remove(p.getUniqueId());
+    }
+
     /** 대시 판정 중 (히트박스 없음) */
     public static boolean isGhost(Player p) {
         if (instance == null) return false;
@@ -146,6 +156,8 @@ public final class SprintDash implements Listener {
         if (dir == null) return;                                          // 제자리
         if (now < s.readyTick) return;                                    // 쿨타임 : 표시 · 소리 X (달리기를 자주 눌러서)
         if (!usable(p, s, now)) return;
+        Runnable release = anchors.remove(p.getUniqueId());
+        if (release != null) release.run();                               // 걷기 속도가 돌아온 뒤에 거리를 잼
         dash(p, s, dir, now);
     }
 
@@ -164,11 +176,12 @@ public final class SprintDash implements Listener {
         if (p.isInsideVehicle() || p.isGliding() || p.isFlying() || p.isSwimming() || p.isRiptiding() || p.isSleeping()) return false;
         if (p.isInWater() || p.isInLava() || p.isClimbing()) return false;
         if (p.hasActiveItem() || p.isHandRaised()) return false;          // 활 당기기 · 석궁 장전 · 창 찌르기 · 방패 · 먹기
-        if (Root.isRooted(p) || Root.isStaggered(p) || p.getWalkSpeed() <= 0.0001f) return false;
+        boolean anchored = anchors.containsKey(p.getUniqueId());
+        if (Root.isRooted(p) || Root.isStaggered(p) || !anchored && p.getWalkSpeed() <= 0.0001f) return false;
         if (AbilityUtil.isSilenced(p)) return false;
         Set<String> h = holds.get(p.getUniqueId());
         if (h != null && !h.isEmpty()) return false;
-        return now - s.forcedTick > FORCED_MEMORY;
+        return anchored || now - s.forcedTick > FORCED_MEMORY;            // 고정 직전에 미끄러진 것은 상관 X
     }
 
     /** 이동 속도 비율 (100% = 1) : 달리기 보너스는 빼고, 이속 효과 · 속성 · 걷기 속도 (PlayerSpeed) 포함 */
@@ -361,6 +374,7 @@ public final class SprintDash implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         Player p = event.getPlayer();
+        anchors.remove(p.getUniqueId());
         State s = states.remove(p.getUniqueId());
         if (s == null) return;
         if (s.ghostUntil >= 0) endGhost(p, s);
