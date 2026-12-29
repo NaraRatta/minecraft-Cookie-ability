@@ -460,6 +460,7 @@ public class Ability109_No49 extends CombatStance {
     /** 박치기 = 예비탄약이 없을 때 F, 사격 자세에서 다 쏜 뒤 좌클릭 */
     private void headbutt(Player p, Data d, Extra x, long now) {
         x.headAt = x.skillAt = now;
+        m().clearFlash(p);
         comboSpin(p, d, x, now);
     }
 
@@ -559,6 +560,7 @@ public class Ability109_No49 extends CombatStance {
     private void startSlide(Player p, Data d, Extra x) {
         markAction(d);
         begin(x, Mode.SLIDE);
+        m().clearFlash(p);                                                            // "알프! ..." 가 남은 시간을 가리지 않게
         x.count = 0;
         x.spinUntil = 0;
         x.dir = AbilityUtil.horizontalForward(p).normalize();

@@ -626,6 +626,11 @@ public class AbilityManager {
         showActionBar(player);
     }
 
+    /** 떠 있는 안내 문구를 바로 없앰 (능력 액션바를 가리지 않게) */
+    public void clearFlash(Player player) {
+        flashes.remove(player.getUniqueId());
+    }
+
     /** 쿨타임 중 누름 알림 = 소리만, 본인에게만 (작업 규칙 14, 2026-11-26) */
     public void coolSound(Player player) {
         player.playSound(player.getLocation(), org.bukkit.Sound.BLOCK_NOTE_BLOCK_BASS, 0.7f, 0.6f);
