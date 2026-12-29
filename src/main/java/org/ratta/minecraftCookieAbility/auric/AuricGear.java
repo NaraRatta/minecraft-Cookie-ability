@@ -306,7 +306,7 @@ public final class AuricGear implements Listener {
         internal = true;
         try {
             v.setNoDamageTicks(0);
-            if (by != null) v.damage(amount, by);
+            if (by != null) org.ratta.minecraftCookieAbility.ability.AbilityUtil.asAbilityDamage(() -> v.damage(amount, by));   // 평타로 치지 않게
             else v.damage(amount);
         } finally {
             internal = false;

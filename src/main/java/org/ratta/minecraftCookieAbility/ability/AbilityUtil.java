@@ -433,6 +433,7 @@ public final class AbilityUtil {
         ItemStack enchWeapon = source == null ? null : currentWeapon(source);
         amount *= enchantMult(enchWeapon, target);
         int breach = enchWeapon == null ? 0 : enchWeapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.BREACH);
+        boolean outer = dealingAbilityDamage;                // 피해 안에서 또 피해를 줘도 바깥 표시가 풀리지 않게
         dealingAbilityDamage = true;
         dealingSource = source;
         if (breach > 0) ignoreArmor(target, Math.min(1, BREACH_PER_LEVEL * breach));
@@ -452,7 +453,7 @@ public final class AbilityUtil {
                 target.damage(amount, b.build());
             }
         } finally {
-            dealingAbilityDamage = false;
+            dealingAbilityDamage = outer;
             dealingSource = null;
             if (breach > 0) ignoreArmor(target, 0);
         }
@@ -711,11 +712,17 @@ public final class AbilityUtil {
     public static void pierceDamage(LivingEntity target, double amount, Player source) {
         var b = org.bukkit.damage.DamageSource.builder(org.bukkit.damage.DamageType.WITHER);
         if (source != null && source != target) b.withCausingEntity(source).withDirectEntity(source);
+        asAbilityDamage(() -> target.damage(amount, b.build()));
+    }
+
+    /** 직접 때린 것이 아닌 피해 (무기 효과의 추가 피해 등) : 이 표시가 없으면 AbilityListener 가 좌클릭으로 보고 평타를 내보냄 */
+    public static void asAbilityDamage(Runnable damage) {
+        boolean outer = dealingAbilityDamage;
         dealingAbilityDamage = true;
         try {
-            target.damage(amount, b.build());
+            damage.run();
         } finally {
-            dealingAbilityDamage = false;
+            dealingAbilityDamage = outer;
         }
     }
 
