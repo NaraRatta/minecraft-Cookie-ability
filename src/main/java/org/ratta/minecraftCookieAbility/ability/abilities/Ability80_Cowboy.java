@@ -1117,17 +1117,17 @@ public class Ability80_Cowboy extends CombatStance {
     private final Map<UUID, Long> loudAt = new HashMap<>();
 
     /**
-     * 강사 피해 : 묶음에서 처음 맞은 대상만, 그것도 1초에 한 번만 소리가 남 (나머지는 맞는 소리 없이 피해만). 소리가 났으면 true.
+     * 강사 피해 : 묶음에서 처음 맞은 대상만, 그것도 1초에 한 번만 소리가 남 (나머지는 맞는 소리 없이 피해만).
      * 플레이어의 맞는 소리는 setSilent 를 무시함 (Player.playSound) → 무적 시간 중 '더 센 피해' 로 넣으면 (앞 피해 0) 피해는 그대로, 소리 · 빨간 표시만 안 남.
      * 빨간 표시는 따로, 맞은 사람 본인에게는 소리도 들려줌
      */
-    private boolean hitOnceLoud(Volley v, LivingEntity le, Runnable damage) {
+    private void hitOnceLoud(Volley v, LivingEntity le, Runnable damage) {
         boolean mute = v != null && v.power && (v.heardHit || System.currentTimeMillis() - loudAt.getOrDefault(v.owner, 0L) < POWER_SOUND_MS.l()), was = le.isSilent();
         if (v != null) v.heardHit = true;
         if (!mute) {
             if (v != null && v.power) loudAt.put(v.owner, System.currentTimeMillis());
             damage.run();
-            return true;
+            return;
         }
         Player hurt = le instanceof Player q ? q : null;
         double before = le.getHealth() + le.getAbsorptionAmount();
@@ -1144,7 +1144,6 @@ public class Ability80_Cowboy extends CombatStance {
             hurt.playHurtAnimation(0);
             hurt.playSound(hurt.getLocation(), Sound.ENTITY_PLAYER_HURT, 1f, 1f);
         }
-        return false;
     }
 
     private void tickDots() {
@@ -1268,8 +1267,9 @@ public class Ability80_Cowboy extends CombatStance {
                 LivingEntity le = h.getKey();
                 if (le.isDead()) continue;
                 le.setNoDamageTicks(0);
-                boolean loud = hitOnceLoud(powerHits.get(le), le, () -> AbilityUtil.noRangedCount(() -> AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, h.getValue() * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE))));   // 맞은 알 합계 × 0.9 (무한은 위에서 알마다 셈)
-                if (loud) p.playSound(p.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);
+                Volley pv = powerHits.get(le);
+                hitOnceLoud(pv, le, () -> AbilityUtil.noRangedCount(() -> AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, h.getValue() * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE))));   // 맞은 알 합계 × 0.9 (무한은 위에서 알마다 셈)
+                if (pv == null) p.playSound(p.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);   // 강사 (F) 는 띵 소리 X (사용자 2026-12-30)
             }
         }
         powerHits.clear();
