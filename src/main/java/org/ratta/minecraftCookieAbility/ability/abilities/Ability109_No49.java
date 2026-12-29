@@ -145,6 +145,7 @@ public class Ability109_No49 extends CombatStance {
     private static final Patch.Val FLAME_CUT = Patch.of(109, "Q", "flame_cut", 3, "피해를 줄 때마다 −3초 (1초에 한 번)");
     // ===== 여기까지 =====
     private static final int REPEAT_TICKS = 2;
+    private static final int RELEASE_TICKS = 3;              // F 신호가 이만큼 끊기면 놓은 것 — 임의로 정한 값
     private static final long BUFFER_MS = 150;
     private static final double SPIN_SIZE = 0.8;             // 회전 돌진에 닿는 폭 (몸에서) — 임의로 정한 값
     // 산탄총 (리소스팩 rosette, tools/rosette_rp.py) : 총구 +X, 손잡이를 손 자리에
@@ -191,6 +192,7 @@ public class Ability109_No49 extends CombatStance {
         long skillAt, regenAt, headAt;       // 마지막으로 평타 · 스킬을 쓴 시각 / 예비탄약을 채운 시각 / 박치기한 시각
         int special;                         // 전용탄약
         int lastFTick = -1000, pendF;        // F 를 새로 눌렀는지
+        int slideF;                          // 슬라이드 중 F 신호가 온 마지막 틱 (0 = 아직)
         long lastFAt;
         long firedAt;                        // 사격 자세에서 마지막으로 쏜 시각
         int brake;                           // 사격 자세 : 미끄러지던 힘을 없애는 남은 틱
@@ -559,6 +561,7 @@ public class Ability109_No49 extends CombatStance {
         x.lastFTick = tick;
         x.lastFAt = now;
         x.pendF = 0;
+        if (x.mode == Mode.SLIDE) x.slideF = tick;
         if (x.mode == Mode.ANCHOR) {                                                  // 꾹 눌러도 됨
             if (!Root.isDisarmed(p)) shoot(p, d, x);
         } else if (held || x.mode != Mode.NONE) return;
@@ -584,6 +587,7 @@ public class Ability109_No49 extends CombatStance {
     private void startSlide(Player p, Data d, Extra x) {
         markAction(d);
         begin(x, Mode.SLIDE);
+        x.slideF = 0;
         m().clearFlash(p);                                                            // "알프! ..." 가 남은 시간을 가리지 않게
         x.count = 0;
         x.spinUntil = 0;
@@ -644,7 +648,8 @@ public class Ability109_No49 extends CombatStance {
             p.setVelocity(new Vector(0, Math.min(0, p.getVelocity().getY()), 0));     // 더 밀려나지 않게
             return;
         }
-        if (x.left <= 1e-6) {                                                         // 끝까지 가면 저절로 첫 사격
+        // 끝까지 가면 저절로 첫 사격. 꾹 누르던 F 를 놓아도 (이어지던 신호가 끊김) 그 자리에서 — 첫 반복 신호 전 (0.25~1초) 에는 놓았는지 알 수 없음
+        if (x.left <= 1e-6 || x.slideF > 0 && Bukkit.getCurrentTick() - x.slideF >= RELEASE_TICKS) {
             startAnchor(p, d, x);
             return;
         }

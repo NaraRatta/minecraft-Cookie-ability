@@ -28,9 +28,11 @@ import java.util.UUID;
  * [테스트] /move-test <초>
  *
  * 지정한 시간(최대 60초) 동안 자신이 누르고 있는 이동 키를 화면 가운데 자막(서브타이틀)으로 보여줍니다.
- *   W A S D  |  Space  Shift  Ctrl  |  L  R
+ *   W A S D  |  Space  Shift  Ctrl  |  L  R  F
  * L · R (좌 · 우클릭) : 서버는 마우스를 누르고 있는지 모르고 "눌렀다" 는 신호만 받음 → 누른 뒤 0.2초 동안 켜짐.
  *   우클릭으로 쓰는 중인 아이템 (활 당기기 · 방패 · 먹기 등) 은 누르고 있는 동안 계속 켜짐.
+ * F : 서버는 누르고 있는지 모르고 키 반복 신호만 받음 → 신호 뒤 0.2초 동안 켜짐.
+ *   꾹 눌렀다 놓으면 첫 반복까지 걸린 시간 · 반복 간격을 채팅으로 알려줌.
  * 누르고 있는 키는 초록색, 안 누른 키는 회색으로 표시됩니다.
  * /move-test 0 을 입력하면 즉시 끕니다.
  *
@@ -94,6 +96,44 @@ public class MoveTest implements org.bukkit.event.Listener {
     @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
     public void onInteractEntity(org.bukkit.event.player.PlayerInteractEntityEvent e) {
         click(e.getPlayer(), false);
+    }
+
+    // ===== F (2026-12-30) =====
+    /** 반복 신호가 이만큼 끊기면 놓은 것 / 첫 반복을 기다리는 가장 긴 시간 (윈도우 재입력 시간 0.25~1초) */
+    private static final int F_GAP_TICKS = 4, F_FIRST_TICKS = 24;
+
+    /** 이어지는 F 신호 한 묶음 */
+    private static final class Hold {
+        int count, lastTick;
+        long first, second, last;
+    }
+
+    private final Map<UUID, Hold> holds = new HashMap<>();
+
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+    public void onSwap(org.bukkit.event.player.PlayerSwapHandItemsEvent e) {
+        Player p = e.getPlayer();
+        if (!remainingTicks.containsKey(p.getUniqueId())) return;
+        Hold h = holds.computeIfAbsent(p.getUniqueId(), k -> new Hold());
+        h.last = System.currentTimeMillis();
+        h.lastTick = Bukkit.getCurrentTick();
+        if (++h.count == 1) h.first = h.last;
+        else if (h.count == 2) h.second = h.last;
+    }
+
+    /** F 신호가 끊겼으면 묶음을 끝내고, 꾹 누른 것이었으면 (3번 이상) 시간을 알려줌 */
+    private void endHold(Player p) {
+        Hold h = holds.get(p.getUniqueId());
+        if (h == null || Bukkit.getCurrentTick() - h.lastTick < (h.count == 1 ? F_FIRST_TICKS : F_GAP_TICKS)) return;
+        holds.remove(p.getUniqueId());
+        if (h.count < 3) return;
+        p.sendMessage(Component.text(String.format("F 꾹 : 첫 반복까지 %.2f초 · 그 뒤 %.3f초마다 · 모두 %.2f초 (%d번)",
+                (h.second - h.first) / 1000.0, (h.last - h.second) / 1000.0 / (h.count - 2), (h.last - h.first) / 1000.0, h.count), NamedTextColor.AQUA));
+    }
+
+    private boolean fShown(Player p) {
+        Hold h = holds.get(p.getUniqueId());
+        return h != null && Bukkit.getCurrentTick() - h.lastTick < CLICK_SHOW_TICKS;
     }
 
     // =========================================================================
@@ -160,6 +200,7 @@ public class MoveTest implements org.bukkit.event.Listener {
                 continue;
             }
             entry.setValue(left);
+            endHold(player);
 
             player.showTitle(Title.title(Component.empty(), render(player), TIMES));
         }
@@ -185,7 +226,8 @@ public class MoveTest implements org.bukkit.event.Listener {
         line.append(key("Ctrl", input.isSprint()));
         line.append(Component.text("   |   ", NamedTextColor.DARK_GRAY));
         line.append(key("L", shown(lastLeft, player))).append(Component.space());
-        line.append(key("R", shown(lastRight, player) || player.isHandRaised()));
+        line.append(key("R", shown(lastRight, player) || player.isHandRaised())).append(Component.space());
+        line.append(key("F", fShown(player)));
         return line.build();
     }
 
@@ -197,6 +239,7 @@ public class MoveTest implements org.bukkit.event.Listener {
     private void stop(Player player) {
         lastLeft.remove(player.getUniqueId());
         lastRight.remove(player.getUniqueId());
+        holds.remove(player.getUniqueId());
         if (remainingTicks.remove(player.getUniqueId()) != null) {
             player.clearTitle();
         }

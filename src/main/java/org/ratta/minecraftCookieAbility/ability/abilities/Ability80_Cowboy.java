@@ -125,6 +125,7 @@ public class Ability80_Cowboy extends CombatStance {
     private static final Patch.Val POWER_WINDOW_MS = Patch.ofInt(80, "F power", "power_window_ms", 2000, "POWER_WINDOW_MS");
     private static final Patch.Val POWER_DELAY_MS = Patch.ofInt(80, "F power", "power_delay_ms", 150, "좌클릭 뒤 이 시간 안에는 강사 X (공격속도 영향 X)");
     private static final Patch.Val POWER_RANGE = Patch.of(80, "F power", "power_range", 10, "강사 탄퍼짐 6% → 16% (2026-12-01 +10%)");
+    private static final Patch.Val POWER_SOUND_MS = Patch.of(80, "F", "hit_sound_gap", 1000, "강사로 맞힌 소리는 1초에 한 번만 (여럿을 맞혀도)");
     private static final Patch.Val POWER_SPREAD = Patch.of(80, "F power", "power_spread", 0.16, "강사 탄퍼짐 6% → 16% (2026-12-01 +10%)");
     private static final Patch.Val POWER_DMG_RAPID = Patch.of(80, "F power", "power_dmg_rapid", 0.25, "POWER_DMG_RAPID");
     private static final Patch.Val POWER_DMG_SPREAD = Patch.of(80, "F power", "power_dmg_spread", 0.30, "POWER_DMG_SPREAD");
@@ -857,6 +858,7 @@ public class Ability80_Cowboy extends CombatStance {
         Volley v = new Volley();
         v.sumAtEnd = true;
         v.power = true;
+        v.owner = p.getUniqueId();
         if (slot == S_PIERCE) {
             v.dot = true;
             double dmg = atk(p) * POWER_DMG_PIERCE.d();
@@ -1111,17 +1113,38 @@ public class Ability80_Cowboy extends CombatStance {
     /** 이번 틱에 강사 (F) 로 맞은 대상 → 그 묶음 (소리를 한 번만 내려고) */
     private final Map<LivingEntity, Volley> powerHits = new HashMap<>();
 
-    /** 강사 피해 : 묶음에서 처음 맞은 대상만 소리가 남 (나머지는 맞는 소리 없이 피해만). 소리가 났으면 true */
-    private static boolean hitOnceLoud(Volley v, LivingEntity le, Runnable damage) {
-        boolean mute = v != null && v.power && v.heardHit, was = le.isSilent();
+    /** 강사 (F) 로 맞은 소리가 마지막으로 난 시각 (쏜 사람마다) */
+    private final Map<UUID, Long> loudAt = new HashMap<>();
+
+    /**
+     * 강사 피해 : 묶음에서 처음 맞은 대상만, 그것도 1초에 한 번만 소리가 남 (나머지는 맞는 소리 없이 피해만). 소리가 났으면 true.
+     * 플레이어의 맞는 소리는 setSilent 를 무시함 (Player.playSound) → 무적 시간 중 '더 센 피해' 로 넣으면 (앞 피해 0) 피해는 그대로, 소리 · 빨간 표시만 안 남.
+     * 빨간 표시는 따로, 맞은 사람 본인에게는 소리도 들려줌
+     */
+    private boolean hitOnceLoud(Volley v, LivingEntity le, Runnable damage) {
+        boolean mute = v != null && v.power && (v.heardHit || System.currentTimeMillis() - loudAt.getOrDefault(v.owner, 0L) < POWER_SOUND_MS.l()), was = le.isSilent();
         if (v != null) v.heardHit = true;
-        if (mute) le.setSilent(true);
+        if (!mute) {
+            if (v != null && v.power) loudAt.put(v.owner, System.currentTimeMillis());
+            damage.run();
+            return true;
+        }
+        Player hurt = le instanceof Player q ? q : null;
+        double before = le.getHealth() + le.getAbsorptionAmount();
+        if (hurt != null) {
+            hurt.setNoDamageTicks(hurt.getMaximumNoDamageTicks());
+            hurt.setLastDamage(0);
+        } else le.setSilent(true);
         try {
             damage.run();
         } finally {
-            if (mute) le.setSilent(was);
+            if (hurt == null) le.setSilent(was);
         }
-        return !mute;
+        if (hurt != null && !hurt.isDead() && hurt.getHealth() + hurt.getAbsorptionAmount() < before) {
+            hurt.playHurtAnimation(0);
+            hurt.playSound(hurt.getLocation(), Sound.ENTITY_PLAYER_HURT, 1f, 1f);
+        }
+        return false;
     }
 
     private void tickDots() {
