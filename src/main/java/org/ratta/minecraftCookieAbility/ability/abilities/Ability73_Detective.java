@@ -50,7 +50,9 @@ import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.auric.AuricGear;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -525,9 +527,15 @@ public class Ability73_Detective implements Ability, Listener {
             for (Entity e : p.getWorld().getNearbyEntities(mid.toLocation(p.getWorld()), 3, 3, 3)) {
                 if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le) || isPast(le)) continue;
                 if (AbilityUtil.distanceToSegment(s1, s2, le) > LINE_WIDTH.d() / 2) continue;
-                // 특수직접피해 0 (2026-12-30, 사용자) : 지금은 피해가 없음. 나중에 특수직접피해 증가가 생기면 0 에 합연산으로 더해 여기서 줄 것 (DamageLook.special)
                 le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, CHASE_GLOW_TICKS.i(), 0, false, false, true));
                 Root.apply(le, ROOT_MS.l());
+                // 특수직접피해 0% + 증가 (합연산, 2026-12-30 사용자) : 달 무기면 0 + 125% = 공격력 125%.
+                // 무기 효과가 특수직접피해에 (1 + 증가) 를 곱하므로 미리 나눠 둠
+                double more = AuricGear.specialBonus(p);
+                if (more <= 0) continue;
+                try (var look = DamageLook.special(p)) {
+                    AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(p) * more / (1 + more), p);
+                }
             }
             p.getWorld().playSound(p.getLocation(), Sound.BLOCK_CHAIN_PLACE, 1.0f, 0.8f);
         }

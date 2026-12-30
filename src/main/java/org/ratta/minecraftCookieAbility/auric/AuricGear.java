@@ -102,6 +102,8 @@ import java.util.regex.Pattern;
  * 석영 (+1) : 들면 초당 +1 (최대 20). 20이면 타격에 대상 최대 체력 10% 추가 → 0. 갑옷 = 20일 때 최대 체력 10% 이상 피해를 25%×착용 확률로 막음 → 0.
  * 청금석 (+1) : 충전은 석영과 같음. 20이면 타격에 인챈트 한 번 더 (날카로움 · 강타 · 살충 · 발화 · 밀치기 · 약탈 / 활 = 힘 · 밀어내기 · 화염),
  *        채굴 = 행운 2배 → 0. 갑옷 = 20일 때 맞으면 보호 인챈트 × (1.5 + (착용−1)/6) → 0.
+ * 달 (+7) : 무기 · 도구 = 20초에 1스택 (최대 8, 피해를 주면 10초 동안 5초에 1스택). 특수직접피해 (ability/DamageLook) 로 맞히면 1스택 → 그 피해 +125%, 0.35초 피해 X.
+ *        갑옷 = 공중에 2초 이상 + 5초간 안 맞으면 초당 +1 (최대 25), 스택당 −착용 수 %.
  * 창 : 레시피로 공격력을 못 바꿔 (바닐라 네더라이트 창) 근접 피해에 시리즈 보너스를 여기서 더함.
  * 모든 시리즈 : 수선 불가, 대장장이 작업대 불가, 주괴 설치 불가, 업그레이드 조합은 가운데가 진짜 별 아이템이어야 함.
  */
@@ -128,6 +130,7 @@ public final class AuricGear implements Listener {
     private BukkitTask task;
     private boolean internal;       // 효과가 직접 주는 피해 (다시 효과를 일으키지 않음)
     private int tickNo;
+    private final Set<EntityDamageByEntityEvent> moonHits = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());   // 달 +125% 를 받은 피해
 
     /** 무기 · 도구 시리즈 상태 */
     private static final class Tool {
@@ -140,7 +143,9 @@ public final class AuricGear implements Listener {
         double prismSum;
         long prismLastTok, prismLastHit, prismBlockUntil;
         long noChargeUntil;         // 비취 · 마그마 : 피해를 준 뒤 1초 동안 중첩 X (2026-12-01)
-        long moonConsumeAt;         // 달 : 맞힌 뒤 1초 뒤에 9스택 소모 (1초에 한 번만, 2026-12-01)
+        double moonProg;            // 달 : 다음 스택까지 찬 비율 (0~1)
+        long moonLast, moonFastUntil;   // 달 : 마지막으로 충전을 센 시각 · 빨리 차는 시간의 끝
+        int moonTick = -1;          // 달 : 마지막으로 스택을 쓴 틱
         Boolean held;               // 슬라임 · 꿀 · 밀 : 들고 있는지 (바뀌면 충전 · 감소 시계 초기화)
     }
 
@@ -167,6 +172,7 @@ public final class AuricGear implements Listener {
         final Map<UUID, Long> slimeKb = new HashMap<>();           // 슬라임 갑옷 넉백 : 대상 → 다음 가능 시각
         final Map<UUID, Long> honeyHit = new HashMap<>();          // 꿀 갑옷 : 대상 → 다음 가능 시각
         long slimeFallNext;
+        long moonSafeUntil;         // 달 : 이때까지 피해 X
         long swingMs;
         boolean fullSwing;          // 마지막 근접 공격 때 공격 쿨타임이 다 찼는지
         double lastY = Double.NaN;
@@ -624,9 +630,11 @@ public final class AuricGear implements Listener {
                 echoActive(t, ms);
             }
             case "moon" -> {
-                // 스택당 +9% 그대로. 9스택 소모는 맞힌 뒤 1초 뒤에 (그 사이 맞혀도 한 번만 = 1초에 한 번, 2026-12-01)
-                dmg *= 1 + 0.09 * t.stacks;
-                if (t.moonConsumeAt == 0) t.moonConsumeAt = ms + 1000;
+                // 특수직접피해면 +125%. 스택은 실제로 맞은 뒤 onMoonHit 에서 씀
+                if (moonReady(t) && DamageLook.of(e) == DamageLook.SPECIAL) {
+                    dmg *= 1 + MOON_BONUS;
+                    moonHits.add(e);
+                }
             }
             case "slime" -> {
                 // 공격 쿨타임이 다 찼을 때 (활 · 석궁은 끝까지 당긴 화살) 스택 m 넉백, 스택은 안 씀
@@ -707,9 +715,6 @@ public final class AuricGear implements Listener {
                     t.noChargeUntil = ms + 1000;
                 }
                 case "echo" -> echoActive(t, ms);
-                case "moon" -> {
-                    if (t.moonConsumeAt == 0) t.moonConsumeAt = ms + 1000;
-                }
                 case "honey" -> t.stacks = honeyHit(v, t.stacks);
                 case "wheat" -> {
                     if (t.stacks > 0) {
@@ -1196,7 +1201,7 @@ public final class AuricGear implements Listener {
             String heldKind = held == null ? null : kind(auricItem(hand));
             textbar.update(p, heldKind == null || ARMOR.contains(heldKind) || "ingot".equals(heldKind) ? null : held);
 
-            // 공중 판정 (달) : 땅 · 물 · 용암에 닿지 않고, 매달리거나 타고 있지 않음
+            // 공중 판정 (달 갑옷 · 꿀 갑옷) : 땅 · 물 · 용암에 닿지 않고, 매달리거나 타고 있지 않음
             boolean air = !p.isOnGround() && !p.isInWater() && !p.isInLava() && !p.isClimbing() && p.getVehicle() == null;
             if (air) {
                 if (s.airSince == 0) s.airSince = ms;
@@ -1205,7 +1210,7 @@ public final class AuricGear implements Listener {
             }
 
             // 무기 · 도구 스택 충전 · 감소
-            if ("moon".equals(s.invSeries)) moonTick(s.tool("moon"), s, ms);
+            if ("moon".equals(s.invSeries)) moonTick(s.tool("moon"), ms);
             else if (s.invSeries != null) toolTick(s.tool(s.invSeries), s.invSeries, ms, s.invSeries.equals(held));
             else if (!s.tools.isEmpty()) s.tools.clear();      // 시리즈 무기 · 도구가 하나도 없으면 (별 제외) 스택 전부 삭제
             updateNumbers(p, s);
@@ -1338,24 +1343,65 @@ public final class AuricGear implements Listener {
         }
     }
 
-    /** 달 : 공중 2초 이상이면 1초마다 +1, 땅에 닿아 있으면 0.5초마다 −1 (최대 25) */
-    private static void moonTick(Tool t, State s, long ms) {
-        if (t.moonConsumeAt != 0 && ms >= t.moonConsumeAt) {        // 맞힌 뒤 1초 → 9스택 소모
-            t.stacks = Math.max(0, t.stacks - 9);
-            t.moonConsumeAt = 0;
+    // ===== 달 무기 · 도구 (2026-12-30, 사용자) =====
+    // 20초에 1스택 (최대 8), 피해를 주면 10초 동안 (갱신) 5초에 1스택. 특수직접피해로 맞히면 1스택을 써서 그 피해 +125% · 0.35초 동안 피해 X.
+    // 같은 순간 (틱) 에 맞힌 것은 한 공격 → 여럿을 맞혀도 1스택 · 모두 +125% · 무적 한 번.
+
+    private static final int MOON_MAX = 8;
+    private static final double MOON_BONUS = 1.25;
+    private static final long MOON_SLOW_MS = 20_000, MOON_FAST_MS = 5_000, MOON_FAST_FOR_MS = 10_000, MOON_SAFE_MS = 350;
+
+    private static void moonTick(Tool t, long ms) {
+        long gone = t.moonLast == 0 ? 0 : Math.max(0, Math.min(1000, ms - t.moonLast));
+        t.moonLast = ms;
+        if (t.stacks >= MOON_MAX) {
+            t.moonProg = 0;
+            return;
         }
-        if (s.airSince != 0) {
-            if (ms - s.airSince >= 2000) charge(t, ms, 1000, 25);
-            else t.next = 0;
-        } else if (t.stacks > 0) {
-            if (t.next == 0 || t.next > ms + 500) t.next = ms + 500;
-            if (ms >= t.next) {
-                t.stacks--;
-                t.next = ms + 500;
-            }
-        } else {
-            t.next = 0;
-        }
+        t.moonProg += gone / (double) (ms < t.moonFastUntil ? MOON_FAST_MS : MOON_SLOW_MS);
+        if (t.moonProg < 1) return;
+        t.moonProg -= 1;
+        t.stacks++;
+    }
+
+    private static boolean moonReady(Tool t) {
+        return t.stacks > 0 || t.moonTick == Bukkit.getCurrentTick();
+    }
+
+    /** 지금 특수직접피해에 더해질 비율 (0 = 없음, 1.25 = +125%). 원래 피해가 0 인 기술 (73 앉기 + F) 에 합연산으로 쓸 것 */
+    public static double specialBonus(Player p) {
+        if (instance == null) return 0;
+        ItemStack hand = effectHand(p);
+        if (!"moon".equals(series(hand)) || !isToolItem(hand)) return 0;
+        return moonReady(instance.st(p).tool("moon")) ? MOON_BONUS : 0;
+    }
+
+    /** 달 무기로 실제로 맞혔을 때 : 충전 빨라짐, 특수직접피해면 1스택 → 0.35초 피해 X */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMoonHit(EntityDamageByEntityEvent e) {
+        boolean boosted = moonHits.remove(e);
+        if (internal || !(e.getEntity() instanceof LivingEntity v)) return;
+        Hit h = resolve(e);
+        if (h == null || !"moon".equals(h.series()) || v == h.p() || ARMOR.contains(kind(h.item()))) return;
+        long ms = System.currentTimeMillis();
+        State s = st(h.p());
+        Tool t = s.tool("moon");
+        t.moonFastUntil = ms + MOON_FAST_FOR_MS;
+        int tick = Bukkit.getCurrentTick();
+        if (!boosted || t.moonTick == tick || t.stacks <= 0) return;
+        t.moonTick = tick;
+        t.stacks--;
+        s.moonSafeUntil = ms + MOON_SAFE_MS;
+        h.p().getWorld().spawnParticle(Particle.END_ROD, h.p().getLocation().add(0, 1, 0), 8, 0.35, 0.5, 0.35, 0.02);
+    }
+
+    /** 스택을 쓴 뒤 0.35초 : 피해 X (명령 · 공허 제외) */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onMoonSafe(EntityDamageEvent e) {
+        if (!(e.getEntity() instanceof Player p)) return;
+        State s = states.get(p.getUniqueId());
+        if (s == null || System.currentTimeMillis() >= s.moonSafeUntil) return;
+        if (e.getCause() != EntityDamageEvent.DamageCause.KILL && e.getCause() != EntityDamageEvent.DamageCause.VOID) e.setCancelled(true);
     }
 
     /** gapMs 마다 1씩, 최대 max */
@@ -1396,7 +1442,7 @@ public final class AuricGear implements Listener {
                 }
                 case "frost" -> chargeArmor(a, ms, 3000, 6);
                 case "moon" -> {
-                    // 무기와 같은 공중 조건 + 5초간 안 맞았을 때만 충전, 땅에서는 0.5초마다 −1
+                    // 공중 2초 이상 + 5초간 안 맞았을 때만 충전, 땅에서는 0.5초마다 −1
                     if (s.airSince != 0) {
                         if (ms - s.airSince >= 2000 && ms - a.lastHurt >= 5000) chargeArmor(a, ms, 1000, 25);
                         else a.next = 0;
