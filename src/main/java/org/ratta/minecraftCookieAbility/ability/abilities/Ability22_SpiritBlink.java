@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.GameMode;
@@ -78,6 +79,8 @@ public class Ability22_SpiritBlink implements Ability, Listener {
     private static final float DEFAULT_WALK = 0.2f;         // 능력을 잃으면 되돌릴 기본값
     private static final float DEFAULT_FLY = 0.1f;
     private final Map<UUID, Long> empowered = new HashMap<>();
+    /** 점멸 뒤 3초 (피해 숫자 모양만, DamageLook — ×2 를 쓴 뒤에도 남음) */
+    private final Map<UUID, Long> lookUntil = new HashMap<>();
 
     private static final class Charge {
         double distance = 0;
@@ -102,6 +105,7 @@ public class Ability22_SpiritBlink implements Ability, Listener {
         this.plugin = plugin;
         this.speedKey = new NamespacedKey(plugin, "ability22_slow");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        DamageLook.window(p -> lookUntil.getOrDefault(p.getUniqueId(), 0L) >= System.currentTimeMillis());
     }
 
     @Override
@@ -370,6 +374,7 @@ public class Ability22_SpiritBlink implements Ability, Listener {
         p.setFallDistance(0);
         p.getWorld().playSound(at, Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 0.7f);
         empowered.put(p.getUniqueId(), System.currentTimeMillis() + EMPOWER_MS.l());
+        lookUntil.put(p.getUniqueId(), System.currentTimeMillis() + EMPOWER_MS.l());
         p.getWorld().spawnParticle(Particle.REVERSE_PORTAL, at.clone().add(0, 1, 0), 30, 0.3, 0.6, 0.3, 0.05);
     }
 
@@ -419,6 +424,7 @@ public class Ability22_SpiritBlink implements Ability, Listener {
     public void clear(UUID uuid) {
         charges.remove(uuid);
         empowered.remove(uuid);
+        lookUntil.remove(uuid);
         removeMarker(uuid);
         Player p = plugin.getServer().getPlayer(uuid);
         GameMode original = travelling.remove(uuid);

@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.auric;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -304,7 +305,7 @@ public final class AuricGear implements Listener {
     private void hurt(LivingEntity v, double amount, Player by) {
         if (amount <= 0 || !v.isValid() || v.isDead()) return;
         internal = true;
-        try {
+        try (var look = DamageLook.minor(by)) {                  // 딸린 피해 = 간섭
             v.setNoDamageTicks(0);
             if (by != null) org.ratta.minecraftCookieAbility.ability.AbilityUtil.asAbilityDamage(() -> v.damage(amount, by));   // 평타로 치지 않게
             else v.damage(amount);

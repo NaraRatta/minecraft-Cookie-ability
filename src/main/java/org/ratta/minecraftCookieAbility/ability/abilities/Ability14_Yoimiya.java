@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -291,10 +292,14 @@ public class Ability14_Yoimiya implements Ability, Listener {
         w.playSound(eye, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.0f, 1.2f);
         if (hit != null && hit.getHitEntity() instanceof LivingEntity le) {
             w.spawnParticle(Particle.FIREWORK, hit.getHitPosition().toLocation(w), 20, 0.1, 0.1, 0.1, 0.12);
-            AbilityUtil.bowDamage(le, atk * ratio, p, AbilityUtil.mainHand(p).clone(), AbilityUtil.Kind.HITSCAN);
+            try (var look = DamageLook.special(p)) {
+                AbilityUtil.bowDamage(le, atk * ratio, p, AbilityUtil.mainHand(p).clone(), AbilityUtil.Kind.HITSCAN);
+            }
             burn(le, p, atk, BURN_SECONDS.i());
             AbilityUtil.hitscanPierce(p, eye, dir, range, 0.2, le, (t, d2, pm) -> {   // 관통 인챈트
-                AbilityUtil.bowDamage(t, atk * ratio * pm, p, AbilityUtil.mainHand(p).clone(), AbilityUtil.Kind.HITSCAN);
+                try (var look = DamageLook.special(p)) {
+                    AbilityUtil.bowDamage(t, atk * ratio * pm, p, AbilityUtil.mainHand(p).clone(), AbilityUtil.Kind.HITSCAN);
+                }
                 burn(t, p, atk, BURN_SECONDS.i());
             });
         }
@@ -409,7 +414,9 @@ public class Ability14_Yoimiya implements Ability, Listener {
             burning = true;
             try {
                 b.target.setNoDamageTicks(0);
-                AuricGear.plainDamage(b.target, b.damage, owner);
+                try (var look = DamageLook.minor(owner)) {
+                    AuricGear.plainDamage(b.target, b.damage, owner);
+                }
                 b.target.setNoDamageTicks(0);
             } finally {
                 burning = false;

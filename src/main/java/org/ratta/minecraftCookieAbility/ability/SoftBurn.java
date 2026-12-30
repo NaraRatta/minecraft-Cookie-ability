@@ -90,7 +90,9 @@ public final class SoftBurn {
                 ticking = true;
                 try {
                     b.e.setNoDamageTicks(0);
-                    AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(b.e, total, p, AbilityUtil.Kind.EXTRA));
+                    try (var look = DamageLook.minor(p)) {
+                        AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(b.e, total, p, AbilityUtil.Kind.EXTRA));
+                    }
                     b.e.setNoDamageTicks(was);
                 } finally {
                     ticking = false;

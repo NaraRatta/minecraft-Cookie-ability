@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import org.ratta.minecraftCookieAbility.ability.Cc;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
@@ -538,7 +539,9 @@ public class Ability39_Rampage implements Ability, Listener {
             double dx = e.getLocation().getX() - c.getX(), dz = e.getLocation().getZ() - c.getZ();
             if (Math.sqrt(dx * dx + dz * dz) > SWING_RANGE.d() + e.getWidth() / 2) continue;
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, damage, p);
+            try (var look = DamageLook.special(p)) {
+                AbilityUtil.abilityDamage(e, damage, p);
+            }
             applyWither(p, e);
             hits++;
         }
@@ -793,7 +796,9 @@ public class Ability39_Rampage implements Ability, Listener {
             double before = victim.getHealth() + victim.getAbsorptionAmount();
             Vector vel = victim.getVelocity();
             victim.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(victim, damage * m.damageMult(), owner, AbilityUtil.Kind.EXTRA);
+            try (var look = DamageLook.minor(owner)) {
+                AbilityUtil.abilityDamage(victim, damage * m.damageMult(), owner, AbilityUtil.Kind.EXTRA);
+            }
             victim.setVelocity(vel);                         // 밀려나지 않게
             double after = victim.isDead() ? 0 : victim.getHealth() + victim.getAbsorptionAmount();
             double dealt = Math.max(0, before - after);

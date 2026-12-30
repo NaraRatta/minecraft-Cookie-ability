@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -160,7 +161,9 @@ public class Ability17_Blight implements Ability, Listener {
         for (LivingEntity e : w.getNearbyLivingEntities(at.clone().add(dir.clone().multiply(length / 2)), length / 2 + 2)) {
             if (!AbilityUtil.canHit(player, e) || AbilityUtil.distanceToSegment(a, b, e) > SLASH_HALF_WIDTH.d()) continue;
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, damage, player);
+            try (var look = DamageLook.special(player)) {
+                AbilityUtil.abilityDamage(e, damage, player);
+            }
         }
         player.swingMainHand();
         for (double d = 0.8; d <= length; d += 0.8) {

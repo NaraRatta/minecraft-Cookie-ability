@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -129,7 +130,9 @@ public class Ability32_Swordsman implements Ability, Listener {
             if (!AbilityUtil.canHit(p, e)) continue;
             if (AbilityUtil.distanceToBody(p.getLocation().toVector().add(new Vector(0, 1, 0)), e) > radius) continue;
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, damage, p);
+            try (var look = DamageLook.special(p)) {
+                AbilityUtil.abilityDamage(e, damage, p);
+            }
         }
         world.spawnParticle(Particle.SWEEP_ATTACK, p.getLocation().add(0, 1, 0), 6, radius * 0.5, 0.2, radius * 0.5, 0);
     }
@@ -202,7 +205,9 @@ public class Ability32_Swordsman implements Ability, Listener {
                         if (e.getLocation().distanceSquared(at) <= FIRE_RADIUS.d() * FIRE_RADIUS.d() + 0.5) {
                             lastHit.put(e.getUniqueId(), t);
                             e.setNoDamageTicks(0);
-                            AbilityUtil.abilityDamage(e, damage, p, AbilityUtil.Kind.EXTRA);
+                            try (var look = DamageLook.minor(p)) {
+                                AbilityUtil.abilityDamage(e, damage, p, AbilityUtil.Kind.EXTRA);
+                            }
                             break;
                         }
                     }

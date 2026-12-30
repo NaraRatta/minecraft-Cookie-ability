@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -226,7 +227,9 @@ public class Ability16_Destruction implements Ability, Listener {
             if (Math.sqrt(dx * dx + dz * dz) > PILLAR_RADIUS.d() + e.getWidth() / 2) continue;
             double y = e.getLocation().getY();
             if (y + e.getHeight() < target.getY() || y > target.getY() + PILLAR_HEIGHT.d()) continue;
-            AbilityUtil.abilityDamage(e, damage, player);
+            try (var look = DamageLook.special(player, level > 0)) {
+                AbilityUtil.abilityDamage(e, damage, player);
+            }
             e.setFireTicks(Math.max(e.getFireTicks(), 60));
             hitAny = true;
         }
@@ -467,7 +470,9 @@ public class Ability16_Destruction implements Ability, Listener {
             if (!AbilityUtil.canHit(p, e)) continue;
             double dx = e.getLocation().getX() - center.getX(), dz = e.getLocation().getZ() - center.getZ();
             if (Math.sqrt(dx * dx + dz * dz) > MAX_RADIUS.d()) continue;
-            AbilityUtil.abilityDamage(e, damage, p);
+            try (var look = DamageLook.special(p, level > 0)) {
+                AbilityUtil.abilityDamage(e, damage, p);
+            }
             e.setFireTicks(Math.max(e.getFireTicks(), 60));
             hitAny = true;
         }

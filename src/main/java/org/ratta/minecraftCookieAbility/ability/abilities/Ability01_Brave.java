@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import org.ratta.minecraftCookieAbility.ability.Cc;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
@@ -270,7 +271,9 @@ public class Ability01_Brave implements Ability {
             if (!hit.add(target.getUniqueId())) continue;
 
             double before = target.getHealth() + target.getAbsorptionAmount();
-            target.damage(damage, player);
+            try (var look = DamageLook.special(player)) {
+                target.damage(damage, player);
+            }
             AbilityUtil.wear(player, null);
             double after = target.isDead() ? 0 : target.getHealth() + target.getAbsorptionAmount();
             dealt += Math.max(0, before - after);

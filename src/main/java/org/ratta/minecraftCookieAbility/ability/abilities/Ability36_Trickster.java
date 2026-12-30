@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -191,7 +192,7 @@ public class Ability36_Trickster implements Ability, Listener {
                     && System.currentTimeMillis() - s.pick.thrownAt > RECALL_LOCK_MS
                     && (s.pick.phase != Phase.STUCK || System.currentTimeMillis() - s.pick.stuckAt >= STUCK_RECALL_LOCK_MS.l())) {
                 if (s.pick.phase == Phase.STUCK && s.pick.stuckBlock != null && s.pick.stuckFace != BlockFace.UP) {
-                    blast(player, s.pick.stuckBlock, s.pick.pos, RECALL_RATIO.d() * s.pick.water.damage()); // 회수 시 한 번 더 폭발
+                    blast(player, s.pick.stuckBlock, s.pick.pos, RECALL_RATIO.d() * s.pick.water.damage(), false); // 회수 시 한 번 더 폭발
                 }
                 startReturn(s.pick);
             }
@@ -356,7 +357,7 @@ public class Ability36_Trickster implements Ability, Listener {
                     k.stuckFace = hit.getHitBlockFace();
                     k.world.playSound(k.pos.toLocation(k.world), Sound.ITEM_TRIDENT_HIT_GROUND, 1.0f, 0.8f);
                     render(k, false);
-                    if (k.stuckFace != BlockFace.UP) blast(player, k.stuckBlock, k.pos, STICK_RATIO.d() * k.water.damage()); // 땅에 꽂히면 안 터짐
+                    if (k.stuckFace != BlockFace.UP) blast(player, k.stuckBlock, k.pos, STICK_RATIO.d() * k.water.damage(), true); // 땅에 꽂히면 안 터짐
                     return;
                 }
                 k.pos = next;
@@ -426,7 +427,7 @@ public class Ability36_Trickster implements Ability, Listener {
     // 폭발: 이어진 블록 표면 (가로 ±20m, 위아래 ±3m)
     // =========================================================================
 
-    private void blast(Player owner, Block start, Vector at, double ratio) {
+    private void blast(Player owner, Block start, Vector at, double ratio, boolean firstStick) {
         if (start == null) return;
         World world = start.getWorld();
         Set<Long> visited = new HashSet<>();
@@ -510,7 +511,9 @@ public class Ability36_Trickster implements Ability, Listener {
             }
             if (!near) continue;
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, damage, owner);
+            try (var look = DamageLook.special(owner, firstStick)) {
+                AbilityUtil.abilityDamage(e, damage, owner);
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.NamespacedKey;
@@ -80,11 +81,15 @@ public class Ability18_SpiritWorld implements Ability, Listener {
     private final Map<UUID, Walk> walks = new HashMap<>();
     /** 우클릭을 누르기 시작한 시각 */
     private final Map<UUID, Long> holdStart = new HashMap<>();
+    /** 우클릭으로 나온 뒤 2초 (피해 숫자 모양만, DamageLook) */
+    private static final long LOOK_MS = 2000;
+    private final Map<UUID, Long> lookUntil = new HashMap<>();
 
     public Ability18_SpiritWorld(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
         this.stepKey = new NamespacedKey(plugin, "ability18_step");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        DamageLook.window(p -> lookUntil.getOrDefault(p.getUniqueId(), 0L) >= System.currentTimeMillis());
     }
 
     @Override
@@ -107,7 +112,10 @@ public class Ability18_SpiritWorld implements Ability, Listener {
         boolean fresh = manager.isFreshRightClick(player);
         if (walks.containsKey(uuid)) {
             // 시작할 때 누르고 있던 우클릭은 무시, 새로 누르면 해제
-            if (fresh) end(player, manager);
+            if (fresh) {
+                end(player, manager);
+                lookUntil.put(uuid, System.currentTimeMillis() + LOOK_MS);
+            }
             return true;
         }
         if (fresh) holdStart.put(uuid, System.currentTimeMillis());
@@ -315,6 +323,7 @@ public class Ability18_SpiritWorld implements Ability, Listener {
 
     @Override
     public void clear(UUID uuid) {
+        lookUntil.remove(uuid);
         holdStart.remove(uuid);
         Walk walk = walks.remove(uuid);
         Player player = plugin.getServer().getPlayer(uuid);

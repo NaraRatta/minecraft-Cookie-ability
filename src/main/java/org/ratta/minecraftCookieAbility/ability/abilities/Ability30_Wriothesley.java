@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import org.ratta.minecraftCookieAbility.ability.Cc;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
@@ -203,7 +204,9 @@ public class Ability30_Wriothesley implements Ability, Listener {
             if (side > UPPER_HALF_WIDTH.d() + e.getWidth() / 2) continue;
             if (Math.abs(rel.getY()) > 2.5) continue;
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, damage, p);
+            try (var look = DamageLook.special(p)) {
+                AbilityUtil.abilityDamage(e, damage, p);
+            }
             Vector v = e.getVelocity();
             v.setY(launch);
             Cc.push(e, Cc.Type.LAUNCH, v);

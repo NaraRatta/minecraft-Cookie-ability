@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -366,7 +367,9 @@ public class Ability75_Anran implements Ability, Listener {
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (!target.isValid() || target.isDead() || !owner.isOnline()) return;
             target.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(target, extra, owner, AbilityUtil.Kind.EXTRA);
+            try (var look = DamageLook.minor(owner)) {
+                AbilityUtil.abilityDamage(target, extra, owner, AbilityUtil.Kind.EXTRA);
+            }
             target.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, target.getLocation().add(0, target.getHeight() / 2, 0),
                     6, 0.25, 0.3, 0.25, 0.02);
         });

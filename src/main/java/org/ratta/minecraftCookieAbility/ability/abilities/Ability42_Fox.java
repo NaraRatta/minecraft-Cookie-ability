@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import org.ratta.minecraftCookieAbility.ability.Cc;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
@@ -391,7 +392,9 @@ public class Ability42_Fox implements Ability {
                     if (r == AbilityUtil.ProjectileResult.DODGED) continue;
                     if (r == AbilityUtil.ProjectileResult.BLOCKED) return true;
                     e.setNoDamageTicks(0);
-                    AbilityUtil.abilityDamage(e, atk * ratio * AbilityUtil.pierceStack(p, done.size() - 1), p, weapon, AbilityUtil.Kind.PROJECTILE, a);   // 관통 인챈트 = 뚫을 때마다 +10%
+                    try (var look = DamageLook.special(p)) {
+                        AbilityUtil.abilityDamage(e, atk * ratio * AbilityUtil.pierceStack(p, done.size() - 1), p, weapon, AbilityUtil.Kind.PROJECTILE, a);   // 관통 인챈트 = 뚫을 때마다 +10%
+                    }
                     healOnHit(p);
                     w.spawnParticle(Particle.SOUL, e.getLocation().add(0, e.getHeight() / 2, 0), 6, 0.2, 0.3, 0.2, 0.02);
                 }

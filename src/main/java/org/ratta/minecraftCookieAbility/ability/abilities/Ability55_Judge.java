@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -166,6 +167,8 @@ public class Ability55_Judge implements Ability, Listener {
         Cast cast;
         long lastHitAt;             // 열의 상태 : 마지막으로 빛기둥이 맞힌 시각 (열의 상태가 아닐 때)
         long heatUntil;
+        boolean heatFirst;          // 열의 상태에 들어간 뒤 아직 피해를 안 줌 (피해 숫자 모양만, DamageLook)
+        int heatFirstTick = -1;     // 처음 피해를 준 틱 (같은 틱에 여럿을 맞히면 모두)
         final java.util.Map<UUID, Long> recent = new java.util.HashMap<>();   // 대상별 마지막으로 맞힌 시각
         boolean cdRunning;          // 빛기둥 쿨타임이 돌고 있었는지 (다 돌면 "찼음" 소리)
         int riseTick = -1;          // 강림 떠오르는 중
@@ -179,6 +182,16 @@ public class Ability55_Judge implements Ability, Listener {
     public Ability55_Judge(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        DamageLook.window(p -> {                            // 열의 상태에 들어간 뒤 처음 준 피해 (평타 등 빛기둥이 아닌 것)
+            State s = states.get(p.getUniqueId());
+            if (s == null) return false;
+            int tick = plugin.getServer().getCurrentTick();
+            if (s.heatFirst && System.currentTimeMillis() < s.heatUntil) {
+                s.heatFirst = false;
+                s.heatFirstTick = tick;
+            }
+            return s.heatFirstTick == tick;
+        });
         new BukkitRunnable() {
             @Override
             public void run() {
@@ -509,7 +522,7 @@ public class Ability55_Judge implements Ability, Listener {
             private Vector heading = beamDir;
             private double travelled = 0;
             private final Set<UUID> hit = new HashSet<>();
-            private boolean counted;
+            private boolean counted, first;
             private int fade = -1;
             private boolean grown;
 
@@ -580,7 +593,15 @@ public class Ability55_Judge implements Ability, Listener {
                         } else travelled += speed;
                     }
                     pos = next;
-                    if (src != null) damageAlong(w, prev, pos, src, damage, hit, radius, s, glow, blind);
+                    if (src != null) {
+                        int had = hit.size();
+                        if (heat && s.heatFirst) first = true;              // 열의 상태에서 처음 맞힌 빛기둥 = 그 기둥이 맞힌 모두
+                        try (var look = DamageLook.special(src, first)) {
+                            damageAlong(w, prev, pos, src, damage, hit, radius, s, glow, blind);
+                        }
+                        if (hit.size() == had && s.heatFirst) first = false;  // 아직 아무도 안 맞음
+                        else if (first) s.heatFirst = false;
+                    }
                     if (stop) break;
                     if (flipX || flipZ) {
                         if (bounces++ >= MIRROR_BOUNCES.i()) {   // 다 튕긴 뒤의 벽 = 거기서 끝
@@ -612,6 +633,7 @@ public class Ability55_Judge implements Ability, Listener {
         if (now < s.heatUntil) return;
         if (s.lastHitAt > 0 && now - s.lastHitAt <= HEAT_WINDOW_MS.l()) {
             s.heatUntil = now + HEAT_MS.l();
+            s.heatFirst = true;
             s.lastHitAt = 0;
             if (p != null) {
                 p.getWorld().playSound(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 1.0f, 1.6f);

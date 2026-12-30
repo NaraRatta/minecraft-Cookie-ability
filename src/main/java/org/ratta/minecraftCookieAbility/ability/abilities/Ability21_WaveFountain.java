@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import org.ratta.minecraftCookieAbility.ability.Cc;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
@@ -209,7 +210,9 @@ public class Ability21_WaveFountain implements Ability, Listener {
                 for (LivingEntity e : world.getNearbyLivingEntities(pos.toLocation(world), DROP_HIT_RADIUS.d() + 1.5)) {
                     if (!AbilityUtil.canHit(owner, e)) continue;
                     if (AbilityUtil.distanceToSegment(from, pos, e) > DROP_HIT_RADIUS.d() || !hit.add(e.getUniqueId())) continue;
-                    AbilityUtil.abilityDamage(e, damage * AbilityUtil.pierceStack(owner, hit.size() - 1), owner);   // 관통 인챈트 = 뚫을 때마다 +10%
+                    try (var look = DamageLook.special(owner)) {
+                        AbilityUtil.abilityDamage(e, damage * AbilityUtil.pierceStack(owner, hit.size() - 1), owner);   // 관통 인챈트 = 뚫을 때마다 +10%
+                    }
                     Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(dir, DROP_KNOCKBACK.d(), 0.3));
                 }
             }
@@ -280,7 +283,9 @@ public class Ability21_WaveFountain implements Ability, Listener {
                     world.spawnParticle(Particle.SPLASH, at.clone().add(0, 0.3, 0), 6, 0.5, 0.2, 0.5, 0.05);
                     for (LivingEntity e : world.getNearbyLivingEntities(at.clone().add(0, 1, 0), WAVE_RADIUS.d() + 0.5, 1.5, WAVE_RADIUS.d() + 0.5)) {
                         if (!AbilityUtil.canHit(owner, e) || !hit.add(e.getUniqueId())) continue;
-                        AbilityUtil.abilityDamage(e, damage, owner);
+                        try (var look = DamageLook.special(owner)) {
+                            AbilityUtil.abilityDamage(e, damage, owner);
+                        }
                         Cc.push(e, Cc.Type.KNOCKBACK, AbilityUtil.knockback(back ? forward.clone().multiply(-1) : forward, WAVE_KNOCKBACK.d(), 0.45));
                     }
                 }

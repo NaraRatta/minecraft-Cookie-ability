@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -472,7 +473,9 @@ public class Ability38_Lich implements Ability, Listener {
                     if (!AbilityUtil.canHit(owner, e)) continue;
                     if (AbilityUtil.distanceToBody(ground.toVector().add(new Vector(0, 0.5, 0)), e) > SLAM_RADIUS.d()) continue;
                     e.setNoDamageTicks(0);
-                    AbilityUtil.abilityDamage(e, swordDamage(owner, sword, e), owner);
+                    try (var look = DamageLook.special(owner)) {
+                        AbilityUtil.abilityDamage(e, swordDamage(owner, sword, e), owner);
+                    }
                     int fire = sword.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.FIRE_ASPECT);
                     if (fire > 0) e.setFireTicks(Math.max(e.getFireTicks(), 80 * fire));
                 }

@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import org.ratta.minecraftCookieAbility.ability.Cc;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import io.papermc.paper.entity.TeleportFlag;
@@ -1156,7 +1157,9 @@ public class Ability80_Cowboy extends CombatStance {
             }
             if (d.wait-- > 0) continue;
             d.target.setNoDamageTicks(0);
-            hitOnceLoud(d.volley, d.target, () -> AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(d.target, d.each * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE_EXTRA)));
+            try (var look = DamageLook.minor(p)) {
+                hitOnceLoud(d.volley, d.target, () -> AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(d.target, d.each * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE_EXTRA)));
+            }
             d.target.getWorld().spawnParticle(Particle.CRIT, d.target.getLocation().add(0, d.target.getHeight() * 0.6, 0), 3, 0.2, 0.2, 0.2, 0.05);
             d.wait = PIERCE_DOT_GAP.i() - 1;
             if (--d.left <= 0) {

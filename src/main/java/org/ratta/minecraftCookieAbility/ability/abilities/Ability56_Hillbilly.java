@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -457,7 +458,9 @@ public class Ability56_Hillbilly implements Ability, Listener {
             if (!AbilityUtil.canHit(p, e)) continue;
             if (AbilityUtil.distanceToBody(front, e) > HIT_RANGE.d() + speed * 0.5) continue;
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * (d.od ? DAMAGE_OD.d() : DAMAGE.d()), p);
+            try (var look = DamageLook.special(p, od(s, now) && s.heat >= 100 - 1e-6)) {
+                AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * (d.od ? DAMAGE_OD.d() : DAMAGE.d()), p);
+            }
             if (on(p, RUST)) e.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, RUST_TICKS.i(), 0));
             w.spawnParticle(Particle.DAMAGE_INDICATOR, e.getLocation().add(0, 1, 0), 8, 0.3, 0.3, 0.3, 0.1);
             w.spawnParticle(Particle.BLOCK, e.getLocation().add(0, 1, 0), 20, 0.3, 0.4, 0.3, 0,

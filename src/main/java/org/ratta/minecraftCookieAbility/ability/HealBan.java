@@ -198,7 +198,9 @@ public final class HealBan implements Listener {
         ours = true;
         try {
             e.setNoDamageTicks(0);
-            org.ratta.minecraftCookieAbility.auric.AuricGear.withoutEffects(() -> AbilityUtil.pierceDamage(e, dmg, o));
+            try (var look = DamageLook.minor(o)) {
+                org.ratta.minecraftCookieAbility.auric.AuricGear.withoutEffects(() -> AbilityUtil.pierceDamage(e, dmg, o));
+            }
         } finally {
             ours = false;
         }

@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import org.ratta.minecraftCookieAbility.ability.Cc;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
@@ -270,7 +271,9 @@ public class Ability43_SlideKick implements Ability, Listener {
             if (AbilityUtil.distanceToBody(at.toVector().add(new Vector(0, 0.3, 0)), e) > HIT_RADIUS.d()) continue;
             s.hit.add(e.getUniqueId());
             e.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(e, attack * HIT_RATIO.d(), owner);
+            try (var look = DamageLook.special(owner)) {
+                AbilityUtil.abilityDamage(e, attack * HIT_RATIO.d(), owner);
+            }
             Vector v = s.dir.clone().multiply(launch).setY(launch);
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 if (e.isValid() && !e.isDead()) Cc.push(e, Cc.Type.LAUNCH, v);
