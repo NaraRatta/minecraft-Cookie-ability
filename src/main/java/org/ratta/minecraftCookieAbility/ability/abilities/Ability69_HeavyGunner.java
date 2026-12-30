@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Color;
@@ -683,10 +684,12 @@ public class Ability69_HeavyGunner extends CombatStance {
         w.playSound(c, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 2.0f, 0.6f);
         if (owner == null) return;
         double atk = atk(owner);
-        damageArea(owner, at, V4_RADIUS.d(), (e, dist) -> {
-            double k = Math.min(1, dist / V4_RADIUS.d());
-            return atk * (V4_DAMAGE_CENTER.d() + (V4_DAMAGE_EDGE.d() - V4_DAMAGE_CENTER.d()) * k) * damageMult;
-        });
+        try (var look = DamageLook.special(owner)) {
+            damageArea(owner, at, V4_RADIUS.d(), (e, dist) -> {
+                double k = Math.min(1, dist / V4_RADIUS.d());
+                return atk * (V4_DAMAGE_CENTER.d() + (V4_DAMAGE_EDGE.d() - V4_DAMAGE_CENTER.d()) * k) * damageMult;
+            });
+        }
     }
 
     /** 비행 중 발밑 바닥과 0.4블록보다 가까우면 위로 띄움 (땅에 붙으면 화면이 이상해짐) */

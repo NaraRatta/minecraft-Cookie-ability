@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -849,7 +850,9 @@ public class Ability66_RockPillar implements Ability, Listener {
         for (Entity e : w.getNearbyEntities(target, radius + 1, radius + 2, radius + 1)) {
             if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(ownerId, e)) continue;
             if (AbilityUtil.distanceToBody(target.toVector(), le) > radius) continue;
-            if (owner != null) AbilityUtil.abilityDamage(le, damage, owner);
+            try (var look = DamageLook.special(owner)) {
+                if (owner != null) AbilityUtil.abilityDamage(le, damage, owner);
+            }
             if (!le.isDead()) Root.apply(le, METEOR_ROOT_MS.l(), Particle.FLAME, false);
         }
     }

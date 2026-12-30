@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -540,7 +541,10 @@ public class Ability108_Rival extends CombatStance {
             x.shotAcc -= 1;
             x.shots--;
             x.fire = Math.max(0, x.fire - FLURRY_COST.d());
-            boolean hit = shoot(p, x, FLURRY_RATIO.d(), 0.2, 1.5, BULLET, 0.9);
+            boolean hit;
+            try (var look = DamageLook.special(p)) {
+                hit = shoot(p, x, FLURRY_RATIO.d(), 0.2, 1.5, BULLET, 0.9);
+            }
             if (!x.retreat) addHeat(p, x, FLURRY_HEAT.d());
             else if (hit && !x.hitOnce) addHeat(p, x, RETREAT_HEAT.d());
             x.hitOnce |= hit;
@@ -549,7 +553,9 @@ public class Ability108_Rival extends CombatStance {
         if (x.shots > 0) return;
         x.fire = 0;                                                                   // 4 로 안 나눠지는 나머지도 씀
         if (!x.retreat) {
-            strongShot(p, x);
+            try (var look = DamageLook.special(p)) {
+                strongShot(p, x);
+            }
             stop(p, x);
             return;
         }
@@ -895,7 +901,10 @@ public class Ability108_Rival extends CombatStance {
         boolean hot = x.hotHeavy;
         stop(p, x);
         double r = x.reach * HEAVY_REACH.d();
-        boolean hit = cut(p, x, r, hot ? 180 : HEAVY_HALF_DEG.d(), hot ? HEAVY_HOT_RATIO.d() : HEAVY_RATIO.d(), 0.5, hot ? HEAVY_HOT_UP.d() : HEAVY_UP.d());
+        boolean hit;
+        try (var look = DamageLook.special(p, hot)) {
+            hit = cut(p, x, r, hot ? 180 : HEAVY_HALF_DEG.d(), hot ? HEAVY_HOT_RATIO.d() : HEAVY_RATIO.d(), 0.5, hot ? HEAVY_HOT_UP.d() : HEAVY_UP.d());
+        }
         if (hit) addFire(p, x, HEAVY_FIRE.d());
         swing(p, x, hot ? HEAVY : HEAVY_CUT, r);
         if (hot) {
@@ -1153,7 +1162,9 @@ public class Ability108_Rival extends CombatStance {
 
             private void hit(LivingEntity e, double knock) {
                 struck.add(e.getUniqueId());
-                damage(p, e, total, AbilityUtil.Kind.EXTRA, knock);
+                try (var look = DamageLook.special(p)) {
+                    damage(p, e, total, AbilityUtil.Kind.EXTRA, knock);
+                }
             }
 
             private void blast() {

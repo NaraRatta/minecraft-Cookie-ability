@@ -546,7 +546,9 @@ public class Ability75_Anran implements Ability, Listener {
             LivingEntity le = (LivingEntity) e;
             if (!p.getBoundingBox().clone().expand(DASH_HIT_RANGE.d()).overlaps(le.getBoundingBox())) continue;
             s.dashHit.add(le.getUniqueId());
-            skillHit(p, le, dmg);
+            try (var look = DamageLook.special(p)) {
+                skillHit(p, le, dmg);
+            }
             p.getWorld().playSound(le.getLocation(), Sound.ENTITY_GENERIC_BURN, 0.6f, 1.2f);
         }
         if (s.dashTick >= KNOCK_TICKS.i() + DASH_TICKS.i()) endDash(p, s);
@@ -657,7 +659,9 @@ public class Ability75_Anran implements Ability, Listener {
                 Location to = le.getLocation().add(0, le.getHeight() / 2, 0);
                 trail(s.lastPoint, to);
                 s.lastPoint = to;
-                skillHit(p, le, StatBridge.getAttackDamage(p) * BURST_RATIO.d());
+                try (var look = DamageLook.special(p)) {
+                    skillHit(p, le, StatBridge.getAttackDamage(p) * BURST_RATIO.d());
+                }
                 s.hitCount++;
                 le.getWorld().spawnParticle(Particle.FLAME, to, 25, 0.3, 0.4, 0.3, 0.06);
                 le.getWorld().playSound(to, Sound.ENTITY_BLAZE_SHOOT, 0.8f, 1.2f);

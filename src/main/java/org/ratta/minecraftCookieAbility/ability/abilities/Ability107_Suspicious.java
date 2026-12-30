@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -588,7 +589,9 @@ public class Ability107_Suspicious extends CombatStance {
     private void damage(Player p, LivingEntity e, double amount) {
         double total = amount * watched(p, e);
         e.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(e, total, p, AbilityUtil.Kind.HITSCAN);
+        try (var look = DamageLook.special(p)) {
+            AbilityUtil.abilityDamage(e, total, p, AbilityUtil.Kind.HITSCAN);
+        }
     }
 
     // =========================================================================
@@ -933,7 +936,9 @@ public class Ability107_Suspicious extends CombatStance {
             if (e == p || !AbilityUtil.canHit(p, e) || !inside(c, e)) continue;
             double total = dmg * watched(p, e);
             e.setNoDamageTicks(0);
-            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(e, total, p));
+            try (var look = DamageLook.special(p)) {
+                AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(e, total, p));
+            }
         }
         AbilityUtil.useWear(p, null);
         w.playSound(c, Sound.ITEM_MACE_SMASH_GROUND, 1f, 0.9f);

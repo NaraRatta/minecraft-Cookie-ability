@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Input;
@@ -834,7 +835,9 @@ public class Ability104_MomoClassic implements Ability, Listener {
                 if (e == p || !AbilityUtil.canHit(p, e)) continue;
                 if (AbilityUtil.distanceToBody(front.toVector(), e) > DRILL_REACH.d()) continue;
                 e.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(e, dmg, p);
+                try (var look = DamageLook.special(p)) {
+                    AbilityUtil.abilityDamage(e, dmg, p);
+                }
                 Cc.push(e, Cc.Type.KNOCKBACK, d.dir.clone().multiply(speed * 1.1).setY(0.1));   // 계속 밀고 감
                 s.guarded.put(e.getUniqueId(), guardUntil);
             }

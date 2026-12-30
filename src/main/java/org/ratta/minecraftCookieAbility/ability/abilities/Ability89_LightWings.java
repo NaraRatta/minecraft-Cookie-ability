@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import org.ratta.minecraftCookieAbility.ability.Cc;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
@@ -383,7 +384,10 @@ public class Ability89_LightWings extends WingFlight {
         BoundingBox box = p.getBoundingBox();
         box = box.clone().union(box.clone().shift(d.dir.clone().multiply(step))).expand(DASH_REACH.d());
         for (var e : p.getWorld().getNearbyEntities(box)) {
-            if (e instanceof LivingEntity le && target(p, le) && d.hit.add(le.getUniqueId())) hurt(p, le, d.atk * DASH_RATIO.d(), d.weapon);
+            if (!(e instanceof LivingEntity le) || !target(p, le) || !d.hit.add(le.getUniqueId())) continue;
+            try (var look = DamageLook.special(p)) {
+                hurt(p, le, d.atk * DASH_RATIO.d(), d.weapon);
+            }
         }
     }
 
@@ -428,7 +432,9 @@ public class Ability89_LightWings extends WingFlight {
     private void judge(Player p, double atk, ItemStack weapon, double len) {
         for (LivingEntity e : ahead(p, len, METEOR_HALF.d(), METEOR_TALL.d())) {
             boolean air = AbilityUtil.isAirborne(e);
-            hurt(p, e, atk * JUDGE_RATIO.d() * (air ? JUDGE_AIR.d() : 1), weapon);
+            try (var look = DamageLook.special(p)) {
+                hurt(p, e, atk * JUDGE_RATIO.d() * (air ? JUDGE_AIR.d() : 1), weapon);
+            }
             if (air) push(e, -JUDGE_DROP.d());
         }
         arc(p, len, false);
@@ -527,7 +533,9 @@ public class Ability89_LightWings extends WingFlight {
                 double dx = Math.max(0, Math.max(b.getMinX() - ground.getX(), ground.getX() - b.getMaxX()));
                 double dz = Math.max(0, Math.max(b.getMinZ() - ground.getZ(), ground.getZ() - b.getMaxZ()));
                 if (Math.hypot(dx, dz) > radius || b.getMinY() > ground.getY() + STIGMA_TALL || b.getMaxY() < ground.getY() - 1) continue;
-                hurt(src, e, atk * STIGMA_RATIO.d(), weapon);
+                try (var look = DamageLook.special(src)) {
+                    hurt(src, e, atk * STIGMA_RATIO.d(), weapon);
+                }
             }
         }, STIGMA_FALL);
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {

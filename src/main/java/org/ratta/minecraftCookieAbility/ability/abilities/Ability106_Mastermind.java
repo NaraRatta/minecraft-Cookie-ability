@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import io.papermc.paper.entity.TeleportFlag;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -335,7 +336,9 @@ public class Ability106_Mastermind implements Ability, Listener {
     /** 처음 맞은 대상 하나 : 110% + 감염 + 납치 */
     private void hit(Player p, Dash d, LivingEntity e) {
         e.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * DASH_RATIO.d(), p);
+        try (var look = DamageLook.special(p, d.stage == 2)) {
+            AbilityUtil.abilityDamage(e, StatBridge.getAttackDamage(p) * DASH_RATIO.d(), p);
+        }
         infect(p, e);
         World w = p.getWorld();
         w.playSound(e.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1f, 0.8f);

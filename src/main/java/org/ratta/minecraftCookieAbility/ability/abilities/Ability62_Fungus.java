@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import org.ratta.minecraftCookieAbility.ability.Cc;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
@@ -704,6 +705,7 @@ public class Ability62_Fungus implements Ability, Listener {
         World w = p.getWorld();
         s.attack = Attack.NONE;
         s.attackTick = 0;
+        boolean walled = walls.stream().anyMatch(x -> x.owner.equals(p.getUniqueId()));     // 내 가상 벽이 서 있는 동안
 
         // 이펙트 : 면에서 3m 까지 포자 기둥
         Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(0xB07CE0), 1.2f);
@@ -724,7 +726,9 @@ public class Ability62_Fungus implements Ability, Listener {
         for (LivingEntity le : w.getNearbyLivingEntities(center, 5)) {
             if (!AbilityUtil.canHit(p, le)) continue;
             if (!inBox(le, a)) continue;
-            AbilityUtil.abilityDamage(le, s.dmg, p);
+            try (var look = DamageLook.special(p, walled)) {
+                AbilityUtil.abilityDamage(le, s.dmg, p);
+            }
             if (s.fire > 0) le.setFireTicks(Math.max(le.getFireTicks(), 80 * s.fire));
             if (s.knock > 0) {
                 Vector away = le.getLocation().toVector().subtract(a.c()).setY(0);

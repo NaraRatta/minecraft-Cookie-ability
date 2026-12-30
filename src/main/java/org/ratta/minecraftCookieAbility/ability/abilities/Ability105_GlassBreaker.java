@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import io.papermc.paper.event.packet.PlayerChunkLoadEvent;
 import io.papermc.paper.math.Position;
 import net.kyori.adventure.text.Component;
@@ -471,8 +472,10 @@ public class Ability105_GlassBreaker implements Ability, Listener {
             seen = pass(b, panes, seen, d);
             Vector hitAt = rt.getHitPosition();
             double mult = b.wall ? WALL_MULT.d() : b.glass ? GLASS_MULT.d() : 1;
-            AbilityUtil.bowDamage(le, b.damage * b.water.damage() * b.pierce.mult() * mult, owner, b.weapon,
-                    AbilityUtil.Kind.PROJECTILE, at(b, Math.max(0, d - 0.5)));
+            try (var look = DamageLook.special(owner, b.glass || b.wall)) {
+                AbilityUtil.bowDamage(le, b.damage * b.water.damage() * b.pierce.mult() * mult, owner, b.weapon,
+                        AbilityUtil.Kind.PROJECTILE, at(b, Math.max(0, d - 0.5)));
+            }
             if (b.wall && !b.refunded && s != null) {             // 내 유리 벽을 깨고 맞힘 = 다음 사격 1초 단축
                 b.refunded = true;
                 s.nextShot -= WALL_REFUND_MS.i();

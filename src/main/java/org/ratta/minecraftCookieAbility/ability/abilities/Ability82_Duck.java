@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import com.destroystokyo.paper.entity.Pathfinder;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import net.kyori.adventure.text.Component;
@@ -666,11 +667,15 @@ public class Ability82_Duck implements Ability, Listener {
         double dmg = atk(p) * (DUCK_DMG.d() + DUCK_DMG_PER_TOKEN.d() * s.tokens);
         Location at = d.body.getLocation().add(0, 0.3, 0);
         World w = at.getWorld();
-        AbilityUtil.abilityDamage(t, dmg, p, AbilityUtil.Kind.EXTRA);
+        try (var look = DamageLook.special(p)) {
+            AbilityUtil.abilityDamage(t, dmg, p, AbilityUtil.Kind.EXTRA);
+        }
         for (LivingEntity e : w.getNearbyLivingEntities(at, BLAST_RADIUS.d() + 2)) {
             if (!AbilityUtil.canHit(p, e) || e == t || e == p || isMine(s, e) || ownerOf(e) != null) continue;
             if (AbilityUtil.distanceToBody(at.toVector(), e) > BLAST_RADIUS.d()) continue;
-            AbilityUtil.abilityDamage(e, dmg, p, AbilityUtil.Kind.EXTRA);
+            try (var look = DamageLook.special(p)) {
+                AbilityUtil.abilityDamage(e, dmg, p, AbilityUtil.Kind.EXTRA);
+            }
         }
         w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.6f);
         w.playSound(at, Sound.ENTITY_CHICKEN_HURT, 1.0f, 1.8f);

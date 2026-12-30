@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -317,7 +318,8 @@ public class Ability84_Terrifier implements Ability, Listener {
         long now = System.currentTimeMillis();
         Map<UUID, Long> recent = state(p).recent;
         recent.values().removeIf(t -> now - t > REHIT_MS.l());
-        if (recent.containsKey(e.getUniqueId())) r *= REHIT_MULT.d();
+        boolean again = recent.containsKey(e.getUniqueId());       // 연속 피해
+        if (again) r *= REHIT_MULT.d();
         recent.put(e.getUniqueId(), now);
         Map<UUID, long[]> lw = state(p).lastWeapon;
         long[] last = lw.get(e.getUniqueId());
@@ -325,7 +327,9 @@ public class Ability84_Terrifier implements Ability, Listener {
         lw.values().removeIf(v -> now - v[0] > SWAP_MS.l());
         lw.put(e.getUniqueId(), new long[]{now, weapon});
         e.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(e, atk(p) * r * damageMult, p, kind);
+        try (var look = DamageLook.special(p, again)) {
+            AbilityUtil.abilityDamage(e, atk(p) * r * damageMult, p, kind);
+        }
     }
 
     private boolean valid(Player p, Entity e) {

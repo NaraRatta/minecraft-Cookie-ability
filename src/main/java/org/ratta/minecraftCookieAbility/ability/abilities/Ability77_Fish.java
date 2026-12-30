@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.FluidCollisionMode;
@@ -98,6 +99,7 @@ public class Ability77_Fish implements Ability, Listener {
         Swim swim;
         long noFallUntil;
         int tokens = RIPTIDE_TOKENS.i();
+        long riptideUntil;
         long nextTokenAt;
         final List<Dolphin> dolphins = new ArrayList<>();
         long dolphinsUntil;
@@ -113,6 +115,10 @@ public class Ability77_Fish implements Ability, Listener {
         this.tagKey = new NamespacedKey(plugin, "fish_dolphin");
         PlayerSpeed.init(plugin);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        DamageLook.window(p -> {                            // 급류로 부딪힌 피해는 바닐라가 줌 → 도는 동안의 피해
+            State s = states.get(p.getUniqueId());
+            return s != null && p.isRiptiding() && System.currentTimeMillis() < s.riptideUntil;
+        });
         new BukkitRunnable() {
             @Override
             public void run() {
@@ -287,6 +293,7 @@ public class Ability77_Fish implements Ability, Listener {
         p.startRiptideAttack(RIPTIDE_TICKS.i(), (float) (StatBridge.getAttackDamage(p) * RIPTIDE_RATIO.d()), new ItemStack(Material.TRIDENT));
         p.getWorld().playSound(p.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_3, 1.0f, 1.0f);
         s.noFallUntil = System.currentTimeMillis() + NO_FALL_MS;
+        s.riptideUntil = System.currentTimeMillis() + RIPTIDE_TICKS.i() * 50L + 100;
         manager.showActionBar(p);
     }
 
@@ -380,7 +387,9 @@ public class Ability77_Fish implements Ability, Listener {
                 if (!d.getBoundingBox().clone().expand(0.3).overlaps(le.getBoundingBox()) || f.hit.contains(le.getUniqueId())) continue;
                 f.hit.add(le.getUniqueId());
                 le.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(p) * DOLPHIN_RATIO.d(), p);
+                try (var look = DamageLook.special(p, false)) {
+                    AbilityUtil.abilityDamage(le, StatBridge.getAttackDamage(p) * DOLPHIN_RATIO.d(), p);
+                }
                 hitSomething = true;
             }
             if (hitSomething || wall != null || f.travelled >= f.range) {

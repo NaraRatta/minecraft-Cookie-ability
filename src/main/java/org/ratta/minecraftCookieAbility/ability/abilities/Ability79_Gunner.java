@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import org.ratta.minecraftCookieAbility.ability.Cc;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import io.papermc.paper.entity.TeleportFlag;
@@ -977,8 +978,10 @@ public class Ability79_Gunner extends CombatStance {
         Player owner = Bukkit.getPlayer(t.owner);
         double dmg = (owner != null ? atk(owner) : t.atk) * TRAP_DMG.d();
         victim.setNoDamageTicks(0);
-        if (owner != null && owner != victim) AbilityUtil.abilityDamage(victim, dmg, owner);
-        else victim.damage(dmg);
+        try (var look = DamageLook.special(owner)) {
+            if (owner != null && owner != victim) AbilityUtil.abilityDamage(victim, dmg, owner);
+            else victim.damage(dmg);
+        }
         Root.apply(victim, TRAP_HOLD_MS.l(), Particle.CRIT, false);
         victim.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, (int) (TRAP_HOLD_MS.l() / 50), 0, false, false, true));
         t.world.playSound(t.at, Sound.BLOCK_IRON_TRAPDOOR_CLOSE, 1.2f, 0.5f);
@@ -1677,7 +1680,9 @@ public class Ability79_Gunner extends CombatStance {
             le.setNoDamageTicks(0);
             double sp = Math.abs(t.speed);
             double k = Math.max(0, Math.min(1, (sp - ROADKILL_SPEED.d()) / (TRUCK_MAX.d() - ROADKILL_SPEED.d())));
-            AbilityUtil.abilityDamage(le, atk(p) * (ROADKILL_MIN.d() + (ROADKILL_MAX.d() - ROADKILL_MIN.d()) * k), p);
+            try (var look = DamageLook.special(p)) {
+                AbilityUtil.abilityDamage(le, atk(p) * (ROADKILL_MIN.d() + (ROADKILL_MAX.d() - ROADKILL_MIN.d()) * k), p);
+            }
             Vector push = h.clone().multiply(Math.signum(t.speed) * sp * ROADKILL_KNOCK.d() / 20.0).setY(0.35);
             Cc.push(le, Cc.Type.KNOCKBACK, le.getVelocity().add(push));
             t.world.playSound(le.getLocation(), Sound.ENTITY_IRON_GOLEM_HURT, 1.0f, 0.6f);

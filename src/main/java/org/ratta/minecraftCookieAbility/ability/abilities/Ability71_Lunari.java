@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -610,7 +611,9 @@ public class Ability71_Lunari implements Ability, Listener {
         if (m == null) return;
         MoonMark mark = m.remove(t.getUniqueId());
         if (mark == null || mark.until() < System.currentTimeMillis()) return;
-        damage(p, t, atk(p) * MARK_DMG.d() * mark.damageMult());
+        try (var look = DamageLook.special(p)) {
+            damage(p, t, atk(p) * MARK_DMG.d() * mark.damageMult());
+        }
         t.getWorld().spawnParticle(Particle.END_ROD, t.getLocation().add(0, t.getHeight() / 2, 0), 15, 0.3, 0.4, 0.3, 0.1);
         t.getWorld().playSound(t.getLocation(), Sound.BLOCK_AMETHYST_CLUSTER_BREAK, 1.0f, 1.6f);
     }
@@ -1087,7 +1090,9 @@ public class Ability71_Lunari implements Ability, Listener {
                     return;
                 }
                 if (arrived) {
-                    if (!target.isDead()) { target.setNoDamageTicks(0); AbilityUtil.abilityDamage(target, atk(o) * HALF_TRAIT_DMG.d() * damageMult * water.damage(), o, AbilityUtil.Kind.PROJECTILE, pos.toVector()); }   // (따라가는 탄 = 탄 위치 기준 방패)
+                    try (var look = DamageLook.special(o)) {
+                        if (!target.isDead()) { target.setNoDamageTicks(0); AbilityUtil.abilityDamage(target, atk(o) * HALF_TRAIT_DMG.d() * damageMult * water.damage(), o, AbilityUtil.Kind.PROJECTILE, pos.toVector()); }   // (따라가는 탄 = 탄 위치 기준 방패)
+                    }
                     target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, target.getHeight() / 2, 0), 5, 0.2, 0.2, 0.2, 0.1);
                     end();
                     return;
@@ -1195,8 +1200,10 @@ public class Ability71_Lunari implements Ability, Listener {
             if (q == null || !s.active) return;
             Location from = q.getEyeLocation();
             shoot(q, MOON_SKILL_SPEED.d(), MOON_RANGE.d(), 0.5, true, Color.fromRGB(230, 245, 255), (t, at, damageMult) -> {
-                damage(q, t, atk(q) * MOON_SKILL_DMG.d() * damageMult, AbilityUtil.Kind.PROJECTILE);
-                applyTrait(q, s, off, t, from, damageMult);
+                try (var look = DamageLook.special(q)) {
+                    damage(q, t, atk(q) * MOON_SKILL_DMG.d() * damageMult, AbilityUtil.Kind.PROJECTILE);
+                    applyTrait(q, s, off, t, from, damageMult);
+                }
             });
             q.getWorld().playSound(from, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.2f, 1.6f);
             q.getWorld().playSound(from, Sound.BLOCK_NOTE_BLOCK_BASEDRUM, 1.0f, 0.5f);
@@ -1224,10 +1231,14 @@ public class Ability71_Lunari implements Ability, Listener {
                     if (target != null) {
                         double before = target.getHealth();
                         double dmg = atk(q) * CUT_DMG.d();
-                        damage(q, target, dmg);
+                        try (var look = DamageLook.special(q)) {
+                            damage(q, target, dmg);
+                        }
                         cutSlash(target, q.getEyeLocation().toVector());
                         heal(q, Math.max(0, before - target.getHealth()) * CUT_SKILL_LIFESTEAL.d());
-                        if (!target.isDead()) offBasic(q, s, off, q.getEyeLocation(), target, CUT_RANGE.d());
+                        try (var look = DamageLook.special(q)) {
+                            if (!target.isDead()) offBasic(q, s, off, q.getEyeLocation(), target, CUT_RANGE.d());
+                        }
                         q.getWorld().playSound(q.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.6f, 1.6f);
                     }
                     usedWeapon(s);
@@ -1276,7 +1287,9 @@ public class Ability71_Lunari implements Ability, Listener {
             if (now - en.getValue() > GRAV_MEMORY_MS.l()) continue;
             if (!(Bukkit.getEntity(en.getKey()) instanceof LivingEntity t) || t.isDead() || t.getWorld() != p.getWorld()) continue;
             Root.apply(t, GRAV_ROOT_MS.l(), Particle.REVERSE_PORTAL, false);
-            damage(p, t, atk(p) * GRAV_SKILL_DMG.d());
+            try (var look = DamageLook.special(p)) {
+                damage(p, t, atk(p) * GRAV_SKILL_DMG.d());
+            }
             line(p.getWorld(), p.getEyeLocation().toVector(), t.getLocation().add(0, t.getHeight() / 2, 0).toVector(), Color.fromRGB(120, 60, 200), 0.5);
             n++;
         }
@@ -1288,7 +1301,9 @@ public class Ability71_Lunari implements Ability, Listener {
     /** 화염 : 10m 부채꼴, 맞은 대상에 보조무기 특성 */
     private void fireSkill(Player p, State s) {
         Location from = p.getEyeLocation().add(0, -0.35, 0);
-        cone(p, from, p.getEyeLocation().getDirection(), FIRE_SKILL_LEN.d(), FIRE_SKILL_DEG.d(), FIRE_SKILL_DMG.d(), new HashSet<>(), Particle.SOUL_FIRE_FLAME, true);
+        try (var look = DamageLook.special(p)) {
+            cone(p, from, p.getEyeLocation().getDirection(), FIRE_SKILL_LEN.d(), FIRE_SKILL_DEG.d(), FIRE_SKILL_DMG.d(), new HashSet<>(), Particle.SOUL_FIRE_FLAME, true);
+        }
         p.getWorld().playSound(from, Sound.ENTITY_BLAZE_SHOOT, 1.2f, 0.7f);
         useAmmo(p, s, SKILL_AMMO.i());
     }
@@ -1353,7 +1368,9 @@ public class Ability71_Lunari implements Ability, Listener {
             if (now < t.nextShot) continue;
             long gap = t.weapon.interval > 0 ? t.weapon.interval : 1000;      // 반월 보조는 1초마다 — 임의로 정한 값
             t.nextShot = now + gap;
-            offBasic(o, s, t.weapon, eye, target, TURRET_RADIUS.d());
+            try (var look = DamageLook.special(o)) {
+                offBasic(o, s, t.weapon, eye, target, TURRET_RADIUS.d());
+            }
         }
     }
 

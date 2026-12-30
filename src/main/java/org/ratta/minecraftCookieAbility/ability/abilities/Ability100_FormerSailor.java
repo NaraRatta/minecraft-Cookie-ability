@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -816,7 +817,9 @@ public class Ability100_FormerSailor extends WingFlight {
             if (last != null && now - last < HIT_GAP_MS.l()) continue;
             s.hitAt.put(t.getUniqueId(), now);
             t.setNoDamageTicks(0);
-            AbilityUtil.abilityDamage(t, s.atk * RATIO.d(), p, s.saved);
+            try (var look = DamageLook.special(p)) {
+                AbilityUtil.abilityDamage(t, s.atk * RATIO.d(), p, s.saved);
+            }
             Location tl = t.getLocation().add(0, t.getHeight() * 0.5, 0);
             s.world.spawnParticle(Particle.SPLASH, tl, 20, 0.3, 0.3, 0.3, 0.2);
             s.world.spawnParticle(Particle.DAMAGE_INDICATOR, tl, 3, 0.2, 0.2, 0.2, 0.1);

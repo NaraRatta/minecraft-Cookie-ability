@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -540,7 +541,9 @@ public class Ability109_No49 extends CombatStance {
         order.sort(Comparator.comparingDouble(e -> AbilityUtil.distanceToBody(a, e)));
         int n = 0;
         for (LivingEntity e : order) {
-            damage(p, e, ratio * AbilityUtil.pierceStack(p, n++), AbilityUtil.Kind.HITSCAN, 0.3);     // 관통 인챈트 : 뚫을 때마다 +10%
+            try (var kind = DamageLook.special(p)) {
+                damage(p, e, ratio * AbilityUtil.pierceStack(p, n++), AbilityUtil.Kind.HITSCAN, 0.3);     // 관통 인챈트 : 뚫을 때마다 +10%
+            }
             pink(w, e.getLocation().add(0, e.getHeight() / 2, 0), 6, 0.2, 0.3, 0.2, SPARK);
             double atk = atk(p);
             SoftBurn.apply(p, e, "no49", () -> atk * BURN_RATIO.d(), BURN_MS.l(), SPARK);

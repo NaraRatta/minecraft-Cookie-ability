@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import org.ratta.minecraftCookieAbility.ability.Cc;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
@@ -191,7 +192,9 @@ public class Ability58_Seolha implements Ability, Listener {
 
     /** 설하 기술 피해 + 빙결 +7초 (방패로 막았거나 죽었으면 X) */
     private static void iceHit(LivingEntity le, double damage, Player p) {
-        AbilityUtil.abilityDamage(le, damage, p);
+        try (var look = DamageLook.special(p)) {
+            AbilityUtil.abilityDamage(le, damage, p);
+        }
         if (AbilityUtil.shieldBlockedNow(le)) return;
         freeze(le, p);
     }

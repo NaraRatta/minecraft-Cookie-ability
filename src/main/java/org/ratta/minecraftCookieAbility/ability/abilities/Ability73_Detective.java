@@ -1,5 +1,6 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -524,6 +525,7 @@ public class Ability73_Detective implements Ability, Listener {
             for (Entity e : p.getWorld().getNearbyEntities(mid.toLocation(p.getWorld()), 3, 3, 3)) {
                 if (!(e instanceof LivingEntity le) || !AbilityUtil.canHit(p, le) || isPast(le)) continue;
                 if (AbilityUtil.distanceToSegment(s1, s2, le) > LINE_WIDTH.d() / 2) continue;
+                // 특수직접피해 0 (2026-12-30, 사용자) : 지금은 피해가 없음. 나중에 특수직접피해 증가가 생기면 0 에 합연산으로 더해 여기서 줄 것 (DamageLook.special)
                 le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, CHASE_GLOW_TICKS.i(), 0, false, false, true));
                 Root.apply(le, ROOT_MS.l());
             }

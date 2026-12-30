@@ -1157,7 +1157,7 @@ public class Ability80_Cowboy extends CombatStance {
             }
             if (d.wait-- > 0) continue;
             d.target.setNoDamageTicks(0);
-            try (var look = DamageLook.minor(p)) {
+            try (var look = d.volley != null && d.volley.power ? DamageLook.special(p) : DamageLook.minor(p)) {    // 관통 강사 (F) 도 특수직접 (사용자)
                 hitOnceLoud(d.volley, d.target, () -> AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(d.target, d.each * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE_EXTRA)));
             }
             d.target.getWorld().spawnParticle(Particle.CRIT, d.target.getLocation().add(0, d.target.getHeight() * 0.6, 0), 3, 0.2, 0.2, 0.2, 0.05);
@@ -1271,7 +1271,9 @@ public class Ability80_Cowboy extends CombatStance {
                 if (le.isDead()) continue;
                 le.setNoDamageTicks(0);
                 Volley pv = powerHits.get(le);
-                hitOnceLoud(pv, le, () -> AbilityUtil.noRangedCount(() -> AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, h.getValue() * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE))));   // 맞은 알 합계 × 0.9 (무한은 위에서 알마다 셈)
+                try (var look = DamageLook.special(p, pv != null)) {
+                    hitOnceLoud(pv, le, () -> AbilityUtil.noRangedCount(() -> AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, h.getValue() * BOW_DAMAGE_MULT.d(), p, AbilityUtil.Kind.PROJECTILE))));   // 맞은 알 합계 × 0.9 (무한은 위에서 알마다 셈)
+                }
                 if (pv == null) p.playSound(p.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.4f, 1.2f);   // 강사 (F) 는 띵 소리 X (사용자 2026-12-30)
             }
         }
@@ -1791,7 +1793,9 @@ public class Ability80_Cowboy extends CombatStance {
             }
             selfBlast(owner, at, BOOM_RADIUS.d());
         } else {
-            AbilityUtil.withKnockback(0, () -> damageArea(owner, at, BOOM_RADIUS.d(), (le, dist) -> dmgAtk * ratio));
+            try (var look = DamageLook.special(owner)) {
+                AbilityUtil.withKnockback(0, () -> damageArea(owner, at, BOOM_RADIUS.d(), (le, dist) -> dmgAtk * ratio));
+            }
         }
     }
 
@@ -2122,7 +2126,9 @@ public class Ability80_Cowboy extends CombatStance {
             le.setNoDamageTicks(0);
             double sp = Math.abs(c.speed);
             double k = Math.max(0, Math.min(1, (sp - ROADKILL_SPEED.d()) / (CAR_MAX.d() - ROADKILL_SPEED.d())));
-            AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, c.atk * (ROADKILL_MIN.d() + (ROADKILL_MAX.d() - ROADKILL_MIN.d()) * k), p));
+            try (var look = DamageLook.special(p)) {
+                AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(le, c.atk * (ROADKILL_MIN.d() + (ROADKILL_MAX.d() - ROADKILL_MIN.d()) * k), p));
+            }
             Cc.push(le, Cc.Type.KNOCKBACK, le.getVelocity().add(h.clone().multiply(Math.signum(c.speed) * sp * ROADKILL_KNOCK.d() / 20.0).setY(0.35)));
             c.world.playSound(le.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 0.7f);
             c.world.playSound(le.getLocation(), Sound.BLOCK_WOOD_BREAK, 1.0f, 0.6f);

@@ -482,7 +482,9 @@ public class Ability87_Tamer implements Ability, Listener {
         r.wolf.setSitting(false);
         r.sitting = false;
         le.setNoDamageTicks(0);
-        AbilityUtil.abilityDamage(le, r.atk * BITE_DMG.d(), p);
+        try (var look = DamageLook.special(p)) {
+            AbilityUtil.abilityDamage(le, r.atk * BITE_DMG.d(), p);
+        }
         if (canFight(le)) ((Mob) le).setTarget(r.wolf);       // 공격할 수 있는 몹 = 늑대에게 어그로
         r.wolf.getWorld().playSound(le.getLocation(), Sound.ENTITY_WOLF_GROWL, 1.2f, 1.0f);
         r.wolf.getWorld().spawnParticle(Particle.CRIT, le.getLocation().add(0, le.getHeight() / 2, 0), 10, 0.3, 0.3, 0.3, 0.2);
@@ -530,7 +532,7 @@ public class Ability87_Tamer implements Ability, Listener {
         if (now >= r.nextBite) {                                // 2초마다 물기 피해
             r.nextBite = now + BITE_GAP_MS.l();
             le.setNoDamageTicks(0);
-            try (var look = DamageLook.minor(p)) {
+            try (var look = DamageLook.special(p)) {
                 AbilityUtil.abilityDamage(le, r.atk * BITE_DMG.d(), p, AbilityUtil.Kind.EXTRA);
             }
             r.wolf.getWorld().playSound(le.getLocation(), Sound.ENTITY_WOLF_GROWL, 1.0f, 1.2f);
