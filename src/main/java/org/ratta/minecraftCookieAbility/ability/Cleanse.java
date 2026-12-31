@@ -22,7 +22,7 @@ public final class Cleanse {
 
     /** @return 지운 것이 있으면 true */
     public static boolean all(LivingEntity e) {
-        boolean any = e.getFireTicks() > 0 || e.getFreezeTicks() > 0 || Root.isRooted(e) || Root.isStaggered(e) || Disarm.isDisarmed(e) || HealBan.isBanned(e)
+        boolean any = e.getFireTicks() > 0 || e.getFreezeTicks() > 0 || Root.isRooted(e) || Root.isStaggered(e) || Disarm.isDisarmed(e) || HealBan.isBanned(e) || HealBan.isBlocked(e)
                 || e instanceof Player p && AbilityUtil.isSilenced(p);
         HealBan.clear(e);
         for (PotionEffect pe : new ArrayList<>(e.getActivePotionEffects())) {

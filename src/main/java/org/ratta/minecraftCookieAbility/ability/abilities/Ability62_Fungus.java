@@ -1,6 +1,10 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.AddOn;
+import org.ratta.minecraftCookieAbility.ability.AddOns;
 import org.ratta.minecraftCookieAbility.ability.DamageLook;
+import org.ratta.minecraftCookieAbility.ability.HealBan;
+import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Cc;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import net.kyori.adventure.text.Component;
@@ -27,6 +31,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -87,6 +92,8 @@ import java.util.UUID;
  *   - 벽이 있는 동안 벽에서 8m 안의 모든 엔티티 발광 (나 제외, 계속 갱신)
  *   - 렌즈 레이는 가상 벽에 막힘 (벽 면에 네모). 가상 벽에서 6m 안 블록 (벽 바닥보다 아래 제외) 은 렌즈 레이를 막지 않음
  *   - 쿨타임 25초 (cool_ab)
+ *
+ * 애드온 6개 (2027-01-01, 사용자) : ADD_ONS
  */
 public class Ability62_Fungus implements Ability, Listener {
 
@@ -117,7 +124,24 @@ public class Ability62_Fungus implements Ability, Listener {
     private static final Patch.Val WALL_SLOW_TICKS = Patch.ofInt(62, "right F wall", "wall_slow_ticks", 40, "WALL_SLOW_TICKS");
     private static final Patch.Val WALL_GLOW_RADIUS = Patch.of(62, "right F wall", "wall_glow_radius", 8.0, "벽에서 8m 안 발광");
     private static final Patch.Val WALL_LENS_PASS_DIST = Patch.of(62, "right F wall", "wall_lens_pass_dist", 6.0, "가상 벽에서 이 거리 안 블록은 렌즈 레이 통과 (아래 제외)");
+    // 애드온
+    private static final Patch.Val WINDOW_MS = Patch.ofInt(62, "addon", "window_ms", 4000, "미궁창 조정 : 순간이동마다 렌즈 연장");
+    private static final Patch.Val LAMP_DAMAGE = Patch.of(62, "addon", "lamp_damage", 1.25, "무영등 : 내 가상 벽이 있는 동안 피해 배율");
+    private static final Patch.Val SHADOW_MS = Patch.ofInt(62, "addon", "shadow_ms", 500, "그림자 상쇄 원리 : 이 안에 다시 누르면 횟수 X");
+    private static final Patch.Val REPORT_MS = Patch.ofInt(62, "addon", "report_ms", 5000, "치료 보고서 : 치유 막기");
+    private static final Patch.Val INSURANCE = Patch.of(62, "addon", "insurance", 0.5, "의료 보험 : 못 맞히면 돌려받는 토큰 충전 비율");
+    private static final Patch.Val SCALING_SPEED = Patch.of(62, "addon", "scaling_speed", 1.4, "스케일링 : 이동 속도 배율");
+    private static final Patch.Val SCALING_MS = Patch.ofInt(62, "addon", "scaling_ms", 3000, "스케일링 : 지속");
     // ===== 여기까지 =====
+
+    private static final int A_WINDOW = 0, A_LAMP = 1, A_SHADOW = 2, A_REPORT = 3, A_INSURANCE = 4, A_SCALING = 5;
+    private static final List<AddOn> ADD_ONS = List.of(
+            AddOn.of("미궁창 조정", Material.PURPLE_STAINED_GLASS_PANE, "순간이동을 하면", "렌즈의 지속시간이 4초 연장된다."),
+            AddOn.of("무영등", Material.SEA_LANTERN, "가상 벽이 세워진 동안", "균류로 가하는 피해가 25% 증가한다."),
+            AddOn.of("그림자 상쇄 원리", Material.ENDER_PEARL, "순간이동 뒤 0.5초 안에 한 번 더 하면", "횟수를 쓰지 않는다.", "순간이동 한 번당 한 번만 된다."),
+            AddOn.of("치료 보고서", Material.PAPER, "맞은 대상은 5초 동안", "체력을 회복할 수 없다."),
+            AddOn.of("의료 보험", Material.EMERALD, "렌즈가 끝날 때까지", "한 번도 공격을 맞히지 못했다면", "쿨타임의 50%를 돌려받는다."),
+            AddOn.of("스케일링", Material.SUGAR, "렌즈가 끝나면", "3초 동안 이동 속도가 40% 증가한다."));
     private static final double CRAWL_SUBSTEP = 0.15;
     private static final Particle.DustOptions AIM_DUST = new Particle.DustOptions(Color.fromRGB(0x8A3CD8), 0.8f);
     private static final Particle.DustOptions LIT_DUST = new Particle.DustOptions(Color.fromRGB(0xD9A6FF), 1.1f);
@@ -160,6 +184,11 @@ public class Ability62_Fungus implements Ability, Listener {
         // 순간이동
         long tpUntil;
         int tpLeft;
+        // 애드온
+        long shadowUntil;           // 그림자 상쇄 원리 : 이때까지 순간이동 1번은 횟수 X
+        int rightTick, shadowTick;  // 마지막 우클릭 신호 · 꾹 누르기인지 기다리는 신호 (틱)
+        boolean landed;             // 이번 렌즈로 한 번이라도 맞힘 (의료 보험)
+        long fastUntil;             // 스케일링
         // 벽 설치
         boolean placing;
         double wallDist = WALL_START.d();
@@ -182,11 +211,14 @@ public class Ability62_Fungus implements Ability, Listener {
     private HotbarStash hotbar;                             // 핫바 보관 (공용)
     private final Map<UUID, State> states = new HashMap<>();
     private final List<Wall> walls = new ArrayList<>();
+    private LivingEntity landedOn;                         // 방금 렌즈 피해가 실제로 들어간 대상
 
     public Ability62_Fungus(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
         this.buttonKey = new NamespacedKey(plugin, "fungus_button");
         this.hotbar = new HotbarStash(plugin, "fungus_saved_", "fungus_saved_held", this::isButton);
+        HealBan.init(plugin);
+        PlayerSpeed.init(plugin);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         new BukkitRunnable() {
             @Override
@@ -204,6 +236,38 @@ public class Ability62_Fungus implements Ability, Listener {
     @Override
     public String name() {
         return "균류";
+    }
+
+    @Override
+    public List<AddOn> addOns() {
+        return ADD_ONS;
+    }
+
+    private static boolean on(Player p, int addOn) {
+        return AddOns.on(p, 62, addOn);
+    }
+
+    @Override
+    public boolean inUse(Player player) {
+        State s = states.get(player.getUniqueId());
+        return s != null && (s.lens || s.placing || s.tpUntil > 0 || s.fastUntil > 0);
+    }
+
+    /** 의료 보험 : 이번 렌즈로 한 번도 못 맞혔으면 토큰 충전을 절반 채운 채로 시작 */
+    private static void refund(Player p, State s) {
+        if (!s.landed && on(p, A_INSURANCE)) s.chargeMs = Math.max(s.chargeMs, (long) (tokenMs(p) * INSURANCE.d()));
+    }
+
+    private static void stopFast(Player p, State s) {
+        if (s.fastUntil == 0) return;
+        s.fastUntil = 0;
+        if (p != null) PlayerSpeed.clear(p, "fungus_scaling");
+    }
+
+    /** 렌즈 피해가 막히거나 취소되지 않고 들어간 것 확인 */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onLanded(EntityDamageByEntityEvent event) {
+        if (event.getEntity() instanceof LivingEntity le) landedOn = le;
     }
 
     /** 렌즈 토큰 1개 충전 시간 (기술가속 적용, 최대 90%) */
@@ -294,10 +358,34 @@ public class Ability62_Fungus implements Ability, Listener {
             return true;
         }
         if (!s.lens) return false;
-        if (!manager.isFreshRightClick(player)) return true;
+        int tick = Bukkit.getCurrentTick(), gap = tick - s.rightTick;
+        s.rightTick = tick;
+        if (!manager.isFreshRightClick(player)) {
+            shadowClick(player, s, manager, tick, gap);
+            return true;
+        }
         if (s.attack != Attack.NONE || s.area == null) return true;
         teleport(player, s, manager);
         return true;
+    }
+
+    /**
+     * 그림자 상쇄 원리 : 0.3초 안의 두 번째 우클릭. 꾹 누르고 있으면 4틱마다 같은 신호가 와서,
+     * 그쯤 온 신호는 5틱 기다려 보고 더 안 오면 (꾹 누른 게 아니면) 이동
+     */
+    private void shadowClick(Player p, State s, AbilityManager manager, int tick, int gap) {
+        if (gap < 2 || s.shadowTick != 0 || System.currentTimeMillis() >= s.shadowUntil) return;
+        if (gap == 2) {
+            if (s.attack == Attack.NONE && s.area != null) teleport(p, s, manager);
+            return;
+        }
+        s.shadowTick = tick;
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline() || p.isDead() || states.get(p.getUniqueId()) != s || !s.lens || s.shadowUntil == 0
+                    || s.shadowTick != tick || s.rightTick != tick || s.attack != Attack.NONE || s.area == null) return;
+            s.shadowUntil = System.currentTimeMillis() + 50;
+            teleport(p, s, manager);
+        }, 5L);
     }
 
     // =========================================================================
@@ -322,6 +410,7 @@ public class Ability62_Fungus implements Ability, Listener {
                 player.playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.3f);
             }
         }
+        if (s.fastUntil > 0 && now >= s.fastUntil) stopFast(player, s);
         if (s.tpUntil > 0 && now >= s.tpUntil) {
             s.tpUntil = 0;
             s.tpLeft = 0;
@@ -387,6 +476,8 @@ public class Ability62_Fungus implements Ability, Listener {
         s.lens = true;
         s.lensUntil = System.currentTimeMillis() + LENS_MS.l();
         s.attack = Attack.NONE;
+        s.landed = false;
+        s.shadowUntil = 0;
         s.pinned = false;
         s.lastAttackAt = 0;
         saveHotbar(p, s);
@@ -425,6 +516,11 @@ public class Ability62_Fungus implements Ability, Listener {
         s.chargeMs = 0;
         if (p != null) {
             restoreHotbar(p, s);
+            refund(p, s);
+            if (on(p, A_SCALING)) {
+                s.fastUntil = System.currentTimeMillis() + SCALING_MS.l();
+                PlayerSpeed.set(p, "fungus_scaling", SCALING_SPEED.d(), 1, false);
+            }
             p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.8f, 0.9f);
             manager().showActionBar(p);
         }
@@ -726,8 +822,13 @@ public class Ability62_Fungus implements Ability, Listener {
         for (LivingEntity le : w.getNearbyLivingEntities(center, 5)) {
             if (!AbilityUtil.canHit(p, le)) continue;
             if (!inBox(le, a)) continue;
+            landedOn = null;
             try (var look = DamageLook.special(p, walled)) {
-                AbilityUtil.abilityDamage(le, s.dmg, p);
+                AbilityUtil.abilityDamage(le, s.dmg * (walled && on(p, A_LAMP) ? LAMP_DAMAGE.d() : 1), p);
+            }
+            if (landedOn == le) {
+                s.landed = true;
+                if (on(p, A_REPORT)) HealBan.block(le, REPORT_MS.l());
             }
             if (s.fire > 0) le.setFireTicks(Math.max(le.getFireTicks(), 80 * s.fire));
             if (s.knock > 0) {
@@ -756,7 +857,10 @@ public class Ability62_Fungus implements Ability, Listener {
 
     private void teleport(Player p, State s, AbilityManager manager) {
         long now = System.currentTimeMillis();
-        if (s.tpUntil > now) {
+        boolean free = now < s.shadowUntil;                  // 그림자 상쇄 원리 : 횟수 · 쿨타임을 안 봄
+        if (free) {
+            // 그대로 이동
+        } else if (s.tpUntil > now) {
             if (s.tpLeft <= 0) {
                 manager.flashError(p, "순간이동 횟수를 다 썼습니다");
                 return;
@@ -792,7 +896,12 @@ public class Ability62_Fungus implements Ability, Listener {
                 return;
             }
         }
-        if (s.tpUntil <= now) {
+        s.shadowTick = 0;
+        s.shadowUntil = !free && on(p, A_SHADOW) ? now + SHADOW_MS.l() : 0;
+        if (!free && on(p, A_WINDOW)) s.lensUntil += WINDOW_MS.l();
+        if (free) {
+            // 횟수 X
+        } else if (s.tpUntil <= now) {
             s.tpUntil = now + TP_WINDOW_MS.l();
             s.tpLeft = 1 + (int) Math.floor(StatBridge.getMagic(p) * TP_EXTRA_PER_AP.d());
         } else {
@@ -1077,8 +1186,10 @@ public class Ability62_Fungus implements Ability, Listener {
         State s = states.get(p.getUniqueId());
         if (s == null) return;
         if (s.placing) stopPlacing(p, s);
+        stopFast(p, s);
         if (!s.lens) return;
         s.lens = false;
+        refund(p, s);
         if (s.task != null) s.task.cancel();
         s.attack = Attack.NONE;
         if (s.buttonsOn) {
@@ -1111,6 +1222,7 @@ public class Ability62_Fungus implements Ability, Listener {
         Player p = Bukkit.getPlayer(uuid);
         if (s.placing) stopPlacing(p, s);
         if (s.lens) endLens(p, s);
+        stopFast(p, s);
         states.remove(uuid);
         // 💡 설치한 벽은 6초 뒤 저절로 사라짐
     }
@@ -1123,6 +1235,7 @@ public class Ability62_Fungus implements Ability, Listener {
         Player p = Bukkit.getPlayer(uuid);
         if (s.placing) stopPlacing(p, s);
         if (s.lens) endLens(p, s);
+        stopFast(p, s);
     }
 
     /** 다시 들어오면 나가 있던 시간만큼 순간이동 창을 미룸 */

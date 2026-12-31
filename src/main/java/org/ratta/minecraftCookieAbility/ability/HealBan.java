@@ -34,6 +34,7 @@ import java.util.UUID;
  *   HealBan.init(plugin)                 // 능력 생성자에서 한 번
  *   HealBan.apply(대상, 건 사람)          // 대상에게 "재생" 이 있어야 걸림 + 멀미 5초. 재생이 끝나면 (우유 · 사망 포함) 같이 끝남
  *   HealBan.pauseRegen(대상, 밀리초)      // 치유금지와 별개 : 재생 버프로 차는 체력만 멈춤
+ *   HealBan.block(대상, 밀리초)          // 가벼운 것 (2027-01-01, 62번 애드온) : 치유 이벤트로 차는 체력만 막음. 피해로 안 바뀌고 건 사람 회복도 X
  *   HealBan.glassHit(대상)               // 술병으로 피해를 줌 → 위더 피해까지 30초를 다시 셈
  *   HealBan.attack(건 사람, 공격력)       // 마지막으로 던졌을 때의 공격력 기록 (위더 피해)
  *   HealBan.isBanned(대상) / HealBan.clear(대상)
@@ -66,6 +67,7 @@ public final class HealBan implements Listener {
     private static HealBan instance;
     private static final Map<UUID, Ban> bans = new HashMap<>();
     private static final Map<UUID, Long> regenPaused = new HashMap<>();
+    private static final Map<UUID, Long> blocked = new HashMap<>();
     private static final Map<UUID, Double> lastAttack = new HashMap<>();
     private static boolean ours;                             // 지금 주는 위더 효과 · 피해가 여기서 나온 것
     private static int tickNo;
@@ -100,7 +102,20 @@ public final class HealBan implements Listener {
         return e != null && bans.containsKey(e.getUniqueId());
     }
 
+    /** 치유 이벤트만 막기 (겹치면 더 긴 쪽). @return 걸렸으면 true */
+    public static boolean block(LivingEntity e, long ms) {
+        if (AbilityUtil.isCcImmune(e) || Cc.blocked(e, Cc.Type.HEAL_BAN)) return false;
+        blocked.merge(e.getUniqueId(), System.currentTimeMillis() + ms, Math::max);
+        return true;
+    }
+
+    public static boolean isBlocked(Entity e) {
+        Long until = e == null ? null : blocked.get(e.getUniqueId());
+        return until != null && until > System.currentTimeMillis();
+    }
+
     public static void clear(Entity e) {
+        if (e != null) blocked.remove(e.getUniqueId());
         if (e != null && bans.remove(e.getUniqueId()) != null && e instanceof LivingEntity le) le.removePotionEffect(PotionEffectType.WITHER);
     }
 
@@ -186,6 +201,7 @@ public final class HealBan implements Listener {
                 o.heal(Math.min(en.getValue() * HEAL_PER_TARGET, (max == null ? 20 : max.getValue()) * HEAL_CAP), EntityRegainHealthEvent.RegainReason.CUSTOM);
             }
             regenPaused.values().removeIf(t -> t <= now);
+            blocked.values().removeIf(t -> t <= now);
         }
     }
 
@@ -233,6 +249,10 @@ public final class HealBan implements Listener {
             if (!regen) b.pending += event.getAmount();
             return;
         }
+        if (isBlocked(event.getEntity())) {
+            event.setCancelled(true);
+            return;
+        }
         Long until = regen ? regenPaused.get(id) : null;
         if (until != null && until > System.currentTimeMillis()) event.setCancelled(true);
     }
@@ -257,6 +277,7 @@ public final class HealBan implements Listener {
     public void onDeath(EntityDeathEvent event) {
         bans.remove(event.getEntity().getUniqueId());
         regenPaused.remove(event.getEntity().getUniqueId());
+        blocked.remove(event.getEntity().getUniqueId());
     }
 
     /** 나가면 표시용 위더만 지움 (서버가 꺼졌다 켜지면 진짜 위더 피해가 되지 않게). 다시 들어오면 다시 표시 */
