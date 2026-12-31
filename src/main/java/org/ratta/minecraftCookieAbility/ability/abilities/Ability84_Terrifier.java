@@ -1,5 +1,7 @@
 package org.ratta.minecraftCookieAbility.ability.abilities;
 
+import org.ratta.minecraftCookieAbility.ability.AddOn;
+import org.ratta.minecraftCookieAbility.ability.AddOns;
 import org.ratta.minecraftCookieAbility.ability.DamageLook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -93,6 +95,8 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * [달리기 + F] 세발자전거 : 타고 이동 (내 이동 속도 165%), 커브 빠름. 8초 지나면 부서짐 (거리 제한 X), 3블록 이상 떨어지면 바로 부서짐,
  *   내리면 바로 부서짐. 쿨타임 50초 (cool_ac, 부서진 뒤)
+ *
+ * 애드온 6개 (2026-12-31, 사용자) : ADD_ONS
  */
 public class Ability84_Terrifier implements Ability, Listener {
 
@@ -134,7 +138,27 @@ public class Ability84_Terrifier implements Ability, Listener {
     private static final Patch.Val TRIKE_SPEED = Patch.of(84, "sprint F trike", "trike_speed", 1.65, "속도 150% → 165%");
     private static final Patch.Val TRIKE_MS = Patch.ofInt(84, "sprint F trike", "trike_ms", 8000, "8초 타면 부서짐 (거리 제한 X)");
     private static final Patch.Val TRIKE_FALL_BREAK = Patch.of(84, "sprint F trike", "trike_fall_break", 3, "속도 150% → 165%");
+    // 애드온
+    private static final Patch.Val TOY_SPEED = Patch.of(84, "addon", "toy_speed", 1.13, "피로 얼룩진 장난감 : 이동 속도 배율");
+    private static final Patch.Val TOY_MS = Patch.ofInt(84, "addon", "toy_ms", 10_000, "피로 얼룩진 장난감 : 지속 (맞힐 때마다 갱신)");
+    private static final Patch.Val PUS_MS = Patch.ofInt(84, "addon", "pus_ms", 20_000, "브룩의 고름집 : 다시 발동하기까지");
+    private static final Patch.Val TAPE_MS = Patch.ofInt(84, "addon", "tape_ms", 30_000, "덕트 테이프 : 쿨타임이 1.5배로 도는 시간");
+    private static final Patch.Val TAPE_REST_MS = Patch.ofInt(84, "addon", "tape_rest_ms", 30_000, "덕트 테이프 : 끝난 뒤 다시 발동하기까지");
+    private static final Patch.Val SALT_MS = Patch.ofInt(84, "addon", "salt_ms", 30_000, "손튼 소금 : 기술로 맞힌 뒤 이 안에 일반 공격");
+    private static final Patch.Val SALT_TICKS = Patch.ofInt(84, "addon", "salt_ticks", 120, "손튼 소금 : 위더 I 6초");
+    private static final Patch.Val WASTE_MS = Patch.ofInt(84, "addon", "waste_ms", 5000, "환경 오염 : 웅덩이 · 남은 불 추가 시간");
+    private static final Patch.Val WASTE_GUN = Patch.of(84, "addon", "waste_gun", 0.2, "환경 오염 : 총 히트박스 추가");
+    private static final Patch.Val WASTE_WHIP = Patch.of(84, "addon", "waste_whip", 1.2, "환경 오염 : 채찍 길이 · 폭 배율");
     // ===== 여기까지 =====
+
+    private static final int A_TOY = 0, A_PUS = 1, A_HORN = 2, A_TAPE = 3, A_SALT = 4, A_WASTE = 5;
+    private static final List<AddOn> ADD_ONS = List.of(
+            AddOn.of("피로 얼룩진 장난감", Material.RED_DYE, "기술을 맞힐 때마다", "이동 속도가 10초 동안 13% 증가한다."),
+            AddOn.of("브룩의 고름집", Material.SLIME_BALL, "기술로 타격에 성공하면 다음 봉투에", "그 아이템이 확정으로 나온다.", "20초마다 한 번 발동한다."),
+            AddOn.of("소음 심한 경적기", Material.GOAT_HORN, "경적을 울리면", "봉투의 쿨타임이 초기화된다."),
+            AddOn.of("덕트 테이프", Material.LIGHT_GRAY_DYE, "기술로 처치하면 30초 동안", "쿨타임이 50% 빠르게 돈다.", "끝나고 30초 뒤에 다시 발동할 수 있다."),
+            AddOn.of("손튼 소금", Material.SUGAR, "기술로 피해를 준 대상에게", "일반 공격으로 피해를 주면", "6초 동안 위더 효과를 건다."),
+            AddOn.of("환경 오염", Material.POISONOUS_POTATO, "병 웅덩이와 화염방사기 불이 5초 더 남는다.", "총의 히트박스가 0.2 증가한다.", "채찍의 범위가 20% 증가한다."));
     private static final long HOLD_GAP_MS = 300;                 // 이 안에 우클릭 신호가 오면 누르고 있는 것 (신호 0.2초 간격)
     private static final long BAG_GUARD_MS = 250;                // 봉투를 연 직후 클릭은 무시 — 임의로 정한 값
 
@@ -258,6 +282,12 @@ public class Ability84_Terrifier implements Ability, Listener {
         final List<Drip> drips = new ArrayList<>();
         final Map<UUID, Long> recent = new HashMap<>();     // 기술로 맞힌 대상 → 마지막 시각
         final Map<UUID, long[]> lastWeapon = new HashMap<>(); // 기술로 맞힌 대상 → {시각, 아이템 번호}
+        // 애드온
+        long toyUntil;                  // 피로 얼룩진 장난감 : 빨라진 시간의 끝
+        Kind sure;                      // 브룩의 고름집 : 다음 봉투에 확정
+        long pusReady;
+        long tapeUntil;                 // 덕트 테이프
+        final Map<UUID, Long> salted = new HashMap<>();     // 손튼 소금 : 기술 피해를 받은 대상 → 끝나는 시각
     }
 
     private final MinecraftCookieAbility plugin;
@@ -286,6 +316,22 @@ public class Ability84_Terrifier implements Ability, Listener {
     @Override
     public String name() {
         return "테리파이어";
+    }
+
+    @Override
+    public List<AddOn> addOns() {
+        return ADD_ONS;
+    }
+
+    private boolean on(Player p, int addOn) {
+        return owns(p) && AddOns.on(p, 84, addOn);
+    }
+
+    @Override
+    public boolean inUse(Player p) {
+        State s = states.get(p.getUniqueId());
+        return s != null && (s.bag != null || s.held != null || s.trike != null || !s.bottles.isEmpty() || !s.flames.isEmpty()
+                || !s.drips.isEmpty() || !s.patches.isEmpty());
     }
 
     private boolean owns(Player p) {
@@ -328,8 +374,70 @@ public class Ability84_Terrifier implements Ability, Listener {
         lw.put(e.getUniqueId(), new long[]{now, weapon});
         e.setNoDamageTicks(0);
         try (var look = DamageLook.special(p, again)) {
+            landed = null;
             AbilityUtil.abilityDamage(e, atk(p) * r * damageMult, p, kind);
         }
+        if (landed != e) return;                                    // 막혔거나 취소된 피해
+        landed = null;
+        onSkillHit(p, e, now, weapon);
+    }
+
+    private LivingEntity landed;                                    // 방금 기술 피해가 실제로 들어간 대상
+
+    /** 애드온 : 기술 피해가 들어갔을 때 */
+    private void onSkillHit(Player p, LivingEntity e, long now, int weapon) {
+        State s = state(p);
+        toy(p, s, now);
+        if (on(p, A_PUS) && now >= s.pusReady) {
+            s.sure = weapon == W_GUN ? Kind.GUN : weapon == W_WHIP ? Kind.WHIP : weapon == W_BOTTLE ? Kind.BOTTLE : Kind.FLAMER;
+            s.pusReady = now + PUS_MS.l();
+            p.playSound(p.getLocation(), Sound.BLOCK_SLIME_BLOCK_BREAK, 0.8f, 0.7f);
+        }
+        if (on(p, A_SALT)) {
+            s.salted.values().removeIf(t -> now >= t);
+            s.salted.put(e.getUniqueId(), now + SALT_MS.l());
+        }
+        if (e.isDead() && on(p, A_TAPE) && now >= s.tapeUntil + (s.tapeUntil == 0 ? 0 : TAPE_REST_MS.l())) {
+            s.tapeUntil = now + TAPE_MS.l();
+            p.playSound(p.getLocation(), Sound.ITEM_ARMOR_EQUIP_LEATHER, 1f, 0.6f);
+        }
+    }
+
+    /** 피로 얼룩진 장난감 : 이동 속도 13%, 겹치지 않고 갱신 (시야 변화 X) */
+    private void toy(Player p, State s, long now) {
+        if (!on(p, A_TOY)) return;
+        s.toyUntil = now + TOY_MS.l();
+        if (!PlayerSpeed.has(p, "terrifier_toy")) PlayerSpeed.set(p, "terrifier_toy", TOY_SPEED.d(), 1.0, false);
+    }
+
+    private void tickAddOns(Player p, State s, long now, int tick) {
+        if (s.toyUntil != 0 && now >= s.toyUntil) {
+            s.toyUntil = 0;
+            PlayerSpeed.clear(p, "terrifier_toy");
+        }
+        // 덕트 테이프 : 0.2초마다 0.1초 더 = 1.5배 (끝나는 처리는 공용 타이머에 맡기려고 0.1초는 남김)
+        if (tick % 4 == 0 && now < s.tapeUntil) {
+            AbilityManager m = plugin.getAbilityManager();
+            for (Cool c : new Cool[]{Cool.AB, Cool.AC}) if (m.get(p, c) > 0.15) m.set(p, c, m.get(p, c) - 0.1);
+        }
+    }
+
+    /** 기술 피해가 들어간 것 확인 · 손튼 소금 */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onLanded(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof LivingEntity le)) return;
+        Entity d = event.getDamager();
+        if (d instanceof Projectile pr && pr.getShooter() instanceof Player sh) d = sh;
+        if (!(d instanceof Player p) || le == p || !owns(p)) return;
+        if (AbilityUtil.isDealingAbilityDamage()) {
+            landed = le;
+            return;
+        }
+        State s = states.get(p.getUniqueId());
+        Long until = s == null ? null : s.salted.get(le.getUniqueId());
+        if (until == null || System.currentTimeMillis() >= until || event.getFinalDamage() <= 0 || !on(p, A_SALT)) return;
+        le.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, SALT_TICKS.i(), 0));
+        le.getWorld().spawnParticle(Particle.WHITE_ASH, le.getLocation().add(0, le.getHeight() / 2, 0), 20, 0.3, 0.4, 0.3, 0);
     }
 
     private boolean valid(Player p, Entity e) {
@@ -484,6 +592,13 @@ public class Ability84_Terrifier implements Ability, Listener {
         int a = ThreadLocalRandom.current().nextInt(all.length);
         int b = ThreadLocalRandom.current().nextInt(all.length - 1);
         if (b >= a) b++;
+        if (s.sure != null) {                                    // 브룩의 고름집 : 둘 중 하나는 확정 (어느 쪽인지는 무작위)
+            if (on(p, A_PUS) && all[a] != s.sure && all[b] != s.sure) {
+                if (ThreadLocalRandom.current().nextBoolean()) a = s.sure.ordinal();
+                else b = s.sure.ordinal();
+            }
+            s.sure = null;
+        }
         Bag bag = new Bag();
         bag.left = all[a];
         bag.right = all[b];
@@ -754,7 +869,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
         double range = WaterShot.clip(w, eye.toVector(), dir, GUN_RANGE.d());
-        RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1, e -> valid(p, e));
+        RayTraceResult hit = w.rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1 + (on(p, A_WASTE) ? WASTE_GUN.d() : 0), e -> valid(p, e));
         Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(dir.clone().multiply(range));
         Vector from = eye.toVector().add(dir.clone().multiply(0.8)).add(new Vector(0, -0.2, 0));
         Vector seg = end.clone().subtract(from);
@@ -777,7 +892,7 @@ public class Ability84_Terrifier implements Ability, Listener {
     // ----- 채찍 -----
 
     private void whip(Player p) {
-        double len = WHIP_LEN.d();
+        double wide = on(p, A_WASTE) ? WASTE_WHIP.d() : 1, len = WHIP_LEN.d() * wide, whipHalf = WHIP_HALF.d() * wide;
         Vector fwd = AbilityUtil.horizontalForward(p);
         Vector right = AbilityUtil.horizontalRight(p);
         Location base = p.getLocation();
@@ -790,7 +905,7 @@ public class Ability84_Terrifier implements Ability, Listener {
             // 아래 허용 : 내 발보다 1m 낮을 때마다 앞 사거리 1m 감소 (2026-11-30)
             double drop = Math.max(0, base.getY() - e.getBoundingBox().getMaxY());
             double reach = len - drop;
-            if (reach <= 0 || t < -half || t > reach + half || side > WHIP_HALF.d() + half || up > 3) continue;
+            if (reach <= 0 || t < -half || t > reach + half || side > whipHalf + half || up > 3) continue;
             skillDamage(p, e, WHIP_DMG.d(), W_WHIP);
             w.spawnParticle(Particle.CRIT, e.getLocation().add(0, e.getHeight() * 0.5, 0), 8, 0.2, 0.2, 0.2, 0.2);
         }
@@ -804,12 +919,12 @@ public class Ability84_Terrifier implements Ability, Listener {
             w.spawnParticle(Particle.DUST, pt, 2, 0.03, 0.03, 0.03, 0, rope);
         }
         for (double t = 1; t <= len; t += 1) {
-            for (double sd = -WHIP_HALF.d(); sd <= WHIP_HALF.d() + 1e-6; sd += WHIP_HALF.d()) {
+            for (double sd = -whipHalf; sd <= whipHalf + 1e-6; sd += whipHalf) {
                 Location pt = base.clone().add(fwd.clone().multiply(t)).add(right.clone().multiply(sd)).add(0, 0.4, 0);
                 w.spawnParticle(Particle.SWEEP_ATTACK, pt, 1, 0, 0, 0, 0);
             }
             for (int sg = -1; sg <= 1; sg += 2) {
-                Location pt = base.clone().add(fwd.clone().multiply(t)).add(right.clone().multiply(sg * WHIP_HALF.d())).add(0, 0.1, 0);
+                Location pt = base.clone().add(fwd.clone().multiply(t)).add(right.clone().multiply(sg * whipHalf)).add(0, 0.1, 0);
                 w.spawnParticle(Particle.DUST, pt, 3, 0.3, 0.02, 0.05, 0, edge);
             }
             Location g = base.clone().add(fwd.clone().multiply(t)).add(0, 0.1, 0);
@@ -915,7 +1030,7 @@ public class Ability84_Terrifier implements Ability, Listener {
                 RayTraceResult hit = w.rayTraceBlocks(d.pos, new Vector(0, -1, 0), d.vy + 0.15, FluidCollisionMode.ALWAYS, true);
                 if (hit != null) {
                     d.pos = hit.getHitPosition().toLocation(w).add(0, 0.05, 0);
-                    d.until = now + PUDDLE_MS.l();
+                    d.until = now + PUDDLE_MS.l() + (on(p, A_WASTE) ? WASTE_MS.l() : 0);
                     w.playSound(d.pos, Sound.ENTITY_GENERIC_SPLASH, 0.6f, 1.4f);
                     w.spawnParticle(Particle.SPLASH, d.pos, 20, 0.6, 0.05, 0.6, 0.1);
                 } else {
@@ -1014,7 +1129,7 @@ public class Ability84_Terrifier implements Ability, Listener {
                 if (!near) {
                     Puddle pt = new Puddle();
                     pt.at = at;
-                    pt.until = now + PATCH_MS.l();
+                    pt.until = now + PATCH_MS.l() + (on(p, A_WASTE) ? WASTE_MS.l() : 0);
                     pt.spray = f.spray;
                     pt.damageMult = f.water.damage();
                     s.patches.add(pt);
@@ -1068,6 +1183,7 @@ public class Ability84_Terrifier implements Ability, Listener {
             double perp = c.clone().subtract(dir.clone().multiply(t)).length();
             if (perp > HORN_HALF.d() + e.getBoundingBox().getWidthX() / 2) continue;
             e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, HORN_GLOW_TICKS.i(), 0, false, false, true));
+            toy(p, s, now);                                      // 경적도 맞힌 것으로 (피로 얼룩진 장난감)
         }
         for (double t = 1; t <= HORN_RANGE.d(); t += 1.5) {
             Location pt = eye.clone().add(dir.clone().multiply(t));
@@ -1077,6 +1193,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         w.playSound(eye, Sound.BLOCK_NOTE_BLOCK_BIT, 2.0f, 1.0f);
         s.hornSpeedAt = now + HORN_SPEED_DELAY.l();
         s.hornSpeedUntil = s.hornSpeedAt + HORN_SPEED_MS.l();
+        if (on(p, A_HORN)) plugin.getAbilityManager().set(p, Cool.AB, 0);        // 소음 심한 경적기
     }
 
     private void tickHornSpeed(Player p, State s, long now) {
@@ -1238,6 +1355,7 @@ public class Ability84_Terrifier implements Ability, Listener {
             tickJunk(s, now);
             tickHornSpeed(p, s, now);
             tickTrike(p, s);
+            tickAddOns(p, s, now, tickNo);
         }
     }
 
@@ -1250,7 +1368,7 @@ public class Ability84_Terrifier implements Ability, Listener {
     public void onTick(Player p, AbilityManager m) {
         State s = states.get(p.getUniqueId());
         if (s == null) s = state(p);
-        if (s.bag != null || s.held != null || s.trike != null || s.hornSpeedUntil != 0 || !m.isReady(p, Cool.AB) || !m.isReady(p, Cool.AC)) {
+        if (s.bag != null || s.held != null || s.trike != null || s.hornSpeedUntil != 0 || s.sure != null || System.currentTimeMillis() < s.tapeUntil + 300 || !m.isReady(p, Cool.AB) || !m.isReady(p, Cool.AC)) {
             m.showActionBar(p);
         }
     }
@@ -1290,6 +1408,8 @@ public class Ability84_Terrifier implements Ability, Listener {
         } else if (!m.isReady(p, Cool.AC)) {
             parts.add(Component.text("세발자전거 " + Cool.format(m.get(p, Cool.AC)) + "s", NamedTextColor.GRAY));
         }
+        if (s != null && s.sure != null) parts.add(Component.text("다음 봉투 · " + s.sure.label, NamedTextColor.GREEN));
+        if (s != null && now < s.tapeUntil) parts.add(Component.text("덕트 테이프 " + Cool.format((s.tapeUntil - now) / 1000.0) + "s", NamedTextColor.AQUA));
         if (parts.isEmpty()) return null;
         Component out = Component.empty();
         for (int i = 0; i < parts.size(); i++) {
@@ -1315,6 +1435,7 @@ public class Ability84_Terrifier implements Ability, Listener {
         if (p != null) {
             PlayerSpeed.clear(p, "terrifier_charge");
             PlayerSpeed.clear(p, "terrifier_horn");
+            PlayerSpeed.clear(p, "terrifier_toy");
             PlayerInventory inv = p.getInventory();
             if (isOurs(inv.getItemInOffHand())) inv.setItemInOffHand(null);
             for (int i = 0; i < inv.getSize(); i++) if (isOurs(inv.getItem(i))) inv.setItem(i, null);
@@ -1354,6 +1475,8 @@ public class Ability84_Terrifier implements Ability, Listener {
         s.chargeTicks = 0;
         PlayerSpeed.clear(p, "terrifier_charge");
         PlayerSpeed.clear(p, "terrifier_horn");
+        PlayerSpeed.clear(p, "terrifier_toy");
+        s.toyUntil = 0;
         s.hornSpeedUntil = 0;
         if (s.trike != null) breakTrike(p, s);
     }
