@@ -31,6 +31,7 @@ import org.bukkit.potion.PotionEffectType;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cc;
+import org.ratta.minecraftCookieAbility.ability.Cleanse;
 import org.ratta.minecraftCookieAbility.ability.ClientGlow;
 import org.ratta.minecraftCookieAbility.ability.Patch;
 import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
@@ -56,6 +57,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *   안 보임 = 플레이어는 hideEntity, 몹은 대상을 놓치고 새로 노리지 못함
  *   카운트 : 재생 · 저항 · 화염 저항 · 포화의 단계 합 × 8% 빨리 감 + 실제로 찬 체력 1 당 1초 (체력이 늘어난 만큼이라 초과 치료는 저절로 빠짐)
  *   카운트 30초마다 전구에게만 발광. II 이상인 엔티티마다 전구 이동 속도 +5% (최대 +100%, 불러와진 엔티티만)
+ *   정화 (Cleanse) = 단계와 상관없이 감전이 모두 지워짐 (안 보이던 것도 바로 보임)
  * 대상마다 감전은 하나, 주인 = 마지막에 맞힌 전구.
  *
  * ⚠ 설명 · 도감 · 채팅에 적지 않는 것 (사용자) : react · 크리퍼 · 크리킹 · 철골렘 처리
@@ -119,6 +121,7 @@ final class BulbShock implements Listener {
     BulbShock(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        Cleanse.onCleanse(e -> drop(e.getUniqueId()));
     }
 
     // ----- 맞힘 -----
@@ -368,13 +371,15 @@ final class BulbShock implements Listener {
 
     // ----- 정리 -----
 
-    private void drop(UUID target) {
+    /** @return 감전이 있었으면 true */
+    private boolean drop(UUID target) {
         Shock s = shocks.remove(target);
-        if (s == null) return;
+        if (s == null) return false;
         Entity e = plugin.getServer().getEntity(target);
         endBlind(s, e);
         endGlow(s, e);
         endLabel(s);
+        return true;
     }
 
     /** 능력이 바뀜 : 이 전구가 건 감전을 모두 지움 */
