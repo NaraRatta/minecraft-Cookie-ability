@@ -83,7 +83,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * 감지 (258) : 이동 중 4m 안 대상마다 3초에 한 번 → 3초 동안 나만 보이는 발광 + 에너지 10 (1초에 한 번만)
  * [우클릭 꾹 + 좌클릭] (근접 무기) 침 : 에너지 30. 좌클릭한 순간의 방향으로 공중에 생기고 1초 뒤 날아감, 공격력 100%. 누른 뒤 0.6초 공격 X
  *   - 에너지 최대 100 + 마법 5당 1, 초당 0.5. 우클릭만으로는 나가지 않음 (2027-01-01 사용자, (266)) → 우클릭 + F 꽃과 안 겹침
- * [앉기 + F] 1초 뒤 곤충 자리로 순간이동. 에너지 32, 쿨타임 32초 (곤충이 사라지거나 몸이 안 들어가면 취소 · 에너지 돌려줌)
+ * [앉기 + F] 곤충 자리로 순간이동. 에너지 32, 쿨타임 32초 (곤충이 사라지거나 몸이 안 들어가면 취소 · 에너지 돌려줌)
+ *   - 선딜 = 1초 + 누른 순간 곤충까지 1m 당 0.1초. 그동안 꽃 · 침 · 회수 X (평타는 됨), 액션바 = 남은 시간만 — (267)
  * 액션바는 이 능력의 키를 누른 뒤 10초 동안만
  * [앉기 + Q] 회수 : 곤충 · 꽃 모두 사라짐. 쿨타임 7초 (cool_ab). 나가면 사라지고 들어올 때 15초
  *
@@ -117,7 +118,8 @@ public class Ability110_Swarm implements Ability, Listener {
     private static final Patch.Val NEEDLE_SPEED = Patch.of(110, "right needle", "needle_speed", 2.5, "침 속도 (틱당 m) — 임의로 정한 값");
     private static final Patch.Val NEEDLE_RANGE = Patch.of(110, "right needle", "needle_range", 50, "침 사거리 — 임의로 정한 값");
     private static final Patch.Val NEEDLE_RADIUS = Patch.of(110, "right needle", "needle_radius", 0.25, "침 판정 반지름 — 임의로 정한 값");
-    private static final Patch.Val WARP_WAIT = Patch.ofInt(110, "sit F warp", "warp_wait", 20, "순간이동까지 1초 (틱)");
+    private static final Patch.Val WARP_WAIT = Patch.ofInt(110, "sit F warp", "warp_wait", 20, "순간이동까지 기본 1초 (틱)");
+    private static final Patch.Val WARP_PER_BLOCK = Patch.of(110, "sit F warp", "warp_per_block", 0.1, "곤충까지 1m 당 늘어나는 선딜 (초)");
     private static final Patch.Val WARP_COST = Patch.of(110, "sit F warp", "warp_cost", 32, "순간이동 에너지 소모");
     private static final Patch.Val WARP_COOLDOWN = Patch.of(110, "sit F warp", "warp_cooldown", 32, "순간이동한 뒤부터");
     private static final Patch.Val UI_MS = Patch.ofInt(110, "ui", "ui_ms", 10000, "키를 안 누르면 액션바를 숨기기까지");
@@ -246,6 +248,7 @@ public class Ability110_Swarm implements Ability, Listener {
             return true;
         }
         if (!AbilityUtil.isAttackCombo(m, p)) return false;
+        if (warping(p)) return true;
         touch(p, m);
         plant(p, m);
         return true;
@@ -257,7 +260,7 @@ public class Ability110_Swarm implements Ability, Listener {
         m.showActionBar(p);
     }
 
-    // ===== 앉기 + F : 1초 뒤 곤충 자리로 =====
+    // ===== 앉기 + F : 1초 + 1m 당 0.1초 뒤 곤충 자리로 =====
 
     private void startWarp(Player p, AbilityManager m) {
         State st = state(p);
@@ -266,14 +269,22 @@ public class Ability110_Swarm implements Ability, Listener {
             m.coolSound(p);
             return;
         }
-        if (!swarms.containsKey(p.getUniqueId())) {
+        Swarm s = swarms.get(p.getUniqueId());
+        if (s == null) {
             m.flashError(p, "곤충이 없습니다");
             return;
         }
         st.warpCost = WARP_COST.d();
         st.energy -= st.warpCost;
-        st.warp = Math.max(1, WARP_WAIT.i());
+        double far = s.world == p.getWorld() ? s.pos.distance(p.getLocation().toVector()) : 0;
+        st.warp = Math.max(1, WARP_WAIT.i() + (int) Math.round(far * WARP_PER_BLOCK.d() * 20));
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_PORTAL_TRIGGER, 0.4f, 1.9f);
+    }
+
+    /** 순간이동을 기다리는 중 = 다른 기술 X */
+    private boolean warping(Player p) {
+        State st = states.get(p.getUniqueId());
+        return st != null && st.warp > 0;
     }
 
     private void tickWarps() {
@@ -289,6 +300,7 @@ public class Ability110_Swarm implements Ability, Listener {
             p.getWorld().spawnParticle(Particle.DUST, p.getLocation().add(0, 1, 0), 3, 0.35, 0.6, 0.35, 0, BLUE);
             if (--st.warp > 0) continue;
             warp(p, s, st);
+            touch(p, plugin.getAbilityManager());            // 기다린 시간이 길어도 평소 액션바로 이어지게
         }
     }
 
@@ -584,6 +596,7 @@ public class Ability110_Swarm implements Ability, Listener {
         }
         if (!swarms.containsKey(p.getUniqueId())) return;
         event.setCancelled(true);
+        if (warping(p)) return;
         recalledAt.put(p.getUniqueId(), now);
         touch(p, plugin.getAbilityManager());
         recall(p);
@@ -838,6 +851,7 @@ public class Ability110_Swarm implements Ability, Listener {
     @Override
     public boolean onRightClick(Player p, AbilityManager m) {
         if (!AbilityUtil.isMeleeWeapon(p.getInventory().getItemInMainHand())) return false;
+        if (warping(p)) return true;
         touch(p, m);
         State st = state(p);
         return System.currentTimeMillis() < st.lockUntil || st.energy + 1e-6 >= NEEDLE_COST.d();
@@ -850,7 +864,7 @@ public class Ability110_Swarm implements Ability, Listener {
         State st = state(p);
         if (now < st.lockUntil) return true;
         ItemStack weapon = p.getInventory().getItemInMainHand();
-        if (!m.isHoldingRightClick(p) || !AbilityUtil.isMeleeWeapon(weapon)) return false;
+        if (st.warp > 0 || !m.isHoldingRightClick(p) || !AbilityUtil.isMeleeWeapon(weapon)) return false;
         touch(p, m);
         if (st.energy + 1e-6 < NEEDLE_COST.d()) {
             m.coolSound(p);
@@ -1138,6 +1152,7 @@ public class Ability110_Swarm implements Ability, Listener {
     public Component actionBar(Player p, AbilityManager m) {
         Swarm s = swarms.get(p.getUniqueId());
         State st = state(p);
+        if (st.warp > 0) return Component.text("순간이동까지 " + Cool.format(st.warp / 20.0) + "s", NamedTextColor.AQUA);
         if (System.currentTimeMillis() - st.used >= UI_MS.i()) return null;       // 10초 동안 안 누르면 숨김
         Component line = Component.text("에너지 " + (int) Math.floor(st.energy + 1e-6) + "/" + (int) energyMax(p),
                 st.energy + 1e-6 >= NEEDLE_COST.d() ? NamedTextColor.AQUA : NamedTextColor.GRAY);
