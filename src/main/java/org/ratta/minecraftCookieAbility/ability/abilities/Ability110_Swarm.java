@@ -18,6 +18,7 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Waterlogged;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.Dolphin;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
@@ -60,12 +61,10 @@ import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -79,6 +78,8 @@ import java.util.concurrent.ThreadLocalRandom;
  *   - 날지 않고 바닥으로 길을 찾아 감 (A*). 갈 수 없는 곳은 꽃을 못 만듦. 물 · 용암 속 X, 물 · 용암 · 가루눈 위 O
  *   - 이동 중 길의 블록이 바뀌면 다시 길을 찾고, 못 가면 남은 꽃이 모두 부서짐
  *   - 꽃 체력 = 내 최대 체력 50%, 한 번에 25% 까지만 (누구나, 나도, 능력으로도). 몸 = 보이지 않는 돼지
+ * 곤충 체력 (259) = 내 최대 체력 400%, 누구나 (나도) 때릴 수 있음. 파괴 = 쿨타임 (곤충 최대 체력 × 2)초, 회수 = (잃은 체력 × 2)초와 7초 중 긴 쪽. 다시 만들면 가득
+ *   - 몸 = 보이지 않는 돌고래 (크기 2.2배 = 2.0 × 1.3m). 평화로움에서도 안 사라지는 것 중 모습과 가장 비슷한 크기
  * 감지 (258) : 이동 중 4m 안 대상마다 3초에 한 번 → 3초 동안 나만 보이는 발광 + 에너지 10 (1초에 한 번만)
  * [우클릭] (근접 무기) 침 : 에너지 30. 누른 순간의 방향으로 공중에 생기고 1초 뒤 날아감, 공격력 100%. 누른 뒤 0.6초 공격 X
  *   - 에너지 최대 100 + 마법 5당 1, 초당 0.5. 우클릭 + F 로 꽃을 만들 때 함께 나온 침은 취소하고 에너지를 돌려줌
@@ -120,6 +121,8 @@ public class Ability110_Swarm implements Ability, Listener {
     private static final Patch.Val WARP_COST = Patch.of(110, "sit F warp", "warp_cost", 32, "순간이동 에너지 소모");
     private static final Patch.Val WARP_COOLDOWN = Patch.of(110, "sit F warp", "warp_cooldown", 32, "순간이동한 뒤부터");
     private static final Patch.Val UI_MS = Patch.ofInt(110, "ui", "ui_ms", 10000, "키를 안 누르면 액션바를 숨기기까지");
+    private static final Patch.Val SWARM_HP = Patch.of(110, "swarm", "swarm_hp", 4.0, "곤충 체력 = 시전자 최대 체력 비율");
+    private static final Patch.Val LOST_COOLDOWN = Patch.of(110, "swarm", "lost_cooldown", 2, "잃은 체력 1당 쿨타임 (초). 파괴 = 최대 체력 전부");
     // ===== 여기까지 =====
     private static final double MIN_CLIMB = 1.05, MIN_SPEED = 2;   // 내가 묶여서 점프 · 이동이 0 이어도 곤충은 움직임 — 임의로 정한 값
     private static final double WALK_MPS = 4.317;            // 기본 걷는 속도
@@ -129,7 +132,8 @@ public class Ability110_Swarm implements Ability, Listener {
     private static final double BODY_HALF = 0.3, BODY_HEIGHT = 1.2;   // 길찾기 몸 크기 : 폭 1칸 · 높이 2칸 틈까지 지나감
     private static final int CHECK_TICKS = 5;                // 길이 그대로인지 보는 간격
     private static final long GUI_DROP_MS = 100, AFTER_RECALL_MS = 500;
-    private static final String TAG = "cookie_swarm_flower";
+    private static final String TAG = "cookie_swarm_flower", BODY_TAG = "cookie_swarm_body";
+    private static final double BODY_SCALE = 2.2;
     private static final NamespacedKey[] MODELS = {
             new NamespacedKey("cookie_swarm", "swarm_a"), new NamespacedKey("cookie_swarm", "swarm_b"), new NamespacedKey("cookie_swarm", "swarm_c")};
     private static final Vector3f CENTER = new Vector3f(8, 8, 8);
@@ -159,6 +163,7 @@ public class Ability110_Swarm implements Ability, Listener {
     private static final class Swarm {
         World world;
         Vector pos;                                     // 바닥 가운데
+        Dolphin body;                                   // 맞는 몸 (안 보임)
         final List<Flower> flowers = new ArrayList<>();
         List<Node> path = new ArrayList<>();            // 앞으로 지날 자리
         Flower target;                                  // path 가 향하는 꽃
@@ -201,12 +206,13 @@ public class Ability110_Swarm implements Ability, Listener {
     private final Map<UUID, Flower> bodies = new HashMap<>();       // 꽃의 몸 → 꽃
     private final Map<UUID, Long> recalledAt = new HashMap<>();
     private final Map<UUID, Long> invClick = new HashMap<>();
-    private final Set<UUID> quitWith = new HashSet<>();             // 곤충이 있을 때 나감
+    private final Map<UUID, Double> quitWith = new HashMap<>();     // 곤충이 있을 때 나감 → 들어올 때 쿨타임
 
     public Ability110_Swarm(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
         this.ownerKey = new NamespacedKey(plugin, "swarm_flower_owner");
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        AbilityUtil.addCcImmunity(Ability110_Swarm::ours);
         Bukkit.getScheduler().runTaskTimer(plugin, this::tickAll, 1L, 1L);
     }
 
@@ -474,11 +480,18 @@ public class Ability110_Swarm implements Ability, Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onFlowerHurt(EntityDamageEvent event) {
         Flower f = bodies.get(event.getEntity().getUniqueId());
-        if (f == null) return;
+        Swarm s = f != null ? null : swarmOf(event.getEntity());
+        if (f == null && s == null) return;
         EntityDamageEvent.DamageCause c = event.getCause();
         if (c == EntityDamageEvent.DamageCause.KILL || c == EntityDamageEvent.DamageCause.VOID) return;
         if (event.getDamageSource().getCausingEntity() == null) {       // 불 · 낙하 · 질식 등은 X
             event.setCancelled(true);
+            return;
+        }
+        if (s != null) {
+            Location at = center(s);
+            s.world.playSound(at, Sound.ENTITY_BEE_HURT, 0.9f, 1.4f);
+            s.world.spawnParticle(Particle.DUST, at, 14, 0.6, 0.35, 0.6, 0, PALE);
             return;
         }
         double fin = event.getFinalDamage();
@@ -491,7 +504,10 @@ public class Ability110_Swarm implements Ability, Listener {
     @EventHandler(priority = EventPriority.LOW)
     public void onFlowerDeath(EntityDeathEvent event) {
         Flower f = bodies.get(event.getEntity().getUniqueId());
-        if (f == null) return;
+        if (f == null) {
+            destroyed(event);
+            return;
+        }
         event.getDrops().clear();
         event.setDroppedExp(0);
         for (Swarm s : swarms.values()) s.flowers.remove(f);
@@ -499,15 +515,54 @@ public class Ability110_Swarm implements Ability, Listener {
         Bukkit.getScheduler().runTask(plugin, () -> event.getEntity().remove());      // 쓰러지는 연기 X
     }
 
+    /** 곤충이 파괴됨 → 꽃도 사라지고 쿨타임 (곤충 최대 체력 × 2)초 */
+    private void destroyed(EntityDeathEvent event) {
+        Swarm s = swarmOf(event.getEntity());
+        if (s == null) return;
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+        double max = bodyMax(s);
+        UUID owner = swarms.entrySet().stream().filter(e -> e.getValue() == s).map(Map.Entry::getKey).findFirst().orElse(null);
+        swarms.remove(owner);
+        vanish(s, true);
+        s.world.playSound(center(s), Sound.ENTITY_BEE_DEATH, 1f, 0.9f);
+        Player p = owner == null ? null : Bukkit.getPlayer(owner);
+        if (p == null) return;
+        AbilityManager m = plugin.getAbilityManager();
+        m.setCooldown(p, Cool.AB, Math.max(RECALL_COOLDOWN.d(), max * LOST_COOLDOWN.d()));
+        m.flashError(p, "곤충이 파괴되었습니다");
+    }
+
+    private Swarm swarmOf(Entity e) {
+        if (!e.getScoreboardTags().contains(BODY_TAG)) return null;
+        for (Swarm s : swarms.values()) if (s.body.getUniqueId().equals(e.getUniqueId())) return s;
+        return null;
+    }
+
+    /** 꽃 · 곤충의 몸 */
+    private static boolean ours(Entity e) {
+        return e.getScoreboardTags().contains(TAG) || e.getScoreboardTags().contains(BODY_TAG);
+    }
+
+    private static double bodyMax(Swarm s) {
+        AttributeInstance a = s.body.getAttribute(Attribute.MAX_HEALTH);
+        return a == null ? s.body.getHealth() : a.getValue();
+    }
+
+    /** 잃은 체력 × 2 초와 기본 쿨타임 중 긴 쪽 */
+    private static double lostCooldown(Swarm s, double base) {
+        return Math.max(base, Math.max(0, bodyMax(s) - s.body.getHealth()) * LOST_COOLDOWN.d());
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void onTarget(EntityTargetEvent event) {
-        if (event.getTarget() != null && event.getTarget().getScoreboardTags().contains(TAG)) event.setCancelled(true);
+        if (event.getTarget() != null && ours(event.getTarget())) event.setCancelled(true);
     }
 
     /** 당근 · 끈 · 안장 등 X */
     @EventHandler(ignoreCancelled = true)
     public void onClickFlower(PlayerInteractEntityEvent event) {
-        if (event.getRightClicked().getScoreboardTags().contains(TAG)) event.setCancelled(true);
+        if (ours(event.getRightClicked())) event.setCancelled(true);
     }
 
     // =========================================================================
@@ -540,15 +595,17 @@ public class Ability110_Swarm implements Ability, Listener {
     private void recall(Player p) {
         Swarm s = swarms.remove(p.getUniqueId());
         if (s == null) return;
+        double cooldown = lostCooldown(s, RECALL_COOLDOWN.d());
         vanish(s, true);
         AbilityManager m = plugin.getAbilityManager();
-        m.setCooldown(p, Cool.AB, RECALL_COOLDOWN.d());
+        m.setCooldown(p, Cool.AB, cooldown);
         m.showActionBar(p);
     }
 
     private void vanish(Swarm s, boolean effect) {
         breakAll(s, effect);
         for (ItemDisplay d : s.look) PackModel.remove(d);
+        s.body.remove();
         if (!effect) return;
         Location at = s.pos.toLocation(s.world).add(0, 0.6, 0);
         s.world.playSound(at, Sound.ENTITY_BEE_POLLINATE, 1f, 1.4f);
@@ -568,6 +625,23 @@ public class Ability110_Swarm implements Ability, Listener {
             s.swayTo[i] = new Vector();
             s.look[i] = PackModel.spawn(center(s), MODELS[i], new Quaternionf(), new Vector(), CENTER, 1f, true);
         }
+        double hp = Math.clamp(maxHealth(p) * SWARM_HP.d(), 1, 1024);
+        s.body = s.world.spawn(s.pos.toLocation(s.world), Dolphin.class, b -> {
+            b.addScoreboardTag(BODY_TAG);
+            b.customName(Component.text("곤충 무리"));
+            b.setPersistent(false);
+            b.setRemoveWhenFarAway(false);
+            b.setAI(false);
+            b.setGravity(false);
+            b.setSilent(true);
+            b.setInvisible(true);
+            b.setCollidable(false);
+            b.setCanPickupItems(false);
+            AttributeInstance size = b.getAttribute(Attribute.SCALE), a = b.getAttribute(Attribute.MAX_HEALTH);
+            if (size != null) size.setBaseValue(BODY_SCALE);
+            if (a != null) a.setBaseValue(hp);
+            b.setHealth(a == null ? b.getHealth() : a.getValue());
+        });
         Location at = center(s);
         s.world.playSound(at, Sound.ENTITY_BEE_LOOP_AGGRESSIVE, 1f, 1.5f);
         s.world.spawnParticle(Particle.DUST, at, 40, 0.6, 0.35, 0.6, 0, PALE);
@@ -587,7 +661,7 @@ public class Ability110_Swarm implements Ability, Listener {
             Player p = Bukkit.getPlayer(en.getKey());
             Swarm s = en.getValue();
             if (p == null) continue;
-            if (p.getWorld() != s.world || !loaded(s.world, s.pos.getBlockX(), s.pos.getBlockZ()) || !s.look[0].isValid()) {
+            if (p.getWorld() != s.world || !loaded(s.world, s.pos.getBlockX(), s.pos.getBlockZ()) || !s.look[0].isValid() || !s.body.isValid()) {
                 recall(p);                                       // 다른 세계로 감 · 너무 멀어서 지형이 내려감
                 continue;
             }
@@ -597,7 +671,10 @@ public class Ability110_Swarm implements Ability, Listener {
             tickMove(p, s);
             s.moving = was.distanceSquared(s.pos) > 1e-6;
             if (s.moving && s.tick % 2 == 0 && swarms.get(en.getKey()) == s) sense(p, s);
-            if (swarms.get(en.getKey()) == s) draw(s);
+            if (swarms.get(en.getKey()) != s) continue;
+            s.body.teleport(s.pos.toLocation(s.world));
+            s.body.setFireTicks(0);
+            draw(s);
         }
     }
 
@@ -724,7 +801,7 @@ public class Ability110_Swarm implements Ability, Listener {
         st.sensed.values().removeIf(until -> until <= now);
         boolean any = false;
         for (Entity e : s.world.getNearbyEntities(at, range + 1, range + 1, range + 1)) {
-            if (!(e instanceof LivingEntity le) || e.getScoreboardTags().contains(TAG) || !AbilityUtil.canHit(p, e)) continue;
+            if (!(e instanceof LivingEntity le) || ours(e) || !AbilityUtil.canHit(p, e)) continue;
             if (st.sensed.containsKey(e.getUniqueId()) || AbilityUtil.distanceToBody(c, le) > range) continue;
             st.sensed.put(e.getUniqueId(), now + SENSE_EVERY_MS.i());
             st.glow.put(e, now + GLOW_MS.i());
@@ -1084,6 +1161,7 @@ public class Ability110_Swarm implements Ability, Listener {
         Component bar = Component.text("  |  ", NamedTextColor.DARK_GRAY);
         if (!m.isReady(p, Cool.AC)) line = line.append(bar).append(Component.text("순간이동 " + Cool.format(m.get(p, Cool.AC)) + "s", NamedTextColor.GRAY));
         if (s != null) {
+            line = line.append(bar).append(Component.text("곤충 체력 " + (int) Math.ceil(s.body.getHealth()) + "/" + (int) Math.ceil(bodyMax(s)), NamedTextColor.WHITE));
             return line.append(bar).append(Component.text("꽃 " + s.flowers.size() + "/" + MAX_FLOWERS.i(), NamedTextColor.WHITE))
                     .append(bar).append(Component.text("앉기 + Q : 회수", NamedTextColor.GRAY));
         }
@@ -1121,8 +1199,8 @@ public class Ability110_Swarm implements Ability, Listener {
     public void onQuit(UUID uuid) {
         Swarm s = swarms.remove(uuid);
         if (s != null) {
+            quitWith.put(uuid, lostCooldown(s, QUIT_COOLDOWN.d()));
             vanish(s, true);
-            quitWith.add(uuid);
         }
         dropNeedles(uuid);
         stopGlow(uuid);
@@ -1133,7 +1211,9 @@ public class Ability110_Swarm implements Ability, Listener {
 
     @Override
     public void onRejoin(Player p, long offlineMs) {
-        if (owns(p) && quitWith.remove(p.getUniqueId())) plugin.getAbilityManager().setCooldown(p, Cool.AB, QUIT_COOLDOWN.d());
+        if (!owns(p)) return;
+        Double cooldown = quitWith.remove(p.getUniqueId());
+        if (cooldown != null) plugin.getAbilityManager().setCooldown(p, Cool.AB, cooldown);
     }
 
     @EventHandler
