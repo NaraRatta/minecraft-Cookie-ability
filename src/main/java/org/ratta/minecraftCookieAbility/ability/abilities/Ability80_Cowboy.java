@@ -228,7 +228,7 @@ public class Ability80_Cowboy extends CombatStance {
     static final int FOIL = 0, STONE = 1, LEMON = 2;
     private static final int STRING = 3, RIDE = 4, INSTINCT = 5, HEAVY_POWER = 6, MARK = 7, QUICK = 8, SOFT = 9, BOUNCE = 10, AMMO = 11;
     private static final List<AddOn> ADD_ONS = List.of(
-            AddOn.of("핏빛 호일", Material.REDSTONE, "해체된 덫이 30초 뒤 다시 작동한다.", "덫을 2개 더 설치할 수 있다."),
+            AddOn.of("핏빛 호일", Material.REDSTONE, "해체된 덫이 30초 뒤 다시 작동한다.", "다시 작동하는 횟수가 1회 늘어나고", "덫을 2개 더 설치할 수 있다."),
             AddOn.of("연마석", Material.GRINDSTONE, "덫에 걸린 대상을 15초 더 속박한다.", "더 속박되는 동안 피해를 입으면 탈출한다."),
             AddOn.of("레몬즙", Material.YELLOW_DYE, "덫이 50% 투명해진다."),
             AddOn.of("금은보화로 이루어진 현", Material.GOLD_INGOT, "강사로 쏘는 화살이 50% 늘어난다.", "늘어난 화살은 소모하지 않는다."),

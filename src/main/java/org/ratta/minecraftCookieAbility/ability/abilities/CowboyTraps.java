@@ -50,6 +50,7 @@ import java.util.UUID;
  *   - 밟으면 공격력 20% + 속박 5초 (정화 · 저지불가로 풀림, 저지불가면 속박 무시). 그 뒤 해체 상태
  *   - 작동 상태 체력 = 시전자 최대 체력 75%, 한 번에 45% 까지 → 다 닳으면 해체 (3분 뒤 다시 작동)
  *   - 해체 상태 체력 = 400%, 한 번에 100% 까지 → 다 닳으면 부서짐
+ *   - 다시 작동은 4번까지 (핏빛 호일 5번), 5번째 해체되면 그대로 사라짐 (밟아서든 맞아서든 해체 = 1번, 사용자)
  *   - 1시간 지속. 주인이 나가도 · 서버가 꺼져도 남음 : 플레이어 상태가 아니라 이 목록 + 파일 (cowboy_traps.yml)
  *   - 청크가 내려가면 모델 · 몸은 사라지고 (저장 X) 값만 남았다가, 다시 올라오면 만듦
  * 맞는 몸 = 보이지 않는 거북 (0.7배 = 0.84 × 0.28m). 주인의 능력에는 안 맞음 (own), 주인이 직접 때리는 건 맞음
@@ -62,6 +63,7 @@ public final class CowboyTraps implements Listener {
     private static final Patch.Val DMG = Patch.of(80, "7 trap", "trap_dmg", 0.2, "밟았을 때 공격력 비율");
     private static final Patch.Val ROOT_MS = Patch.ofInt(80, "7 trap", "trap_root_ms", 5000, "속박 시간");
     private static final Patch.Val REARM_MS = Patch.ofInt(80, "7 trap", "trap_rearm_ms", 180000, "해체된 뒤 다시 작동하기까지 (3분)");
+    private static final Patch.Val REARMS = Patch.ofInt(80, "7 trap", "trap_rearms", 4, "다시 작동하는 횟수 (다 쓰고 또 해체되면 사라짐)");
     private static final Patch.Val ARMED_HP = Patch.of(80, "7 trap", "trap_armed_hp", 0.75, "작동 상태 체력 = 시전자 최대 체력 비율");
     private static final Patch.Val ARMED_CAP = Patch.of(80, "7 trap", "trap_armed_cap", 0.45, "작동 상태에서 한 번에 받는 피해 한도 (시전자 최대 체력 비율)");
     private static final Patch.Val OFF_HP = Patch.of(80, "7 trap", "trap_off_hp", 4.0, "해체 상태 체력");
@@ -70,6 +72,7 @@ public final class CowboyTraps implements Listener {
 
     private static final Patch.Val FOIL_REARM_MS = Patch.ofInt(80, "addon", "foil_rearm_ms", 30000, "핏빛 호일 : 해체된 뒤 다시 작동하기까지");
     private static final Patch.Val FOIL_MAX = Patch.ofInt(80, "addon", "foil_max", 2, "핏빛 호일 : 더 놓을 수 있는 덫");
+    private static final Patch.Val FOIL_REARMS = Patch.ofInt(80, "addon", "foil_rearms", 1, "핏빛 호일 : 더 다시 작동하는 횟수");
     private static final Patch.Val STONE_MS = Patch.ofInt(80, "addon", "stone_root_ms", 15000, "연마석 : 추가 속박 (이때는 피해를 입으면 풀림)");
 
     public static final String TAG = "cookie_cowboy_trap";
@@ -88,6 +91,7 @@ public final class CowboyTraps implements Listener {
         long extraFrom;                                     // 연마석 : 이때부터는 피해를 입으면 풀림 (0 = 없음)
         boolean foil, stone, lemon;                         // 주인이 켠 애드온 (주인이 나가 있으면 마지막 값)
         double ownerHp, atk, hp;
+        int offs;                                           // 지금까지 해체된 횟수
         UUID victim;
         final Set<UUID> inside = new HashSet<>();           // 놓을 때 · 다시 작동할 때 이미 위에 있던 생물 (내려가면 지움)
         // 청크가 올라와 있을 때만
@@ -139,6 +143,10 @@ public final class CowboyTraps implements Listener {
         dirty = true;
         World w = Bukkit.getWorld(t.world);
         if (w != null && t.model != null) show(t, w);
+    }
+
+    private static int rearms(Trap t) {
+        return REARMS.i() + (t.foil ? FOIL_REARMS.i() : 0);
     }
 
     private static long rearmMs(Trap t) {
@@ -336,6 +344,7 @@ public final class CowboyTraps implements Listener {
         if (t.state == State.ARMED) health(t, State.OFF);
         t.state = State.OFF;
         t.rearmAt = now + rearmMs(t);
+        if (++t.offs > rearms(t)) t.expireAt = now;          // 다시 작동할 횟수를 다 씀 → 다음 틱에 사라짐 (피해 이벤트 안에서 몸을 지우지 않게)
         t.victim = null;
         dirty = true;
         World w = Bukkit.getWorld(t.world);
@@ -504,6 +513,7 @@ public final class CowboyTraps implements Listener {
             s.set("owner_hp", t.ownerHp);
             s.set("atk", t.atk);
             s.set("hp", t.hp);
+            s.set("offs", t.offs + (t.state == State.HOLDING ? 1 : 0));      // 붙잡는 중 = 해체로 저장
             s.set("foil", t.foil);
             s.set("stone", t.stone);
             s.set("lemon", t.lemon);
@@ -535,10 +545,11 @@ public final class CowboyTraps implements Listener {
                 t.ownerHp = s.getDouble("owner_hp", 20);
                 t.atk = s.getDouble("atk");
                 t.hp = s.getDouble("hp");
+                t.offs = s.getInt("offs");
                 t.foil = s.getBoolean("foil");
                 t.stone = s.getBoolean("stone");
                 t.lemon = s.getBoolean("lemon");
-                if (System.currentTimeMillis() < t.expireAt) traps.add(t);
+                if (System.currentTimeMillis() < t.expireAt && (t.state == State.ARMED || t.offs <= rearms(t))) traps.add(t);
             } catch (IllegalArgumentException e) {
                 plugin.getLogger().warning("80번 덫 기록을 읽지 못했습니다 : " + k);
             }
