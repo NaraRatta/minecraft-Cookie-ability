@@ -117,6 +117,7 @@ import org.ratta.minecraftCookieAbility.ability.abilities.Ability106_Mastermind;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability107_Suspicious;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability108_Rival;
 import org.ratta.minecraftCookieAbility.ability.abilities.Ability109_No49;
+import org.ratta.minecraftCookieAbility.ability.abilities.Ability110_Swarm;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -279,6 +280,7 @@ public class AbilityManager {
         register(new Ability107_Suspicious(plugin)); // 107번 - 의심돼
         register(new Ability108_Rival(plugin)); // 108번 - 유리구두를 신지 못했지만 입술을 가져간 경쟁자
         register(new Ability109_No49(plugin)); // 109번 - 49호
+        register(new Ability110_Swarm(plugin)); // 110번 - 곤충 무리
     }
 
     private void register(Ability ability) {
