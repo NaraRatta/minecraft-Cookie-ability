@@ -106,11 +106,9 @@ public final class Unstoppable implements Listener {
     }
 
     /** 멈춰 둔 포션 디버프도 지움 (정화). @return 있었으면 true */
-    static boolean forget(Entity e) {
+    static boolean forget(Entity e, java.util.Set<PotionEffectType> keep) {
         State s = states.get(e.getUniqueId());
-        if (s == null || s.stored.isEmpty()) return false;
-        s.stored.clear();
-        return true;
+        return s != null && s.stored.removeIf(st -> !keep.contains(st.effect.getType()));
     }
 
     private static void end(State s, boolean restore) {

@@ -8,6 +8,7 @@ import org.ratta.minecraftCookieAbility.stat.Disarm;
 import org.ratta.minecraftCookieAbility.stat.StatEffects;
 
 import java.util.ArrayList;
+import java.util.Set;
 
 /**
  * 정화 공용 (2026-12-24, 2번 공의부터) — 지금 걸린 해로운 효과를 모두 지움
@@ -22,15 +23,20 @@ public final class Cleanse {
 
     /** @return 지운 것이 있으면 true */
     public static boolean all(LivingEntity e) {
+        return all(e, Set.of());
+    }
+
+    /** keep = 지우지 않을 포션 효과 (스스로 건 것 — 10번 마리오네트) */
+    public static boolean all(LivingEntity e, Set<PotionEffectType> keep) {
         boolean any = e.getFireTicks() > 0 || e.getFreezeTicks() > 0 || Root.isRooted(e) || Root.isStaggered(e) || Disarm.isDisarmed(e) || HealBan.isBanned(e) || HealBan.isBlocked(e)
                 || e instanceof Player p && AbilityUtil.isSilenced(p);
         HealBan.clear(e);
         for (PotionEffect pe : new ArrayList<>(e.getActivePotionEffects())) {
-            if (pe.getType().getEffectCategory() != PotionEffectType.Category.HARMFUL) continue;
+            if (pe.getType().getEffectCategory() != PotionEffectType.Category.HARMFUL || keep.contains(pe.getType())) continue;
             e.removePotionEffect(pe.getType());
             any = true;
         }
-        any |= Unstoppable.forget(e);
+        any |= Unstoppable.forget(e, keep);
         Root.clear(e);
         Disarm.clear(e);
         any |= Slow.clearAll(e);
