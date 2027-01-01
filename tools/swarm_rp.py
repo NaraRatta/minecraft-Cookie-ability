@@ -55,6 +55,21 @@ def model(seed):
     return els
 
 
+def needle():
+    """침 : +Z 로 뻗은 가는 결정 (길이 22px, 가운데 8 8 8)"""
+    els = []
+    for z0, z1, h, v in ((-3, 1, 0.35, 0), (1, 9, 0.75, 4), (9, 14, 0.5, 8), (14, 19, 0.22, 12)):
+        face = {'uv': [0, v, 16, v + 4], 'texture': '#0'}
+        els.append({'from': [8 - h, 8 - h, z0], 'to': [8 + h, 8 + h, z1], 'shade': False,
+                    'faces': {d: face for d in ('north', 'south', 'east', 'west', 'up', 'down')}})
+    return els
+
+
+def needle_texture():
+    rows = [(74, 120, 222), (126, 176, 255), (190, 222, 255), (240, 248, 255)]
+    return png(16, 16, [rows[y // 4] + (255,) for y in range(16) for _ in range(16)])
+
+
 def main():
     src, dst = sys.argv[1:3]
     files = {'assets/cookie_swarm/textures/item/speck.png': texture(),
@@ -67,6 +82,10 @@ def main():
             {'textures': {'0': 'cookie_swarm:item/speck', 'particle': 'cookie_swarm:item/speck'}, 'elements': els}, separators=(',', ':')).encode()
         files[f'assets/cookie_swarm/items/swarm_{n}.json'] = json.dumps(
             {'model': {'type': 'minecraft:model', 'model': f'cookie_swarm:item/swarm_{n}'}}).encode()
+    files['assets/cookie_swarm/textures/item/needle.png'] = needle_texture()
+    files['assets/cookie_swarm/models/item/needle.json'] = json.dumps(
+        {'textures': {'0': 'cookie_swarm:item/needle', 'particle': 'cookie_swarm:item/needle'}, 'elements': needle()}, separators=(',', ':')).encode()
+    files['assets/cookie_swarm/items/needle.json'] = json.dumps({'model': {'type': 'minecraft:model', 'model': 'cookie_swarm:item/needle'}}).encode()
     with zipfile.ZipFile(src) as zi, zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as zo:
         for it in zi.infolist():
             if not it.filename.startswith('assets/cookie_swarm/'):

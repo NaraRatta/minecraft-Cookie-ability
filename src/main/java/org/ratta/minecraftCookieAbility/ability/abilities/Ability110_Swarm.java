@@ -20,6 +20,7 @@ import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Pig;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -34,6 +35,9 @@ import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Transformation;
@@ -44,13 +48,20 @@ import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.ClientGlow;
 import org.ratta.minecraftCookieAbility.ability.Cool;
+import org.ratta.minecraftCookieAbility.ability.CubeModel;
 import org.ratta.minecraftCookieAbility.ability.PackModel;
 import org.ratta.minecraftCookieAbility.ability.Patch;
+import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
+import org.ratta.minecraftCookieAbility.ability.Root;
+import org.ratta.minecraftCookieAbility.ability.StatBridge;
+import org.ratta.minecraftCookieAbility.ability.WaterShot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
@@ -63,9 +74,16 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * [우클릭 + F] 바라보는 바닥에 꽃 (최대 12개, 바닥 윗면만)
  *   - 곤충이 없으면 내 발밑에서 나와 꽃으로 감. 꽃을 만든 차례대로 이동, 도착한 꽃은 부서지고 다음 꽃으로, 마지막이면 그 자리에서 대기
+ *   - 벽 옆면을 보면 그 블록 윗면, 안 되면 벽 아래 바닥 (2칸까지) — (258)
+ *   - 이동 속도 = 내 이동 속도 220%, 오르는 높이 = 내 점프 높이 1.5배 — (258)
  *   - 날지 않고 바닥으로 길을 찾아 감 (A*). 갈 수 없는 곳은 꽃을 못 만듦. 물 · 용암 속 X, 물 · 용암 · 가루눈 위 O
  *   - 이동 중 길의 블록이 바뀌면 다시 길을 찾고, 못 가면 남은 꽃이 모두 부서짐
  *   - 꽃 체력 = 내 최대 체력 50%, 한 번에 25% 까지만 (누구나, 나도, 능력으로도). 몸 = 보이지 않는 돼지
+ * 감지 (258) : 이동 중 4m 안 대상마다 3초에 한 번 → 3초 동안 나만 보이는 발광 + 에너지 10 (1초에 한 번만)
+ * [우클릭] (근접 무기) 침 : 에너지 30. 누른 순간의 방향으로 공중에 생기고 1초 뒤 날아감, 공격력 100%. 누른 뒤 0.6초 공격 X
+ *   - 에너지 최대 100 + 마법 5당 1, 초당 0.5. 우클릭 + F 로 꽃을 만들 때 함께 나온 침은 취소하고 에너지를 돌려줌
+ * [앉기 + F] 1초 뒤 곤충 자리로 순간이동. 에너지 32, 쿨타임 32초 (곤충이 사라지거나 몸이 안 들어가면 취소 · 에너지 돌려줌)
+ * 액션바는 이 능력의 키를 누른 뒤 10초 동안만
  * [앉기 + Q] 회수 : 곤충 · 꽃 모두 사라짐. 쿨타임 7초 (cool_ab). 나가면 사라지고 들어올 때 15초
  *
  * 모습 : 리소스팩 cookie_swarm:swarm_a · b · c (tools/swarm_rp.py) 를 겹쳐 조금씩 흔듦 + 파티클 조금. 2 × 1.2 × 2m
@@ -74,16 +92,40 @@ public class Ability110_Swarm implements Ability, Listener {
 
     // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
     private static final Patch.Val MAX_FLOWERS = Patch.ofInt(110, "right F flower", "max_flowers", 12, "꽃 최대 개수");
-    private static final Patch.Val RANGE = Patch.of(110, "right F flower", "range", 40, "꽃을 만들 수 있는 거리 — 임의로 정한 값");
+    private static final Patch.Val RANGE = Patch.of(110, "right F flower", "range", 60, "꽃을 만들 수 있는 거리 (내 위치부터)");
     private static final Patch.Val FLOWER_HP = Patch.of(110, "right F flower", "flower_hp", 0.5, "꽃 체력 = 시전자 최대 체력 비율");
     private static final Patch.Val FLOWER_CAP = Patch.of(110, "right F flower", "flower_cap", 0.25, "한 번에 받는 피해 한도 = 시전자 최대 체력 비율");
-    private static final Patch.Val SPEED = Patch.of(110, "swarm", "speed", 6.0, "이동 속도 (초당 m) — 임의로 정한 값");
+    private static final Patch.Val SPEED = Patch.of(110, "swarm", "speed_mult", 2.2, "이동 속도 = 내 걷는 속도 × 이 값 (이동 속도 스탯 반영, 달리기 X)");
+    private static final Patch.Val CLIMB_MULT = Patch.of(110, "swarm", "climb_mult", 1.5, "오르는 높이 = 내 점프 높이 × 이 값");
     private static final Patch.Val MAX_DROP = Patch.of(110, "swarm", "max_drop", 3.0, "한 번에 내려가는 높이 — 임의로 정한 값");
-    private static final Patch.Val MAX_NODES = Patch.ofInt(110, "swarm", "max_nodes", 4000, "길찾기 한 번에 살펴보는 칸 수 (서버 부담)");
+    private static final Patch.Val MAX_NODES = Patch.ofInt(110, "swarm", "max_nodes", 6000, "길찾기 한 번에 살펴보는 칸 수 (서버 부담)");
     private static final Patch.Val RECALL_COOLDOWN = Patch.of(110, "sit Q recall", "recall_cooldown", 7, "회수 뒤 다시 만들기까지");
     private static final Patch.Val QUIT_COOLDOWN = Patch.of(110, "sit Q recall", "quit_cooldown", 15, "곤충이 있을 때 나갔다 들어오면");
+    private static final Patch.Val SENSE_RANGE = Patch.of(110, "sense", "sense_range", 4, "이동 중 감지 범위");
+    private static final Patch.Val SENSE_EVERY_MS = Patch.ofInt(110, "sense", "sense_every_ms", 3000, "같은 대상을 다시 감지하기까지");
+    private static final Patch.Val GLOW_MS = Patch.ofInt(110, "sense", "glow_ms", 3000, "나만 보이는 발광 시간");
+    private static final Patch.Val SENSE_ENERGY = Patch.of(110, "sense", "sense_energy", 10, "감지 한 번에 차는 에너지");
+    private static final Patch.Val CHARGE_EVERY_MS = Patch.ofInt(110, "sense", "charge_every_ms", 1000, "감지로 차는 간격");
+    private static final Patch.Val ENERGY_MAX = Patch.of(110, "energy", "energy_max", 100, "에너지 최대");
+    private static final Patch.Val MAGIC_PER_ENERGY = Patch.of(110, "energy", "magic_per_energy", 5, "마법 이만큼마다 에너지 최대 +1");
+    private static final Patch.Val ENERGY_REGEN = Patch.of(110, "energy", "energy_regen", 0.5, "초당 차는 에너지");
+    private static final Patch.Val NEEDLE_COST = Patch.of(110, "right needle", "needle_cost", 30, "침 에너지 소모");
+    private static final Patch.Val NEEDLE_DAMAGE = Patch.of(110, "right needle", "needle_damage", 1.0, "침 피해 = 공격력 비율");
+    private static final Patch.Val NEEDLE_WAIT_MS = Patch.ofInt(110, "right needle", "needle_wait_ms", 1000, "생긴 뒤 날아가기까지 (검 기준)");
+    private static final Patch.Val NEEDLE_LOCK_MS = Patch.ofInt(110, "right needle", "needle_lock_ms", 600, "후딜 : 공격 · 다음 침 X (검 기준)");
+    private static final Patch.Val NEEDLE_SPEED = Patch.of(110, "right needle", "needle_speed", 2.5, "침 속도 (틱당 m) — 임의로 정한 값");
+    private static final Patch.Val NEEDLE_RANGE = Patch.of(110, "right needle", "needle_range", 50, "침 사거리 — 임의로 정한 값");
+    private static final Patch.Val NEEDLE_RADIUS = Patch.of(110, "right needle", "needle_radius", 0.25, "침 판정 반지름 — 임의로 정한 값");
+    private static final Patch.Val WARP_WAIT = Patch.ofInt(110, "sit F warp", "warp_wait", 20, "순간이동까지 1초 (틱)");
+    private static final Patch.Val WARP_COST = Patch.of(110, "sit F warp", "warp_cost", 32, "순간이동 에너지 소모");
+    private static final Patch.Val WARP_COOLDOWN = Patch.of(110, "sit F warp", "warp_cooldown", 32, "순간이동한 뒤부터");
+    private static final Patch.Val UI_MS = Patch.ofInt(110, "ui", "ui_ms", 10000, "키를 안 누르면 액션바를 숨기기까지");
     // ===== 여기까지 =====
-    private static final double CLIMB = 1.05;                // 한 칸까지 오름
+    private static final double MIN_CLIMB = 1.05, MIN_SPEED = 2;   // 내가 묶여서 점프 · 이동이 0 이어도 곤충은 움직임 — 임의로 정한 값
+    private static final double WALK_MPS = 4.317;            // 기본 걷는 속도
+    private static final int WALL_DOWN = 2;                  // 벽을 봤을 때 아래로 찾는 칸
+    private static final long REFUND_MS = 600;               // 우클릭 + F : 이만큼 안에 생긴 침은 취소
+    private static final NamespacedKey NEEDLE = new NamespacedKey("cookie_swarm", "needle");
     private static final double BODY_HALF = 0.3, BODY_HEIGHT = 1.2;   // 길찾기 몸 크기 : 폭 1칸 · 높이 2칸 틈까지 지나감
     private static final int CHECK_TICKS = 5;                // 길이 그대로인지 보는 간격
     private static final long GUI_DROP_MS = 100, AFTER_RECALL_MS = 500;
@@ -120,13 +162,40 @@ public class Ability110_Swarm implements Ability, Listener {
         final List<Flower> flowers = new ArrayList<>();
         List<Node> path = new ArrayList<>();            // 앞으로 지날 자리
         Flower target;                                  // path 가 향하는 꽃
+        Node on;                                        // 마지막으로 지난 자리 (오르내리는 중 발밑 확인)
+        boolean moving;
         final ItemDisplay[] look = new ItemDisplay[MODELS.length];
         final Vector[] sway = new Vector[MODELS.length];
         final Vector[] swayTo = new Vector[MODELS.length];
         int tick;
     }
 
+    /** 플레이어별 에너지 · 감지 */
+    private static final class State {
+        double energy;
+        long lockUntil, nextCharge, used;                   // used = 마지막으로 이 능력의 키를 누른 시각
+        int warp;                                           // 순간이동까지 남은 틱 (0 = 안 함)
+        double warpCost;
+        final Map<UUID, Long> sensed = new HashMap<>();     // 대상 → 다시 감지할 수 있는 시각
+        final Map<Entity, Long> glow = new HashMap<>();     // 대상 → 발광 끝
+    }
+
+    private static final class Needle {
+        Player owner;
+        Location pos;
+        Vector dir;
+        double damage, cost, traveled;
+        long born, goAt;
+        boolean flying;
+        ItemDisplay look;
+        ItemStack weapon;
+        WaterShot water;
+        AbilityUtil.Pierce pierce;
+    }
+
     private final MinecraftCookieAbility plugin;
+    private final Map<UUID, State> states = new HashMap<>();
+    private final List<Needle> needles = new ArrayList<>();
     private final NamespacedKey ownerKey;
     private final Map<UUID, Swarm> swarms = new HashMap<>();
     private final Map<UUID, Flower> bodies = new HashMap<>();       // 꽃의 몸 → 꽃
@@ -166,9 +235,89 @@ public class Ability110_Swarm implements Ability, Listener {
 
     @Override
     public boolean onSwapHand(Player p, AbilityManager m) {
+        if (AbilityUtil.isUtilCombo(p)) {
+            touch(p, m);
+            startWarp(p, m);
+            return true;
+        }
         if (!AbilityUtil.isAttackCombo(m, p)) return false;
+        touch(p, m);
+        takeBack(p);
         plant(p, m);
         return true;
+    }
+
+    /** 이 능력의 키를 누름 → 액션바를 10초 더 보여 줌 */
+    private void touch(Player p, AbilityManager m) {
+        state(p).used = System.currentTimeMillis();
+        m.showActionBar(p);
+    }
+
+    // ===== 앉기 + F : 1초 뒤 곤충 자리로 =====
+
+    private void startWarp(Player p, AbilityManager m) {
+        State st = state(p);
+        if (st.warp > 0) return;
+        if (!m.isReady(p, Cool.AC) || st.energy + 1e-6 < WARP_COST.d()) {
+            m.coolSound(p);
+            return;
+        }
+        if (!swarms.containsKey(p.getUniqueId())) {
+            m.flashError(p, "곤충이 없습니다");
+            return;
+        }
+        st.warpCost = WARP_COST.d();
+        st.energy -= st.warpCost;
+        st.warp = Math.max(1, WARP_WAIT.i());
+        p.getWorld().playSound(p.getLocation(), Sound.BLOCK_PORTAL_TRIGGER, 0.4f, 1.9f);
+    }
+
+    private void tickWarps() {
+        for (Map.Entry<UUID, State> en : new ArrayList<>(states.entrySet())) {
+            State st = en.getValue();
+            if (st.warp <= 0) continue;
+            Player p = Bukkit.getPlayer(en.getKey());
+            Swarm s = swarms.get(en.getKey());
+            if (p == null || p.isDead() || s == null) {
+                cancelWarp(st);
+                continue;
+            }
+            p.getWorld().spawnParticle(Particle.DUST, p.getLocation().add(0, 1, 0), 3, 0.35, 0.6, 0.35, 0, BLUE);
+            if (--st.warp > 0) continue;
+            warp(p, s, st);
+        }
+    }
+
+    private void cancelWarp(State st) {
+        if (st.warpCost > 0) st.energy += st.warpCost;
+        st.warp = 0;
+        st.warpCost = 0;
+    }
+
+    private void warp(Player p, Swarm s, State st) {
+        AbilityManager m = plugin.getAbilityManager();
+        Location to = s.pos.toLocation(s.world, p.getLocation().getYaw(), p.getLocation().getPitch());
+        Vector move = to.toVector().subtract(p.getLocation().toVector()).add(new Vector(0, 0.02, 0));
+        boolean fits = !s.world.hasCollisionsIn(p.getBoundingBox().shift(move).expand(-0.01));
+        if (!fits || Root.isRooted(p)) {
+            cancelWarp(st);
+            m.flashError(p, fits ? "지금은 이동할 수 없습니다" : "곤충이 있는 곳이 너무 좁습니다");
+            return;
+        }
+        Location from = p.getLocation().add(0, 1, 0);
+        p.leaveVehicle();
+        if (!p.teleport(to)) {
+            cancelWarp(st);
+            return;
+        }
+        st.warpCost = 0;
+        p.setVelocity(new Vector());
+        p.setFallDistance(0);
+        m.setCooldown(p, Cool.AC, WARP_COOLDOWN.d());
+        for (Location at : new Location[]{from, to.clone().add(0, 1, 0)}) {
+            at.getWorld().spawnParticle(Particle.DUST, at, 40, 0.4, 0.7, 0.4, 0, PALE);
+            at.getWorld().playSound(at, Sound.ENTITY_ENDERMAN_TELEPORT, 0.7f, 1.6f);
+        }
     }
 
     private void plant(Player p, AbilityManager m) {
@@ -184,14 +333,10 @@ public class Ability110_Swarm implements Ability, Listener {
         Location eye = p.getEyeLocation();
         World w = p.getWorld();
         RayTraceResult hit = w.rayTraceBlocks(eye, eye.getDirection(), RANGE.d(), FluidCollisionMode.ALWAYS, true);
-        if (hit == null || hit.getHitBlock() == null || hit.getHitBlockFace() != BlockFace.UP || hit.getHitBlock().isLiquid()) {
-            m.flashError(p, "바닥에만 만들 수 있습니다");
-            return;
-        }
-        Vector at = hit.getHitPosition();
-        Node goal = nodeNear(w, at.getBlockX(), (int) Math.floor(at.getY() + 0.01), at.getBlockZ(), 0, 1);
-        if (goal == null) {
-            m.flashError(p, "곤충이 갈 수 없는 곳입니다");
+        List<Node> spots = hit == null ? List.of() : spots(w, hit);
+        if (spots.isEmpty()) {
+            m.flashError(p, hit != null && hit.getHitBlockFace() == BlockFace.UP && !hit.getHitBlock().isLiquid()
+                    ? "곤충이 갈 수 없는 곳입니다" : "바닥에만 만들 수 있습니다");
             return;
         }
         Node from;
@@ -201,15 +346,20 @@ public class Ability110_Swarm implements Ability, Listener {
             if (from == null) from = nodeUnder(w, p.getLocation().toVector(), 10);      // 물 · 용암 위
         } else if (!s.flowers.isEmpty()) {
             from = s.flowers.getLast().node;
-            for (Flower f : s.flowers) {
-                if (!f.node.sameCell(goal)) continue;
-                m.flashError(p, "이미 꽃이 있습니다");
-                return;
-            }
         } else {
             from = nodeUnder(w, s.pos, 3);
         }
-        if (from == null || findPath(w, from, goal) == null) {
+        Node goal = null;
+        for (Node n : spots) {
+            if (s != null && s.flowers.stream().anyMatch(f -> f.node.sameCell(n))) {
+                m.flashError(p, "이미 꽃이 있습니다");
+                return;
+            }
+            if (from == null || findPath(w, from, n, climb(p)) == null) continue;
+            goal = n;
+            break;
+        }
+        if (goal == null) {
             m.flashError(p, "곤충이 갈 수 없는 곳입니다");
             return;
         }
@@ -219,6 +369,46 @@ public class Ability110_Swarm implements Ability, Listener {
         }
         s.flowers.add(flower(p, w, goal));
         m.showActionBar(p);
+    }
+
+    /** 바라본 곳 → 꽃 자리 후보 (앞쪽부터). 바닥 = 그 자리 / 벽 옆면 = 그 블록 윗면, 다음은 벽 바로 아래 바닥 (2칸까지) */
+    private static List<Node> spots(World w, RayTraceResult hit) {
+        List<Node> out = new ArrayList<>();
+        Block b = hit.getHitBlock();
+        BlockFace face = hit.getHitBlockFace();
+        if (b == null || face == null || b.isLiquid()) return out;
+        Vector at = hit.getHitPosition();
+        if (face == BlockFace.UP) {
+            Node n = nodeNear(w, at.getBlockX(), (int) Math.floor(at.getY() + 0.01), at.getBlockZ(), 0, 1);
+            if (n != null) out.add(n);
+        } else if (face.getModY() == 0) {
+            Node top = nodeNear(w, b.getX(), b.getY() + 1, b.getZ(), 0, 1);      // 반블록 등은 그 칸 안이 윗면
+            if (top != null) out.add(top);
+            Node low = nodeNear(w, b.getX() + face.getModX(), b.getY(), b.getZ() + face.getModZ(), 0, WALL_DOWN);
+            if (low != null) out.add(low);
+        }
+        return out;
+    }
+
+    /** 내 걷는 속도 × 220% (초당 m). 달리기는 빼고 이동 속도 스탯 · 효과는 반영 */
+    private static double speed(Player p) {
+        AttributeInstance a = p.getAttribute(Attribute.MOVEMENT_SPEED);
+        double v = a == null ? 0.1 : a.getValue();
+        if (p.isSprinting()) v /= 1.3;
+        return Math.max(MIN_SPEED, WALK_MPS * v / 0.1 * p.getWalkSpeed() / PlayerSpeed.DEFAULT_WALK * SPEED.d());
+    }
+
+    /** 내 점프 높이 × 1.5 (기본 1.25m → 1.88m). 점프력 · 중력 스탯과 점프 강화 반영 */
+    private static double climb(Player p) {
+        AttributeInstance a = p.getAttribute(Attribute.JUMP_STRENGTH), g = p.getAttribute(Attribute.GRAVITY);
+        double v = a == null ? 0.42 : a.getValue(), down = g == null ? 0.08 : Math.max(0.01, g.getValue()), h = 0;
+        PotionEffect jump = p.getPotionEffect(PotionEffectType.JUMP_BOOST);
+        if (jump != null) v += 0.1 * (jump.getAmplifier() + 1);
+        for (int i = 0; i < 200 && v > 0; i++) {
+            h += v;
+            v = (v - down) * 0.98;
+        }
+        return Math.clamp(h * CLIMB_MULT.d(), MIN_CLIMB, 12);
     }
 
     private Flower flower(Player p, World w, Node n) {
@@ -342,6 +532,7 @@ public class Ability110_Swarm implements Ability, Listener {
         if (!swarms.containsKey(p.getUniqueId())) return;
         event.setCancelled(true);
         recalledAt.put(p.getUniqueId(), now);
+        touch(p, plugin.getAbilityManager());
         recall(p);
     }
 
@@ -388,6 +579,9 @@ public class Ability110_Swarm implements Ability, Listener {
     }
 
     private void tickAll() {
+        tickNeedles();
+        tickWarps();
+        if (Bukkit.getCurrentTick() % 2 == 0) tickGlow();
         if (swarms.isEmpty()) return;
         for (Map.Entry<UUID, Swarm> en : new ArrayList<>(swarms.entrySet())) {
             Player p = Bukkit.getPlayer(en.getKey());
@@ -399,7 +593,10 @@ public class Ability110_Swarm implements Ability, Listener {
             }
             s.tick++;
             tickFlowers(s);
+            Vector was = s.pos.clone();
             tickMove(p, s);
+            s.moving = was.distanceSquared(s.pos) > 1e-6;
+            if (s.moving && s.tick % 2 == 0 && swarms.get(en.getKey()) == s) sense(p, s);
             if (swarms.get(en.getKey()) == s) draw(s);
         }
     }
@@ -419,9 +616,15 @@ public class Ability110_Swarm implements Ability, Listener {
 
     private void tickMove(Player p, Swarm s) {
         Node here = nodeUnder(s.world, s.pos, 0.6);
+        if (here == null && !s.path.isEmpty()) {                 // 높은 곳을 오르내리는 중 = 지난 자리나 다음 자리가 그대로면 괜찮음
+            Node to = s.path.getFirst();
+            if (still(s.world, to)) here = to;
+            else if (s.on != null && still(s.world, s.on)) here = s.on;
+        }
         if (here == null) {                                      // 발밑이 사라짐 → 떨어짐
             s.pos.setY(s.pos.getY() - 0.5);
             s.target = null;
+            s.on = null;
             s.path = new ArrayList<>();
             if (s.pos.getY() < s.world.getMinHeight()) recall(p);
             return;
@@ -436,13 +639,13 @@ public class Ability110_Swarm implements Ability, Listener {
         boolean again = s.target != next;
         if (!again && s.tick % CHECK_TICKS == 0) {               // 길의 블록이 바뀌었는지
             for (Node n : s.path) {
-                if (same(n, node(s.world, n.x, n.y, n.z))) continue;
+                if (still(s.world, n)) continue;
                 again = true;
                 break;
             }
         }
         if (again) {
-            List<Node> path = findPath(s.world, here, next.node);
+            List<Node> path = findPath(s.world, here, next.node, climb(p));
             if (path == null) {                                  // 못 감 → 남은 꽃이 모두 부서짐
                 breakAll(s, true);
                 plugin.getAbilityManager().flashError(p, "곤충이 갈 길이 막혔습니다");
@@ -450,15 +653,23 @@ public class Ability110_Swarm implements Ability, Listener {
             }
             s.target = next;
             s.path = path;
+            s.on = here;
         }
-        double left = SPEED.d() / 20;
+        double left = speed(p) / 20;
         while (left > 1e-6 && !s.path.isEmpty()) {
-            Vector to = s.path.getFirst().point(), d = to.clone().subtract(s.pos);
+            Node n = s.path.getFirst();
+            Vector end = n.point(), to = end;
+            double up = n.h - s.pos.getY();
+            if (up > 0.6) to = s.pos.clone().setY(n.h);          // 높은 곳 : 위로 먼저, 그다음 옆으로
+            else if (up < -0.6 && Math.hypot(end.getX() - s.pos.getX(), end.getZ() - s.pos.getZ()) > 1e-4) to = end.clone().setY(s.pos.getY());
+            Vector d = to.clone().subtract(s.pos);
             double len = d.length();
             if (len <= left) {
-                s.pos = to;
-                s.path.removeFirst();
+                s.pos = to.clone();
                 left -= len;
+                if (to != end) continue;
+                s.on = n;
+                s.path.removeFirst();
             } else {
                 s.pos.add(d.multiply(left / len));
                 left = 0;
@@ -492,11 +703,200 @@ public class Ability110_Swarm implements Ability, Listener {
     }
 
     // =========================================================================
+    // 감지 · 에너지
+    // =========================================================================
+
+    private State state(Player p) {
+        return states.computeIfAbsent(p.getUniqueId(), k -> new State());
+    }
+
+    private static double energyMax(Player p) {
+        return ENERGY_MAX.d() + Math.floor(Math.max(0, StatBridge.getMagic(p)) / Math.max(0.01, MAGIC_PER_ENERGY.d()));
+    }
+
+    /** 이동 중 : 4m 안 대상마다 3초에 한 번 → 나만 보이는 발광, 에너지는 1초에 한 번만 */
+    private void sense(Player p, Swarm s) {
+        State st = state(p);
+        long now = System.currentTimeMillis();
+        double range = SENSE_RANGE.d();
+        Location at = center(s);
+        Vector c = at.toVector();
+        st.sensed.values().removeIf(until -> until <= now);
+        boolean any = false;
+        for (Entity e : s.world.getNearbyEntities(at, range + 1, range + 1, range + 1)) {
+            if (!(e instanceof LivingEntity le) || e.getScoreboardTags().contains(TAG) || !AbilityUtil.canHit(p, e)) continue;
+            if (st.sensed.containsKey(e.getUniqueId()) || AbilityUtil.distanceToBody(c, le) > range) continue;
+            st.sensed.put(e.getUniqueId(), now + SENSE_EVERY_MS.i());
+            st.glow.put(e, now + GLOW_MS.i());
+            ClientGlow.show(p, e);
+            any = true;
+        }
+        if (!any) return;
+        p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.7f);
+        if (now < st.nextCharge) return;
+        st.nextCharge = now + CHARGE_EVERY_MS.i();
+        st.energy = Math.min(Math.max(st.energy, energyMax(p)), st.energy + SENSE_ENERGY.d());
+    }
+
+    private void tickGlow() {
+        long now = System.currentTimeMillis();
+        for (Map.Entry<UUID, State> en : states.entrySet()) {
+            if (en.getValue().glow.isEmpty()) continue;
+            Player p = Bukkit.getPlayer(en.getKey());
+            Iterator<Map.Entry<Entity, Long>> it = en.getValue().glow.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<Entity, Long> g = it.next();
+                if (p == null || !g.getKey().isValid() || g.getKey().getWorld() != p.getWorld()) it.remove();
+                else if (now >= g.getValue()) {
+                    ClientGlow.hide(p, g.getKey());
+                    it.remove();
+                } else ClientGlow.show(p, g.getKey());
+            }
+        }
+    }
+
+    // =========================================================================
+    // 우클릭 : 침
+    // =========================================================================
+
+    @Override
+    public boolean onRightClick(Player p, AbilityManager m) {
+        ItemStack weapon = p.getInventory().getItemInMainHand();
+        if (!AbilityUtil.isMeleeWeapon(weapon)) return false;
+        State st = state(p);
+        long now = System.currentTimeMillis();
+        touch(p, m);
+        if (now < st.lockUntil) return true;
+        if (st.energy + 1e-6 < NEEDLE_COST.d()) {
+            if (!m.rightClickedWithin(p, 300)) m.coolSound(p);       // 꾹 누르는 동안 소리가 이어지지 않게
+            return false;
+        }
+        st.energy -= NEEDLE_COST.d();
+        st.lockUntil = now + AbilityUtil.attackInterval(p, NEEDLE_LOCK_MS.i());
+        Vector dir = p.getEyeLocation().getDirection();
+        AbilityUtil.useWear(p, null);
+        needle(p, dir, weapon, now, NEEDLE_COST.d());
+        if (AbilityUtil.multishot(p)) for (Vector d : AbilityUtil.multiDirs(dir)) needle(p, d, weapon, now, 0);   // 다중 발사 : 양옆 +2
+        p.getWorld().playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.9f, 1.6f);
+        m.showActionBar(p);
+        return true;
+    }
+
+    /** 머리 오른쪽 위 공중에, 누른 순간 조준점을 보게 생김. 그 뒤 내가 움직여도 그대로 */
+    private void needle(Player p, Vector dir, ItemStack weapon, long now, double cost) {
+        Location eye = p.getEyeLocation();
+        World w = p.getWorld();
+        Vector side = new Vector(-Math.cos(Math.toRadians(eye.getYaw())), 0, -Math.sin(Math.toRadians(eye.getYaw())));
+        Vector off = side.multiply(0.65).add(new Vector(0, 0.35, 0)).add(dir.clone().multiply(0.5));
+        RayTraceResult wall = w.rayTraceBlocks(eye, off, off.length() + 0.1, FluidCollisionMode.NEVER, true);
+        Location at = wall == null ? eye.clone().add(off) : eye.clone();
+        RayTraceResult aim = w.rayTrace(eye, dir, NEEDLE_RANGE.d(), FluidCollisionMode.NEVER, true, 0.1, e -> AbilityUtil.canHit(p, e));
+        Vector to = aim != null ? aim.getHitPosition() : eye.toVector().add(dir.clone().multiply(NEEDLE_RANGE.d()));
+        Vector line = to.subtract(at.toVector());
+        Needle n = new Needle();
+        n.owner = p;
+        n.pos = at;
+        n.dir = aim != null && line.length() < 2 ? dir.clone().normalize() : line.normalize();
+        n.damage = StatBridge.getAttackDamage(p) * NEEDLE_DAMAGE.d();
+        n.cost = cost;
+        n.born = now;
+        n.goAt = now + AbilityUtil.attackInterval(p, NEEDLE_WAIT_MS.i());
+        n.weapon = weapon.clone();
+        n.water = new WaterShot(NEEDLE_RANGE.d());
+        n.pierce = new AbilityUtil.Pierce(p);
+        n.look = PackModel.spawn(at, NEEDLE, CubeModel.lookAlong(n.dir), new Vector(), CENTER, 1f, true);
+        needles.add(n);
+        w.spawnParticle(Particle.DUST, at, 8, 0.15, 0.15, 0.15, 0, PALE);
+    }
+
+    /** 우클릭 + F (꽃) 를 누르려다 함께 나온 침 = 취소, 에너지 · 후딜 되돌림 */
+    private void takeBack(Player p) {
+        long now = System.currentTimeMillis();
+        State st = state(p);
+        boolean any = false;
+        for (Iterator<Needle> it = needles.iterator(); it.hasNext(); ) {
+            Needle n = it.next();
+            if (n.owner != p || n.flying || now - n.born > REFUND_MS) continue;
+            st.energy += n.cost;
+            PackModel.remove(n.look);
+            it.remove();
+            any = true;
+        }
+        if (any) st.lockUntil = 0;
+    }
+
+    private void dropNeedles(UUID owner) {
+        needles.removeIf(n -> {
+            if (owner != null && !n.owner.getUniqueId().equals(owner)) return false;
+            PackModel.remove(n.look);
+            return true;
+        });
+    }
+
+    private void tickNeedles() {
+        if (needles.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        for (Needle n : new ArrayList<>(needles)) {
+            if (!needles.contains(n)) continue;
+            boolean keep = n.owner.isOnline() && n.look.isValid() && (n.flying || now < n.goAt || launch(n)) && (!n.flying || fly(n));
+            if (keep) continue;
+            PackModel.remove(n.look);
+            needles.remove(n);
+        }
+    }
+
+    private boolean launch(Needle n) {
+        n.flying = true;
+        n.pos.getWorld().playSound(n.pos, Sound.ITEM_TRIDENT_THROW, 0.8f, 1.7f);
+        return true;
+    }
+
+    /** 한 틱 날아감. 끝나면 false */
+    private boolean fly(Needle n) {
+        World w = n.pos.getWorld();
+        double len = NEEDLE_SPEED.d() * n.water.speed();
+        while (len > 1e-6) {
+            RayTraceResult hit = w.rayTrace(n.pos, n.dir, len, FluidCollisionMode.NEVER, true, NEEDLE_RADIUS.d(),
+                    e -> AbilityUtil.canHit(n.owner, e) && n.pierce.fresh(e));
+            double go = hit == null ? len : Math.min(len, n.pos.toVector().distance(hit.getHitPosition()));
+            Vector from = n.pos.toVector(), next = from.clone().add(n.dir.clone().multiply(go));
+            if (!n.water.advance(w, from, next)) return false;
+            w.spawnParticle(Particle.DUST, n.pos, 2, 0.02, 0.02, 0.02, 0, BLUE);
+            n.pos = next.toLocation(w);
+            n.traveled += go;
+            len -= go;
+            PackModel.move(n.look, n.pos, CubeModel.lookAlong(n.dir), new Vector(), CENTER, 1f);
+            if (hit == null) return n.traveled < NEEDLE_RANGE.d();
+            w.spawnParticle(Particle.DUST, n.pos, 10, 0.12, 0.12, 0.12, 0, PALE);
+            if (!(hit.getHitEntity() instanceof LivingEntity le)) {
+                w.playSound(n.pos, Sound.BLOCK_AMETHYST_BLOCK_BREAK, 0.8f, 1.5f);
+                return false;
+            }
+            le.setNoDamageTicks(0);
+            AbilityUtil.abilityDamage(le, n.damage * n.water.damage() * n.pierce.mult(), n.owner, n.weapon, AbilityUtil.Kind.PROJECTILE, from);
+            w.playSound(n.pos, Sound.ENTITY_BEE_STING, 1f, 1.2f);
+            if (!n.pierce.after(le)) return false;
+        }
+        return true;
+    }
+
+    /** 후딜 0.6초 : 공격 X */
+    @Override
+    public boolean onLeftClick(Player p, AbilityManager m) {
+        State st = states.get(p.getUniqueId());
+        return st != null && System.currentTimeMillis() < st.lockUntil;
+    }
+
+    // =========================================================================
     // 길찾기 (바닥)
     // =========================================================================
 
     private static boolean loaded(World w, int x, int z) {
         return w.isChunkLoaded(x >> 4, z >> 4);
+    }
+
+    private static boolean still(World w, Node n) {
+        return same(n, node(w, n.x, n.y, n.z));
     }
 
     private static boolean same(Node a, Node b) {
@@ -555,7 +955,7 @@ public class Ability110_Swarm implements Ability, Listener {
                 if (ox > 0.85 || oz > 0.85) continue;
                 for (int y = by; y >= at.getY() - depth - 1; y--) {
                     Node n = node(w, bx + dx, y, bz + dz);
-                    if (n == null || n.h > at.getY() + CLIMB || n.h < at.getY() - depth) continue;
+                    if (n == null || n.h > at.getY() + MIN_CLIMB || n.h < at.getY() - depth) continue;
                     double d = ox * ox + oz * oz + Math.abs(n.h - at.getY()) * 0.5;
                     if (d < near) {
                         near = d;
@@ -586,12 +986,12 @@ public class Ability110_Swarm implements Ability, Listener {
     private record Open(Step s, double f) {}
 
     private static double guess(Node a, Node b) {
-        double dx = a.x - b.x, dz = a.z - b.z;
-        return Math.sqrt(dx * dx + dz * dz);
+        int dx = Math.abs(a.x - b.x), dz = Math.abs(a.z - b.z);
+        return (Math.max(dx, dz) + (Math.sqrt(2) - 1) * Math.min(dx, dz)) * 1.001;      // 8방향 거리, 살짝 크게 = 똑같은 길을 여러 번 안 봄
     }
 
     /** from → goal 로 지날 자리 (from 포함 X). 못 가면 null, 이미 거기면 빈 목록 */
-    private static List<Node> findPath(World w, Node from, Node goal) {
+    private static List<Node> findPath(World w, Node from, Node goal, double climb) {
         List<Node> out = new ArrayList<>();
         if (from.sameCell(goal)) {
             out.add(goal);
@@ -603,7 +1003,7 @@ public class Ability110_Swarm implements Ability, Listener {
         Step first = new Step(from);
         steps.put(key(from.x, from.y, from.z), first);
         open.add(new Open(first, guess(from, goal)));
-        int drop = (int) Math.ceil(MAX_DROP.d()), seen = 0;
+        int drop = (int) Math.ceil(MAX_DROP.d()), rises = (int) Math.ceil(climb), seen = 0;
         while (!open.isEmpty() && seen < MAX_NODES.i()) {
             Step s = open.poll().s;
             if (s.done) continue;
@@ -616,16 +1016,16 @@ public class Ability110_Swarm implements Ability, Listener {
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
                     if (dx == 0 && dz == 0) continue;
-                    for (int y = s.n.y + 1; y >= s.n.y - drop; y--) {
+                    for (int y = s.n.y + rises; y >= s.n.y - drop; y--) {
                         int x = s.n.x + dx, z = s.n.z + dz;
                         long k = key(x, y, z);
                         Node n = cells.get(k);
                         if (n == null && !cells.containsKey(k)) cells.put(k, n = node(w, x, y, z));
                         if (n == null) continue;
                         double rise = n.h - s.n.h;
-                        if (rise > CLIMB) continue;
+                        if (rise > climb) continue;
                         if (rise < -MAX_DROP.d()) break;
-                        if (!canStep(w, s.n, n, dx, dz)) break;
+                        if (!canStep(w, s.n, n, dx, dz)) continue;
                         Step to = steps.computeIfAbsent(k, q -> new Step(cells.get(q)));
                         double g = s.g + Math.sqrt(dx * dx + dz * dz) + Math.abs(rise) * 0.4;
                         if (!to.done && (to.from == null && to != first || g < to.g)) {
@@ -633,7 +1033,7 @@ public class Ability110_Swarm implements Ability, Listener {
                             to.g = g;
                             open.add(new Open(to, g + guess(n, goal)));
                         }
-                        break;                                   // 가장 위의 자리 하나만
+                        if (rise <= 0.01) break;                 // 그 아래는 이 바닥에 막힘
                     }
                 }
             }
@@ -641,12 +1041,18 @@ public class Ability110_Swarm implements Ability, Listener {
         return null;
     }
 
+    /** 그 자리에서 low → high 로 몸이 곧게 오르내릴 수 있는지 */
+    private static boolean shaft(World w, double x, double low, double high, double z) {
+        for (double y = high; y > low + 0.01; y -= 1) if (!free(w, x, y, z)) return false;
+        return true;
+    }
+
     /** 이웃 칸으로 넘어갈 때 막히지 않는지 : 높은 쪽 높이로 몸이 지나가는지, 대각선은 양옆도 */
     private static boolean canStep(World w, Node a, Node b, int dx, int dz) {
         double h = Math.max(a.h, b.h);
         double ax = a.x + 0.5, az = a.z + 0.5;
-        if (b.h > a.h && !free(w, ax, h, az)) return false;
-        if (a.h > b.h && !free(w, ax + dx, h, az + dz)) return false;
+        if (b.h > a.h && !shaft(w, ax, a.h, h, az)) return false;
+        if (a.h > b.h && !shaft(w, ax + dx, b.h, h, az + dz)) return false;
         if (!free(w, ax + dx * 0.5, h, az + dz * 0.5)) return false;
         return dx == 0 || dz == 0 || free(w, ax + dx, h, az) && free(w, ax, h, az + dz);
     }
@@ -662,21 +1068,27 @@ public class Ability110_Swarm implements Ability, Listener {
 
     @Override
     public void onTick(Player p, AbilityManager m) {
-        if (swarms.containsKey(p.getUniqueId())) m.showActionBar(p);
+        State st = state(p);
+        double max = energyMax(p);
+        if (!p.isDead() && st.energy < max) st.energy = Math.min(max, st.energy + ENERGY_REGEN.d() / 10);      // 0.1초마다
+        if (System.currentTimeMillis() - st.used < UI_MS.i()) m.showActionBar(p);
     }
 
     @Override
     public Component actionBar(Player p, AbilityManager m) {
         Swarm s = swarms.get(p.getUniqueId());
+        State st = state(p);
+        if (System.currentTimeMillis() - st.used >= UI_MS.i()) return null;       // 10초 동안 안 누르면 숨김
+        Component line = Component.text("에너지 " + (int) Math.floor(st.energy + 1e-6) + "/" + (int) energyMax(p),
+                st.energy + 1e-6 >= NEEDLE_COST.d() ? NamedTextColor.AQUA : NamedTextColor.GRAY);
+        Component bar = Component.text("  |  ", NamedTextColor.DARK_GRAY);
+        if (!m.isReady(p, Cool.AC)) line = line.append(bar).append(Component.text("순간이동 " + Cool.format(m.get(p, Cool.AC)) + "s", NamedTextColor.GRAY));
         if (s != null) {
-            return Component.text("꽃 " + s.flowers.size() + "/" + MAX_FLOWERS.i(), NamedTextColor.AQUA)
-                    .append(Component.text("  |  ", NamedTextColor.DARK_GRAY))
-                    .append(Component.text(s.flowers.isEmpty() ? "곤충 대기 중" : "곤충 이동 중", NamedTextColor.WHITE))
-                    .append(Component.text("  |  ", NamedTextColor.DARK_GRAY))
-                    .append(Component.text("앉기 + Q : 회수", NamedTextColor.GRAY));
+            return line.append(bar).append(Component.text("꽃 " + s.flowers.size() + "/" + MAX_FLOWERS.i(), NamedTextColor.WHITE))
+                    .append(bar).append(Component.text("앉기 + Q : 회수", NamedTextColor.GRAY));
         }
-        if (m.isReady(p, Cool.AB)) return null;
-        return Component.text("곤충 " + Cool.format(m.get(p, Cool.AB)) + "s", NamedTextColor.GRAY);
+        if (m.isReady(p, Cool.AB)) return line;
+        return line.append(bar).append(Component.text("곤충 " + Cool.format(m.get(p, Cool.AB)) + "s", NamedTextColor.GRAY));
     }
 
     @Override
@@ -688,12 +1100,23 @@ public class Ability110_Swarm implements Ability, Listener {
     public void clear(UUID uuid) {
         Swarm s = swarms.remove(uuid);
         if (s != null) vanish(s, false);
+        dropNeedles(uuid);
+        stopGlow(uuid);
+        states.remove(uuid);
         quitWith.remove(uuid);
         recalledAt.remove(uuid);
         invClick.remove(uuid);
     }
 
-    /** 나가면 사라짐 → 들어올 때 쿨타임 */
+    private void stopGlow(UUID uuid) {
+        State st = states.get(uuid);
+        Player p = Bukkit.getPlayer(uuid);
+        if (st == null) return;
+        if (p != null) for (Entity e : st.glow.keySet()) ClientGlow.hide(p, e);
+        st.glow.clear();
+    }
+
+    /** 나가면 사라짐 → 들어올 때 쿨타임. 에너지는 그대로 남음 */
     @Override
     public void onQuit(UUID uuid) {
         Swarm s = swarms.remove(uuid);
@@ -701,6 +1124,9 @@ public class Ability110_Swarm implements Ability, Listener {
             vanish(s, true);
             quitWith.add(uuid);
         }
+        dropNeedles(uuid);
+        stopGlow(uuid);
+        if (states.get(uuid) instanceof State st) cancelWarp(st);
         recalledAt.remove(uuid);
         invClick.remove(uuid);
     }
@@ -720,5 +1146,6 @@ public class Ability110_Swarm implements Ability, Listener {
         if (event.getPlugin() != plugin) return;
         for (Swarm s : swarms.values()) vanish(s, false);
         swarms.clear();
+        dropNeedles(null);
     }
 }
