@@ -7,8 +7,6 @@ import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.attribute.Attribute;
-import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -35,7 +33,6 @@ import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
 import org.ratta.minecraftCookieAbility.ability.Root;
 import org.ratta.minecraftCookieAbility.ability.StatBridge;
 import org.ratta.minecraftCookieAbility.ability.WingFlight;
-import org.ratta.minecraftCookieAbility.stat.StatEffects;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -44,9 +41,10 @@ import java.util.UUID;
 /**
  * 90번 - 전구
  *   [무기 들고 우클릭 꾹 + 좌클릭] 0.75초 차지 (공격속도 영향) 뒤 우클릭을 누른 채 좌클릭 = 방전
- *     - 앞 4m · 폭 3m, 지형을 뚫음. 맞은 대상 발광 1초 + 공격력 감소 1초 (피해 X). 쏜 뒤 나는 0.3초 공격 불가. 쿨타임 4초 (cool_ab)
+ *     - 앞 4m · 폭 3m, 지형을 뚫음. 맞은 대상 발광 1초 + 감전 한 단계. 쏜 뒤 나는 0.3초 공격 불가. 쿨타임 4초 (cool_ab)
  *   [앉기 + F] 3초 차지 (취소 X) : 이동 속도 -20%, 공격 · 아이템 사용 · 상호작용 불가
- *     → 40m + 마법 1당 1m 안 모두 (지형 무시) 발광 4초 + 공격력 감소 1초. 쿨타임 80초 (cool_ac, 시작할 때부터)
+ *     → 40m + 마법 1당 1m 안 모두 (지형 무시) 발광 4초 + 감전 한 단계. 쿨타임 80초 (cool_ac, 시작할 때부터)
+ *   [패시브] 감전 I · II · III = BulbShock (약화 시간은 단계마다 다름)
  */
 public class Ability90_LightBulb implements Ability, Listener {
 
@@ -56,8 +54,6 @@ public class Ability90_LightBulb implements Ability, Listener {
     private static final Patch.Val LENGTH = Patch.of(90, "right hold left", "length", 4.0, "LENGTH");
     private static final Patch.Val HALF_WIDTH = Patch.of(90, "right hold left", "half_width", 1.5, "HALF_WIDTH");
     private static final Patch.Val HALF_HEIGHT = Patch.of(90, "right hold left", "half_height", 1.5, "위아래 판정 — 임의로 정한 값 (폭과 같게)");
-    private static final Patch.Val WEAKEN = Patch.of(90, "right hold left", "weaken", -0.5, "공격력 감소량 — 임의로 정한 값");
-    private static final Patch.Val WEAKEN_MS = Patch.ofInt(90, "right hold left", "weaken_ms", 1000, "WEAKEN_MS");
     private static final Patch.Val GLOW_TICKS = Patch.ofInt(90, "right hold left", "glow_ticks", 20, "GLOW_TICKS");
     private static final Patch.Val RECOVERY_MS = Patch.ofInt(90, "right hold left", "recovery_ms", 300, "RECOVERY_MS");
     private static final Patch.Val BIG_COOLDOWN = Patch.of(90, "sit F", "big_cooldown", 80.0, "BIG_COOLDOWN");
@@ -78,11 +74,13 @@ public class Ability90_LightBulb implements Ability, Listener {
 
     private final MinecraftCookieAbility plugin;
     private final Map<UUID, State> states = new HashMap<>();
+    private final BulbShock shocks;
 
     public Ability90_LightBulb(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
         PlayerSpeed.init(plugin);
         Root.init(plugin);
+        shocks = new BulbShock(plugin);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickAll, 1L, 1L);
     }
@@ -171,10 +169,18 @@ public class Ability90_LightBulb implements Ability, Listener {
         return AbilityUtil.canHit(p, e);
     }
 
-    private static void shock(LivingEntity e, int glow) {
+    /** 단계 → 그 단계의 효과 → 피해 (막히면 그 틱의 CC 가 무효라 피해는 마지막) */
+    private void shock(Player p, LivingEntity e, int glow, double attack, int damageDelay) {
         e.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, glow, 0, false, false, true));
-        StatEffects.apply(e, Attribute.ATTACK_DAMAGE, "bulb_weaken", WEAKEN.d(), AttributeModifier.Operation.MULTIPLY_SCALAR_1, WEAKEN_MS.l());
         e.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, e.getLocation().add(0, e.getHeight() / 2, 0), 12, 0.3, 0.5, 0.3, 0.2);
+        double ratio = BulbShock.react(e);
+        shocks.hit(p, e);
+        if (ratio <= 0) return;
+        Runnable hurt = () -> {
+            if (p.isOnline() && target(p, e)) AbilityUtil.withKnockback(0, () -> AbilityUtil.abilityDamage(e, attack * ratio, p, AbilityUtil.Kind.EXTRA));
+        };
+        if (damageDelay <= 0) hurt.run();
+        else plugin.getServer().getScheduler().runTaskLater(plugin, hurt, damageDelay);
     }
 
     private void discharge(Player p) {
@@ -193,8 +199,9 @@ public class Ability90_LightBulb implements Ability, Listener {
         }
         w.playSound(eye, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.6f, 1.9f);
         w.playSound(eye, Sound.ITEM_TRIDENT_THUNDER, 0.3f, 2.0f);
+        double attack = StatBridge.getAttackDamage(p);
         for (LivingEntity e : w.getNearbyLivingEntities(eye, LENGTH.d() + 2)) {
-            if (target(p, e) && inBox(e.getBoundingBox(), from, f, r, u)) shock(e, GLOW_TICKS.i());
+            if (target(p, e) && inBox(e.getBoundingBox(), from, f, r, u)) shock(p, e, GLOW_TICKS.i(), attack, 0);
         }
     }
 
@@ -216,8 +223,9 @@ public class Ability90_LightBulb implements Ability, Listener {
         World w = p.getWorld();
         Location at = p.getLocation().add(0, 1, 0);
         double range = BIG_RANGE.d() + Math.max(0, StatBridge.getMagic(p)) * BIG_RANGE_PER_AP.d();
+        double attack = StatBridge.getAttackDamage(p);
         for (LivingEntity e : w.getNearbyLivingEntities(at, range)) {
-            if (target(p, e) && AbilityUtil.distanceToBody(at.toVector(), e) <= range) shock(e, GLOW_TICKS_BIG.i());
+            if (target(p, e) && AbilityUtil.distanceToBody(at.toVector(), e) <= range) shock(p, e, GLOW_TICKS_BIG.i(), attack, 2);   // 차지 동안의 공격 불가가 막 끝나는 때라 2틱 뒤
         }
         w.spawnParticle(Particle.END_ROD, at, 120, 0.3, 0.5, 0.3, 0.6);
         w.spawnParticle(Particle.ELECTRIC_SPARK, at, 150, 0.5, 0.8, 0.5, 1.5);
@@ -233,6 +241,7 @@ public class Ability90_LightBulb implements Ability, Listener {
     // ----- 매 틱 -----
 
     private void tickAll() {
+        shocks.tick();
         for (Map.Entry<UUID, State> en : states.entrySet()) {
             State s = en.getValue();
             if (s.chargeStart == 0 && s.big <= 0) continue;
@@ -318,8 +327,16 @@ public class Ability90_LightBulb implements Ability, Listener {
         return Component.text(t, NamedTextColor.GRAY);
     }
 
+    /** 능력이 바뀜 = 감전도 지움 */
     @Override
     public void clear(UUID uuid) {
+        onQuit(uuid);
+        shocks.dropOwner(uuid);
+    }
+
+    /** 퇴장 · 경직 = 차지만 끊김 (걸어 둔 감전은 그대로) */
+    @Override
+    public void onQuit(UUID uuid) {
         State s = states.remove(uuid);
         Player p = plugin.getServer().getPlayer(uuid);
         if (s != null && p != null) stop(p, s);

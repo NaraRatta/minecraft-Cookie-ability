@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>쿠키 능력 도감</title>
+<meta name="claude:search" content="마인크래프트 능력 도감. 번호 순 카드마다 설명 · 키 · 쿨타임 · 피해 계산 · 애드온이 있고, 공격력과 마법을 넣으면 피해가 계산된다. 밑줄 친 용어를 누르면 설명 상자가 뜨고, 노란 칸에 메모를 적는다. 쿠키 반죽색 바탕의 공략 바인더.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap">
@@ -12,7 +13,9 @@
    IDEA : 손때 묻은 공략 바인더. 카드마다 설명 · 피해 계산 · 노란 포스트잇 (내 메모) + 그 아래 Claude 의 답
    PICTURE : 카드 목록 자체 (작동하는 도구) — 위에 계산 조건 띠, 번호 색인
    COLOUR / TYPE : 쿠키 반죽 바탕, 초콜릿 글자, 딸기 피해 숫자, 포스트잇 노랑. Do Hyeon 제목 + Noto Sans KR + JetBrains Mono 숫자
-   LAYOUT : 920px 한 줄 카드, 600px 아래는 계산식 칸 숨기고 쌓기 */
+   LAYOUT : 920px 한 줄 카드, 600px 아래는 계산식 칸 숨기고 쌓기
+   휴대폰 (폭 600 아래 또는 높이 560 아래 = 가로) : 위에 붙는 건 버튼 + 번호 한 줄뿐, 찾기 · 계산 칸은 눌러서 폄 (2027-01-01)
+   설명 상자 (.box) : 화면 기준 (fixed), 위치는 아래 place() 가 화면 안으로 맞춤 */
 :root{color-scheme:light dark;
   --bg:light-dark(#efe4d3,#1d1612);--panel:light-dark(#fffaf2,#271e18);--ink:light-dark(#38241a,#f1e6da);
   --muted:light-dark(#7a6455,#b9a493);--line:light-dark(#dccab3,#3d3028);--dmg:light-dark(#c2334d,#ff8197);
@@ -30,7 +33,11 @@ h1 small{font:500 14px var(--mono);color:var(--muted);margin-left:10px}
 .sub{margin:0;color:var(--muted);max-width:70ch}
 .general{background:var(--note);color:var(--note-ink);border:1px solid var(--note-line);border-radius:4px 14px 6px 10px;padding:12px 14px;box-shadow:0 2px 0 var(--note-line)}
 .general h2{font:400 20px var(--disp);margin:0 0 6px}
-.bar{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;padding:12px 0 10px;border-bottom:1px solid var(--line)}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 0 6px;border-bottom:1px solid var(--line)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end}
+.row{display:flex;align-items:center;gap:8px}.row .idx{flex:1 1 0}
+#more{display:none;flex:none;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:14px;font-weight:700;cursor:pointer}
+#more.on{background:var(--chip);color:var(--choco);border-color:var(--choco)}
 .field{display:flex;flex-direction:column;gap:3px}
 .field label{font-size:13px;color:var(--muted)}
 input,select,textarea,button{font:inherit;color:var(--ink)}
@@ -44,7 +51,7 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
 .idx a.has{color:var(--choco);font-weight:700;box-shadow:inset 0 -3px 0 var(--note-line)}
 :focus-visible{outline:2px solid var(--dmg);outline-offset:2px}
 .list{display:grid;gap:14px;margin-top:16px}
-.ab{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;scroll-margin-top:150px}
+.ab{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;scroll-margin-top:calc(var(--barh,140px) + 10px)}
 .head{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
 .id{font:700 14px var(--mono);color:var(--choco)}
 .name{font:400 25px/1.1 var(--disp)}
@@ -56,8 +63,9 @@ input,select,textarea,button{font:inherit;color:var(--ink)}
 .desc .k{font-weight:700}.desc .ad{color:light-dark(#c25e00,#ffa040)}.desc .ap{color:light-dark(#0a7fb0,#6fd6ff)}.desc .cd{color:light-dark(#8a5cd6,#d2b4ff)}.desc .cdx{color:light-dark(#5b23a8,#9a5ce6)}.desc .cc{color:light-dark(#c62828,#ff5555)}.desc .ok{color:light-dark(#4c8a10,#a6e85a)}.desc .g,.desc li.note,.desc .d{color:var(--muted)}.desc .r{color:light-dark(#9a7a00,#f0d060)}
 .desc li.skill{list-style:none;margin:8px 0 2px -18px;padding-top:6px;border-top:1px dashed var(--line)}.desc li.skill:first-child{border-top:0;padding-top:0}
 .tip{position:relative;cursor:help;text-decoration:underline dotted;text-underline-offset:3px}.tip.chip{text-decoration:none;font-size:.9em}
-.tip .box{display:none;position:absolute;left:0;top:1.5em;z-index:20;min-width:180px;max-width:340px;width:max-content;padding:6px 9px;border-radius:6px;background:#1e1028;border:2px solid #3a1a66;color:#fff;font-size:13px;line-height:1.45;font-weight:400;text-decoration:none;white-space:normal}
-.tip .box>span{display:block}.tip.term{text-decoration-style:solid}.tip .box .tip .box{left:1em;top:1.4em}.tip:hover>.box,.tip:focus>.box{display:block}
+.tip .box{display:none;position:fixed;left:8px;top:8px;z-index:20;width:max-content;max-width:min(340px,calc(100vw - 16px));overflow-y:auto;overscroll-behavior:contain;padding:8px 11px;border-radius:6px;background:#1e1028;border:2px solid #3a1a66;color:#fff;font-size:14px;line-height:1.5;font-weight:400;text-decoration:none;white-space:normal;overflow-wrap:anywhere;cursor:auto}
+.tip .box>span{display:block}.tip.term{text-decoration-style:solid}.tip.open>.box{display:block}
+.tip .box .ad{color:#ffa040}.tip .box .ap{color:#6fd6ff}.tip .box .cd{color:#d2b4ff}.tip .box .cdx{color:#c08cff}.tip .box .cc{color:#ff7a7a}.tip .box .ok{color:#a6e85a}.tip .box .g,.tip .box .d{color:#c9bcd6}.tip .box .r{color:#f0d060}.tip .box .w{color:#fff}
 table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
 td{padding:5px 0;border-top:1px dashed var(--line);vertical-align:top}
 td.c{padding-right:12px;overflow-wrap:anywhere}
@@ -80,7 +88,12 @@ td.v{text-align:right;font:700 14px var(--mono);color:var(--dmg);white-space:now
 .notice{margin:10px 0 0;font-size:13.5px;color:var(--muted)}
 .foot{color:var(--muted);font-size:13px;margin-top:20px;max-width:80ch}
 .empty{color:var(--muted);padding:24px 0}
-@media(max-width:600px){h1{font-size:34px}td.f{display:none}.count{margin-left:0;width:100%;padding:0}.max{margin-left:0;width:100%}}
+@media(max-width:600px){h1{font-size:34px}td.f{display:none}.count{margin-left:0;width:100%;padding:0}.max{margin-left:0;width:100%}.ab{padding:14px}}
+@media(max-width:600px),(max-height:560px){
+  header{padding-top:16px}.bar{padding:4px 0}#more{display:block}
+  .ctl{display:none}.bar.show .ctl{display:flex;max-height:calc(100vh - 60px);max-height:calc(100dvh - 60px);overflow-y:auto;overscroll-behavior:contain;padding:6px 2px 10px;gap:8px 12px}
+  .idx{padding:0}.idx a{min-width:36px;padding:12px 0;font-size:13px}
+}
 </style>
 </head>
 <body>
@@ -98,6 +111,7 @@ td.v{text-align:right;font:700 14px var(--mono);color:var(--dmg);white-space:now
   </header>
 
   <div class="bar" role="group" aria-label="찾기와 계산 조건">
+    <div class="ctl" id="ctl">
     <div class="field"><label for="atk">공격력</label><input id="atk" type="number" min="0" step="0.5" value="10"></div>
     <div class="field"><label for="ap">마법</label><input id="ap" type="number" min="0" step="1" value="0"></div>
     <div class="field grow"><label for="q">능력 · 기술 · 애드온 · 메모 찾기</label><input id="q" type="search" placeholder="예 : 방패, 폭발, 94"></div>
@@ -106,7 +120,9 @@ td.v{text-align:right;font:700 14px var(--mono);color:var(--dmg);white-space:now
     <div class="field"><label for="sort">정렬</label>
       <select id="sort"><option value="id">번호순</option><option value="max">최고 피해순</option></select></div>
     <div class="count" id="count"></div>
-    <nav class="idx" id="idx" aria-label="번호로 가기"></nav>
+    </div>
+    <div class="row"><button id="more" type="button" aria-expanded="false" aria-controls="ctl">찾기 · 계산</button>
+    <nav class="idx" id="idx" aria-label="번호로 가기"></nav></div>
   </div>
 
   <div class="list" id="list"></div>
@@ -121,6 +137,7 @@ const DATA = /*DATA*/[];
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
 const KINDS = ["ad","ap","cdx","cd","cc","ok","g","w","d","r"];
+let open = [];               // 열린 설명 상자 : 바깥 → 안쪽 차례
 let TERMS = {}, DEPTH = 0;   // 용어 : 설명 안 '이름' → 마우스 설명 (2026-12-06 시안, 99 먼저)
 const termTip = (k) => {
   const t = TERMS[k];
@@ -210,6 +227,7 @@ function render() {
   if (show === "open") rows = rows.filter((a) => isOpen(a.key));
   if ($("sort").value === "max") rows.sort((x, y) => y.max - x.max || x.id - y.id);
   $("count").textContent = rows.length + "개 능력 · 메모 " + DATA.filter((a) => hasMemo(String(a.id))).length + "개";
+  open = [];
   $("list").innerHTML = rows.length ? rows.map((a) => {
     const dmg = a.dmg.length ? "<table>" + a.dmg.map((e) =>
       "<tr><td class=c>" + esc(e.ctx || e.text) + (e.line < 0 ? "<span class=tag>손으로</span>" : "") + "</td><td class=f>" + esc(formula(e)) +
@@ -292,6 +310,78 @@ document.addEventListener("focusout", (ev) => {
 for (const id of ["atk", "ap", "q"]) $(id).addEventListener("input", render);
 for (const id of ["show", "sort"]) $(id).addEventListener("change", render);
 render();
+
+// ----- 설명 상자 : 누르면 (마우스는 올리면) 열리고, 늘 화면 안에 놓임 (2027-01-01) -----
+let byPointer = false, leave = 0;
+const chainOf = (t) => { const c = []; for (; t; t = t.parentElement?.closest(".tip")) c.unshift(t); return c; };
+function place(t) {
+  const box = t.querySelector(":scope>.box"), gap = 8, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  box.style.maxHeight = "";
+  const rs = t.getClientRects(), first = rs[0], last = rs[rs.length - 1];
+  if (!first) return;
+  const h = box.offsetHeight, w = box.offsetWidth, below = vh - last.bottom - gap, above = first.top - gap;
+  const down = h <= below || below >= above, room = Math.max(80, down ? below : above);
+  box.style.maxHeight = room + "px";
+  const hh = Math.min(h, room), y = down ? last.bottom : first.top - hh;
+  box.style.left = Math.max(gap, Math.min(first.left, vw - w - gap)) + "px";
+  box.style.top = Math.max(gap, Math.min(y, vh - hh - gap)) + "px";
+}
+function setOpen(c) {
+  clearTimeout(leave);
+  for (const t of open) if (!c.includes(t)) t.classList.remove("open");
+  for (const t of c) if (!open.includes(t)) { t.classList.add("open"); place(t); }
+  open = c;
+}
+const tipOf = (ev) => ev.target instanceof Element ? ev.target.closest(".tip") : null;
+document.addEventListener("pointerdown", () => { byPointer = true; setTimeout(() => { byPointer = false; }, 600); }, true);
+document.addEventListener("pointerover", (ev) => {
+  if (ev.pointerType !== "mouse") return;
+  const t = tipOf(ev);
+  if (t) setOpen(chainOf(t));
+  else if (open.length) { clearTimeout(leave); leave = setTimeout(() => setOpen([]), 150); }
+});
+document.addEventListener("click", (ev) => {
+  const t = tipOf(ev);
+  if (!t) { setOpen([]); return; }
+  const c = chainOf(t), onBox = ev.target.closest(".box")?.parentElement === t;   // 상자 안의 그냥 글자
+  setOpen(!onBox && ev.pointerType !== "mouse" && open.includes(t) ? c.slice(0, -1) : c);
+});
+document.addEventListener("focusin", (ev) => { if (!byPointer) setOpen(chainOf(tipOf(ev))); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") setOpen(open.slice(0, -1)); });
+const follow = (ev) => {
+  if (!open.length) return;
+  if (ev.type === "scroll" && ev.target !== document && !(ev.target instanceof Element && open.some((t) => ev.target.contains(t)))) return;
+  const r = open[0].getBoundingClientRect();
+  if (r.bottom < 0 || r.top > window.innerHeight) setOpen([]); else open.forEach(place);
+};
+addEventListener("scroll", follow, { capture: true, passive: true });
+addEventListener("resize", follow);
+
+// ----- 휴대폰 : 찾기 · 계산 칸 펴고 접기 -----
+const bar = document.querySelector(".bar"), more = $("more");
+const showCtl = (on) => { bar.classList.toggle("show", on); more.setAttribute("aria-expanded", on); more.textContent = on ? "접기" : "찾기 · 계산"; };
+const markCtl = () => more.classList.toggle("on", $("q").value.trim() !== "" || $("show").value !== "all" || $("sort").value !== "id");
+more.addEventListener("click", () => showCtl(!bar.classList.contains("show")));
+$("q").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { $("q").blur(); showCtl(false); } });
+// 내려가 있을 때 찾거나 거르면 결과 맨 위로
+const toTop = () => { const gap = $("list").getBoundingClientRect().top - bar.offsetHeight - 10; if (gap < 0) scrollBy(0, gap); };
+for (const id of ["q", "show", "sort"]) $(id).addEventListener("input", toTop);
+$("idx").addEventListener("click", (ev) => { if (ev.target.closest("a")) showCtl(false); });
+for (const id of ["q", "show", "sort"]) $(id).addEventListener("input", markCtl);
+const barSize = new ResizeObserver(() => { if (!bar.classList.contains("show")) document.documentElement.style.setProperty("--barh", bar.offsetHeight + "px"); });
+barSize.observe(bar);
+
+// 새 판이 올라와 다시 열려도 적던 것 그대로
+const FIELDS = ["atk", "ap", "q", "show", "sort"], hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ f: FIELDS.map((id) => $(id).value), d: [...drafts] }));
+const restore = (d) => {
+  if (!d) return;
+  d.f?.forEach((v, i) => { $(FIELDS[i]).value = v; });
+  d.d?.forEach(([id, text]) => { drafts.set(id, text); setTimeout(() => save(id), 3000); });
+  render(); markCtl();
+  for (const t of document.querySelectorAll("textarea[data-id]")) if (drafts.has(t.dataset.id)) t.value = drafts.get(t.dataset.id);
+};
+if (hot?.ready) hot.ready(restore); else restore(hot?.data);
 
 (async () => {
   const note = $("dbnote");
