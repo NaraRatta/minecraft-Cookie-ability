@@ -121,7 +121,12 @@ public final class AbilityUtil {
 
     /** 소환물 · 분신의 주인 표시 → 주인의 능력에는 안 맞음 (spawnClone 은 알아서 붙음) */
     public static void own(org.bukkit.entity.Entity e, Player owner) {
-        e.addScoreboardTag(OWN_TAG + owner.getUniqueId());
+        own(e, owner.getUniqueId());
+    }
+
+    /** 주인이 나가 있어도 */
+    public static void own(org.bukkit.entity.Entity e, java.util.UUID owner) {
+        e.addScoreboardTag(OWN_TAG + owner);
     }
 
     /** 몸 충돌 상자를 offset 만큼 옮겼을 때 단단한 블록에 끼지 않는지 (풀·꽃·물 같은 통과 블록은 통과 가능) */

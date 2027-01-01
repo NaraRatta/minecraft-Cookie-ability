@@ -103,12 +103,14 @@ import java.util.function.Predicate;
  *        운전 중 (점프 키 = 사격, 좌클릭도 같음) : 1 연사 · 2 확산 · 4 중사 = 그 활 좌클릭 (우클릭 강사 X) / 3 관통 = 못 씀 /
  *        5 채찍 = 납치만 (최대 사거리, 맞은 대상을 차 빈자리에 태움, 쿨타임 6초)
  *        차에 납치 (2026-12-01) : 플레이어 = 5초 동안 못 내림 / 엔티티 = 10초 지나거나 태운 뒤 최대 체력 50% 만큼 맞으면 내려짐.
+ *   7 덫 (2027-01-01) : 좌클릭 = 2초 동안 못 움직이고 설치. 최대 6개 · 서로 5m, 1시간 (나가도 남음) → CowboyTraps
  *        채찍 (납치 · 차 납치 모두) 은 차에 타고 있는 대상을 무시하고 지나감
  */
 public class Ability80_Cowboy extends CombatStance {
 
     // ===== 칸 =====
-    private static final int S_RAPID = 0, S_SPREAD = 1, S_PIERCE = 2, S_HEAVY = 3, S_WHIP = 4, S_CAR = 5;
+    private static final int S_RAPID = 0, S_SPREAD = 1, S_PIERCE = 2, S_HEAVY = 3, S_WHIP = 4, S_CAR = 5, S_TRAP = 6;
+    private static final Patch.Val TRAP_SETUP_MS = Patch.ofInt(80, "7 trap", "trap_setup_ms", 2000, "설치 시간 — 임의로 정한 값 (79번 곰덫과 같음)");
 
     // ===== 활 공통 =====
     // ===== /rk-patch 로 바꿀 수 있는 수치 (patch.yml, 기본값 = 여기) =====
@@ -253,6 +255,7 @@ public class Ability80_Cowboy extends CombatStance {
 
     private final CubeModel carModel;
     private final List<Weapon> weapons;
+    private final CowboyTraps traps;
     private final NamespacedKey cameraKey;
 
     private static final class Whip {
@@ -363,6 +366,8 @@ public class Ability80_Cowboy extends CombatStance {
         // 차
         Car car;
         boolean driving, keyPrev;
+        // 덫
+        BukkitRunnable placing;
     }
 
     private final Map<UUID, Extra> extras = new HashMap<>();
@@ -388,7 +393,10 @@ public class Ability80_Cowboy extends CombatStance {
                 new Quaternionf(), 0.35, 0.32, 0.5, false, 0, 0));
         ws.add(new Weapon(S_CAR, "클래식 차량", NamedTextColor.DARK_GRAY, Material.MINECART, false, null, new Vector3f(), 1f,
                 new Quaternionf(), 0.4, 0.3, 0.4, true, 0, 0));
+        ws.add(new Weapon(S_TRAP, "덫", NamedTextColor.GRAY, Material.IRON_BARS, false, null, new Vector3f(), 1f,
+                new Quaternionf(), 0.4, 0.3, 0.4, true, 0, 0));
         weapons = List.copyOf(ws);
+        traps = new CowboyTraps(plugin);
         new BukkitRunnable() {
             @Override
             public void run() {
@@ -498,6 +506,7 @@ public class Ability80_Cowboy extends CombatStance {
             case S_RAPID, S_SPREAD, S_PIERCE, S_HEAVY -> bowLeft(p, d, x, slot, true);
             case S_WHIP -> whipLeft(p, d, x);
             case S_CAR -> carLeft(p, d, x);
+            case S_TRAP -> startTrap(p, d, x);
             default -> { }
         }
     }
@@ -1585,6 +1594,54 @@ public class Ability80_Cowboy extends CombatStance {
     // 4 클래식 차량
     // =========================================================================
 
+    // ===== 7 덫 =====
+
+    /** 2초 동안 못 움직이고 발밑에 설치. 무장이 끝나거나 죽으면 취소 */
+    private void startTrap(Player p, Data d, Extra x) {
+        AbilityManager m = plugin.getAbilityManager();
+        if (x.placing != null) return;
+        String why = !p.isOnGround() ? "땅 위에서만 설치할 수 있습니다" : traps.blocked(p, p.getLocation());
+        if (why != null) {
+            m.flashError(p, why);
+            return;
+        }
+        markAction(d);
+        Location at = p.getLocation().clone();
+        at.setPitch(0);
+        Root.hold(p, TRAP_HOLD);
+        p.getWorld().playSound(at, Sound.BLOCK_CHAIN_PLACE, 1f, 0.8f);
+        UUID id = p.getUniqueId();
+        x.placing = new BukkitRunnable() {
+            int t;
+
+            @Override
+            public void run() {
+                Player q = Bukkit.getPlayer(id);
+                if (q == null || q.isDead() || !owns(q) || !inStance(q) || q.getWorld() != at.getWorld() || q.getLocation().distanceSquared(at) > 4) {
+                    stopTrap(q, x);                          // 나감 · 죽음 · 무장 끝 · 끌려감
+                    return;
+                }
+                if (++t % 8 == 0) q.getWorld().playSound(at, Sound.BLOCK_ANVIL_USE, 0.3f, 1.6f + t / 80f);
+                if (t * 50L < TRAP_SETUP_MS.l()) return;
+                stopTrap(q, x);
+                String no = traps.blocked(q, at);
+                if (no != null) m.flashError(q, no);
+                else traps.place(q, at, atk(q));
+                m.showActionBar(q);
+            }
+        };
+        x.placing.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    private static final String TRAP_HOLD = "cowboy_trap";
+
+    private void stopTrap(Player p, Extra x) {
+        if (x.placing == null) return;
+        x.placing.cancel();
+        x.placing = null;
+        if (p != null) Root.release(p, TRAP_HOLD);
+    }
+
     private void carLeft(Player p, Data d, Extra x) {
         markAction(d);
         Car c = x.car;
@@ -2348,6 +2405,7 @@ public class Ability80_Cowboy extends CombatStance {
             releaseCaptive(x);
             if (x.car != null) removeCar(Bukkit.getPlayer(en.getKey()), x, false);
         }
+        traps.disable();
         for (Whip wh : whips) wh.rope.remove();
         whips.clear();
         for (Arrow a : arrows) a.view.remove();
@@ -2377,6 +2435,7 @@ public class Ability80_Cowboy extends CombatStance {
         x.raised = false;
         x.dashLeft = 0;
         x.sideLeft = 0;
+        stopTrap(p, x);
         PlayerSpeed.clear(p, PIERCE_SLOW);
         Grapple.cancel(p.getUniqueId());
         releaseCaptive(x);
@@ -2398,6 +2457,7 @@ public class Ability80_Cowboy extends CombatStance {
             case S_RAPID, S_SPREAD, S_PIERCE, S_HEAVY -> bowBar(player, x, slot, now);
             case S_WHIP -> x.driving ? kidnapCarBar(x, now) : whipBar(player, x, now);
             case S_CAR -> carBar(player, x, manager);
+            case S_TRAP -> trapBar(player, x, sep);
             default -> null;
         };
         if (x.driving && x.car != null) {
@@ -2468,6 +2528,13 @@ public class Ability80_Cowboy extends CombatStance {
                 .append(Component.text("좌클릭 - 탑승 | 우클릭 - 자폭", NamedTextColor.WHITE));
     }
 
+    private Component trapBar(Player p, Extra x, Component sep) {
+        int n = traps.count(p.getUniqueId()), on = traps.armed(p.getUniqueId());
+        Component out = Component.text("덫 " + n + "/" + CowboyTraps.max(), n < CowboyTraps.max() ? NamedTextColor.WHITE : NamedTextColor.GRAY);
+        if (on < n) out = out.append(sep).append(Component.text("해체 " + (n - on), NamedTextColor.RED));
+        return out.append(sep).append(x.placing != null ? Component.text("설치 중...", NamedTextColor.YELLOW) : Component.text("좌클릭 - 설치", NamedTextColor.WHITE));
+    }
+
     private static Component hpBar(Car c) {
         return Component.text("차 체력 " + (int) Math.ceil(Math.max(0, c.hp)) + "/" + (int) Math.ceil(c.maxHp), NamedTextColor.GREEN);
     }
@@ -2495,6 +2562,8 @@ public class Ability80_Cowboy extends CombatStance {
         Player cp = Bukkit.getPlayer(uuid);
         if (cp != null) PlayerSpeed.clear(cp, PIERCE_SLOW);
         Grapple.cancel(uuid);
+        if (x != null) stopTrap(cp, x);
+        traps.removeAll(uuid);
         super.clear(uuid);
         extras.remove(uuid);
     }
@@ -2512,6 +2581,7 @@ public class Ability80_Cowboy extends CombatStance {
         Player qp = Bukkit.getPlayer(uuid);
         if (qp != null) PlayerSpeed.clear(qp, PIERCE_SLOW);
         Grapple.cancel(uuid);
+        if (x != null) stopTrap(qp, x);                  // 놓은 덫은 그대로 남음 (1시간)
         super.onQuit(uuid);
     }
 

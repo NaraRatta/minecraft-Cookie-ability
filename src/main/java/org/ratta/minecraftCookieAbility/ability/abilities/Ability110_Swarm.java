@@ -801,7 +801,7 @@ public class Ability110_Swarm implements Ability, Listener {
         st.sensed.values().removeIf(until -> until <= now);
         boolean any = false;
         for (Entity e : s.world.getNearbyEntities(at, range + 1, range + 1, range + 1)) {
-            if (!(e instanceof LivingEntity le) || ours(e) || !AbilityUtil.canHit(p, e)) continue;
+            if (!(e instanceof LivingEntity le) || ours(e) || e.getScoreboardTags().contains(CowboyTraps.TAG) || !AbilityUtil.canHit(p, e)) continue;
             if (st.sensed.containsKey(e.getUniqueId()) || AbilityUtil.distanceToBody(c, le) > range) continue;
             st.sensed.put(e.getUniqueId(), now + SENSE_EVERY_MS.i());
             st.glow.put(e, now + GLOW_MS.i());
