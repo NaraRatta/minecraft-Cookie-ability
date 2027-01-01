@@ -68,6 +68,10 @@ public final class CowboyTraps implements Listener {
     private static final Patch.Val OFF_CAP = Patch.of(80, "7 trap", "trap_off_cap", 1.0, "해체 상태에서 한 번에 받는 피해 한도");
     private static final Patch.Val HALF = Patch.of(80, "7 trap", "trap_half", 0.7, "밟는 판정 반폭 (79번과 같음)");
 
+    private static final Patch.Val FOIL_REARM_MS = Patch.ofInt(80, "addon", "foil_rearm_ms", 30000, "핏빛 호일 : 해체된 뒤 다시 작동하기까지");
+    private static final Patch.Val FOIL_MAX = Patch.ofInt(80, "addon", "foil_max", 2, "핏빛 호일 : 더 놓을 수 있는 덫");
+    private static final Patch.Val STONE_MS = Patch.ofInt(80, "addon", "stone_root_ms", 15000, "연마석 : 추가 속박 (이때는 피해를 입으면 풀림)");
+
     public static final String TAG = "cookie_cowboy_trap";
     private static final float SCALE = 0.5f;
     private static final double BODY_SCALE = 0.7;
@@ -81,12 +85,14 @@ public final class CowboyTraps implements Listener {
         float yaw;
         State state = State.ARMED;
         long expireAt, rearmAt, holdUntil;
+        long extraFrom;                                     // 연마석 : 이때부터는 피해를 입으면 풀림 (0 = 없음)
+        boolean foil, stone, lemon;                         // 주인이 켠 애드온 (주인이 나가 있으면 마지막 값)
         double ownerHp, atk, hp;
         UUID victim;
         final Set<UUID> inside = new HashSet<>();           // 놓을 때 · 다시 작동할 때 이미 위에 있던 생물 (내려가면 지움)
         // 청크가 올라와 있을 때만
         CubeModel.Instance model;
-        boolean closed;
+        boolean closed, clear;
         Turtle body;
 
         Location at(World w) {
@@ -95,7 +101,7 @@ public final class CowboyTraps implements Listener {
     }
 
     private final MinecraftCookieAbility plugin;
-    private final CubeModel open, shut;
+    private final CubeModel open, shut, openClear, shutClear;
     private final List<Trap> traps = new ArrayList<>();
     private final File file;
     private boolean dirty;
@@ -105,6 +111,8 @@ public final class CowboyTraps implements Listener {
         this.plugin = plugin;
         open = CubeModel.load(plugin, "models/odin_trap_open.txt");
         shut = CubeModel.load(plugin, "models/odin_trap_closed.txt");
+        openClear = CubeModel.load(plugin, "models/odin_trap_open_clear.txt");       // 레몬즙 : 반투명 (리소스팩 v74)
+        shutClear = CubeModel.load(plugin, "models/odin_trap_closed_clear.txt");
         file = new File(plugin.getDataFolder(), "cowboy_traps.yml");
         load();
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
@@ -114,8 +122,27 @@ public final class CowboyTraps implements Listener {
 
     // ===== 80번이 부르는 것 =====
 
-    static int max() {
-        return MAX.i();
+    static int max(Player p) {
+        return MAX.i() + (Ability80_Cowboy.has(p, Ability80_Cowboy.FOIL) ? FOIL_MAX.i() : 0);
+    }
+
+    /** 주인이 켠 애드온을 덫에 옮겨 적음 (주인이 나가 있어도 이어지게) */
+    private void readAddOns(Trap t) {
+        Player p = Bukkit.getPlayer(t.owner);
+        if (p == null || !(plugin.getAbilityManager().getAbility(p) instanceof Ability80_Cowboy)) return;
+        boolean foil = Ability80_Cowboy.has(p, Ability80_Cowboy.FOIL), stone = Ability80_Cowboy.has(p, Ability80_Cowboy.STONE),
+                lemon = Ability80_Cowboy.has(p, Ability80_Cowboy.LEMON);
+        if (foil == t.foil && stone == t.stone && lemon == t.lemon) return;
+        t.foil = foil;
+        t.stone = stone;
+        t.lemon = lemon;
+        dirty = true;
+        World w = Bukkit.getWorld(t.world);
+        if (w != null && t.model != null) show(t, w);
+    }
+
+    private static long rearmMs(Trap t) {
+        return t.foil ? FOIL_REARM_MS.l() : REARM_MS.l();
     }
 
     int count(UUID owner) {
@@ -133,7 +160,7 @@ public final class CowboyTraps implements Listener {
     /** 놓을 수 없으면 이유, 되면 null */
     String blocked(Player p, Location at) {
         if (open.isEmpty() || shut.isEmpty()) return "덫 모델을 불러오지 못했습니다";
-        if (count(p.getUniqueId()) >= MAX.i()) return "덫은 최대 " + MAX.i() + "개까지 설치할 수 있습니다";
+        if (count(p.getUniqueId()) >= max(p)) return "덫은 최대 " + max(p) + "개까지 설치할 수 있습니다";
         for (Trap t : traps) {
             if (t.world.equals(at.getWorld().getUID()) && at.toVector().distance(t.at(at.getWorld()).toVector()) < GAP.d())
                 return "다른 덫과 " + (int) GAP.d() + "m 이상 떨어져야 합니다";
@@ -153,6 +180,7 @@ public final class CowboyTraps implements Listener {
         t.ownerHp = maxHealth(p);
         t.hp = t.ownerHp * ARMED_HP.d();
         t.expireAt = System.currentTimeMillis() + LIFE_MS.l();
+        readAddOns(t);
         stay(t, at.getWorld());
         traps.add(t);
         dirty = true;
@@ -187,6 +215,7 @@ public final class CowboyTraps implements Listener {
     }
 
     private void tickTrap(Trap t, long now) {
+        if (tick % 20 == 0) readAddOns(t);
         World w = Bukkit.getWorld(t.world);
         boolean loaded = w != null && w.isChunkLoaded((int) Math.floor(t.x) >> 4, (int) Math.floor(t.z) >> 4);
         if (now >= t.expireAt) {
@@ -262,7 +291,9 @@ public final class CowboyTraps implements Listener {
         Location at = t.at(w);
         health(t, State.HOLDING);
         t.victim = victim.getUniqueId();
-        t.holdUntil = now + ROOT_MS.l();
+        long hold = ROOT_MS.l() + (t.stone ? STONE_MS.l() : 0);
+        t.holdUntil = now + hold;
+        t.extraFrom = t.stone ? now + ROOT_MS.l() : 0;
         show(t, w);
         Player owner = Bukkit.getPlayer(t.owner);
         double dmg = t.atk * DMG.d();
@@ -271,7 +302,7 @@ public final class CowboyTraps implements Listener {
             if (owner != null && owner != victim) AbilityUtil.abilityDamage(victim, dmg, owner);
             else victim.damage(dmg);
         }
-        if (!Unstoppable.is(victim)) Root.apply(victim, ROOT_MS.l(), Particle.CRIT, false);
+        if (!Unstoppable.is(victim)) Root.apply(victim, hold, Particle.CRIT, false);
         w.playSound(at, Sound.BLOCK_IRON_TRAPDOOR_CLOSE, 1.2f, 0.5f);
         w.playSound(at, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1f, 0.6f);
         w.spawnParticle(Particle.CRIT, at.clone().add(0, 0.3, 0), 12, 0.3, 0.2, 0.3, 0.1);
@@ -304,7 +335,7 @@ public final class CowboyTraps implements Listener {
     private void turnOff(Trap t, long now) {
         if (t.state == State.ARMED) health(t, State.OFF);
         t.state = State.OFF;
-        t.rearmAt = now + REARM_MS.l();
+        t.rearmAt = now + rearmMs(t);
         t.victim = null;
         dirty = true;
         World w = Bukkit.getWorld(t.world);
@@ -329,11 +360,12 @@ public final class CowboyTraps implements Listener {
     private void show(Trap t, World w) {
         Location at = t.at(w);
         boolean closed = t.state != State.ARMED;
-        if (t.model == null || !t.model.isValid() || t.closed != closed) {
+        if (t.model == null || !t.model.isValid() || t.closed != closed || t.clear != t.lemon) {
             if (t.model != null) t.model.remove();
-            CubeModel m = closed ? shut : open;
+            CubeModel m = t.lemon ? closed ? shutClear : openClear : closed ? shut : open;
             t.model = m.spawn(at, CubeModel.look(t.yaw, 0), SCALE, new Vector3f(), 1.5f);
             t.closed = closed;
+            t.clear = t.lemon;
             BlockData floor = floorOf(at);                   // 철 블록 부분 = 바닥 블록 모양 (위장)
             if (floor != null) for (int i = 0; i < t.model.parts.size() && i < m.loose.size(); i++)
                 if (m.loose.get(i).mat() == Material.IRON_BLOCK) t.model.parts.get(i).setBlock(floor);
@@ -372,6 +404,17 @@ public final class CowboyTraps implements Listener {
     }
 
     // ===== 맞음 =====
+
+    /** 연마석 : 추가로 속박된 동안 피해를 입으면 탈출 (다음 틱에 덫이 해체됨) */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onVictimHurt(EntityDamageEvent event) {
+        if (traps.isEmpty() || event.getDamage() <= 0) return;
+        UUID id = event.getEntity().getUniqueId();
+        long now = System.currentTimeMillis();
+        for (Trap t : traps) {
+            if (t.state == State.HOLDING && t.extraFrom > 0 && now >= t.extraFrom && id.equals(t.victim)) Root.clear(event.getEntity());
+        }
+    }
 
     private Trap trapOf(Entity e) {
         if (!e.getScoreboardTags().contains(TAG)) return null;
@@ -457,10 +500,13 @@ public final class CowboyTraps implements Listener {
             s.set("yaw", (double) t.yaw);
             s.set("state", (t.state == State.ARMED ? State.ARMED : State.OFF).name());
             s.set("expire", t.expireAt);
-            s.set("rearm", t.state == State.HOLDING ? System.currentTimeMillis() + REARM_MS.l() : t.rearmAt);
+            s.set("rearm", t.state == State.HOLDING ? System.currentTimeMillis() + rearmMs(t) : t.rearmAt);
             s.set("owner_hp", t.ownerHp);
             s.set("atk", t.atk);
             s.set("hp", t.hp);
+            s.set("foil", t.foil);
+            s.set("stone", t.stone);
+            s.set("lemon", t.lemon);
         }
         try {
             y.save(file);
@@ -489,6 +535,9 @@ public final class CowboyTraps implements Listener {
                 t.ownerHp = s.getDouble("owner_hp", 20);
                 t.atk = s.getDouble("atk");
                 t.hp = s.getDouble("hp");
+                t.foil = s.getBoolean("foil");
+                t.stone = s.getBoolean("stone");
+                t.lemon = s.getBoolean("lemon");
                 if (System.currentTimeMillis() < t.expireAt) traps.add(t);
             } catch (IllegalArgumentException e) {
                 plugin.getLogger().warning("80번 덫 기록을 읽지 못했습니다 : " + k);
