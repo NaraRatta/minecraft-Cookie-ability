@@ -81,8 +81,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * 곤충 체력 (259) = 내 최대 체력 400%, 누구나 (나도) 때릴 수 있음. 파괴 = 쿨타임 (곤충 최대 체력 × 2)초, 회수 = (잃은 체력 × 2)초와 7초 중 긴 쪽. 다시 만들면 가득
  *   - 몸 = 보이지 않는 돌고래 (크기 2.2배 = 2.0 × 1.3m). 평화로움에서도 안 사라지는 것 중 모습과 가장 비슷한 크기
  * 감지 (258) : 이동 중 4m 안 대상마다 3초에 한 번 → 3초 동안 나만 보이는 발광 + 에너지 10 (1초에 한 번만)
- * [우클릭] (근접 무기) 침 : 에너지 30. 누른 순간의 방향으로 공중에 생기고 1초 뒤 날아감, 공격력 100%. 누른 뒤 0.6초 공격 X
- *   - 에너지 최대 100 + 마법 5당 1, 초당 0.5. 우클릭 + F 로 꽃을 만들 때 함께 나온 침은 취소하고 에너지를 돌려줌
+ * [우클릭 꾹 + 좌클릭] (근접 무기) 침 : 에너지 30. 좌클릭한 순간의 방향으로 공중에 생기고 1초 뒤 날아감, 공격력 100%. 누른 뒤 0.6초 공격 X
+ *   - 에너지 최대 100 + 마법 5당 1, 초당 0.5. 우클릭만으로는 나가지 않음 (2027-01-01 사용자, (266)) → 우클릭 + F 꽃과 안 겹침
  * [앉기 + F] 1초 뒤 곤충 자리로 순간이동. 에너지 32, 쿨타임 32초 (곤충이 사라지거나 몸이 안 들어가면 취소 · 에너지 돌려줌)
  * 액션바는 이 능력의 키를 누른 뒤 10초 동안만
  * [앉기 + Q] 회수 : 곤충 · 꽃 모두 사라짐. 쿨타임 7초 (cool_ab). 나가면 사라지고 들어올 때 15초
@@ -127,7 +127,6 @@ public class Ability110_Swarm implements Ability, Listener {
     private static final double MIN_CLIMB = 1.05, MIN_SPEED = 2;   // 내가 묶여서 점프 · 이동이 0 이어도 곤충은 움직임 — 임의로 정한 값
     private static final double WALK_MPS = 4.317;            // 기본 걷는 속도
     private static final int WALL_DOWN = 2;                  // 벽을 봤을 때 아래로 찾는 칸
-    private static final long REFUND_MS = 600;               // 우클릭 + F : 이만큼 안에 생긴 침은 취소
     private static final NamespacedKey NEEDLE = new NamespacedKey("cookie_swarm", "needle");
     private static final double BODY_HALF = 0.3, BODY_HEIGHT = 1.2;   // 길찾기 몸 크기 : 폭 1칸 · 높이 2칸 틈까지 지나감
     private static final int CHECK_TICKS = 5;                // 길이 그대로인지 보는 간격
@@ -189,8 +188,8 @@ public class Ability110_Swarm implements Ability, Listener {
         Player owner;
         Location pos;
         Vector dir;
-        double damage, cost, traveled;
-        long born, goAt;
+        double damage, traveled;
+        long goAt;
         boolean flying;
         ItemDisplay look;
         ItemStack weapon;
@@ -248,7 +247,6 @@ public class Ability110_Swarm implements Ability, Listener {
         }
         if (!AbilityUtil.isAttackCombo(m, p)) return false;
         touch(p, m);
-        takeBack(p);
         plant(p, m);
         return true;
     }
@@ -833,34 +831,44 @@ public class Ability110_Swarm implements Ability, Listener {
     }
 
     // =========================================================================
-    // 우클릭 : 침
+    // 우클릭 꾹 + 좌클릭 : 침
     // =========================================================================
 
+    /** 우클릭만으로는 아무 일 X (침을 쏠 수 있을 때는 도끼 · 괭이의 블록 우클릭만 막음) */
     @Override
     public boolean onRightClick(Player p, AbilityManager m) {
-        ItemStack weapon = p.getInventory().getItemInMainHand();
-        if (!AbilityUtil.isMeleeWeapon(weapon)) return false;
-        State st = state(p);
-        long now = System.currentTimeMillis();
+        if (!AbilityUtil.isMeleeWeapon(p.getInventory().getItemInMainHand())) return false;
         touch(p, m);
+        State st = state(p);
+        return System.currentTimeMillis() < st.lockUntil || st.energy + 1e-6 >= NEEDLE_COST.d();
+    }
+
+    /** 우클릭을 누른 채 좌클릭 = 침. 후딜 0.6초 동안은 공격 X */
+    @Override
+    public boolean onLeftClick(Player p, AbilityManager m) {
+        long now = System.currentTimeMillis();
+        State st = state(p);
         if (now < st.lockUntil) return true;
+        ItemStack weapon = p.getInventory().getItemInMainHand();
+        if (!m.isHoldingRightClick(p) || !AbilityUtil.isMeleeWeapon(weapon)) return false;
+        touch(p, m);
         if (st.energy + 1e-6 < NEEDLE_COST.d()) {
-            if (!m.rightClickedWithin(p, 300)) m.coolSound(p);       // 꾹 누르는 동안 소리가 이어지지 않게
+            m.coolSound(p);
             return false;
         }
         st.energy -= NEEDLE_COST.d();
         st.lockUntil = now + AbilityUtil.attackInterval(p, NEEDLE_LOCK_MS.i());
         Vector dir = p.getEyeLocation().getDirection();
         AbilityUtil.useWear(p, null);
-        needle(p, dir, weapon, now, NEEDLE_COST.d());
-        if (AbilityUtil.multishot(p)) for (Vector d : AbilityUtil.multiDirs(dir)) needle(p, d, weapon, now, 0);   // 다중 발사 : 양옆 +2
+        needle(p, dir, weapon, now);
+        if (AbilityUtil.multishot(p)) for (Vector d : AbilityUtil.multiDirs(dir)) needle(p, d, weapon, now);   // 다중 발사 : 양옆 +2
         p.getWorld().playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.9f, 1.6f);
         m.showActionBar(p);
         return true;
     }
 
     /** 머리 오른쪽 위 공중에, 누른 순간 조준점을 보게 생김. 그 뒤 내가 움직여도 그대로 */
-    private void needle(Player p, Vector dir, ItemStack weapon, long now, double cost) {
+    private void needle(Player p, Vector dir, ItemStack weapon, long now) {
         Location eye = p.getEyeLocation();
         World w = p.getWorld();
         Vector side = new Vector(-Math.cos(Math.toRadians(eye.getYaw())), 0, -Math.sin(Math.toRadians(eye.getYaw())));
@@ -875,8 +883,6 @@ public class Ability110_Swarm implements Ability, Listener {
         n.pos = at;
         n.dir = aim != null && line.length() < 2 ? dir.clone().normalize() : line.normalize();
         n.damage = StatBridge.getAttackDamage(p) * NEEDLE_DAMAGE.d();
-        n.cost = cost;
-        n.born = now;
         n.goAt = now + AbilityUtil.attackInterval(p, NEEDLE_WAIT_MS.i());
         n.weapon = weapon.clone();
         n.water = new WaterShot(NEEDLE_RANGE.d());
@@ -884,22 +890,6 @@ public class Ability110_Swarm implements Ability, Listener {
         n.look = PackModel.spawn(at, NEEDLE, CubeModel.lookAlong(n.dir), new Vector(), CENTER, 1f, true);
         needles.add(n);
         w.spawnParticle(Particle.DUST, at, 8, 0.15, 0.15, 0.15, 0, PALE);
-    }
-
-    /** 우클릭 + F (꽃) 를 누르려다 함께 나온 침 = 취소, 에너지 · 후딜 되돌림 */
-    private void takeBack(Player p) {
-        long now = System.currentTimeMillis();
-        State st = state(p);
-        boolean any = false;
-        for (Iterator<Needle> it = needles.iterator(); it.hasNext(); ) {
-            Needle n = it.next();
-            if (n.owner != p || n.flying || now - n.born > REFUND_MS) continue;
-            st.energy += n.cost;
-            PackModel.remove(n.look);
-            it.remove();
-            any = true;
-        }
-        if (any) st.lockUntil = 0;
     }
 
     private void dropNeedles(UUID owner) {
@@ -955,13 +945,6 @@ public class Ability110_Swarm implements Ability, Listener {
             if (!n.pierce.after(le)) return false;
         }
         return true;
-    }
-
-    /** 후딜 0.6초 : 공격 X */
-    @Override
-    public boolean onLeftClick(Player p, AbilityManager m) {
-        State st = states.get(p.getUniqueId());
-        return st != null && System.currentTimeMillis() < st.lockUntil;
     }
 
     // =========================================================================
