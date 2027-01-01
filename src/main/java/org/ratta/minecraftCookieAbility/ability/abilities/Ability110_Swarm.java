@@ -49,6 +49,8 @@ import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
+import org.ratta.minecraftCookieAbility.ability.AddOn;
+import org.ratta.minecraftCookieAbility.ability.AddOns;
 import org.ratta.minecraftCookieAbility.ability.ClientGlow;
 import org.ratta.minecraftCookieAbility.ability.Cool;
 import org.ratta.minecraftCookieAbility.ability.CubeModel;
@@ -85,6 +87,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *   - 에너지 최대 100 + 마법 5당 1, 초당 0.5. 우클릭만으로는 나가지 않음 (2027-01-01 사용자, (266)) → 우클릭 + F 꽃과 안 겹침
  * [앉기 + F] 곤충 자리로 순간이동. 에너지 32, 쿨타임 32초 (곤충이 사라지거나 몸이 안 들어가면 취소 · 에너지 돌려줌)
  *   - 선딜 = 1초 + 누른 순간 곤충까지 1m 당 0.1초. 그동안 꽃 · 침 · 회수 X (평타는 됨), 액션바 = 남은 시간만 — (267)
+ * 애드온 6개 (268, 사용자) : 꿀벌떼 · 벌침 · 일벌 · 효율적인 설계 · 달콤한 실험 · 꽃가루. 감지로 차는 에너지 = collect() 한 곳
  * 액션바는 이 능력의 키를 누른 뒤 10초 동안만
  * [앉기 + Q] 회수 : 곤충 · 꽃 모두 사라짐. 쿨타임 7초 (cool_ab). 나가면 사라지고 들어올 때 15초
  *
@@ -125,7 +128,25 @@ public class Ability110_Swarm implements Ability, Listener {
     private static final Patch.Val UI_MS = Patch.ofInt(110, "ui", "ui_ms", 10000, "키를 안 누르면 액션바를 숨기기까지");
     private static final Patch.Val SWARM_HP = Patch.of(110, "swarm", "swarm_hp", 4.0, "곤충 체력 = 시전자 최대 체력 비율");
     private static final Patch.Val LOST_COOLDOWN = Patch.of(110, "swarm", "lost_cooldown", 2, "잃은 체력 1당 쿨타임 (초). 파괴 = 최대 체력 전부");
+    private static final Patch.Val BEES_EVERY_MS = Patch.ofInt(110, "addon", "bees_every_ms", 500, "꿀벌떼 : 감지로 차는 간격이 줄어드는 만큼");
+    private static final Patch.Val STING_MS = Patch.ofInt(110, "addon", "sting_ms", 2000, "벌침 : 쏜 뒤 이 안에 또 쏘면 할인");
+    private static final Patch.Val STING_COST = Patch.of(110, "addon", "sting_cost", 0.5, "벌침 : 할인된 에너지 소모 비율");
+    private static final Patch.Val WORKER_SPEED = Patch.of(110, "addon", "worker_speed", 0.15, "일벌 : 이동 속도 증가");
+    private static final Patch.Val WORKER_MS = Patch.ofInt(110, "addon", "worker_ms", 3000, "일벌 : 지속");
+    private static final Patch.Val DESIGN_AP = Patch.of(110, "addon", "design_ap", 0.05, "효율적인 설계 : 더 차는 에너지 = 마법 × 이 값");
+    private static final Patch.Val SWEET_FOOD = Patch.of(110, "addon", "sweet_food", 0.10, "달콤한 실험 : 적용된 쿨타임 (초) × 이 값 (버림)");
+    private static final Patch.Val POLLEN_SHARE = Patch.of(110, "addon", "pollen_share", 0.03, "꽃가루 : 곤충으로 모은 에너지 중 기록하는 비율");
+    private static final Patch.Val POLLEN_OVER = Patch.of(110, "addon", "pollen_over", 0.5, "꽃가루 : 최대치를 넘을 수 있는 비율");
     // ===== 여기까지 =====
+    private static final int BEES = 0, STING = 1, WORKER = 2, DESIGN = 3, SWEET = 4, POLLEN = 5;
+    private static final List<AddOn> ADD_ONS = List.of(
+            AddOn.of("꿀벌떼", Material.BEE_NEST, "곤충이 에너지를 모을 수 있는 간격이", "0.5초 줄어든다."),
+            AddOn.of("벌침", Material.PRISMARINE_SHARD, "침을 쏜 뒤 2초 안에 다시 쏘는 침은", "에너지를 50% 덜 쓴다.", "쏠 때마다 2초를 다시 센다."),
+            AddOn.of("일벌", Material.SUGAR, "곤충이 에너지를 얻으면", "3초 동안 내 이동 속도가 15% 증가한다."),
+            AddOn.of("효율적인 설계", Material.BEEHIVE, "곤충이 에너지를 얻을 때", "마법의 5% 만큼 더 얻는다."),
+            AddOn.of("달콤한 실험", Material.HONEY_BOTTLE, "순간이동하면 적용된 쿨타임의 10% 만큼", "배고픔을 회복한다. (소수점 버림)", "배고픔이 가득 차고 남은 만큼은 체력으로 회복한다."),
+            AddOn.of("꽃가루", Material.GLOWSTONE_DUST, "곤충이 모은 에너지의 3% 를 기록해 두고", "회수하면 기록한 만큼 에너지를 회복한다.", "최대치의 50% 까지 넘겨서 채울 수 있다."));
+    private static final String WORKER_SOURCE = "swarm_worker";
     private static final double MIN_CLIMB = 1.05, MIN_SPEED = 2;   // 내가 묶여서 점프 · 이동이 0 이어도 곤충은 움직임 — 임의로 정한 값
     private static final double WALK_MPS = 4.317;            // 기본 걷는 속도
     private static final int WALL_DOWN = 2;                  // 벽을 봤을 때 아래로 찾는 칸
@@ -170,6 +191,7 @@ public class Ability110_Swarm implements Ability, Listener {
         Flower target;                                  // path 가 향하는 꽃
         Node on;                                        // 마지막으로 지난 자리 (오르내리는 중 발밑 확인)
         boolean moving;
+        double pollen;                                  // 꽃가루 : 회수하면 돌려받을 에너지
         final ItemDisplay[] look = new ItemDisplay[MODELS.length];
         final Vector[] sway = new Vector[MODELS.length];
         final Vector[] swayTo = new Vector[MODELS.length];
@@ -179,6 +201,7 @@ public class Ability110_Swarm implements Ability, Listener {
     /** 플레이어별 에너지 · 감지 */
     private static final class State {
         double energy;
+        long stingUntil, workerUntil;                       // 애드온 : 할인되는 시각 · 이동 속도가 끝나는 시각 (0 = 없음)
         long lockUntil, nextCharge, used;                   // used = 마지막으로 이 능력의 키를 누른 시각
         int warp;                                           // 순간이동까지 남은 틱 (0 = 안 함)
         double warpCost;
@@ -225,6 +248,15 @@ public class Ability110_Swarm implements Ability, Listener {
     @Override
     public String name() {
         return "곤충 무리";
+    }
+
+    @Override
+    public List<AddOn> addOns() {
+        return ADD_ONS;
+    }
+
+    private static boolean has(Player p, int addOn) {
+        return AddOns.on(p, 110, addOn);
     }
 
     private boolean owns(Player p) {
@@ -330,10 +362,20 @@ public class Ability110_Swarm implements Ability, Listener {
         p.setVelocity(new Vector());
         p.setFallDistance(0);
         m.setCooldown(p, Cool.AC, WARP_COOLDOWN.d());
+        if (has(p, SWEET)) sweet(p, (int) Math.floor(m.get(p, Cool.AC) * SWEET_FOOD.d() + 1e-9));
         for (Location at : new Location[]{from, to.clone().add(0, 1, 0)}) {
             at.getWorld().spawnParticle(Particle.DUST, at, 40, 0.4, 0.7, 0.4, 0, PALE);
             at.getWorld().playSound(at, Sound.ENTITY_ENDERMAN_TELEPORT, 0.7f, 1.6f);
         }
+    }
+
+    /** 달콤한 실험 : 배고픔 먼저, 넘친 만큼 체력 */
+    private static void sweet(Player p, int amount) {
+        if (amount <= 0) return;
+        int food = Math.min(amount, Math.max(0, 20 - p.getFoodLevel()));
+        if (food > 0) p.setFoodLevel(p.getFoodLevel() + food);
+        if (amount > food) p.heal(amount - food);
+        p.playSound(p.getLocation(), Sound.ITEM_HONEY_BOTTLE_DRINK, 0.7f, 1.3f);
     }
 
     private void plant(Player p, AbilityManager m) {
@@ -607,6 +649,10 @@ public class Ability110_Swarm implements Ability, Listener {
         Swarm s = swarms.remove(p.getUniqueId());
         if (s == null) return;
         double cooldown = lostCooldown(s, RECALL_COOLDOWN.d());
+        if (s.pollen > 0 && has(p, POLLEN)) {
+            State st = state(p);
+            st.energy = Math.max(st.energy, Math.min(energyMax(p) * (1 + POLLEN_OVER.d()), st.energy + s.pollen));
+        }
         vanish(s, true);
         AbilityManager m = plugin.getAbilityManager();
         m.setCooldown(p, Cool.AB, cooldown);
@@ -666,6 +712,7 @@ public class Ability110_Swarm implements Ability, Listener {
     private void tickAll() {
         tickNeedles();
         tickWarps();
+        tickWorker();
         if (Bukkit.getCurrentTick() % 2 == 0) tickGlow();
         if (swarms.isEmpty()) return;
         for (Map.Entry<UUID, Swarm> en : new ArrayList<>(swarms.entrySet())) {
@@ -822,8 +869,37 @@ public class Ability110_Swarm implements Ability, Listener {
         if (!any) return;
         p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.7f);
         if (now < st.nextCharge) return;
-        st.nextCharge = now + CHARGE_EVERY_MS.i();
-        st.energy = Math.min(Math.max(st.energy, energyMax(p)), st.energy + SENSE_ENERGY.d());
+        st.nextCharge = now + Math.max(0, CHARGE_EVERY_MS.i() - (has(p, BEES) ? BEES_EVERY_MS.i() : 0));
+        collect(p, s, st, now);
+    }
+
+    /** 곤충이 에너지를 얻음 (가득 차 있어도 일벌 · 꽃가루는 됨) */
+    private void collect(Player p, Swarm s, State st, long now) {
+        double gain = SENSE_ENERGY.d() + (has(p, DESIGN) ? Math.max(0, StatBridge.getMagic(p)) * DESIGN_AP.d() : 0);
+        st.energy = Math.min(Math.max(st.energy, energyMax(p)), st.energy + gain);
+        if (has(p, POLLEN)) s.pollen += gain * POLLEN_SHARE.d();
+        if (!has(p, WORKER)) return;
+        st.workerUntil = now + WORKER_MS.i();
+        PlayerSpeed.set(p, WORKER_SOURCE, 1 + WORKER_SPEED.d(), 1, false);
+    }
+
+    private void tickWorker() {
+        long now = System.currentTimeMillis();
+        for (Map.Entry<UUID, State> en : states.entrySet()) {
+            if (en.getValue().workerUntil > 0 && now >= en.getValue().workerUntil) endWorker(en.getKey(), en.getValue());
+        }
+    }
+
+    private static void endWorker(UUID id, State st) {
+        if (st.workerUntil <= 0) return;
+        st.workerUntil = 0;
+        Player p = Bukkit.getPlayer(id);
+        if (p != null) PlayerSpeed.clear(p, WORKER_SOURCE);
+    }
+
+    /** 지금 침 한 번에 드는 에너지 */
+    private static double needleCost(Player p, State st) {
+        return NEEDLE_COST.d() * (System.currentTimeMillis() < st.stingUntil && has(p, STING) ? STING_COST.d() : 1);
     }
 
     private void tickGlow() {
@@ -854,7 +930,7 @@ public class Ability110_Swarm implements Ability, Listener {
         if (warping(p)) return true;
         touch(p, m);
         State st = state(p);
-        return System.currentTimeMillis() < st.lockUntil || st.energy + 1e-6 >= NEEDLE_COST.d();
+        return System.currentTimeMillis() < st.lockUntil || st.energy + 1e-6 >= needleCost(p, st);
     }
 
     /** 우클릭을 누른 채 좌클릭 = 침. 후딜 0.6초 동안은 공격 X */
@@ -866,11 +942,13 @@ public class Ability110_Swarm implements Ability, Listener {
         ItemStack weapon = p.getInventory().getItemInMainHand();
         if (st.warp > 0 || !m.isHoldingRightClick(p) || !AbilityUtil.isMeleeWeapon(weapon)) return false;
         touch(p, m);
-        if (st.energy + 1e-6 < NEEDLE_COST.d()) {
+        double cost = needleCost(p, st);
+        if (st.energy + 1e-6 < cost) {
             m.coolSound(p);
             return false;
         }
-        st.energy -= NEEDLE_COST.d();
+        st.energy -= cost;
+        st.stingUntil = now + STING_MS.i();
         st.lockUntil = now + AbilityUtil.attackInterval(p, NEEDLE_LOCK_MS.i());
         Vector dir = p.getEyeLocation().getDirection();
         AbilityUtil.useWear(p, null);
@@ -1155,10 +1233,11 @@ public class Ability110_Swarm implements Ability, Listener {
         if (st.warp > 0) return Component.text("순간이동까지 " + Cool.format(st.warp / 20.0) + "s", NamedTextColor.AQUA);
         if (System.currentTimeMillis() - st.used >= UI_MS.i()) return null;       // 10초 동안 안 누르면 숨김
         Component line = Component.text("에너지 " + (int) Math.floor(st.energy + 1e-6) + "/" + (int) energyMax(p),
-                st.energy + 1e-6 >= NEEDLE_COST.d() ? NamedTextColor.AQUA : NamedTextColor.GRAY);
+                st.energy + 1e-6 >= needleCost(p, st) ? NamedTextColor.AQUA : NamedTextColor.GRAY);
         Component bar = Component.text("  |  ", NamedTextColor.DARK_GRAY);
         if (!m.isReady(p, Cool.AC)) line = line.append(bar).append(Component.text("순간이동 " + Cool.format(m.get(p, Cool.AC)) + "s", NamedTextColor.GRAY));
         if (s != null) {
+            if (has(p, POLLEN)) line = line.append(bar).append(Component.text("꽃가루 " + Cool.format(s.pollen), NamedTextColor.YELLOW));
             line = line.append(bar).append(Component.text("곤충 체력 " + (int) Math.ceil(s.body.getHealth()) + "/" + (int) Math.ceil(bodyMax(s)), NamedTextColor.WHITE));
             return line.append(bar).append(Component.text("꽃 " + s.flowers.size() + "/" + MAX_FLOWERS.i(), NamedTextColor.WHITE))
                     .append(bar).append(Component.text("앉기 + Q : 회수", NamedTextColor.GRAY));
@@ -1178,7 +1257,7 @@ public class Ability110_Swarm implements Ability, Listener {
         if (s != null) vanish(s, false);
         dropNeedles(uuid);
         stopGlow(uuid);
-        states.remove(uuid);
+        if (states.remove(uuid) instanceof State st) endWorker(uuid, st);
         quitWith.remove(uuid);
         recalledAt.remove(uuid);
         invClick.remove(uuid);
@@ -1202,7 +1281,10 @@ public class Ability110_Swarm implements Ability, Listener {
         }
         dropNeedles(uuid);
         stopGlow(uuid);
-        if (states.get(uuid) instanceof State st) cancelWarp(st);
+        if (states.get(uuid) instanceof State st) {
+            cancelWarp(st);
+            endWorker(uuid, st);
+        }
         recalledAt.remove(uuid);
         invClick.remove(uuid);
     }
