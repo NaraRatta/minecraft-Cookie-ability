@@ -9,10 +9,13 @@ import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
@@ -22,6 +25,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityDismountEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCreativeEvent;
@@ -41,6 +45,12 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ratta.minecraftCookieAbility.MinecraftCookieAbility;
 import org.ratta.minecraftCookieAbility.ability.Ability;
+import org.ratta.minecraftCookieAbility.ability.AddOn;
+import org.ratta.minecraftCookieAbility.ability.AddOns;
+import org.ratta.minecraftCookieAbility.ability.Cleanse;
+import org.ratta.minecraftCookieAbility.ability.PlayerSpeed;
+import org.ratta.minecraftCookieAbility.ability.Root;
+import org.ratta.minecraftCookieAbility.ability.Unstoppable;
 import org.ratta.minecraftCookieAbility.ability.AbilityManager;
 import org.ratta.minecraftCookieAbility.ability.AbilityUtil;
 import org.ratta.minecraftCookieAbility.ability.Cool;
@@ -68,6 +78,7 @@ import java.util.UUID;
  *       던진 뒤 우클릭하면 회수. 15m(+마법 10당 1m) 를 날아가도 아무 데도 안 꽂히면 회수. 속도 1.3 + 마법 10당 0.05 (최대 3). 최대 4초 뒤 회수. 돌아오는 길에 공격력 10% 피해. 꽂힌 적은 회수할 때 살짝 떠오른 뒤 내 쪽으로 6m 끌려옴 (넉백). 쿨타임 cool_ps 10초
  *   패시브 : 모든 기술 피해(살육은 범위)에 위더 5초. 내가 건 위더가 있는 동안 0.5초마다 2 + 마법 20당 1 피해 (방어력 적용).
  *            이 패시브 피해로 실제 깎은 체력만큼 내 체력 회복.
+ * 애드온 6개 (270, 사용자) : 숫돌 · 처형 · 광분 돌진 · 살육의 외침 · 포식자의 위치 · 선풍. 휘두르기 · 검 던지기 쿨타임은 skillCooldown() 으로 걸 것
  */
 public class Ability39_Rampage implements Ability, Listener {
 
@@ -98,7 +109,34 @@ public class Ability39_Rampage implements Ability, Listener {
     private static final Patch.Val WITHER_BASE_DAMAGE = Patch.of(39, "passive", "wither_base_damage", 2.0, "0.5초마다 기본 피해");
     private static final Patch.Val WITHER_BONUS_PER_AP = Patch.ofInt(39, "passive", "wither_bonus_per_ap", 20, "마법 20당 피해 +1");
     private static final Patch.Val WITHER_BONUS_INTERVAL = Patch.ofInt(39, "passive", "wither_bonus_interval", 10, "패시브 피해 간격 0.5초 (틱)");
+    private static final Patch.Val STONE_SIZE = Patch.of(39, "addon", "stone_size", 0.2, "숫돌 : 검 판정 증가 (m)");
+    private static final Patch.Val STONE_SPEED = Patch.of(39, "addon", "stone_speed", 4, "숫돌 : 검 속도 증가 (m/s)");
+    private static final Patch.Val STONE_DAMAGE = Patch.of(39, "addon", "stone_damage", 0.10, "숫돌 : 검 피해 증가");
+    private static final Patch.Val EXECUTE_HP = Patch.of(39, "addon", "execute_hp", 0.5, "처형 : 체력이 이 비율 미만이면");
+    private static final Patch.Val EXECUTE_BONUS = Patch.of(39, "addon", "execute_bonus", 1.0, "처형 : 휘두르기 추가 피해");
+    private static final Patch.Val FRENZY_MS = Patch.ofInt(39, "addon", "frenzy_ms", 12000, "광분 돌진 : 쿨타임 가속 지속");
+    private static final Patch.Val FRENZY_HASTE = Patch.of(39, "addon", "frenzy_haste", 30, "광분 돌진 : Q 말고 다른 기술의 쿨타임 가속 (%)");
+    private static final Patch.Val FRENZY_WITHER_TICKS = Patch.ofInt(39, "addon", "frenzy_wither_ticks", 50, "광분 돌진 : Q 위더가 길어지는 시간");
+    private static final Patch.Val SHOUT_SPEED = Patch.of(39, "addon", "shout_speed", 0.20, "살육의 외침 : 이동 속도 증가");
+    private static final Patch.Val SHOUT_SHIELD = Patch.of(39, "addon", "shout_shield", 0.30, "살육의 외침 : 최대 체력 중 흡수로 얻는 비율");
+    private static final Patch.Val SHOUT_MS = Patch.ofInt(39, "addon", "shout_ms", 5000, "살육의 외침 : 지속");
+    private static final Patch.Val SHOUT_EVERY_MS = Patch.ofInt(39, "addon", "shout_every_ms", 25000, "살육의 외침 : 간격");
+    private static final Patch.Val PREY_TICKS = Patch.ofInt(39, "addon", "prey_ticks", 20, "포식자의 위치 : 쓴 뒤 초기화까지");
+    private static final Patch.Val PREY_EVERY_MS = Patch.ofInt(39, "addon", "prey_every_ms", 30000, "포식자의 위치 : 간격");
+    private static final Patch.Val GALE_AFTER_MS = Patch.ofInt(39, "addon", "gale_after_ms", 1000, "선풍 : 검을 던진 뒤 쓸 수 있게 되기까지");
+    private static final Patch.Val GALE_MS = Patch.ofInt(39, "addon", "gale_ms", 2000, "선풍 : 끌려가는 시간");
+    private static final Patch.Val GALE_SPEED = Patch.of(39, "addon", "gale_speed", 20, "선풍 : 끌려가는 속도 (m/s) — 임의로 정한 값");
     // ===== 여기까지 =====
+    private static final int STONE = 0, EXECUTE = 1, FRENZY = 2, SHOUT = 3, PREY = 4, GALE = 5;
+    private static final List<AddOn> ADD_ONS = List.of(
+            AddOn.of("숫돌", Material.GRINDSTONE, "던진 검의 판정이 0.2m 커지고", "속도가 4m/s 빨라지며", "피해가 10% 늘어난다."),
+            AddOn.of("처형", Material.NETHERITE_AXE, "휘두르기가 체력이 50% 미만인 대상에게", "피해를 100% 더 준다.", "위더에 걸린 대상이 죽으면 남은 위더 피해만큼 회복한다.", "그 대상의 최대 체력까지만 회복한다."),
+            AddOn.of("광분 돌진", Material.BLAZE_POWDER, "무기 + Q 를 쓰면 정화되고 나머지 기술의 쿨타임이 초기화된다.", "12초 동안 나머지 기술의 쿨타임 가속이 30% 늘어난다.", "돌진하는 동안 저지불가가 되고", "돌진으로 건 위더가 2.5초 길어진다."),
+            AddOn.of("살육의 외침", Material.GOAT_HORN, "피해를 받으면 5초 동안 이동 속도가 20% 빨라지고", "최대 체력의 30% 만큼 흡수를 얻는다.", "25초마다 한 번 발동된다."),
+            AddOn.of("포식자의 위치", Material.WOLF_ARMOR, "휘두르기나 검 던지기를 쓰면", "1초 뒤 그 기술의 쿨타임이 초기화된다.", "30초마다 한 번 발동된다."),
+            AddOn.of("선풍", Material.WIND_CHARGE, "검을 던지고 1초 뒤부터 그 검을 들고 F 를 누르면", "2초 동안 던진 검 쪽으로 끌려간다.", "검에 닿거나 시간이 끝나면 검을 회수한다."));
+    private static final String SHOUT_SOURCE = "rampage_shout", RUN_SOURCE = "rampage_run";
+    private static final double GALE_REACH = 1.6;           // 몸 중심이 검에 이만큼 가까우면 도착
     private static final double DASH_UP = 2.0 + 1.8;        // 몸 위로 2m
     private static final int TRAIL_TICKS = 20;              // 지나간 길 전기 이펙트 유지 시간
     // 휘두르기
@@ -169,6 +207,16 @@ public class Ability39_Rampage implements Ability, Listener {
     /** 내가 건 위더 : 대상 → (주인, 끝나는 시각) */
     private final Map<UUID, WitherMark> withers = new HashMap<>();
 
+    private static final class State {
+        long hasteUntil, shoutUntil;
+        double shield;                                      // 살육의 외침 : 남은 흡수
+    }
+
+    private final Map<UUID, State> states = new HashMap<>();
+    /** 다음에 발동되는 시각 — 나갔다 들어와도 그대로 */
+    private final Map<UUID, Long> shoutAt = new HashMap<>(), preyAt = new HashMap<>();
+    private final NamespacedKey shieldKey;
+
     private record WitherMark(UUID owner, long until, double damageMult) {}
 
     private static final class Thrown {
@@ -183,6 +231,9 @@ public class Ability39_Rampage implements Ability, Listener {
         double maxTravel;
         long thrownAt;
         boolean stuck;
+        Material type;
+        boolean stone;          // 숫돌
+        long galeUntil;         // 선풍 : 끌려가는 중 (0 = 아님)
         LivingEntity stuckEntity;
         Vector stuckOffset;
         boolean returning;
@@ -195,6 +246,8 @@ public class Ability39_Rampage implements Ability, Listener {
 
     public Ability39_Rampage(MinecraftCookieAbility plugin) {
         this.plugin = plugin;
+        this.shieldKey = new NamespacedKey(plugin, "ability39_shout");
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickShout, 1L, 1L);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::witherBonusTick, WITHER_BONUS_INTERVAL.l(), WITHER_BONUS_INTERVAL.l());
     }
@@ -207,6 +260,19 @@ public class Ability39_Rampage implements Ability, Listener {
     @Override
     public String name() {
         return "살육";
+    }
+
+    @Override
+    public List<AddOn> addOns() {
+        return ADD_ONS;
+    }
+
+    private static boolean has(Player p, int addOn) {
+        return AddOns.on(p, 39, addOn);
+    }
+
+    private State state(Player p) {
+        return states.computeIfAbsent(p.getUniqueId(), k -> new State());
     }
 
     private boolean owns(Player p) {
@@ -247,7 +313,146 @@ public class Ability39_Rampage implements Ability, Listener {
         AbilityManager manager = plugin.getAbilityManager();
         if (swinging.contains(p.getUniqueId()) || !manager.isReady(p, Cool.AC)) return;
         manager.setCooldown(p, Cool.AC, COOLDOWN.d());
+        if (has(p, FRENZY)) {
+            Cleanse.all(p);
+            manager.set(p, Cool.AB, 0);
+            manager.set(p, Cool.PS, 0);
+            state(p).hasteUntil = System.currentTimeMillis() + FRENZY_MS.l();
+        }
         start(p, item.clone());
+    }
+
+    // =========================================================================
+    // 애드온 : 쿨타임 (광분 돌진 · 포식자의 위치)
+    // =========================================================================
+
+    /** 휘두르기 · 검 던지기 쿨타임 */
+    private void skillCooldown(Player p, AbilityManager m, Cool cool, double seconds) {
+        long now = System.currentTimeMillis();
+        State s = states.get(p.getUniqueId());
+        if (s != null && now < s.hasteUntil && has(p, FRENZY)) {
+            double haste = Math.max(-50, Math.min(90, StatBridge.getSkillHaste(p) + FRENZY_HASTE.d()));
+            m.set(p, cool, seconds * (1 - haste / 100));
+        } else m.setCooldown(p, cool, seconds);
+        if (!has(p, PREY) || now < preyAt.getOrDefault(p.getUniqueId(), 0L)) return;
+        preyAt.put(p.getUniqueId(), now + PREY_EVERY_MS.l());
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline() || !owns(p)) return;
+            m.set(p, cool, 0);
+            p.playSound(p.getLocation(), Sound.ENTITY_WOLF_GROWL, 0.6f, 1.3f);
+        }, PREY_TICKS.l());
+    }
+
+    // =========================================================================
+    // 애드온 : 살육의 외침
+    // =========================================================================
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHurt(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player p) || !owns(p)) return;
+        double lost = event.isApplicable(EntityDamageEvent.DamageModifier.ABSORPTION) ? Math.max(0, -event.getDamage(EntityDamageEvent.DamageModifier.ABSORPTION)) : 0;
+        State s = states.get(p.getUniqueId());
+        if (s != null && s.shield > 0 && lost > 0) {             // 다른 데서 얻은 흡수가 먼저 깎임
+            s.shield = Math.max(0, Math.min(s.shield, p.getAbsorptionAmount() - lost));
+        }
+        long now = System.currentTimeMillis();
+        if (event.getFinalDamage() + lost <= 0 || !has(p, SHOUT) || now < shoutAt.getOrDefault(p.getUniqueId(), 0L)) return;
+        shoutAt.put(p.getUniqueId(), now + SHOUT_EVERY_MS.l());
+        plugin.getServer().getScheduler().runTask(plugin, () -> {          // 이 피해가 들어간 뒤
+            if (p.isOnline() && !p.isDead() && owns(p)) shout(p);
+        });
+    }
+
+    private void shout(Player p) {
+        State s = state(p);
+        endShout(p, s);
+        AttributeInstance hp = p.getAttribute(Attribute.MAX_HEALTH), max = p.getAttribute(Attribute.MAX_ABSORPTION);
+        double had = p.getAbsorptionAmount();
+        s.shield = (hp == null ? 20 : hp.getValue()) * SHOUT_SHIELD.d();
+        s.shoutUntil = System.currentTimeMillis() + SHOUT_MS.l();
+        if (max != null) {
+            max.removeModifier(shieldKey);
+            max.addTransientModifier(new AttributeModifier(shieldKey, s.shield, AttributeModifier.Operation.ADD_NUMBER));
+        }
+        p.setAbsorptionAmount(had + s.shield);
+        PlayerSpeed.set(p, SHOUT_SOURCE, 1 + SHOUT_SPEED.d(), 1, false);
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 0.6f, 1.3f);
+        plugin.getAbilityManager().showActionBar(p);
+    }
+
+    private void endShout(Player p, State s) {
+        if (s.shoutUntil <= 0) return;
+        s.shoutUntil = 0;
+        double left = Math.max(0, p.getAbsorptionAmount() - s.shield);
+        s.shield = 0;
+        AttributeInstance max = p.getAttribute(Attribute.MAX_ABSORPTION);
+        if (max != null) max.removeModifier(shieldKey);
+        p.setAbsorptionAmount(left);
+        PlayerSpeed.clear(p, SHOUT_SOURCE);
+    }
+
+    private void tickShout() {
+        long now = System.currentTimeMillis();
+        for (Map.Entry<UUID, State> en : states.entrySet()) {
+            if (en.getValue().shoutUntil <= 0 || now < en.getValue().shoutUntil) continue;
+            Player p = plugin.getServer().getPlayer(en.getKey());
+            if (p != null) endShout(p, en.getValue());
+        }
+    }
+
+    // =========================================================================
+    // 애드온 : 처형 — 위더에 걸린 대상이 죽으면 남은 위더 피해만큼 회복
+    // =========================================================================
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onKill(EntityDeathEvent event) {
+        LivingEntity e = event.getEntity();
+        if (e instanceof Player dead && states.get(dead.getUniqueId()) instanceof State s) endShout(dead, s);
+        WitherMark m = withers.remove(e.getUniqueId());
+        if (m == null) return;
+        long left = m.until() - System.currentTimeMillis();
+        Player owner = plugin.getServer().getPlayer(m.owner());
+        if (left <= 0 || owner == null || owner == e || owner.isDead() || !owns(owner) || !has(owner, EXECUTE)) return;
+        AttributeInstance max = e.getAttribute(Attribute.MAX_HEALTH);
+        double heal = left / (WITHER_BONUS_INTERVAL.i() * 50.0) * witherDamage(owner) * m.damageMult();
+        owner.heal(Math.min(heal, max == null ? 20 : max.getValue()));
+        owner.getWorld().spawnParticle(Particle.HEART, owner.getLocation().add(0, 1.6, 0), 4, 0.4, 0.3, 0.4, 0);
+    }
+
+    private static double witherDamage(Player owner) {
+        return WITHER_BASE_DAMAGE.d() + Math.floor(StatBridge.getMagic(owner) / WITHER_BONUS_PER_AP.i());
+    }
+
+    // =========================================================================
+    // 애드온 : 선풍
+    // =========================================================================
+
+    /** @return 이 F 를 썼으면 true */
+    private boolean gale(Player p, AbilityManager m) {
+        Thrown t = swords.get(p.getUniqueId());
+        if (t == null || t.returning || !has(p, GALE) || runs.containsKey(p.getUniqueId()) || AbilityUtil.mainHand(p).getType() != t.type) return false;
+        long now = System.currentTimeMillis();
+        if (t.galeUntil > 0 || now - t.thrownAt < GALE_AFTER_MS.l() || Root.isRooted(p) || Root.isStaggered(p)) return true;
+        t.galeUntil = now + GALE_MS.l();
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.1f);
+        m.showActionBar(p);
+        return true;
+    }
+
+    /** 끌려가는 중. 끝나면 회수 */
+    private void tickGale(Player p, Thrown t, long now) {
+        Vector to = t.pos.clone().subtract(p.getLocation().toVector().add(new Vector(0, p.getHeight() / 2, 0)));
+        double dist = to.length();
+        boolean stop = now >= t.galeUntil || dist <= GALE_REACH || p.isDead() || p.getWorld() != t.world || runs.containsKey(p.getUniqueId())
+                || Root.isRooted(p) || Root.isStaggered(p);
+        p.setFallDistance(0);
+        if (stop) {
+            if (!p.isDead() && p.getWorld() == t.world && !runs.containsKey(p.getUniqueId())) p.setVelocity(p.getVelocity().multiply(0.3));
+            startReturn(p, t);
+            return;
+        }
+        p.setVelocity(to.multiply(Math.min(GALE_SPEED.d() / 20, dist) / dist));
+        p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.9, 0), 2, 0.2, 0.3, 0.2, 0.01);
     }
 
     /** 도끼·검·낫·삽 */
@@ -314,6 +519,11 @@ public class Ability39_Rampage implements Ability, Listener {
         r.dashSpeed = distance / r.dashTicks;
         p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, WINDUP_TICKS.i() + r.dashTicks + 20, 0, false, false, false));
         hideEquipment(p);
+        if (has(p, FRENZY)) {
+            long ms = (WINDUP_TICKS.i() + r.dashTicks + 20) * 50L;     // 끝나면 finish 에서 바로 풂
+            Unstoppable.apply(p, RUN_SOURCE, ms);
+            Unstoppable.apply(r.body, RUN_SOURCE, ms);
+        }
 
         r.task = new BukkitRunnable() {
             private int t = 0;
@@ -426,7 +636,7 @@ public class Ability39_Rampage implements Ability, Listener {
             double dy = e.getLocation().getY() - at.getY();
             if (dy > DASH_UP || dy + e.getHeight() < -0.5) continue;
             r.withered.add(e.getUniqueId());
-            applyWither(owner, e);
+            applyWither(owner, e, 1, WITHER_TICKS.i() + (has(owner, FRENZY) ? FRENZY_WITHER_TICKS.i() : 0));
         }
     }
 
@@ -436,18 +646,19 @@ public class Ability39_Rampage implements Ability, Listener {
 
     @Override
     public boolean onSwapHand(Player player, AbilityManager manager) {
+        if (gale(player, manager)) return true;
         if (!AbilityUtil.isAttackCombo(manager, player)) return false;
         ItemStack hand = AbilityUtil.mainHand(player);
         UUID uuid = player.getUniqueId();
         if (AbilityUtil.isAxe(hand)) {
             if (runs.containsKey(uuid) || swinging.contains(uuid) || !manager.isReady(player, Cool.AB)) return true;
-            manager.setCooldown(player, Cool.AB, SWING_COOLDOWN.d());
+            skillCooldown(player, manager, Cool.AB, SWING_COOLDOWN.d());
             swing(player, hand.clone());
             return true;
         }
         if (AbilityUtil.isSword(hand)) {
             if (runs.containsKey(uuid) || swords.containsKey(uuid) || !manager.isReady(player, Cool.PS)) return true;
-            manager.setCooldown(player, Cool.PS, THROW_COOLDOWN.d());
+            skillCooldown(player, manager, Cool.PS, THROW_COOLDOWN.d());
             throwSword(player, hand.clone());
             return true;
         }
@@ -539,8 +750,11 @@ public class Ability39_Rampage implements Ability, Listener {
             double dx = e.getLocation().getX() - c.getX(), dz = e.getLocation().getZ() - c.getZ();
             if (Math.sqrt(dx * dx + dz * dz) > SWING_RANGE.d() + e.getWidth() / 2) continue;
             e.setNoDamageTicks(0);
+            AttributeInstance max = e.getAttribute(Attribute.MAX_HEALTH);
+            boolean execute = has(p, EXECUTE) && e.getHealth() < (max == null ? 20 : max.getValue()) * EXECUTE_HP.d();
+            if (execute) e.getWorld().spawnParticle(Particle.DAMAGE_INDICATOR, e.getLocation().add(0, e.getHeight() * 0.7, 0), 8, 0.3, 0.3, 0.3, 0.1);
             try (var look = DamageLook.special(p)) {
-                AbilityUtil.abilityDamage(e, damage, p);
+                AbilityUtil.abilityDamage(e, damage * (execute ? 1 + EXECUTE_BONUS.d() : 1), p);
             }
             applyWither(p, e);
             hits++;
@@ -578,6 +792,9 @@ public class Ability39_Rampage implements Ability, Listener {
         t.pos = eye.toVector();
         double ap = StatBridge.getMagic(p);
         double speed = Math.min(THROW_MAX_SPEED.d(), THROW_SPEED.d() + Math.floor(ap / 10) * THROW_SPEED_PER_10AP.d());
+        t.stone = has(p, STONE);
+        t.type = sword.getType();
+        if (t.stone) speed += STONE_SPEED.d() / 20;
         double af = AbilityUtil.arcSlow(p);   // 곡사 = 공격속도 (2026-12-01)
         AbilityUtil.setArc(t, af);
         t.vel = eye.getDirection().multiply(speed / af);
@@ -622,7 +839,7 @@ public class Ability39_Rampage implements Ability, Listener {
                 return;
             }
             Vector from = t.pos.clone();
-            Vector next = from.clone().add(to.normalize().multiply(Math.min(RETURN_SPEED * t.water.speed() * t.returnWater.speed(), dist)));
+            Vector next = from.clone().add(to.normalize().multiply(Math.min((RETURN_SPEED + (t.stone ? STONE_SPEED.d() / 20 : 0)) * t.water.speed() * t.returnWater.speed(), dist)));
             if (!t.returnWater.advance(t.world, from, next) || t.water.speed() * t.returnWater.speed() < WaterShot.MIN_SPEED) {
                 discardSword(uuid, t);
                 return;
@@ -633,7 +850,10 @@ public class Ability39_Rampage implements Ability, Listener {
             return;
         }
 
-        if (now - t.thrownAt >= THROW_LIFE_MS.l()) {   // 최대 4초
+        if (t.galeUntil > 0) {
+            tickGale(owner, t, now);
+            if (t.returning) return;
+        } else if (now - t.thrownAt >= THROW_LIFE_MS.l()) {   // 최대 4초
             startReturn(owner, t);
             return;
         }
@@ -655,7 +875,7 @@ public class Ability39_Rampage implements Ability, Listener {
         Vector move = t.vel.clone().multiply(t.water.speed());
         double len = move.length();
         Vector dir = t.vel.clone().normalize();
-        RayTraceResult hit = t.world.rayTrace(t.pos.toLocation(t.world), dir, len, FluidCollisionMode.NEVER, true, 0.3,
+        RayTraceResult hit = t.world.rayTrace(t.pos.toLocation(t.world), dir, len, FluidCollisionMode.NEVER, true, 0.3 + (t.stone ? STONE_SIZE.d() : 0),
                 e -> e instanceof LivingEntity le && isTarget(owner, le) && t.pierce.fresh(e));
         Vector next = hit != null ? hit.getHitPosition() : t.pos.clone().add(move);
         if (!t.water.advance(t.world, t.pos, next)) {
@@ -673,7 +893,7 @@ public class Ability39_Rampage implements Ability, Listener {
             Vector at = next;
             if (hit.getHitEntity() instanceof LivingEntity victim) {
                 victim.setNoDamageTicks(0);
-                AbilityUtil.abilityDamage(victim, StatBridge.getAttackDamage(owner) * THROW_RATIO.d() * t.water.damage() * t.pierce.mult(), owner, AbilityUtil.Kind.PROJECTILE, t.pos.clone());
+                AbilityUtil.abilityDamage(victim, StatBridge.getAttackDamage(owner) * THROW_RATIO.d() * stone(t) * t.water.damage() * t.pierce.mult(), owner, AbilityUtil.Kind.PROJECTILE, t.pos.clone());
                 applyWither(owner, victim, t.water.damage());
                 if (t.pierce.after(victim)) {           // 관통 : 꽂히지 않고 계속 날아감
                     t.travelled += t.pos.distance(at);
@@ -725,17 +945,22 @@ public class Ability39_Rampage implements Ability, Listener {
     }
 
     private void returnHits(Player owner, Thrown t, Vector from, Vector to) {
-        double damage = StatBridge.getAttackDamage(owner) * RETURN_RATIO.d();
+        double damage = StatBridge.getAttackDamage(owner) * RETURN_RATIO.d() * stone(t);
+        double radius = RETURN_HIT_RADIUS + (t.stone ? STONE_SIZE.d() : 0);
         Vector mid = from.clone().add(to).multiply(0.5);
-        for (LivingEntity e : t.world.getNearbyLivingEntities(mid.toLocation(t.world), from.distance(to) / 2 + RETURN_HIT_RADIUS + 1)) {
+        for (LivingEntity e : t.world.getNearbyLivingEntities(mid.toLocation(t.world), from.distance(to) / 2 + radius + 1)) {
             if (!isTarget(owner, e)) continue;
-            if (AbilityUtil.distanceToSegment(from, to, e) > RETURN_HIT_RADIUS) continue;
+            if (AbilityUtil.distanceToSegment(from, to, e) > radius) continue;
             if (!t.returnHits.add(e.getUniqueId())) continue;
             e.setNoDamageTicks(0);
             double damageMult = t.water.damage() * t.returnWater.damage();
             AbilityUtil.abilityDamage(e, damage * damageMult, owner, AbilityUtil.Kind.PROJECTILE, from);
             applyWither(owner, e, damageMult);
         }
+    }
+
+    private static double stone(Thrown t) {
+        return t.stone ? 1 + STONE_DAMAGE.d() : 1;
     }
 
     private static void renderSword(Thrown t, boolean spin) {
@@ -769,8 +994,15 @@ public class Ability39_Rampage implements Ability, Listener {
     }
 
     private void applyWither(Player owner, LivingEntity e, double damageMult) {
-        e.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, WITHER_TICKS.i(), 0));
-        withers.put(e.getUniqueId(), new WitherMark(owner.getUniqueId(), System.currentTimeMillis() + WITHER_TICKS.i() * 50L, damageMult));
+        applyWither(owner, e, damageMult, WITHER_TICKS.i());
+    }
+
+    private void applyWither(Player owner, LivingEntity e, double damageMult, int ticks) {
+        e.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, ticks, 0));
+        long until = System.currentTimeMillis() + ticks * 50L;
+        WitherMark old = withers.get(e.getUniqueId());
+        if (old != null && old.owner().equals(owner.getUniqueId())) until = Math.max(until, old.until());      // 길게 건 것을 짧게 덮지 않음
+        withers.put(e.getUniqueId(), new WitherMark(owner.getUniqueId(), until, damageMult));
     }
 
     /**
@@ -780,19 +1012,17 @@ public class Ability39_Rampage implements Ability, Listener {
     private void witherBonusTick() {
         if (withers.isEmpty()) return;
         long now = System.currentTimeMillis();
-        var it = withers.entrySet().iterator();
-        while (it.hasNext()) {
-            var en = it.next();
+        for (Map.Entry<UUID, WitherMark> en : List.copyOf(withers.entrySet())) {        // 피해로 죽으면 onKill 이 목록을 바꿈
             WitherMark m = en.getValue();
             if (now > m.until()
                     || !(plugin.getServer().getEntity(en.getKey()) instanceof LivingEntity victim)
                     || !victim.isValid() || victim.isDead() || !victim.hasPotionEffect(PotionEffectType.WITHER)) {
-                it.remove();
+                withers.remove(en.getKey());
                 continue;
             }
             Player owner = plugin.getServer().getPlayer(m.owner());
             if (owner == null || owner.isDead() || !owns(owner)) continue;
-            double damage = WITHER_BASE_DAMAGE.d() + Math.floor(StatBridge.getMagic(owner) / WITHER_BONUS_PER_AP.i());
+            double damage = witherDamage(owner);
             double before = victim.getHealth() + victim.getAbsorptionAmount();
             Vector vel = victim.getVelocity();
             victim.setNoDamageTicks(0);
@@ -946,7 +1176,9 @@ public class Ability39_Rampage implements Ability, Listener {
         if (r.task != null) r.task.cancel();
         Location end = r.body != null && r.body.isValid() ? r.body.getLocation() : null;
         Player p = plugin.getServer().getPlayer(uuid);
+        Unstoppable.release(r.body, RUN_SOURCE);
         if (p != null) {
+            Unstoppable.release(p, RUN_SOURCE);
             p.leaveVehicle();
             if (end != null) {
                 end.setYaw(p.getLocation().getYaw());
@@ -983,11 +1215,19 @@ public class Ability39_Rampage implements Ability, Listener {
     @Override
     public Component actionBar(Player player, AbilityManager manager) {
         double ab = manager.get(player, Cool.AB), ps = manager.get(player, Cool.PS), ac = manager.get(player, Cool.AC);
-        if (ab <= 0 && ps <= 0 && ac <= 0) return null;
+        Thrown t = swords.get(player.getUniqueId());
+        State s = states.get(player.getUniqueId());
+        long now = System.currentTimeMillis();
+        boolean gale = t != null && !t.returning && has(player, GALE), frenzy = s != null && now < s.hasteUntil && has(player, FRENZY),
+                shout = s != null && now < s.shoutUntil;
+        if (ab <= 0 && ps <= 0 && ac <= 0 && !gale && !frenzy && !shout) return null;
         StringBuilder text = new StringBuilder();
         if (ab > 0) text.append("휘두르기 ").append(Cool.format(ab)).append("s");
         if (ps > 0) text.append(text.isEmpty() ? "" : "  |  ").append("검 던지기 ").append(Cool.format(ps)).append("s");
         if (ac > 0) text.append(text.isEmpty() ? "" : "  |  ").append("살육 ").append(Cool.format(ac)).append("s");
+        if (frenzy) text.append(text.isEmpty() ? "" : "  |  ").append("광분 ").append(Cool.format((s.hasteUntil - now) / 1000.0)).append("s");
+        if (shout) text.append(text.isEmpty() ? "" : "  |  ").append("외침 ").append(Cool.format((s.shoutUntil - now) / 1000.0)).append("s");
+        if (gale && t.galeUntil <= 0 && now - t.thrownAt >= GALE_AFTER_MS.l()) text.append(text.isEmpty() ? "" : "  |  ").append("선풍 F");
         return Component.text(text.toString(), NamedTextColor.GRAY);
     }
 
@@ -997,5 +1237,8 @@ public class Ability39_Rampage implements Ability, Listener {
         Thrown t = swords.get(uuid);
         if (t != null) discardSword(uuid, t);
         lastInventoryClick.remove(uuid);
+        State s = states.remove(uuid);
+        Player p = plugin.getServer().getPlayer(uuid);
+        if (s != null && p != null) endShout(p, s);
     }
 }
