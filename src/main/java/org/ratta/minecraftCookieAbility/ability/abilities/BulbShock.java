@@ -84,7 +84,7 @@ final class BulbShock implements Listener {
     private static final Patch.Val BUFF_FASTER = Patch.of(90, "shock", "buff_faster", 0.08, "버프 단계마다 카운트가 빨라지는 비율");
     private static final Patch.Val HEAL_SEC = Patch.of(90, "shock", "heal_sec", 1.0, "찬 체력 1 당 카운트 (초)");
     private static final Patch.Val GLOW_EVERY = Patch.of(90, "shock", "glow_every_sec", 30, "카운트가 이만큼 갈 때마다 나만 보이는 발광");
-    private static final Patch.Val GLOW_TICKS = Patch.ofInt(90, "shock", "glow_ticks", 60, "나만 보이는 발광 시간 — 임의로 정한 값");
+    private static final Patch.Val GLOW_TICKS = Patch.ofInt(90, "shock", "shock_glow_ticks", 60, "나만 보이는 발광 시간 — 임의로 정한 값");
     private static final Patch.Val LABEL_TICKS = Patch.ofInt(90, "shock", "label_ticks", 60, "머리 위 글자 시간");
     private static final Patch.Val SPEED_PER = Patch.of(90, "shock", "speed_per", 0.05, "II 이상 엔티티마다 이동 속도");
     private static final Patch.Val SPEED_MAX = Patch.of(90, "shock", "speed_max", 1.0, "이동 속도 최대 증가");
