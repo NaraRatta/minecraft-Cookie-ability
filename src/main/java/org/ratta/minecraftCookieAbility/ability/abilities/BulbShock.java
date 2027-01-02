@@ -58,6 +58,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *   카운트 : 재생 · 저항 · 화염 저항 · 포화의 단계 합 × 8% 빨리 감 + 실제로 찬 체력 1 당 1초 (체력이 늘어난 만큼이라 초과 치료는 저절로 빠짐)
  *   카운트 30초마다 전구에게만 발광. II 이상인 엔티티마다 전구 이동 속도 +5% (최대 +100%, 불러와진 엔티티만)
  *   정화 (Cleanse) = 단계와 상관없이 감전이 모두 지워짐 (안 보이던 것도 바로 보임)
+ *   전구가 아닌 능력도 걸 수 있음 (37번 애드온) : BulbShock.jolt(시전자, 대상, 최대 단계) — 이동 속도는 전구가 건 것만, 이미 걸린 감전의 주인은 안 바뀜
  * 대상마다 감전은 하나, 주인 = 마지막에 맞힌 전구.
  *
  * ⚠ 설명 · 도감 · 채팅에 적지 않는 것 (사용자) : react · 크리퍼 · 크리킹 · 철골렘 처리
@@ -99,6 +100,7 @@ final class BulbShock implements Listener {
 
     private static final class Shock {
         UUID owner;
+        boolean bulb;                                       // 주인이 전구인지 (이동 속도)
         int stage;                                          // 1 ~ 3
         double left;                                        // 이 단계에서 남은 카운트 (초)
         double counted;                                     // 발광용으로 쌓인 카운트
@@ -118,7 +120,10 @@ final class BulbShock implements Listener {
     private final Map<UUID, Integer> sped = new HashMap<>();   // 전구 → 지금 걸어 둔 이동 속도의 엔티티 수
     private int now;
 
+    private static BulbShock instance;
+
     BulbShock(MinecraftCookieAbility plugin) {
+        instance = this;
         this.plugin = plugin;
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         Cleanse.onCleanse(e -> drop(e.getUniqueId()));
@@ -130,9 +135,27 @@ final class BulbShock implements Listener {
         Shock s = shocks.computeIfAbsent(e.getUniqueId(), k -> new Shock());
         if (s.glowFor != null && !owner.getUniqueId().equals(s.owner)) endGlow(s, e);
         s.owner = owner.getUniqueId();
+        s.bulb = true;
+        raise(s, e, 3);
+    }
+
+    /** 다른 능력이 거는 감전 : cap 단계까지만 올림. 이미 그보다 높으면 그대로 */
+    static void jolt(Player owner, LivingEntity e, int cap) {
+        if (instance == null || e.isDead()) return;
+        Shock s = instance.shocks.get(e.getUniqueId());
+        if (s != null && s.stage > cap) return;
+        if (s == null) {
+            s = new Shock();
+            s.owner = owner.getUniqueId();
+            instance.shocks.put(e.getUniqueId(), s);
+        }
+        instance.raise(s, e, cap);
+    }
+
+    private void raise(Shock s, LivingEntity e, int cap) {
         if (s.stage == 0) s.health = e.getHealth();
         int before = s.stage;
-        s.stage = Math.min(3, s.stage + 1);
+        s.stage = Math.min(cap, s.stage + 1);
         s.left = STAGE_SEC[s.stage - 1].d();
         if (s.stage != before) s.nextRoll = now + every(s.stage);
         label(s, e);
@@ -202,7 +225,7 @@ final class BulbShock implements Listener {
             }
             if (e == null) continue;                        // 나가 있거나 불러와지지 않음 = 시간만 흐름
             if (s.stage >= 2) {
-                strong.merge(s.owner, 1, Integer::sum);
+                if (s.bulb) strong.merge(s.owner, 1, Integer::sum);
                 roll(s, e);
             }
             tickBlind(s, e);
